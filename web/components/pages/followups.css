@@ -1,0 +1,22 @@
+/* followups.css: المتابعات (/reminders). The original's tabs, table, bulk bar and empty box are reused, with the
+   leads page's head (leads.css), the worksheet's name picker (worksheet.css) and the bookings page's date pair and
+   reminder colours (bookings.css). Tokens only (test/saas-css.test.ts). */
+
+.fu-bar { gap: 10px 16px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.fu-tabs { margin-bottom: 0; }
+.fu-range { font-size: 13px; }
+.fu-badge { margin-inline-start: 8px; }
+
+/* The name stays in view while the table scrolls sideways. */
+#followups-table .fu-name { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface-1); box-shadow: inset 1px 0 0 var(--gridline); min-width: 170px; }
+#followups-table th.fu-name { z-index: 2; background: var(--surface-2); box-shadow: inset 1px -1px 0 var(--gridline); }
+#followups-table tbody tr:nth-child(even) .fu-name { background: var(--surface-2); }
+#followups-table tbody tr:hover .fu-name { background: var(--surface-3); }
+#followups-table tbody tr.selected .fu-name { background: var(--brand-soft); }
+#followups-table tbody tr.warn-row .fu-name { background: var(--warning-soft); }
+#followups-table .fu-notes { min-width: 140px; max-width: 260px; display: table-cell; }
+
+@media (max-width: 560px) {
+  .fu-range { width: 100%; }
+  #followups-table .fu-name { min-width: 130px; max-width: 46vw; }
+}

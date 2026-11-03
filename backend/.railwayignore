@@ -1,0 +1,10 @@
+# What `railway up` must never upload from this folder: local secrets, installed packages and build output
+# (the image builds its own from package-lock.json and the source).
+.env
+.env.*
+!.env.example
+node_modules
+dist
+*.tsbuildinfo
+coverage
+test

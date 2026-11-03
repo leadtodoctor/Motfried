@@ -1,0 +1,578 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  ATTENDANCE_CHOICES,
+  attendanceLabel,
+  attendedValue,
+  bookingQuery,
+  cairoToday,
+  daysSinceVisit,
+  EMPTY_BOOKING_FILTERS,
+  reminderOwed,
+  reminderState,
+  resultOverdue,
+  RESULT_GRACE_DAYS,
+  searching,
+  splitWall,
+  type AttendanceChoice,
+  type BookingFilters,
+  type BookingList,
+  type BookingRow,
+} from '../../lib/bookings';
+import { ApiError, apiRequest } from '../../lib/http';
+import { withAl, withoutAl, type Terms } from '../../lib/terms';
+import type { Doctor } from '../../lib/types';
+import { ModalShell } from '../ui/ModalShell';
+import { useDialogs } from '../ui/useDialogs';
+import { useToasts } from '../ui/useToasts';
+import type { Rep } from './LeadForm';
+
+const failed = (e: unknown) => (e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني');
+
+/**
+ * الحجوزات والتذكيرات (the original's #/bookings) on /api/bookings: every booking with its reminder call, the clinic's
+ * attendance report (per row or for a selection), cancelling, moving a visit, the case's name, handing the reminder
+ * call to another rep, and the copy-ready summary. Searching by name looks through every date.
+ */
+export function BookingsView({
+  terms: t,
+  initial,
+  doctors,
+  reps,
+  canManage,
+}: {
+  terms: Terms;
+  initial: BookingList;
+  doctors: Doctor[];
+  reps: Rep[];
+  canManage: boolean;
+}) {
+  const [filters, setFilters] = useState<BookingFilters>(EMPTY_BOOKING_FILTERS);
+  const [data, setData] = useState(initial);
+  const [loading, setLoading] = useState(false);
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [busy, setBusy] = useState<number | null>(null);
+  const [moving, setMoving] = useState<BookingRow | null>(null);
+  const [copied, setCopied] = useState<number | null>(null);
+  const first = useRef(true);
+  const { toast, toasts } = useToasts();
+  const { openDialog, confirmDialog, promptDialog, dialog } = useDialogs();
+
+  const load = useCallback(async (f: BookingFilters) => {
+    setLoading(true);
+    try {
+      setData(await apiRequest<BookingList>(`/bookings${bookingQuery(f)}`));
+      setSelected(new Set());
+    } catch (e) {
+      toast(failed(e), 'bad');
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    load(filters);
+  }, [filters, load]);
+
+  useEffect(() => {
+    const id = setTimeout(() => setFilters((f) => (f.q === search ? f : { ...f, q: search })), 300);
+    return () => clearTimeout(id);
+  }, [search]);
+
+  const reload = () => load(filters);
+  const set = <K extends keyof BookingFilters>(k: K, v: BookingFilters[K]) => setFilters((f) => ({ ...f, [k]: v }));
+  const rows = data.bookings;
+  const isSearch = searching(filters);
+  const filtered = !!(filters.q || filters.needs_attendance || filters.from || filters.to || filters.booked_from || filters.booked_to || filters.doctor_id);
+  const today = cairoToday();
+
+  // ---- what the list says about itself -------------------------------------------------------------------------
+  const owed = rows.filter(reminderOwed).length;
+  const late = rows.filter((b) => b.reminder_late).length;
+  const lateResults = filters.needs_attendance ? rows.filter((b) => resultOverdue(b, today)).length : 0;
+  const B = withoutAl(t.bookings);
+  const note = isSearch
+    ? rows.length
+      ? `${data.total} ${t.booking} فيهم «${filters.q.trim()}» — من كل التواريخ، فلاتر الأيام واقفة.`
+      : `مفيش ${t.booking} فيه «${filters.q.trim()}» على السيستم كله.`
+    : filters.needs_attendance
+      ? rows.length
+        ? `${data.total} ${t.booking} فات ميعاده ولسه محتاج تسجيل نتيجة.${lateResults ? ` ${lateResults} منهم فات عليهم أكتر من ${RESULT_GRACE_DAYS} أيام - اتصل ب${withAl(t.unit)}.` : ''}`
+        : `مفيش ${B} محتاجة تسجيل نتيجة.`
+      : rows.length
+        ? `${data.total} ${t.booking} — ${owed} لسه محتاج مكالمة تذكير${late ? ` (${late} اتأخر عن ميعاد التذكير)` : ''}.`
+        : filtered
+          ? `مفيش ${B} في المدة دي.`
+          : `مفيش ${B} لسه. أول ما ${withAl(t.rep)} يحجز من التطبيق هيظهر هنا.`;
+
+  // ---- actions --------------------------------------------------------------------------------------------------
+  async function record(ids: number[], choice: AttendanceChoice, { force = false, ask = false } = {}) {
+    const live = rows.filter((b) => ids.includes(b.id) && b.status !== 'cancelled');
+    if (!live.length) {
+      toast(`مفيش ${t.booking} متحدد قابل لتسجيل الحضور`, 'warning');
+      return false;
+    }
+    const label = attendanceLabel(choice, t.attended);
+    if (ask) {
+      const ok = await confirmDialog(`تسجيل "${label}" لـ ${live.length} ${t.booking}`, {
+        sub: `النتيجة دي بتدخل في الحسابات. اللي اتسجل قبل كده مش هيتغيّر، واللي هيتسجل غلط تقدر ترجّعه من عمود الحضور.`,
+        confirmLabel: 'سجّل',
+        danger: false,
+      });
+      if (!ok) return false;
+    }
+    try {
+      const res = await apiRequest<{ updated: number; skipped: number }>('/bookings/attendance', {
+        method: 'POST',
+        body: { booking_ids: live.map((b) => b.id), attended: attendedValue(choice), ...(force && { force: true }) },
+      });
+      toast(`اتسجل ${res.updated} ${t.booking}: ${label}${res.skipped ? ` (${res.skipped} اتسابوا: متسجلين قبل كده أو ميعادهم لسه)` : ''}`, 'good');
+      reload();
+      return true;
+    } catch (e) {
+      toast(failed(e), 'bad');
+      return false;
+    }
+  }
+
+  async function cancel(b: BookingRow) {
+    const ok = await confirmDialog(`إلغاء ${withAl(t.booking)}`, { sub: `تلغي ${t.booking} ${b.lead_name}؟ ${withAl(t.client)} هيرجع لمتابعة لاحقة.`, confirmLabel: `الغي ${withAl(t.booking)}` });
+    if (!ok) return;
+    setBusy(b.id);
+    try {
+      await apiRequest(`/bookings/${b.id}/cancel`, { method: 'POST' });
+      toast(`اتلغى ${t.booking} ${b.lead_name}`, 'good');
+      reload();
+    } catch (e) {
+      toast(failed(e), 'bad');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function cancelSelected() {
+    const live = rows.filter((b) => selected.has(b.id) && b.status === 'scheduled');
+    if (!live.length) return toast(`مفيش ${t.booking} متحدد لسه قابل للإلغاء`, 'warning');
+    const ok = await confirmDialog(`إلغاء ${B} المتحددة`, { sub: `${live.length} ${t.booking}. ${t.clients} هيرجعوا لمتابعة لاحقة.`, confirmLabel: 'الغي' });
+    if (!ok) return;
+    const results = await Promise.allSettled(live.map((b) => apiRequest(`/bookings/${b.id}/cancel`, { method: 'POST' })));
+    const done = results.filter((r) => r.status === 'fulfilled').length;
+    toast(`اتلغى ${done} ${t.booking}${done < live.length ? `، ${live.length - done} فشلوا` : ''}`, done ? 'good' : 'bad');
+    reload();
+  }
+
+  async function renameCase(b: BookingRow) {
+    const next = await promptDialog('اسم الحالة', { sub: `لو ${withAl(t.booking)} لحد غير ${b.lead_name} نفسه (ابنه مثلًا). اكتب اسمه هو لو هو نفسه.`, label: 'اسم الحالة', value: b.case_name || b.lead_name });
+    if (next === null) return;
+    try {
+      await apiRequest(`/bookings/${b.id}`, { method: 'PATCH', body: { case_name: next } });
+      toast('اتعدّل اسم الحالة', 'good');
+      reload();
+    } catch (e) {
+      toast(failed(e), 'bad');
+    }
+  }
+
+  async function changeOwner(b: BookingRow, userId: string) {
+    setBusy(b.id);
+    try {
+      const res = await apiRequest<{ reminder_owner_name: string | null }>(`/bookings/${b.id}/reminder-owner`, { method: 'POST', body: { user_id: userId } });
+      toast(`اتحوّل تذكير ${b.lead_name} لـ${res.reminder_owner_name ?? t.rep}`, 'good');
+      setData((d) => ({ ...d, bookings: d.bookings.map((x) => (x.id === b.id ? { ...x, reminder_owner_id: userId, reminder_owner_name: res.reminder_owner_name } : x)) }));
+    } catch (e) {
+      toast(failed(e), 'bad');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function copySummary(b: BookingRow) {
+    try {
+      const { text } = await apiRequest<{ text: string }>(`/bookings/${b.id}/summary`);
+      try {
+        await navigator.clipboard.writeText(text);
+        setCopied(b.id);
+        setTimeout(() => setCopied((c) => (c === b.id ? null : c)), 1500);
+      } catch {
+        await openDialog({ title: `بيانات ${t.booking} ${b.lead_name}`, fields: [{ name: 'text', label: 'انسخها من هنا', type: 'textarea', value: text }], confirmLabel: 'تمام', cancelLabel: 'إغلاق' });
+      }
+    } catch (e) {
+      toast(failed(e), 'bad');
+    }
+  }
+
+  const toggle = (id: number, on: boolean) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (on) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  const allSelected = rows.length > 0 && rows.every((b) => selected.has(b.id));
+
+  return (
+    <section className="bookings">
+      <div className="toolbar leads-head">
+        <h3 style={{ margin: 0 }}>
+          {t.bookings} ومكالمات التذكير
+        </h3>
+        <div className="toolbar leads-tools">
+          <label htmlFor="bookings-q" className="sr-only">
+            بحث في {t.bookings}
+          </label>
+          <input type="search" id="bookings-q" placeholder={`دوّر في كل ${B}: اسم / حالة / رقم`} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <label className="bk-check" htmlFor="bookings-needs-attendance">
+            <input
+              type="checkbox"
+              id="bookings-needs-attendance"
+              checked={filters.needs_attendance}
+              disabled={isSearch}
+              onChange={(e) => set('needs_attendance', e.target.checked)}
+            />
+            بس اللي محتاج تسجيل نتيجة
+          </label>
+        </div>
+      </div>
+
+      <div className="toolbar bk-ranges">
+        <fieldset className="bk-range" disabled={isSearch || filters.needs_attendance}>
+          <legend>معاد {withAl(t.booking)}</legend>
+          <label className="sr-only" htmlFor="bookings-from">
+            من
+          </label>
+          <input type="date" id="bookings-from" value={filters.from} max={filters.to || undefined} onChange={(e) => set('from', e.target.value)} />
+          <span aria-hidden="true">–</span>
+          <label className="sr-only" htmlFor="bookings-to">
+            إلى
+          </label>
+          <input type="date" id="bookings-to" value={filters.to} min={filters.from || undefined} onChange={(e) => set('to', e.target.value)} />
+        </fieldset>
+        <fieldset className="bk-range" disabled={isSearch}>
+          <legend>اتحجز يوم</legend>
+          <label className="sr-only" htmlFor="bookings-booked-from">
+            من
+          </label>
+          <input type="date" id="bookings-booked-from" value={filters.booked_from} max={filters.booked_to || undefined} onChange={(e) => set('booked_from', e.target.value)} />
+          <span aria-hidden="true">–</span>
+          <label className="sr-only" htmlFor="bookings-booked-to">
+            إلى
+          </label>
+          <input type="date" id="bookings-booked-to" value={filters.booked_to} min={filters.booked_from || undefined} onChange={(e) => set('booked_to', e.target.value)} />
+        </fieldset>
+        {doctors.length > 1 && (
+          <>
+            <label className="sr-only" htmlFor="bookings-doctor">
+              {t.unit}
+            </label>
+            <select id="bookings-doctor" value={filters.doctor_id} onChange={(e) => set('doctor_id', e.target.value)}>
+              <option value="">كل {t.units}</option>
+              {doctors.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+        <span className="spacer" />
+        <button
+          type="button"
+          className="link-btn"
+          onClick={() => setFilters((f) => ({ ...f, from: today, to: today, needs_attendance: false }))}
+          disabled={isSearch}
+        >
+          {withoutAl(t.bookings)} النهارده
+        </button>
+        {filtered && (
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => {
+              setSearch('');
+              setFilters(EMPTY_BOOKING_FILTERS);
+            }}
+          >
+            امسح الفلاتر
+          </button>
+        )}
+      </div>
+
+      {/* with no rows the table itself says it, once */}
+      {rows.length > 0 && (
+        <p className="ws-note" aria-live="polite">
+          {note}
+          {data.truncated && ` ظاهر أحدث ${rows.length} بس - ضيّق الفلتر عشان تشوف الباقي.`}
+        </p>
+      )}
+
+      {canManage && selected.size > 0 && (
+        <div className="bulk-bar" role="region" aria-label="إجراءات على المتحدد">
+          <span className="count">{selected.size} متحدد</span>
+          <button type="button" onClick={() => record([...selected], 'examined', { ask: true })}>
+            سجّل: {attendanceLabel('examined', t.attended)}
+          </button>
+          <button type="button" onClick={() => record([...selected], 'no_show', { ask: true })}>
+            سجّل: محضروش
+          </button>
+          <button type="button" className="danger" onClick={cancelSelected}>
+            إلغاء {B}
+          </button>
+          <span className="spacer" />
+          <button type="button" className="link-btn" onClick={() => setSelected(new Set())}>
+            إلغاء التحديد
+          </button>
+        </div>
+      )}
+
+      <div className="table-wrap" aria-busy={loading}>
+        <table id="bookings-table" className={loading ? 'is-loading' : undefined}>
+          <thead>
+            <tr>
+              <th className="bk-name">
+                {canManage ? (
+                  <label className="ws-pick">
+                    <input type="checkbox" aria-label="تحديد الكل" checked={allSelected} disabled={!rows.length} onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((b) => b.id)) : new Set())} />
+                    {t.client}
+                  </label>
+                ) : (
+                  t.client
+                )}
+              </th>
+              <th>التليفون</th>
+              <th>{withAl(t.unit)}</th>
+              <th>{withAl(t.service)}</th>
+              <th>اليوم</th>
+              <th>الساعة</th>
+              <th>تاريخ التواصل</th>
+              <th>اتحجز يوم</th>
+              <th>حجزه</th>
+              <th>مسؤول التذكير</th>
+              <th>التذكير</th>
+              <th>الحضور</th>
+              <th>
+                <span className="sr-only">إجراءات</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody id="bookings-tbody">
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={13} className="empty-row">
+                  {note}
+                </td>
+              </tr>
+            ) : (
+              rows.map((b) => {
+                const when = splitWall(b.scheduled_for);
+                const reminder = reminderState(b);
+                const overdue = filters.needs_attendance && resultOverdue(b, today);
+                const recorded = b.status === 'examined' || b.status === 'no_show';
+                const current: AttendanceChoice = recorded ? (b.status as AttendanceChoice) : '';
+                const ownerChoices = reps.filter((r) => b.team_id == null || r.team_id == null || r.team_id === b.team_id);
+                const ownerLocked = !canManage || !reminderOwed(b) || !!b.reminder_call_at;
+                return (
+                  <tr key={b.id} className={[selected.has(b.id) && 'selected', overdue && 'warn-row'].filter(Boolean).join(' ') || undefined}>
+                    <td className="bk-name">
+                      {canManage ? (
+                        <label className="ws-pick">
+                          <input type="checkbox" aria-label={`تحديد ${b.lead_name}`} checked={selected.has(b.id)} onChange={(e) => toggle(b.id, e.target.checked)} />
+                          <span>{b.lead_name}</span>
+                        </label>
+                      ) : (
+                        b.lead_name
+                      )}
+                      {b.case_name && b.case_name !== b.lead_name && <div className="cell-sub">الحالة: {b.case_name}</div>}
+                      {b.lead_notes && (
+                        <div className="cell-sub lead-note" title={b.lead_notes}>
+                          📝 {b.lead_notes}
+                        </div>
+                      )}
+                      {b.notes && <div className="cell-sub">ملاحظة {withAl(t.booking)}: {b.notes}</div>}
+                      {canManage && (
+                        <button type="button" className="link-btn bk-rename" onClick={() => renameCase(b)} title="عدّل اسم الحالة">
+                          ✎ اسم الحالة
+                        </button>
+                      )}
+                    </td>
+                    <td>
+                      <span dir="ltr">{b.lead_phone}</span>
+                      {b.alt_phone && (
+                        <div className="cell-sub">
+                          {b.alt_name || 'رقم تاني'}: <span dir="ltr">{b.alt_phone}</span>
+                        </div>
+                      )}
+                    </td>
+                    <td className="nowrap">{b.doctor_name}</td>
+                    <td>{b.service_name || '—'}</td>
+                    <td className="nowrap">
+                      {when.weekday}
+                      <div className="cell-sub">{when.date}</div>
+                      {overdue && <span className="badge tone-critical">فات عليه {daysSinceVisit(b, today)} يوم</span>}
+                    </td>
+                    <td className="nowrap">{when.time}</td>
+                    <td className="nowrap">{splitWall(b.contacted_at).date}</td>
+                    <td className="nowrap">{splitWall(b.booked_at).date}</td>
+                    <td>{b.booked_by_name || '—'}</td>
+                    <td>
+                      <select
+                        aria-label={`مسؤول تذكير ${b.lead_name}`}
+                        value={b.reminder_owner_id ?? ''}
+                        disabled={ownerLocked || busy === b.id}
+                        title={!canManage ? 'مالكش صلاحية تحويل التذكير' : ownerLocked ? 'مكالمة التذكير اتعملت أو الحجز خلص - مفيش تذكير يتحوّل' : undefined}
+                        onChange={(e) => changeOwner(b, e.target.value)}
+                      >
+                        {!ownerChoices.some((r) => r.user_id === b.reminder_owner_id) && (
+                          <option value={b.reminder_owner_id ?? ''} disabled>
+                            {b.reminder_owner_name ?? '— مش متوزع —'}
+                          </option>
+                        )}
+                        {ownerChoices.map((r) => (
+                          <option key={r.user_id} value={r.user_id}>
+                            {r.name}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <span className={`bk-reminder ${reminder.tone}`}>{reminder.head}</span>
+                      {b.reminder_message_at && (
+                        <span title="رسالة التذكير اتبعتت" aria-label="رسالة التذكير اتبعتت">
+                          {' '}
+                          📨
+                        </span>
+                      )}
+                      {reminder.due && (
+                        <div className={`cell-sub${reminder.tone === 'late' ? ' bk-late' : ''}`}>
+                          {reminder.tone === 'late' ? '⚠ اتأخر - كان ' : 'التذكير: '}
+                          <span dir="ltr">{reminder.due.date}</span> {reminder.due.time}
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <select
+                        aria-label={`حضور ${b.lead_name}`}
+                        value={current}
+                        disabled={!canManage || b.status === 'cancelled' || busy === b.id}
+                        onChange={async (e) => {
+                          setBusy(b.id);
+                          await record([b.id], e.target.value as AttendanceChoice, { force: recorded });
+                          setBusy(null);
+                        }}
+                      >
+                        {ATTENDANCE_CHOICES.map((c) => (
+                          <option key={c} value={c}>
+                            {attendanceLabel(c, t.attended, recorded)}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="bk-actions">
+                      <button type="button" onClick={() => copySummary(b)} title={`نسخ بيانات ${withAl(t.booking)}`}>
+                        {copied === b.id ? 'اتنسخ ✓' : 'نسخ'}
+                      </button>
+                      {b.status === 'cancelled' && <span className="badge tone-critical">ملغي</span>}
+                      {canManage && b.status === 'scheduled' && (
+                        <>
+                          <button type="button" onClick={() => setMoving(b)} title={`الميعاد اتغيّر من ${withAl(t.unit)}`}>
+                            غيّر الميعاد
+                          </button>
+                          <button type="button" disabled={busy === b.id} onClick={() => cancel(b)}>
+                            إلغاء
+                          </button>
+                        </>
+                      )}
+                      {canManage && recorded && (
+                        <button type="button" onClick={() => setMoving(b)} title="اليوم اللي الحالة جت فيه فعلاً">
+                          صحّح التاريخ
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {moving && (
+        <MoveVisit
+          booking={moving}
+          today={today}
+          onClose={() => setMoving(null)}
+          onSaved={(msg) => {
+            setMoving(null);
+            toast(msg, 'good');
+            reload();
+          }}
+        />
+      )}
+      {dialog}
+      {toasts}
+    </section>
+  );
+}
+
+/** Moves a live visit (the reminder call starts over), or corrects the day a recorded one happened. */
+function MoveVisit({ booking: b, today, onClose, onSaved }: { booking: BookingRow; today: string; onClose: () => void; onSaved: (msg: string) => void }) {
+  const recorded = b.status !== 'scheduled';
+  const [day, setDay] = useState(b.scheduled_for?.slice(0, 10) ?? today);
+  const [time, setTime] = useState(b.scheduled_for?.slice(11, 16) ?? '12:00');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!day || !time) return setError('اختار اليوم والساعة');
+    setSaving(true);
+    setError(null);
+    try {
+      await apiRequest(`/bookings/${b.id}`, { method: 'PATCH', body: { scheduled_for: `${day} ${time}` } });
+      onSaved(recorded ? `اتصحّح تاريخ ${b.lead_name}` : `اتغيّر ميعاد ${b.lead_name}`);
+    } catch (err) {
+      setError(failed(err));
+      setSaving(false);
+    }
+  }
+
+  return (
+    <ModalShell title={recorded ? `تاريخ زيارة ${b.lead_name}` : `ميعاد جديد لـ${b.lead_name}`} onClose={onClose} busy={saving}>
+      <form onSubmit={submit} noValidate>
+        <p className="hint">
+          {recorded
+            ? `اليوم اللي الحالة جت فيه فعلاً - لازم يكون فات.`
+            : `مكالمة التذكير هترجع "لسه" عشان تتعمل للميعاد الجديد.`}
+        </p>
+        <div className="lead-form-row">
+          <div className="field">
+            <label htmlFor="move-day">اليوم</label>
+            <input id="move-day" type="date" value={day} max={recorded ? today : undefined} onChange={(e) => setDay(e.target.value)} required />
+          </div>
+          <div className="field">
+            <label htmlFor="move-time">الساعة</label>
+            <input id="move-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} required />
+          </div>
+        </div>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="modal-actions">
+          <button type="submit" className="primary" disabled={saving}>
+            {saving ? 'بيحفظ…' : 'احفظ'}
+          </button>
+          <button type="button" onClick={onClose} disabled={saving}>
+            إلغاء
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}

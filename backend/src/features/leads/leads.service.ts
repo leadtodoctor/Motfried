@@ -1,0 +1,382 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
+import { cairoDateTime } from '../../common/clock/cairo-clock';
+import { toCanonicalPhone } from '../../common/phone/phone';
+import { escapeLike, foldSql, foldText } from '../../common/text/arabic-fold';
+import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
+import { Campaign } from '../../domain/core/campaign.entity';
+import { Doctor } from '../../domain/core/doctor.entity';
+import { Lead, LEAD_STATUSES, LeadStatus } from '../../domain/core/lead.entity';
+import { LeadPhone } from '../../domain/core/lead-phone.entity';
+import { Service } from '../../domain/core/service.entity';
+import { Booking } from '../../domain/history/booking.entity';
+import { CallLogEntry } from '../../domain/history/call-log-entry.entity';
+import { CallResult } from '../../domain/history/call-result.entity';
+import { LeadHandover } from '../../domain/history/lead-handover.entity';
+import { Reminder } from '../../domain/history/reminder.entity';
+import { CompanyMembership, MembershipStatus } from '../../modules/company-memberships/entities/company-membership.entity';
+import { CreateLeadDto, LeadListQuery, UpdateLeadDto } from './dto/leads.dto';
+
+const MAX_PAGE = 200;
+const DEFAULT_PAGE = 50;
+const isDuplicate = (e: any) => (e?.code ?? e?.driverError?.code) === 'ER_DUP_ENTRY';
+
+/** "2026-03-31" → "2026-04-01": calendar arithmetic on the day itself, so a DST change cannot shift it. */
+const nextDay = (day: string) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+};
+
+interface Scope {
+  companyId: string;
+  /** scope.all_teams: every team; otherwise the caller's own team only. */
+  all: boolean;
+  teamId: number | null;
+}
+
+type PhoneKind = 'phone' | 'whatsapp' | 'alt';
+
+/**
+ * Leads on the rebuilt schema for the dashboard (the original's /admin/leads): the filtered list, counts per
+ * status, one lead with its timeline, and manual entry and correction. A lead belongs to a campaign of a unit
+ * (the original's doctor); a team lead sees and touches only the units of their own team. "A number belongs to
+ * one lead per company" is enforced by lead_phones' unique key, so a race cannot slip a duplicate in.
+ */
+@Injectable()
+export class LeadsService {
+  constructor(
+    private readonly dataSource: DataSource,
+    @InjectRepository(Lead) private readonly leads: Repository<Lead>,
+    @InjectRepository(Campaign) private readonly campaigns: Repository<Campaign>,
+    @InjectRepository(CompanyMembership) private readonly memberships: Repository<CompanyMembership>,
+  ) {}
+
+  private scope(user: TenantPrincipal): Scope {
+    return { companyId: tenantScope(user) as string, all: hasPermission(user, 'scope.all_teams'), teamId: user.team_id ?? null };
+  }
+
+  /** The lead rows the caller may see, joined to campaign, unit and owner. */
+  private base(s: Scope): SelectQueryBuilder<Lead> {
+    const qb = this.leads
+      .createQueryBuilder('l')
+      .innerJoin(Campaign, 'c', 'c.id = l.campaign_id AND c.company_id = l.company_id')
+      .innerJoin(Doctor, 'd', 'd.id = c.doctor_id AND d.company_id = l.company_id')
+      .where('l.company_id = :company', { company: s.companyId });
+    if (!s.all) qb.andWhere(s.teamId === null ? '1 = 0' : 'd.team_id = :team', { team: s.teamId });
+    return qb;
+  }
+
+  private applyFilters(qb: SelectQueryBuilder<Lead>, f: LeadListQuery) {
+    const statuses = String(f.status ?? '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter((x): x is LeadStatus => (LEAD_STATUSES as readonly string[]).includes(x));
+    if (statuses.length) qb.andWhere('l.status IN (:...statuses)', { statuses });
+    if (f.source) qb.andWhere('l.source = :source', { source: f.source });
+    if (f.owner === 'none') qb.andWhere('l.owner_user_id IS NULL');
+    else if (f.owner) qb.andWhere('l.owner_user_id = :owner', { owner: f.owner });
+    if (f.doctor_id) qb.andWhere('d.id = :doctor', { doctor: f.doctor_id });
+    if (f.campaign_id) qb.andWhere('c.id = :campaign', { campaign: f.campaign_id });
+    // Cairo calendar days, inclusive: [from 00:00, to + 1 day 00:00) in Cairo time.
+    if (f.from) qb.andWhere('l.created_at >= :fromAt', { fromAt: cairoDateTime(f.from) });
+    if (f.to) qb.andWhere('l.created_at < :toAt', { toAt: cairoDateTime(nextDay(f.to)) });
+    const text = (f.q ?? '').trim();
+    if (text) {
+      const digits = text.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '');
+      if (digits.length >= 4) {
+        // the stored numbers are as typed; strip separators on the SQL side too
+        const plain = (col: string) => `REPLACE(REPLACE(REPLACE(COALESCE(${col}, ''), ' ', ''), '-', ''), '+', '')`;
+        const like = `%${escapeLike(digits.replace(/^0+/, ''))}%`;
+        qb.andWhere(`(${plain('l.phone')} LIKE :d OR ${plain('l.whatsapp_phone')} LIKE :d OR ${plain('l.alt_phone')} LIKE :d)`, { d: like });
+      } else {
+        const folded = `%${escapeLike(foldText(text))}%`;
+        qb.andWhere(`(${foldSql('l.name')} LIKE :t OR ${foldSql('l.alt_name')} LIKE :t)`, { t: folded });
+      }
+    }
+    return qb;
+  }
+
+  /** The caller's leads under the list's filters, joined as `l` (lead), `c` (campaign) and `d` (unit), for other reads to build on. */
+  filtered(user: TenantPrincipal, f: LeadListQuery): SelectQueryBuilder<Lead> {
+    return this.applyFilters(this.base(this.scope(user)), f);
+  }
+
+  async list(user: TenantPrincipal, f: LeadListQuery) {
+    const s = this.scope(user);
+    const limit = Math.min(f.limit ?? DEFAULT_PAGE, MAX_PAGE);
+    const offset = f.offset ?? 0;
+    const qb = this.applyFilters(this.base(s), f)
+      .leftJoin('l.owner', 'm')
+      .leftJoin('m.user', 'u')
+      .select([
+        'l.id AS id', 'l.name AS name', 'l.phone AS phone', 'l.whatsapp_phone AS whatsapp_phone', 'l.alt_name AS alt_name',
+        'l.alt_phone AS alt_phone', 'l.status AS status', 'l.source AS source', 'l.owner_user_id AS owner_user_id',
+        'l.campaign_id AS campaign_id', 'l.service_id AS service_id', 'l.notes AS notes', 'l.created_at AS created_at',
+        'c.name AS campaign_name', 'd.id AS doctor_id', 'd.name AS doctor_name', 'u.name AS owner_name',
+      ])
+      .orderBy('l.id', 'DESC')
+      .limit(limit)
+      .offset(offset);
+    const [rows, total] = await Promise.all([qb.getRawMany(), this.applyFilters(this.base(s), f).getCount()]);
+    return {
+      leads: rows.map((r) => ({ ...r, id: Number(r.id), campaign_id: Number(r.campaign_id), doctor_id: Number(r.doctor_id), service_id: r.service_id == null ? null : Number(r.service_id) })),
+      total,
+      limit,
+      offset,
+    };
+  }
+
+  /** Per status for the same filters (minus the status filter itself), plus the pool still to be worked. */
+  async counts(user: TenantPrincipal, f: LeadListQuery) {
+    const s = this.scope(user);
+    const rows: { status: LeadStatus; pooled: string; n: string }[] = await this.applyFilters(this.base(s), { ...f, status: undefined })
+      .select('l.status', 'status')
+      .addSelect('(l.owner_user_id IS NULL)', 'pooled')
+      .addSelect('COUNT(*)', 'n')
+      .groupBy('l.status')
+      .addGroupBy('pooled')
+      .getRawMany();
+    const by_status: Partial<Record<LeadStatus, number>> = {};
+    let total = 0;
+    let unassigned_live = 0;
+    for (const r of rows) {
+      const n = Number(r.n);
+      total += n;
+      by_status[r.status] = (by_status[r.status] ?? 0) + n;
+      if (Number(r.pooled) && (r.status === 'new' || r.status === 'no_answer')) unassigned_live += n;
+    }
+    return { total, by_status, unassigned_live };
+  }
+
+  private async findInScope(user: TenantPrincipal, id: number) {
+    const s = this.scope(user);
+    const lead = await this.base(s).andWhere('l.id = :id', { id }).getOne();
+    if (!lead) throw new NotFoundException({ message: 'العميل ده مش موجود', code: 'LEAD_NOT_FOUND' });
+    return lead;
+  }
+
+  async get(user: TenantPrincipal, id: number) {
+    await this.findInScope(user, id);
+    const one = await this.base(this.scope(user))
+      .andWhere('l.id = :id', { id })
+      .leftJoin('l.owner', 'm')
+      .leftJoin('m.user', 'u')
+      .select([
+        'l.id AS id', 'l.name AS name', 'l.phone AS phone', 'l.whatsapp_phone AS whatsapp_phone', 'l.alt_name AS alt_name',
+        'l.alt_phone AS alt_phone', 'l.status AS status', 'l.source AS source', 'l.owner_user_id AS owner_user_id',
+        'l.campaign_id AS campaign_id', 'l.service_id AS service_id', 'l.notes AS notes', 'l.created_at AS created_at',
+        'l.whatsapp_count AS whatsapp_count', 'l.claimed_at AS claimed_at',
+        'c.name AS campaign_name', 'd.id AS doctor_id', 'd.name AS doctor_name', 'u.name AS owner_name',
+      ])
+      .getRawOne();
+    return { ...one, id: Number(one.id), campaign_id: Number(one.campaign_id), doctor_id: Number(one.doctor_id), service_id: one.service_id == null ? null : Number(one.service_id) };
+  }
+
+  // ---- writes --------------------------------------------------------------------------------------------------
+
+  /** The campaign a lead goes into, inside the caller's reach; returns its unit's team. */
+  private async campaignInScope(s: Scope, campaignId: number): Promise<{ campaign: Campaign; teamId: number | null }> {
+    const row = await this.campaigns
+      .createQueryBuilder('c')
+      .innerJoin(Doctor, 'd', 'd.id = c.doctor_id AND d.company_id = c.company_id')
+      .where('c.company_id = :company AND c.id = :id', { company: s.companyId, id: campaignId })
+      .addSelect('d.team_id', 'team_id')
+      .addSelect('d.active', 'doctor_active')
+      .getRawAndEntities();
+    const campaign = row.entities[0];
+    const teamId = row.raw[0]?.team_id == null ? null : Number(row.raw[0].team_id);
+    if (!campaign) throw new BadRequestException({ message: 'الكامبين ده مش موجود', code: 'CAMPAIGN_NOT_FOUND' });
+    if (!s.all && teamId !== s.teamId) throw new ForbiddenException({ message: 'تقدر تضيف عملاء لكامبينات فريقك بس', code: 'OTHER_TEAM' });
+    if (row.raw[0] && !Number(row.raw[0].doctor_active)) throw new BadRequestException({ message: 'الجهة دي متوقفة، فعّلها الأول', code: 'UNIT_STOPPED' });
+    return { campaign, teamId };
+  }
+
+  /** The rep a lead is given to: an active member of the company, in the campaign's team when both have one. */
+  private async ownerFor(s: Scope, userId: string | null | undefined, teamId: number | null): Promise<string | null> {
+    if (userId === undefined || userId === null) return null;
+    const m = await this.memberships.findOne({ where: { company_id: s.companyId, user_id: userId }, relations: ['user'] });
+    if (!m || m.status !== MembershipStatus.ACTIVE || (m.user && m.user.status !== 'active' && m.user.status !== 'pending')) {
+      throw new BadRequestException({ message: 'الموظف ده مش موجود أو موقوف', code: 'OWNER_NOT_FOUND' });
+    }
+    if (teamId !== null && m.team_id !== null && m.team_id !== teamId) {
+      throw new BadRequestException({ message: 'الموظف ده مش في فريق الكامبين ده', code: 'OWNER_OTHER_TEAM' });
+    }
+    if (!s.all && m.team_id !== null && m.team_id !== s.teamId) throw new ForbiddenException({ message: 'الموظف ده مش في فريقك', code: 'OTHER_TEAM' });
+    return userId;
+  }
+
+  private phoneKey(raw: string | null | undefined, label: string): string | null {
+    if (raw === undefined || raw === null || raw === '') return null;
+    const key = toCanonicalPhone(raw);
+    if (!key) throw new BadRequestException({ message: `${label} مش صحيح: مصري 01… أو دولة عربية بكود الدولة`, code: 'INVALID_PHONE' });
+    return key;
+  }
+
+  /** Rewrites a lead's phone keys; a number already used by another lead of the company is a 409 naming it. */
+  private async writePhones(em: EntityManager, companyId: string, leadId: number, keys: Partial<Record<PhoneKind, string | null>>) {
+    const repo = em.getRepository(LeadPhone);
+    const wanted = Object.entries(keys).filter(([, v]) => v !== undefined) as [PhoneKind, string | null][];
+    const distinct = new Map<string, PhoneKind>();
+    for (const [kind, key] of wanted) if (key) distinct.set(key, distinct.get(key) ?? kind);
+    for (const [key] of distinct) {
+      const other = await repo.findOne({ where: { company_id: companyId, phone_key: key } });
+      if (other && Number(other.lead_id) !== leadId) {
+        throw new ConflictException({ message: 'الرقم ده متسجل لعميل تاني', code: 'PHONE_TAKEN', existing_lead_id: Number(other.lead_id) });
+      }
+    }
+    for (const [kind, key] of wanted) {
+      await repo.delete({ company_id: companyId, lead_id: leadId, kind });
+      // the same number typed twice (phone = WhatsApp) is stored once, under the first kind
+      if (key && distinct.get(key) === kind) {
+        await repo.save(repo.create({ company_id: companyId, lead_id: leadId, kind, phone_key: key })).catch((e) => {
+          if (isDuplicate(e)) throw new ConflictException({ message: 'الرقم ده متسجل لعميل تاني', code: 'PHONE_TAKEN' });
+          throw e;
+        });
+      }
+    }
+  }
+
+  async create(user: TenantPrincipal, dto: CreateLeadDto) {
+    const s = this.scope(user);
+    const { campaign, teamId } = await this.campaignInScope(s, dto.campaign_id);
+    const owner = await this.ownerFor(s, dto.owner_user_id, teamId);
+    const keys = {
+      phone: this.phoneKey(dto.phone, 'رقم التليفون'),
+      whatsapp: this.phoneKey(dto.whatsapp_phone, 'رقم الواتساب'),
+      alt: this.phoneKey(dto.alt_phone, 'الرقم التاني'),
+    };
+    if (dto.service_id) await this.assertService(s.companyId, dto.service_id);
+    return this.dataSource.transaction(async (em) => {
+      const now = new Date();
+      const lead = await em.getRepository(Lead).save(
+        em.getRepository(Lead).create({
+          company_id: s.companyId,
+          name: dto.name,
+          phone: dto.phone,
+          whatsapp_phone: dto.whatsapp_phone || null,
+          alt_name: dto.alt_name || null,
+          alt_phone: dto.alt_phone || null,
+          campaign_id: campaign.id,
+          service_id: dto.service_id ?? null,
+          notes: dto.notes || null,
+          source: 'manual_admin',
+          status: 'new',
+          owner_user_id: owner,
+          // given to a rep by hand = claimed on the spot: someone who rang in waits for a call back now
+          claimed_at: owner ? now : null,
+          first_claimed_at: owner ? now : null,
+        }),
+      );
+      await this.writePhones(em, s.companyId, Number(lead.id), keys);
+      return { id: Number(lead.id) };
+    });
+  }
+
+  async update(user: TenantPrincipal, id: number, dto: UpdateLeadDto) {
+    const s = this.scope(user);
+    const lead = await this.findInScope(user, id);
+    let teamId: number | null | undefined;
+    const changes: Partial<Lead> = {};
+    if (dto.campaign_id !== undefined && dto.campaign_id !== Number(lead.campaign_id)) {
+      const target = await this.campaignInScope(s, dto.campaign_id);
+      changes.campaign_id = target.campaign.id;
+      teamId = target.teamId;
+    }
+    if (dto.owner_user_id !== undefined) {
+      if (teamId === undefined) teamId = (await this.campaignInScope(s, changes.campaign_id ?? Number(lead.campaign_id))).teamId;
+      const owner = await this.ownerFor(s, dto.owner_user_id, teamId);
+      if (owner !== lead.owner_user_id) {
+        changes.owner_user_id = owner;
+        if (owner) {
+          changes.claimed_at = new Date();
+          if (!lead.first_claimed_at) changes.first_claimed_at = changes.claimed_at;
+        } else changes.claimed_at = null;
+      }
+    }
+    for (const f of ['name', 'phone', 'whatsapp_phone', 'alt_name', 'alt_phone', 'notes'] as const) {
+      if (dto[f] !== undefined) (changes as any)[f] = dto[f] || (f === 'name' || f === 'phone' ? dto[f] : null);
+    }
+    if (dto.service_id !== undefined) {
+      if (dto.service_id) await this.assertService(s.companyId, dto.service_id);
+      changes.service_id = dto.service_id;
+    }
+    if (dto.status !== undefined) changes.status = dto.status as LeadStatus;
+    const keys: Partial<Record<PhoneKind, string | null>> = {};
+    if (dto.phone !== undefined) keys.phone = this.phoneKey(dto.phone, 'رقم التليفون');
+    if (dto.whatsapp_phone !== undefined) keys.whatsapp = this.phoneKey(dto.whatsapp_phone, 'رقم الواتساب');
+    if (dto.alt_phone !== undefined) keys.alt = this.phoneKey(dto.alt_phone, 'الرقم التاني');
+
+    await this.dataSource.transaction(async (em) => {
+      if (Object.keys(keys).length) await this.writePhones(em, s.companyId, id, keys);
+      if (Object.keys(changes).length) await em.getRepository(Lead).update({ id, company_id: s.companyId }, changes);
+      if (changes.owner_user_id !== undefined) {
+        await em.getRepository(LeadHandover).save(
+          em.getRepository(LeadHandover).create({ company_id: s.companyId, lead_id: id, from_user_id: lead.owner_user_id, to_user_id: changes.owner_user_id, reason: 'manual', attempts: 0 }),
+        );
+      }
+    });
+    return this.get(user, id);
+  }
+
+  /**
+   * A lead with a history is not deleted (decision in docs/rebuild/14): its device call-log lines are unlinked,
+   * and anything else (outcomes, bookings, reminders, handovers) refuses with what is there.
+   */
+  async remove(user: TenantPrincipal, id: number) {
+    const s = this.scope(user);
+    await this.findInScope(user, id);
+    const where = { company_id: s.companyId, lead_id: id };
+    const [results, bookings, reminders, handovers] = await Promise.all([
+      this.dataSource.getRepository(CallResult).count({ where }),
+      this.dataSource.getRepository(Booking).count({ where }),
+      this.dataSource.getRepository(Reminder).count({ where }),
+      this.dataSource.getRepository(LeadHandover).count({ where }),
+    ]);
+    if (results + bookings + reminders + handovers > 0) {
+      throw new ConflictException({
+        message: 'العميل ده ليه تاريخ (مكالمات أو حجوزات أو متابعات)، فمينفعش يتمسح. غيّر حالته بدل المسح.',
+        code: 'LEAD_HAS_HISTORY',
+        history: { call_results: results, bookings, reminders, handovers },
+      });
+    }
+    await this.dataSource.transaction(async (em) => {
+      await em.getRepository(CallLogEntry).update(where, { lead_id: null });
+      await em.getRepository(LeadPhone).delete(where);
+      await em.getRepository(Lead).delete({ id, company_id: s.companyId });
+    });
+    return { deleted: true };
+  }
+
+  private async assertService(companyId: string, serviceId: number) {
+    const ok = await this.dataSource.getRepository(Service).count({ where: { id: serviceId, company_id: companyId } as any });
+    if (!ok) throw new BadRequestException({ message: 'الخدمة دي مش موجودة', code: 'SERVICE_NOT_FOUND' });
+  }
+
+  // ---- timeline ------------------------------------------------------------------------------------------------
+
+  /** What happened to a lead, newest first: entry, hand-overs, call outcomes, reminders, bookings. */
+  async activity(user: TenantPrincipal, id: number) {
+    const s = this.scope(user);
+    const lead = await this.findInScope(user, id);
+    const where = { company_id: s.companyId, lead_id: id };
+    const names = new Map(
+      (await this.memberships.find({ where: { company_id: s.companyId }, relations: ['user'] })).map((m) => [m.user_id, m.user?.name ?? '']),
+    );
+    const who = (uid: string | null | undefined) => (uid ? names.get(uid) ?? null : null);
+    const [results, handovers, reminders, bookings] = await Promise.all([
+      this.dataSource.getRepository(CallResult).find({ where, order: { created_at: 'DESC' }, take: 200 }),
+      this.dataSource.getRepository(LeadHandover).find({ where, order: { created_at: 'DESC' }, take: 100 }),
+      this.dataSource.getRepository(Reminder).find({ where, order: { created_at: 'DESC' }, take: 100 }),
+      this.dataSource.getRepository(Booking).find({ where, order: { contacted_at: 'DESC' }, take: 100 }),
+    ]);
+    const events = [
+      { at: lead.created_at, kind: 'created', source: lead.source, by: null as string | null },
+      ...results.map((r) => ({ at: r.created_at, kind: 'call_result', outcome: r.outcome, call_kind: r.kind, by: who(r.user_id) })),
+      ...handovers.map((h) => ({ at: h.created_at, kind: 'handover', reason: h.reason, from: who(h.from_user_id), to: who(h.to_user_id), by: null })),
+      ...reminders.map((r) => ({ at: r.created_at, kind: 'reminder', remind_at: r.remind_at, reason: r.reason, by: who(r.user_id) })),
+      ...bookings.map((b) => ({ at: b.contacted_at, kind: 'booking', scheduled_for: b.scheduled_for, by: who(b.booked_by_user_id) })),
+    ];
+    return events.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+  }
+}

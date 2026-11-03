@@ -1,0 +1,49 @@
+/* platform.css: the platform administrator's pages (/platform/*). Tokens only (test/saas-css.test.ts). */
+
+.platform { max-width: 1040px; }
+
+/* What needs someone: big numbers that open the list behind them. */
+.attention-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.attention {
+  display: grid; gap: 4px; padding: 16px 18px; text-decoration: none; color: var(--text-primary);
+  border-inline-start: 4px solid var(--gridline);
+}
+.attention:hover { border-color: var(--brand); }
+.attention.hot { border-inline-start-color: var(--brand); background: var(--brand-soft); }
+.attention.warn { border-inline-start-color: var(--warning); }
+.attention-value { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.attention-label { font-size: 13.5px; color: var(--text-secondary); }
+.attention-go { font-size: 13px; font-weight: 600; color: var(--brand); margin-top: 4px; }
+
+.cell-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.company-link { font-weight: 650; color: var(--text-primary); text-decoration: none; }
+.company-link:hover { color: var(--brand); text-decoration: underline; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.row-actions button, .row-actions .link-btn { padding: 4px 10px; font-size: 13px; }
+
+.back-link { display: inline-block; margin-bottom: 12px; }
+.company-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 20px; }
+.company-title { margin: 0 0 4px; font-size: 19px; }
+.company-head-side { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+
+/* Payment requests waiting for review. */
+.review-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.review-card { display: grid; gap: 8px; padding: 16px 18px; border-inline-start: 4px solid var(--warning); }
+.review-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.review-amount { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.review-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 4px 0 0; font-size: 13.5px; }
+.review-facts dt { color: var(--text-secondary); }
+.review-facts dd { margin: 0; color: var(--text-primary); word-break: break-word; }
+.review-actions { display: flex; gap: 8px; margin-top: 6px; }
+.review-actions button { flex: 1; justify-content: center; }
+
+/* Plans as the platform manages them. */
+.plan-card.plan-off { opacity: 0.75; }
+.plan-price.price-off .plan-amount { color: var(--text-muted); text-decoration: line-through; }
+.plan-admin-actions { padding-top: 10px; border-top: 1px solid var(--gridline); }
+
+@media (max-width: 560px) {
+  .company-head { flex-direction: column; }
+  .company-head-side { flex-direction: row; align-items: center; width: 100%; justify-content: space-between; }
+  .review-grid { grid-template-columns: 1fr; }
+}

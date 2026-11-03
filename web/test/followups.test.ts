@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import { followupQuery, followupTabs, itemMatches, reasonLabel, tabNote, transferNote, type FollowupItem } from '../lib/followups';
+import { CLINIC_TERMS } from '../lib/terms';
+
+const item = (over: Partial<FollowupItem> = {}): FollowupItem => ({
+  id: 1, lead_id: 1, lead_name: 'هبة محمد', lead_phone: '01001234567', alt_name: null, alt_phone: null, notes: 'عايزة الصبح', status: 'no_answer',
+  doctor_name: 'د. سارة', service_name: 'تقويم', team_id: 1, rep_id: 'u', rep_name: 'Rep One', at: '2026-11-03 10:00', ...over,
+});
+
+describe('follow-ups board', () => {
+  it('only the appointment tabs send dates', () => {
+    const f = { from: '2026-11-03', to: '2026-11-04', owner: 'u1' };
+    expect(followupQuery('scheduled', f, true)).toBe('?kind=scheduled&from=2026-11-03&to=2026-11-04&owner=u1');
+    expect(followupQuery('untouched', f, false)).toBe('?kind=untouched&owner=u1');
+    expect(followupTabs(CLINIC_TERMS).filter((x) => x.dated).map((x) => x.kind)).toEqual(['scheduled', 'bookings']);
+  });
+
+  it('names the system\'s own calls and the rep\'s promises', () => {
+    expect(reasonLabel(null, CLINIC_TERMS)).toBe('وعد الموظف');
+    expect(reasonLabel('no_show', CLINIC_TERMS)).toBe('مجاش الكشف - كلّمه واحجزله معاد جديد');
+    expect(reasonLabel('no_show', { ...CLINIC_TERMS, attended: 'اتعملت المعاينة', booking: 'معاينة' })).toContain('محضرش المعاينة');
+  });
+
+  it('says what a tab is and what a transfer moves', () => {
+    expect(tabNote('scheduled', [item({ overdue: true }), item({ id: 2 })], CLINIC_TERMS)).toContain('2 متابعة في المدة المختارة — 1 فات ميعادها');
+    expect(transferNote('bookings', 'Rep Two', CLINIC_TERMS)).toContain('مكالمة التذكير بس');
+    expect(transferNote('untouched', 'Rep Two', CLINIC_TERMS)).toContain('نفسه هيتنقل لـRep Two');
+  });
+
+  it('searches every column of the tab, numbers however pasted', () => {
+    expect(itemMatches(item(), 'هبه')).toBe(true);
+    expect(itemMatches(item(), 'تقويم')).toBe(true);
+    expect(itemMatches(item(), '+20 100 123 4567')).toBe(true);
+    expect(itemMatches(item(), 'تبييض')).toBe(false);
+  });
+});

@@ -1,0 +1,109 @@
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { DataSource } from 'typeorm';
+import * as argon2 from 'argon2';
+import { assertAcceptablePassword } from '../../common/auth/password-policy';
+import { toCanonicalPhone } from '../../common/phone/phone';
+import { assertPhoneFree, rethrowPhoneConflict } from '../../common/phone/user-phone';
+import { Team } from '../../domain/core/team.entity';
+import { CompanyMembership } from '../company-memberships/entities/company-membership.entity';
+import { Company, CompanyStatus } from '../companies/entities/company.entity';
+import { PlanPrice, PriceInterval } from '../plan-prices/entities/plan-price.entity';
+import { OWNER_KEY } from '../rbac/permissions.catalogue';
+import { Subscription, SubscriptionStatus } from '../subscriptions/entities/subscription.entity';
+import { User, UserStatus } from '../users/entities/user.entity';
+import { RegisterCompanyDto } from './dto/register-company.dto';
+
+export const DEFAULT_TRIAL_DAYS = 14;
+const MAX_TRIAL_DAYS = 90;
+
+/**
+ * Company sign-up (the `registration` capability of docs/rebuild/07): in one transaction, the company with the
+ * industry it chose, its owner's account and membership, a first team (the original's group A), and a free trial
+ * on the cheapest active monthly price. Nothing is left half-made when any step fails.
+ */
+@Injectable()
+export class RegistrationService {
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly config: ConfigService,
+  ) {}
+
+  /** TRIAL_DAYS (0 turns trials off), capped so a typo cannot give away a year. */
+  trialDays(): number {
+    const raw = this.config.get<string>('TRIAL_DAYS');
+    if (raw === undefined || raw === null || String(raw).trim() === '') return DEFAULT_TRIAL_DAYS;
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 0 ? Math.min(n, MAX_TRIAL_DAYS) : DEFAULT_TRIAL_DAYS;
+  }
+
+  async register(dto: RegisterCompanyDto): Promise<User> {
+    const phoneKey = toCanonicalPhone(dto.phone);
+    if (!phoneKey) throw new BadRequestException({ message: 'رقم التليفون مش مظبوط، اكتبه زي 01xxxxxxxxx', code: 'INVALID_PHONE' });
+    try {
+      assertAcceptablePassword(dto.password, { phone_key: phoneKey });
+    } catch {
+      throw new BadRequestException({ message: 'كلمة السر ماينفعش تكون رقم تليفونك', code: 'WEAK_PASSWORD' });
+    }
+    const password_hash = await argon2.hash(dto.password);
+    const days = this.trialDays();
+
+    return this.dataSource.transaction(async (em) => {
+      const users = em.getRepository(User);
+      if (await users.findOne({ where: { email: dto.email }, select: { id: true } })) {
+        throw new ConflictException({ message: 'الإيميل ده متسجّل قبل كده. سجّل دخول أو استخدم إيميل تاني', code: 'EMAIL_TAKEN' });
+      }
+      try {
+        await assertPhoneFree(users, phoneKey);
+      } catch {
+        throw new ConflictException({ message: 'رقم التليفون ده متسجّل لحساب تاني. سجّل دخول أو استخدم رقم تاني', code: 'PHONE_TAKEN' });
+      }
+
+      const company = await em.getRepository(Company).save(
+        em.getRepository(Company).create({ name: dto.company_name, industry: dto.industry, status: CompanyStatus.ACTIVE, phone_whatsapp: dto.phone }),
+      );
+      const owner = (await users
+        .save(users.create({ name: dto.owner_name, email: dto.email, phone: dto.phone, phone_key: phoneKey, password_hash, status: UserStatus.ACTIVE, company_id: company.id }) as any)
+        .catch((e: any) => {
+          if ((e?.code ?? e?.driverError?.code) === 'ER_DUP_ENTRY' && /email/i.test(String(e?.sqlMessage ?? e?.message))) {
+            throw new ConflictException({ message: 'الإيميل ده متسجّل قبل كده. سجّل دخول أو استخدم إيميل تاني', code: 'EMAIL_TAKEN' });
+          }
+          try {
+            rethrowPhoneConflict(e);
+          } catch (mapped) {
+            if (mapped instanceof ConflictException) throw new ConflictException({ message: 'رقم التليفون ده متسجّل لحساب تاني. سجّل دخول أو استخدم رقم تاني', code: 'PHONE_TAKEN' });
+            throw mapped;
+          }
+        })) as User;
+      await em.getRepository(Company).update({ id: company.id }, { owner_user_id: owner.id });
+      await em.getRepository(CompanyMembership).save(em.getRepository(CompanyMembership).create({ company_id: company.id, user_id: owner.id, role: OWNER_KEY }));
+      await em.getRepository(Team).save(em.getRepository(Team).create({ company_id: company.id, name: 'الفريق الأساسي', code: 'A' }));
+
+      if (days > 0) {
+        const price = await em
+          .getRepository(PlanPrice)
+          .createQueryBuilder('pp')
+          .innerJoin('pp.plan', 'p')
+          .where('pp.is_active = :on AND p.is_active = :on AND pp.interval = :month', { on: true, month: PriceInterval.MONTH })
+          .orderBy('pp.amount', 'ASC')
+          .getOne();
+        if (price) {
+          const now = new Date();
+          const end = new Date(now.getTime() + days * 864e5);
+          await em.getRepository(Subscription).save(
+            em.getRepository(Subscription).create({
+              company_id: company.id,
+              plan_price_id: price.id,
+              status: SubscriptionStatus.TRIALING,
+              starts_at: now,
+              current_period_start: now,
+              current_period_end: end,
+              trial_ends_at: end,
+            }),
+          );
+        }
+      }
+      return owner;
+    });
+  }
+}

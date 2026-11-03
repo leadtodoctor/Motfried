@@ -1,0 +1,46 @@
+# Dependencies
+node_modules
+
+# Build output
+dist
+# TypeScript's incremental state: with dist excluded, a stale copy makes `nest build` emit nothing
+*.tsbuildinfo
+
+# Git
+.git
+.gitignore
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Test & Coverage
+test
+coverage
+.nyc_output
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Documentation
+*.md
+!README.md
+
+# Misc
+.eslintcache
+.prettierrc
+.tsbuildinfo

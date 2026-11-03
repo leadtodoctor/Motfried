@@ -1,0 +1,155 @@
+/**
+ * The billing page's data (subscription status, plans, manual payment requests, payments) and the wording around
+ * it: state names, money, dates and plan limits in plain Arabic.
+ */
+
+export type EntitlementState = 'trial' | 'active' | 'past_due' | 'payment_pending' | 'payment_failed' | 'expired' | 'cancelled' | 'suspended' | 'none';
+
+/** GET /api/subscriptions/status */
+export interface SubscriptionStatus {
+  state: EntitlementState;
+  allowed: { read: boolean; write: boolean; billing: boolean; work: boolean };
+  read_only: boolean;
+  grace_until?: string;
+  subscription_id?: string;
+  current_period_end?: string;
+  trial_ends_at?: string;
+  cancel_at_period_end?: boolean;
+  plan?: { plan_price_id: string; name?: string; interval: 'month' | 'year'; amount: number; currency: string };
+}
+
+export interface PlanPrice {
+  id: string;
+  amount: string | number;
+  currency: string;
+  interval: 'month' | 'year';
+  is_active: boolean;
+}
+
+/** GET /api/plans */
+export interface Plan {
+  id: string;
+  name: string;
+  description: string | null;
+  features: Record<string, unknown> | null;
+  is_active: boolean;
+  plan_prices: PlanPrice[];
+}
+
+/** GET /api/billing/manual-requests */
+export interface ManualPaymentRequest {
+  id: string;
+  plan_price_id: string;
+  reference: string;
+  expected_amount: string | number;
+  currency: string;
+  status: 'pending_verification' | 'approved' | 'rejected';
+  review_note: string | null;
+  created_at: string;
+}
+
+/** GET /api/payments */
+export interface Payment {
+  id: string;
+  provider: string;
+  amount: string | number;
+  currency: string;
+  status: 'pending' | 'succeeded' | 'failed' | 'refunded' | 'partially_refunded';
+  paid_at: string | null;
+  created_at: string;
+}
+
+/** GET /api/billing/payment-methods */
+export interface PaymentMethods {
+  instapay: { address: string; account_name: string | null } | null;
+  support_whatsapp: string | null;
+}
+
+export type Tone = 'good' | 'warning' | 'critical' | 'muted' | 'brand';
+
+export const STATE_INFO: Record<EntitlementState, { label: string; tone: Tone; text: string }> = {
+  trial: { label: 'فترة تجريبية', tone: 'brand', text: 'كل حاجة شغالة خلال الفترة التجريبية.' },
+  active: { label: 'شغّال', tone: 'good', text: 'الاشتراك شغال والفريق يقدر يشتغل عادي.' },
+  past_due: { label: 'متأخر في الدفع', tone: 'warning', text: 'معاد التجديد عدّى. الفريق لسه شغال لحد آخر فترة السماح، ادفع قبلها.' },
+  payment_pending: { label: 'في انتظار تأكيد الدفع', tone: 'warning', text: 'وصلنا طلب الدفع وبنراجعه. الاشتراك هيتفعّل أول ما يتأكد.' },
+  payment_failed: { label: 'الدفع فشل', tone: 'critical', text: 'آخر دفعة ماتمّتش. ادفع تاني عشان الفريق يرجع يشتغل.' },
+  expired: { label: 'منتهي', tone: 'critical', text: 'الاشتراك انتهى. الفريق واقف لحد ما تجدّد، وبياناتكم كلها محفوظة.' },
+  cancelled: { label: 'ملغي', tone: 'critical', text: 'الاشتراك اتلغى. اشترك تاني عشان الفريق يرجع يشتغل، وبياناتكم محفوظة.' },
+  suspended: { label: 'موقوف', tone: 'critical', text: 'حساب الشركة موقوف من إدارة المنصة. كلّم الدعم.' },
+  none: { label: 'مفيش اشتراك', tone: 'muted', text: 'الشركة لسه مالهاش اشتراك. اختار باقة تحت وادفع عشان تبدأ.' },
+};
+
+/** States in which paying is the next step, so the page leads with the plans. */
+export const NEEDS_PAYMENT: EntitlementState[] = ['none', 'expired', 'cancelled', 'payment_failed', 'past_due'];
+
+export const REQUEST_STATUS: Record<ManualPaymentRequest['status'], { label: string; tone: Tone }> = {
+  pending_verification: { label: 'بيتراجع', tone: 'warning' },
+  approved: { label: 'اتقبل', tone: 'good' },
+  rejected: { label: 'اترفض', tone: 'critical' },
+};
+
+export const PAYMENT_STATUS: Record<Payment['status'], { label: string; tone: Tone }> = {
+  pending: { label: 'معلّق', tone: 'warning' },
+  succeeded: { label: 'تم', tone: 'good' },
+  failed: { label: 'فشل', tone: 'critical' },
+  refunded: { label: 'اترجع', tone: 'muted' },
+  partially_refunded: { label: 'اترجع جزء منه', tone: 'muted' },
+};
+
+export const INTERVAL: Record<'month' | 'year', { per: string; every: string }> = {
+  month: { per: 'شهر', every: 'شهريًا' },
+  year: { per: 'سنة', every: 'سنويًا' },
+};
+
+const CURRENCY: Record<string, string> = { EGP: 'ج.م', USD: '$', SAR: 'ر.س', AED: 'د.إ' };
+
+/** 299 EGP → "299 ج.م"; 25000.5 → "25,000.5". Latin digits, as in the rest of the dashboard. */
+export function formatMoney(amount: string | number, currency: string): string {
+  const n = Number(amount);
+  const num = Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(amount);
+  return `${num} ${CURRENCY[currency?.toUpperCase()] ?? currency}`;
+}
+
+/** An ISO date as a Cairo calendar day, "١ ديسمبر ٢٠٢٦" with Latin digits: "1 ديسمبر 2026". Invalid → "—". */
+export function formatDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Cairo' }).format(d);
+}
+
+const LIMITS: Record<string, (n: string) => string> = {
+  max_users: (n) => `حتى ${n} مستخدم`,
+  max_lead_sources: (n) => `حتى ${n} مصدر ليدز`,
+  max_calls_per_month: (n) => `${n} مكالمة في الشهر`,
+  max_contacts_per_month: (n) => `${n} عميل في الشهر`,
+};
+
+/** A plan's limits as short lines a customer understands; unknown keys are shown as they are. */
+export function featureLines(features: Record<string, unknown> | null | undefined): string[] {
+  if (!features) return [];
+  return Object.entries(features)
+    .filter(([, v]) => v !== null && v !== undefined && v !== false)
+    .map(([k, v]) => {
+      const n = typeof v === 'number' ? v.toLocaleString('en-US') : String(v);
+      if (v === -1 || v === 'unlimited') return `${LIMITS[k]?.('∞') ?? k} (من غير حد)`;
+      return LIMITS[k]?.(n) ?? (v === true ? k : `${k}: ${n}`);
+    });
+}
+
+/** The one line under the plan name: when it renews, ends or ended. */
+export function periodLine(s: SubscriptionStatus): string | null {
+  if (s.state === 'trial' && s.trial_ends_at) return `الفترة التجريبية بتخلص ${formatDate(s.trial_ends_at)}`;
+  if (s.state === 'past_due' && s.grace_until) return `آخر يوم في فترة السماح ${formatDate(s.grace_until)}`;
+  if (!s.current_period_end) return null;
+  if (s.state === 'active' || s.state === 'trial') {
+    return s.cancel_at_period_end ? `التجديد ملغي: الاشتراك هيقف ${formatDate(s.current_period_end)}` : `بيتجدد ${formatDate(s.current_period_end)}`;
+  }
+  if (s.state === 'expired' || s.state === 'cancelled') return `انتهى ${formatDate(s.current_period_end)}`;
+  return null;
+}
+
+/** The plan prices a company can pay for, cheapest first within each plan. */
+export function payablePrices(plan: Plan): PlanPrice[] {
+  return (plan.plan_prices ?? []).filter((p) => p.is_active).sort((a, b) => (a.interval === b.interval ? Number(a.amount) - Number(b.amount) : a.interval === 'month' ? -1 : 1));
+}

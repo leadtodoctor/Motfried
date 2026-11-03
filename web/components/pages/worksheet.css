@@ -1,0 +1,22 @@
+/* worksheet.css: متابعة العملاء (/worksheet). The original's table, toolbar, tabs and pager are reused, with the
+   leads page's head and filter row (leads.css). Tokens only (test/saas-css.test.ts). */
+
+/* The worksheet mirrors a 24-column Google sheet: it keeps its own sideways scroll (the original's rule). */
+#worksheet-table th, #worksheet-table td { white-space: nowrap; }
+/* The name stays in view while the other 23 columns scroll under it, so a row is never read without knowing whose
+   it is; it carries its own background because the cells scroll beneath it. */
+#worksheet-table .ws-name { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface-1); box-shadow: inset 1px 0 0 var(--gridline); min-width: 170px; }
+#worksheet-table th.ws-name { z-index: 2; background: var(--surface-2); box-shadow: inset 1px -1px 0 var(--gridline); }
+#worksheet-table tbody tr:nth-child(even) .ws-name { background: var(--surface-2); }
+#worksheet-table tbody tr:hover .ws-name { background: var(--surface-3); }
+#worksheet-table tbody tr.selected .ws-name { background: var(--brand-soft); }
+.ws-pick { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: inherit; margin: 0; }
+.ws-pick input { cursor: pointer; width: 15px; height: 15px; accent-color: var(--brand); flex: none; }
+#worksheet-table .ws-name .cell-sub { padding-inline-start: 23px; }
+#worksheet-table .ws-notes { white-space: normal; min-width: 160px; max-width: 320px; }
+#worksheet-table .ws-attempt { color: var(--text-secondary); font-size: 13px; }
+.ws-note { font-size: 13px; color: var(--text-secondary); margin: 0 0 12px; }
+
+@media (max-width: 560px) {
+  #worksheet-table .ws-name { min-width: 130px; max-width: 46vw; white-space: normal; }
+}

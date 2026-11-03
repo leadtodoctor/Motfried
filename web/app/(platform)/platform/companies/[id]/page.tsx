@@ -1,0 +1,175 @@
+import Link from 'next/link';
+import { CompanyStatusAction } from '../../../../../components/pages/CompanyStatusAction';
+import { EmptyState } from '../../../../../components/ui/EmptyState';
+import { formatDate, formatMoney, REQUEST_STATUS, type Plan } from '../../../../../lib/billing';
+import { COMPANY_STATUS, ROLE_NAMES, SUBSCRIPTION_STATUS, type PlatformCompany, type PlatformMember, type PlatformPaymentRequest, type PlatformSubscription } from '../../../../../lib/platform';
+import { serverGet } from '../../../../../lib/server-api';
+import type { IndustryTemplate } from '../../../../../lib/types';
+
+export const dynamic = 'force-dynamic';
+
+/** One company as the platform sees it: who works there, what it pays for, and its payment requests. */
+export default async function PlatformCompanyPage({ params }: { params: { id: string } }) {
+  const id = encodeURIComponent(params.id);
+  const [company, members, subs, requests, plans, industries] = await Promise.all([
+    serverGet<PlatformCompany>(`/companies/${id}`),
+    serverGet<PlatformMember[]>(`/company-memberships?company_id=${id}`),
+    serverGet<PlatformSubscription[]>(`/subscriptions?company_id=${id}`),
+    serverGet<PlatformPaymentRequest[]>(`/billing/manual-requests?company_id=${id}`),
+    serverGet<Plan[]>('/plans'),
+    serverGet<IndustryTemplate[]>('/industries'),
+  ]);
+  if (!company.ok) return <EmptyState title="الشركة" message={company.message} />;
+
+  const c = company.data;
+  const st = COMPANY_STATUS[c.status] ?? COMPANY_STATUS.pending;
+  const priceName = new Map((plans.ok ? plans.data : []).flatMap((p) => p.plan_prices.map((pp) => [pp.id, `${p.name} — ${formatMoney(pp.amount, pp.currency)}`] as const)));
+  const industry = (industries.ok ? industries.data : []).find((i) => i.key === c.industry)?.label ?? c.industry;
+  const people = (members.ok ? members.data : []).filter((m) => m.user);
+  const subscriptions = (subs.ok ? subs.data : []).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const reqs = (requests.ok ? requests.data : []).sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+  return (
+    <div className="platform">
+      <Link href="/platform/companies" className="link-btn back-link">
+        → كل الشركات
+      </Link>
+      <div className="card company-head">
+        <div>
+          <h3 className="company-title">{c.name}</h3>
+          <div className="cell-sub">
+            {industry}
+            {c.address ? ` · ${c.address}` : ''}
+          </div>
+          {(c.phone_whatsapp || c.phone_telephone) && (
+            <div className="cell-sub" dir="ltr" style={{ textAlign: 'end' }}>
+              {[c.phone_whatsapp, c.phone_telephone].filter(Boolean).join(' · ')}
+            </div>
+          )}
+          <div className="cell-sub">اتسجلت {formatDate(c.created_at)}</div>
+        </div>
+        <div className="company-head-side">
+          <span className={`badge tone-${st.tone}`}>{st.label}</span>
+          <CompanyStatusAction id={c.id} name={c.name} status={c.status} />
+        </div>
+      </div>
+
+      <section>
+        <h3>الاشتراكات</h3>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الباقة</th>
+                <th>الحالة</th>
+                <th>لحد</th>
+                <th>بدأ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {subscriptions.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="empty-row">
+                    الشركة مالهاش اشتراك
+                  </td>
+                </tr>
+              ) : (
+                subscriptions.map((s) => {
+                  const ss = SUBSCRIPTION_STATUS[s.status];
+                  return (
+                    <tr key={s.id}>
+                      <td>{priceName.get(s.plan_price_id) ?? '—'}</td>
+                      <td>{ss ? <span className={`badge tone-${ss.tone}`}>{ss.label}</span> : s.status}</td>
+                      <td>{formatDate(s.current_period_end)}{s.cancel_at_period_end ? ' (التجديد ملغي)' : ''}</td>
+                      <td>{formatDate(s.created_at)}</td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h3>الموظفين ({people.length})</h3>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الاسم</th>
+                <th>التليفون</th>
+                <th>الإيميل</th>
+                <th>الدور</th>
+              </tr>
+            </thead>
+            <tbody>
+              {people.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="empty-row">
+                    مفيش موظفين
+                  </td>
+                </tr>
+              ) : (
+                people.map((m) => (
+                  <tr key={m.id} className={m.status !== 'active' || m.user!.status === 'inactive' ? 'inactive-row' : undefined}>
+                    <td>{m.user!.name}</td>
+                    <td>{m.user!.phone ? <span dir="ltr">{m.user!.phone}</span> : '—'}</td>
+                    <td dir="ltr" style={{ textAlign: 'end' }}>
+                      {m.user!.email}
+                    </td>
+                    <td>{ROLE_NAMES[m.role] ?? m.role}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <div className="section-head">
+          <h3>طلبات الدفع</h3>
+          <Link href="/platform/payments" className="link-btn">
+            مراجعة المدفوعات
+          </Link>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>اتبعت</th>
+                <th>الباقة</th>
+                <th>رقم العملية</th>
+                <th>الحالة</th>
+                <th>ملاحظة المراجعة</th>
+              </tr>
+            </thead>
+            <tbody>
+              {reqs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="empty-row">
+                    مفيش طلبات دفع
+                  </td>
+                </tr>
+              ) : (
+                reqs.map((r) => {
+                  const rs = REQUEST_STATUS[r.status];
+                  return (
+                    <tr key={r.id}>
+                      <td>{formatDate(r.created_at)}</td>
+                      <td>{priceName.get(r.plan_price_id) ?? '—'}</td>
+                      <td dir="ltr">{r.reference}</td>
+                      <td>{rs ? <span className={`badge tone-${rs.tone}`}>{rs.label}</span> : r.status}</td>
+                      <td>{r.review_note || '—'}</td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

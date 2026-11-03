@@ -1,0 +1,117 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import * as ExcelJS from 'exceljs';
+import { DataSource, In } from 'typeorm';
+import { TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
+import { Service } from '../../domain/core/service.entity';
+import { Booking } from '../../domain/history/booking.entity';
+import { CallLogEntry } from '../../domain/history/call-log-entry.entity';
+import { CallResult } from '../../domain/history/call-result.entity';
+import { Company } from '../../modules/companies/entities/company.entity';
+import { effectiveProfile, Terms } from '../../modules/companies/industry/industries';
+import { LeadListQuery } from './dto/leads.dto';
+import { LeadsService } from './leads.service';
+import { buildWorksheet, exportColumns, MAX_WORKSHEET_ROWS, WorksheetBooking, WorksheetCall, WorksheetLead, WorksheetRow } from './worksheet';
+
+/** Lead ids per IN (...) list: a twenty-thousand-row sheet is read in slices, never one query per lead. */
+const CHUNK = 1000;
+
+/**
+ * Feeds the worksheet builder (worksheet.ts) from the database: the leads under the leads list's own filters and
+ * team scope, then their calls, dials and bookings in a few batched queries. The row count is checked before
+ * anything is built, because building is the whole cost the cap exists to avoid.
+ */
+@Injectable()
+export class WorksheetService {
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly leads: LeadsService,
+  ) {}
+
+  private async terms(companyId: string): Promise<Terms> {
+    const company = await this.dataSource.getRepository(Company).findOne({ where: { id: companyId } });
+    return effectiveProfile(company?.industry, company?.terms, company?.features).terms;
+  }
+
+  private chunks(ids: number[]) {
+    const out: number[][] = [];
+    for (let i = 0; i < ids.length; i += CHUNK) out.push(ids.slice(i, i + CHUNK));
+    return out;
+  }
+
+  async build(user: TenantPrincipal, f: LeadListQuery): Promise<{ rows: WorksheetRow[]; terms: Terms }> {
+    const companyId = tenantScope(user) as string;
+    const terms = await this.terms(companyId);
+    const total = await this.leads.filtered(user, f).getCount();
+    if (total > MAX_WORKSHEET_ROWS) {
+      throw new BadRequestException({
+        message: `الجدول أكبر من ${MAX_WORKSHEET_ROWS} صف - ضيّق الفلتر (${terms.unit}، ${terms.campaign}، أو فترة) وحاول تاني`,
+        code: 'WORKSHEET_TOO_BIG',
+        rows: total,
+      });
+    }
+
+    const leads: WorksheetLead[] = (
+      await this.leads
+        .filtered(user, f)
+        .leftJoin('l.owner', 'm')
+        .leftJoin('m.user', 'u')
+        .leftJoin(Service, 's', 's.id = l.service_id AND s.company_id = l.company_id')
+        .select([
+          'l.id AS id', 'l.name AS name', 'l.phone AS phone', 'l.whatsapp_phone AS whatsapp_phone', 'l.alt_name AS alt_name',
+          'l.alt_phone AS alt_phone', 'l.status AS status', 'l.notes AS notes', 'l.claimed_at AS claimed_at',
+          'l.first_claimed_at AS first_claimed_at', 'l.whatsapp_sent_at AS whatsapp_sent_at', 'l.whatsapp_count AS whatsapp_count',
+          'u.name AS rep_name', 'c.name AS campaign_name', 'd.name AS doctor_name', 's.name AS service_name',
+        ])
+        .orderBy('l.id', 'ASC')
+        .getRawMany()
+    ).map((r) => ({ ...r, id: Number(r.id) }));
+
+    const calls: WorksheetCall[] = [];
+    const bookings: WorksheetBooking[] = [];
+    const dials = new Map<number, number[]>();
+    for (const ids of this.chunks(leads.map((l) => l.id))) {
+      const callRows = await this.dataSource
+        .getRepository(CallResult)
+        .createQueryBuilder('cr')
+        .leftJoin('cr.user', 'm')
+        .leftJoin('m.user', 'u')
+        .where("cr.company_id = :company AND cr.lead_id IN (:...ids) AND cr.kind = 'lead'", { company: companyId, ids })
+        .select(['cr.lead_id AS lead_id', 'cr.created_at AS created_at', 'cr.outcome AS outcome', 'cr.direction AS direction', 'cr.duration_seconds AS duration_seconds', 'u.name AS caller_name'])
+        .orderBy('cr.lead_id', 'ASC')
+        .addOrderBy('cr.created_at', 'ASC')
+        .addOrderBy('cr.id', 'ASC')
+        .getRawMany();
+      for (const r of callRows) calls.push({ ...r, lead_id: Number(r.lead_id), duration_seconds: r.duration_seconds == null ? null : Number(r.duration_seconds) });
+
+      const bookingRows = await this.dataSource
+        .getRepository(Booking)
+        .createQueryBuilder('b')
+        .leftJoin(Service, 's', 's.id = b.service_id AND s.company_id = b.company_id')
+        .where('b.company_id = :company AND b.lead_id IN (:...ids)', { company: companyId, ids })
+        .select(['b.lead_id AS lead_id', 'b.status AS status', 'b.scheduled_for AS scheduled_for', 'b.notes AS notes', 'b.case_name AS case_name', 's.name AS service_name'])
+        .orderBy('b.lead_id', 'ASC')
+        .addOrderBy('b.id', 'ASC')
+        .getRawMany();
+      for (const r of bookingRows) bookings.push({ ...r, lead_id: Number(r.lead_id) });
+
+      const dialRows = await this.dataSource
+        .getRepository(CallLogEntry)
+        .find({ where: { company_id: companyId, lead_id: In(ids), direction: 'outbound' }, select: { lead_id: true, occurred_at: true } });
+      for (const d of dialRows) dials.set(Number(d.lead_id), [...(dials.get(Number(d.lead_id)) ?? []), Number(d.occurred_at)]);
+    }
+
+    return { rows: buildWorksheet(leads, calls, bookings, dials, terms), terms };
+  }
+
+  /** The same sheet as .xlsx, right-to-left, in the column order of the sheet it replaces. */
+  async export(user: TenantPrincipal, f: LeadListQuery): Promise<Buffer> {
+    const { rows, terms } = await this.build(user, f);
+    const columns = exportColumns(terms);
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('متابعة العملاء', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
+    ws.columns = columns.map(([header]) => ({ header, width: header === '#' ? 6 : header.startsWith('ملاحظات') ? 30 : 16 }));
+    ws.getRow(1).font = { bold: true };
+    rows.forEach((r, i) => ws.addRow(columns.map(([, read]) => read(r, i) ?? '')));
+    return Buffer.from(await wb.xlsx.writeBuffer());
+  }
+}

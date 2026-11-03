@@ -1,0 +1,41 @@
+/* roles.css: the roles and permissions page (/settings/roles). Tokens only (test/saas-css.test.ts). */
+
+.roles { max-width: 1040px; }
+.roles-layout { display: grid; grid-template-columns: minmax(220px, 280px) 1fr; gap: 16px; align-items: start; }
+
+.roles-list { padding: 6px; display: grid; gap: 2px; position: sticky; top: 76px; }
+.role-item {
+  display: grid; gap: 4px; width: 100%; text-align: start; border: 1px solid var(--surface-1); background: transparent;
+  border-radius: var(--radius-sm); padding: 10px 12px;
+}
+.role-item:hover { background: var(--surface-2); border-color: var(--surface-2); }
+.role-item.selected { background: var(--brand-soft); border-color: var(--brand); }
+.role-item-name { font-weight: 650; color: var(--text-primary); }
+.role-item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
+
+.role-editor { padding: 18px 20px; }
+.role-editor-head { padding-bottom: 14px; border-bottom: 1px solid var(--gridline); margin-bottom: 6px; }
+.role-editor-head h4 { margin: 0; font-size: 17px; }
+.role-notice { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: 13px; color: var(--text-secondary); }
+
+.perm-group { border: 0; margin: 0; padding: 14px 0 4px; min-width: 0; }
+.perm-group + .perm-group { border-top: 1px solid var(--gridline); }
+.perm-group legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 650; color: var(--text-secondary); }
+.perm-row { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; cursor: pointer; font-size: 14px; color: var(--text-primary); }
+.perm-row input { width: 18px; height: 18px; margin: 1px 0 0; flex-shrink: 0; accent-color: var(--brand); }
+.perm-row small { display: block; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.perm-row.locked { cursor: not-allowed; color: var(--text-muted); }
+.perm-group:disabled .perm-row { cursor: default; }
+
+.role-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--gridline); }
+.role-actions-spacer { flex: 1; }
+
+@media (max-width: 860px) {
+  .roles-layout { grid-template-columns: 1fr; }
+  .roles-list { position: static; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .role-editor { scroll-margin-top: 70px; }
+}
+@media (max-width: 560px) {
+  .role-actions > button { flex: 1; justify-content: center; }
+  .role-actions-spacer { display: none; }
+}

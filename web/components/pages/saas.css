@@ -1,0 +1,9 @@
+/* saas.css: pieces shared by the new SaaS pages (settings, billing, roles, teams…), from the tokens only.
+   test/saas-css.test.ts fails on a literal colour. Imported by each page that uses it. */
+
+/* Badges in the shared state colours (good / warning / critical / muted / brand). */
+.badge.tone-good { background: var(--good-soft); color: var(--good); }
+.badge.tone-warning { background: var(--warning-soft); color: var(--warning); }
+.badge.tone-critical { background: var(--critical-soft); color: var(--critical); }
+.badge.tone-muted { background: var(--surface-2); color: var(--text-muted); }
+.badge.tone-brand { background: var(--brand-soft); color: var(--brand-ink); }

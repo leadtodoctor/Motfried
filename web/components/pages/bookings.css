@@ -1,0 +1,44 @@
+/* bookings.css: الحجوزات والتذكيرات (/bookings). The original's table, bulk bar and badges are reused, with the
+   leads page's head (leads.css) and the worksheet's name picker (worksheet.css). Tokens only (test/saas-css.test.ts). */
+
+.bk-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); margin: 0; cursor: pointer; white-space: nowrap; }
+.bk-check input { accent-color: var(--brand); width: 15px; height: 15px; }
+.bk-ranges { gap: 10px 16px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; font-size: 13px; }
+.bk-ranges .spacer { flex: 1; }
+.bk-ranges select { max-width: 200px; min-width: 0; }
+/* A labelled pair of days. Disabled as a whole while a search or the worklist overrides it, so it is visibly off. */
+.bk-range { display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.bk-range legend { float: inline-start; padding: 0; margin-inline-end: 4px; font-weight: 650; color: var(--text-secondary); }
+.bk-range input { width: 9.5em; min-width: 0; }
+.bk-range:disabled { opacity: 0.5; }
+
+/* The name stays in view while the table scrolls sideways, as on the worksheet. */
+#bookings-table .bk-name { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface-1); box-shadow: inset 1px 0 0 var(--gridline); min-width: 180px; }
+#bookings-table th.bk-name { z-index: 2; background: var(--surface-2); box-shadow: inset 1px -1px 0 var(--gridline); }
+#bookings-table tbody tr:nth-child(even) .bk-name { background: var(--surface-2); }
+#bookings-table tbody tr:hover .bk-name { background: var(--surface-3); }
+#bookings-table tbody tr.selected .bk-name { background: var(--brand-soft); }
+#bookings-table .lead-note { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 280px; }
+#bookings-table .bk-name .cell-sub { padding-inline-start: 23px; }
+#bookings-table select { max-width: 170px; padding: 6px 8px; font-size: 13px; }
+.bk-rename { font-size: 11.5px; padding: 0; margin-inline-start: 23px; }
+.bk-actions { white-space: nowrap; }
+.bk-actions button + button, .bk-actions .badge { margin-inline-start: 6px; }
+
+.bk-reminder { font-weight: 600; }
+.bk-reminder.done { color: var(--good); }
+.bk-reminder.owed { color: var(--warning); }
+.bk-reminder.late, .bk-late { color: var(--critical); }
+.bk-reminder.muted { color: var(--text-muted); font-weight: 500; }
+
+/* A visit past the grace with no result from the clinic: the row is the alarm (the original's warn-row). */
+tbody tr.warn-row, tbody tr.warn-row:nth-child(even) { background: var(--warning-soft); }
+tbody tr.warn-row:hover { background: var(--warning-soft); }
+#bookings-table tbody tr.warn-row .bk-name { background: var(--warning-soft); }
+
+@media (max-width: 560px) {
+  .bk-range { flex-wrap: wrap; width: 100%; }
+  .bk-range input { flex: 1 1 8em; }
+  .bk-ranges select { flex: 1 1 100%; max-width: none; }
+  #bookings-table .bk-name { min-width: 140px; max-width: 48vw; }
+}

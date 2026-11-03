@@ -1,0 +1,27 @@
+import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
+import { Tenant } from '../../common/decorators/current-user.decorator';
+import { RequirePermission } from '../../common/decorators/require-permission.decorator';
+import { TenantApi } from '../../common/decorators/tenant-api.decorator';
+import { TenantPrincipal } from '../../common/tenant/tenant-scope';
+import { FollowupQuery, TransferDto } from './dto/followups.dto';
+import { FollowupsService } from './followups.service';
+
+/** The follow-ups board (the original's /admin/followups). Reading needs the dashboard; handing over needs leads.manage. */
+@Controller('followups')
+@TenantApi()
+export class FollowupsController {
+  constructor(private readonly followups: FollowupsService) {}
+
+  @Get()
+  @RequirePermission('dashboard.view')
+  list(@Query() q: FollowupQuery, @Tenant() user: TenantPrincipal) {
+    return this.followups.list(user, q);
+  }
+
+  @Post('transfer')
+  @HttpCode(200)
+  @RequirePermission('leads.manage')
+  transfer(@Body() dto: TransferDto, @Tenant() user: TenantPrincipal) {
+    return this.followups.transfer(user, dto);
+  }
+}

@@ -1,0 +1,33 @@
+/* leads.css: the leads page (/leads). The original's table, toolbar and tabs are reused; these rules only lay out
+   what the rebuilt page adds (filter row, counts on the status tabs, the form's two-column rows, the timeline).
+   Tokens only (test/saas-css.test.ts). */
+
+.leads-head { justify-content: space-between; margin-bottom: 12px; }
+.leads-tools { gap: 8px; }
+.leads-tools input[type="search"] { width: 240px; min-width: 0; }
+.leads-filters { gap: 8px; margin-bottom: 12px; }
+.leads-filters select { min-width: 0; max-width: 220px; }
+.leads-status { margin-bottom: 10px; }
+.tab-count { font-variant-numeric: tabular-nums; opacity: 0.75; margin-inline-start: 2px; }
+.lead-status { font-weight: 600; }
+.cell-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+/* On a narrow screen the table scrolls sideways inside its frame (as in the original) rather than squeezing the
+   name into one word per line; a long note stops at two lines (the full text is in the edit form). */
+#leads-table .lead-name-cell { min-width: 180px; }
+#leads-table .lead-note { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 320px; }
+table.is-loading tbody { opacity: 0.55; transition: opacity 120ms; }
+
+.lead-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.lead-form-more { display: inline-block; margin: -4px 0 12px; }
+
+.lead-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; max-height: 60vh; overflow-y: auto; }
+.lead-timeline li { display: grid; grid-template-columns: 120px 1fr; gap: 12px; padding: 9px 0; font-size: 14px; color: var(--text-primary); }
+.lead-timeline li + li { border-top: 1px solid var(--gridline); }
+.lead-timeline-at { color: var(--text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 560px) {
+  .leads-tools, .leads-tools input[type="search"] { width: 100%; }
+  .leads-filters select { flex: 1 1 140px; max-width: none; }
+  .lead-form-row { grid-template-columns: 1fr; }
+  .lead-timeline li { grid-template-columns: 1fr; gap: 2px; }
+}

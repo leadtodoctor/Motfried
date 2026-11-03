@@ -1,0 +1,325 @@
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { DataSource, EntityManager, In, SelectQueryBuilder } from 'typeorm';
+import { addDays, cairoDateTime, cairoDay, cairoWallStamp, toInstant } from '../../common/clock/cairo-clock';
+import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
+import { Campaign } from '../../domain/core/campaign.entity';
+import { Doctor } from '../../domain/core/doctor.entity';
+import { Lead } from '../../domain/core/lead.entity';
+import { Service } from '../../domain/core/service.entity';
+import { Booking } from '../../domain/history/booking.entity';
+import { CallLogEntry } from '../../domain/history/call-log-entry.entity';
+import { CallResult } from '../../domain/history/call-result.entity';
+import { LeadHandover } from '../../domain/history/lead-handover.entity';
+import { Reminder } from '../../domain/history/reminder.entity';
+import { CompanySetting } from '../../modules/company-settings/entities/company-setting.entity';
+import { CompanyMembership, MembershipStatus } from '../../modules/company-memberships/entities/company-membership.entity';
+import {
+  CALLS_PER_DAY, LIFECYCLE_STATUSES, nextAction, parseWeeklyOffDays, previousWorkingDay, summarizeAttempts, WEEKLY_OFF_KEY,
+} from '../../modules/mobile/lifecycle/lifecycle';
+import { FollowupKind, FollowupQuery, TransferDto } from './dto/followups.dto';
+
+/** Rows one tab answers at most. */
+export const FOLLOWUP_LIMIT = 500;
+/** A visit counts as gone by two hours after its slot (the original's VISIT_GRACE_MINUTES). */
+const VISIT_GRACE_MS = 120 * 60 * 1000;
+
+const wall = (v: unknown) => {
+  const at = toInstant(v as any);
+  return at ? cairoWallStamp(at).slice(0, 16) : null;
+};
+
+/** A lead with at least one 'lead' call since its current claim. */
+const WORKED_SINCE_CLAIM = "EXISTS (SELECT 1 FROM call_results cw WHERE cw.company_id = l.company_id AND cw.lead_id = l.id AND cw.kind = 'lead' AND cw.created_at >= l.claimed_at)";
+
+const SKIP_MESSAGES: Record<string, string> = {
+  missing: 'مش موجود أو مش في نطاقك',
+  already_owned: 'الموظف ده ماسكه أصلاً',
+  reminder_called: 'مكالمة التذكير دي اتعملت خلاص',
+  not_live: 'الحجز ده مبقاش قايم',
+  target_team: 'الموظف ده مش في نفس فريق الجهة',
+};
+
+interface Scope {
+  companyId: string;
+  all: boolean;
+  teamId: number | null;
+}
+
+/**
+ * The follow-ups board (the original's التذكيرات / GET /admin/followups): the four lists the rep's app shows -
+ * promised calls, bookings and their reminder calls, leads claimed before today and never called, and leads claimed
+ * on the last working day that were rung and still owe today's call - for every rep the caller can see, with a bulk
+ * hand-over. Each row belongs to its lead's unit; a team lead sees and moves only their own team's. Rows of reps
+ * who have left are not listed: nobody can chase them.
+ */
+@Injectable()
+export class FollowupsService {
+  constructor(private readonly dataSource: DataSource) {}
+
+  private scope(user: TenantPrincipal): Scope {
+    return { companyId: tenantScope(user) as string, all: hasPermission(user, 'scope.all_teams'), teamId: user.team_id ?? null };
+  }
+
+  /** The lead `l` with its campaign `c`, unit `d` and service `s`, inside the caller's team. */
+  private leadJoins<T>(qb: SelectQueryBuilder<T>, s: Scope, ownerColumn: string) {
+    qb.innerJoin(Campaign, 'c', 'c.id = l.campaign_id AND c.company_id = l.company_id')
+      .innerJoin(Doctor, 'd', 'd.id = c.doctor_id AND d.company_id = l.company_id')
+      .leftJoin(Service, 's', 's.id = l.service_id AND s.company_id = l.company_id')
+      .innerJoin(CompanyMembership, 'm', `m.company_id = l.company_id AND m.user_id = ${ownerColumn} AND m.status = :active`, { active: MembershipStatus.ACTIVE })
+      .innerJoin('m.user', 'u')
+      .andWhere('l.company_id = :company', { company: s.companyId });
+    if (!s.all) qb.andWhere(s.teamId === null ? '1 = 0' : 'd.team_id = :team', { team: s.teamId });
+    return qb;
+  }
+
+  private static readonly LEAD_FIELDS = [
+    'l.id AS lead_id', 'l.name AS lead_name', 'l.phone AS lead_phone', 'l.alt_name AS alt_name', 'l.alt_phone AS alt_phone', 'l.notes AS notes',
+    'l.status AS status', 'l.claimed_at AS claimed_at', 'l.first_claimed_at AS first_claimed_at', 'l.whatsapp_sent_at AS whatsapp_sent_at',
+    'd.name AS doctor_name', 'd.team_id AS team_id', 's.name AS service_name', 'u.name AS rep_name',
+  ];
+
+  private async offDays(companyId: string) {
+    const row = await this.dataSource.getRepository(CompanySetting).findOne({ where: { company_id: companyId, key: WEEKLY_OFF_KEY } });
+    return parseWeeklyOffDays(row?.value);
+  }
+
+  async list(user: TenantPrincipal, f: FollowupQuery) {
+    const s = this.scope(user);
+    const now = new Date();
+    const today = cairoDay(now);
+    let rows: any[];
+
+    if (f.kind === 'scheduled') {
+      const qb = this.dataSource
+        .getRepository(Reminder)
+        .createQueryBuilder('r')
+        .innerJoin(Lead, 'l', 'l.id = r.lead_id AND l.company_id = r.company_id')
+        .where('r.company_id = :company', { company: s.companyId });
+      this.leadJoins(qb, s, 'r.user_id');
+      if (f.from) qb.andWhere('r.remind_at >= :from', { from: cairoDateTime(f.from) });
+      if (f.to) qb.andWhere('r.remind_at < :to', { to: cairoDateTime(addDays(f.to, 1)) });
+      if (f.owner) qb.andWhere('r.user_id = :owner', { owner: f.owner });
+      rows = await qb
+        .select([
+          ...FollowupsService.LEAD_FIELDS, 'r.id AS id', 'r.user_id AS rep_id', 'r.remind_at AS at', 'r.reason AS reason',
+          // the name the lead's latest booking was made under: the next-day call after a missed visit names it
+          "(SELECT COALESCE(NULLIF(TRIM(b.case_name), ''), l.name) FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id ORDER BY b.scheduled_for DESC, b.id DESC LIMIT 1) AS case_name",
+        ])
+        .orderBy('r.remind_at', 'ASC')
+        .addOrderBy('r.id', 'ASC')
+        .limit(FOLLOWUP_LIMIT)
+        .getRawMany();
+      const nowMs = now.getTime();
+      return {
+        kind: f.kind,
+        items: rows.map((r) => ({ ...this.common(r), id: Number(r.id), at: wall(r.at), reason: r.reason, case_name: r.case_name, overdue: (toInstant(r.at)?.getTime() ?? 0) < nowMs })),
+      };
+    }
+
+    if (f.kind === 'bookings') {
+      const qb = this.dataSource
+        .getRepository(Booking)
+        .createQueryBuilder('b')
+        .innerJoin(Lead, 'l', 'l.id = b.lead_id AND l.company_id = b.company_id')
+        .where("b.company_id = :company AND b.status = 'scheduled'", { company: s.companyId });
+      this.leadJoins(qb, s, 'b.reminder_owner_user_id');
+      if (f.from) qb.andWhere('b.scheduled_for >= :from', { from: cairoDateTime(f.from) });
+      if (f.to) qb.andWhere('b.scheduled_for < :to', { to: cairoDateTime(addDays(f.to, 1)) });
+      if (f.owner) qb.andWhere('b.reminder_owner_user_id = :owner', { owner: f.owner });
+      // a day's work reads in visit order; everything at once is a lookup, newest booking first
+      if (f.from || f.to) qb.orderBy('b.scheduled_for', 'ASC').addOrderBy('b.id', 'ASC');
+      else qb.orderBy('b.created_at', 'DESC').addOrderBy('b.id', 'DESC');
+      rows = await qb
+        .select([
+          ...FollowupsService.LEAD_FIELDS, 'b.id AS id', 'b.reminder_owner_user_id AS rep_id', 'b.scheduled_for AS at', 'b.case_name AS case_name',
+          'b.notes AS booking_notes', 'b.reminder_call_at AS reminder_call_at', 'b.reminder_outcome AS reminder_outcome',
+          'b.reminder_message_at AS reminder_message_at', 'b.reminder_no_answer_count AS no_answer_count',
+        ])
+        .limit(FOLLOWUP_LIMIT)
+        .getRawMany();
+      const nowWall = cairoWallStamp(now).slice(0, 16);
+      const passedBefore = now.getTime() - VISIT_GRACE_MS;
+      return {
+        kind: f.kind,
+        items: rows.map((r) => {
+          const at = wall(r.at);
+          const due = at ? `${addDays(at.slice(0, 10), -1)} ${at.slice(11)}` : null;
+          const visitPassed = (toInstant(r.at)?.getTime() ?? 0) < passedBefore;
+          const owed = !r.reminder_call_at || r.reminder_outcome === 'reminder_no_answer';
+          return {
+            ...this.common(r),
+            id: Number(r.id),
+            at,
+            case_name: r.case_name,
+            booking_notes: r.booking_notes,
+            reminder_call_at: wall(r.reminder_call_at),
+            reminder_outcome: r.reminder_outcome,
+            reminder_message_at: wall(r.reminder_message_at),
+            no_answer_count: Number(r.no_answer_count) || 0,
+            reminder_due_at: due,
+            reminder_late: !visitPassed && owed && !!due && due < nowWall,
+            visit_passed: visitPassed,
+          };
+        }),
+      };
+    }
+
+    // untouched / second_day: states, not appointments, so no date range applies
+    const qb = this.dataSource.getRepository(Lead).createQueryBuilder('l').where('l.status IN (:...live)', { live: LIFECYCLE_STATUSES });
+    this.leadJoins(qb, s, 'l.owner_user_id');
+    qb.andWhere('l.owner_user_id IS NOT NULL AND l.claimed_at IS NOT NULL');
+    if (f.kind === 'untouched') {
+      // claimed on a Cairo day before today and never rung since
+      qb.andWhere('l.claimed_at < :todayStart', { todayStart: cairoDateTime(today) }).andWhere(`NOT ${WORKED_SINCE_CLAIM}`);
+    } else {
+      // claimed on the last working day, rung at least once, no WhatsApp yet, and today's calls not used up
+      const yesterday = previousWorkingDay(today, await this.offDays(s.companyId));
+      qb.andWhere('l.whatsapp_sent_at IS NULL')
+        .andWhere('l.claimed_at >= :yStart AND l.claimed_at < :yEnd', { yStart: cairoDateTime(yesterday), yEnd: cairoDateTime(addDays(yesterday, 1)) })
+        .andWhere(WORKED_SINCE_CLAIM)
+        .andWhere(
+          "(SELECT COUNT(*) FROM call_results ct WHERE ct.company_id = l.company_id AND ct.lead_id = l.id AND ct.kind = 'lead' AND ct.created_at >= :todayStart AND ct.created_at < :tomorrowStart) < :perDay",
+          { todayStart: cairoDateTime(today), tomorrowStart: cairoDateTime(addDays(today, 1)), perDay: CALLS_PER_DAY },
+        );
+    }
+    if (f.owner) qb.andWhere('l.owner_user_id = :owner', { owner: f.owner });
+    rows = await qb
+      .select([...FollowupsService.LEAD_FIELDS, 'l.id AS id', 'l.owner_user_id AS rep_id', 'l.claimed_at AS at'])
+      .orderBy('l.claimed_at', 'ASC')
+      .addOrderBy('l.id', 'ASC')
+      .limit(FOLLOWUP_LIMIT)
+      .getRawMany();
+    const next = await this.nextActions(s, rows, now);
+    return { kind: f.kind, items: rows.map((r) => ({ ...this.common(r), id: Number(r.id), at: wall(r.at), next_action: next.get(Number(r.lead_id)) ?? null })) };
+  }
+
+  private common(r: any) {
+    return {
+      lead_id: Number(r.lead_id),
+      lead_name: r.lead_name,
+      lead_phone: r.lead_phone,
+      alt_name: r.alt_name,
+      alt_phone: r.alt_phone,
+      notes: r.notes,
+      status: r.status,
+      doctor_name: r.doctor_name,
+      service_name: r.service_name,
+      team_id: r.team_id == null ? null : Number(r.team_id),
+      rep_id: r.rep_id,
+      rep_name: r.rep_name,
+    };
+  }
+
+  /** "What now" for each lead, counted the way the rep's app counts it (outcomes and dials, per Cairo day, since the first claim). */
+  private async nextActions(s: Scope, rows: any[], now: Date) {
+    const out = new Map<number, string | null>();
+    if (!rows.length) return out;
+    const ids = rows.map((r) => Number(r.lead_id));
+    const results = await this.dataSource.getRepository(CallResult).find({ where: { company_id: s.companyId, lead_id: In(ids), kind: 'lead' }, select: { lead_id: true, created_at: true } });
+    const dials = await this.dataSource.getRepository(CallLogEntry).find({ where: { company_id: s.companyId, lead_id: In(ids), direction: 'outbound' }, select: { lead_id: true, occurred_at: true } });
+    for (const r of rows) {
+      const id = Number(r.lead_id);
+      const tries = summarizeAttempts(
+        {
+          results: results.filter((x) => Number(x.lead_id) === id).map((x) => ({ at: x.created_at, kind: 'lead' })),
+          dials: dials.filter((x) => Number(x.lead_id) === id).map((x) => Number(x.occurred_at)),
+          firstClaimedAt: r.first_claimed_at,
+        },
+        now,
+      );
+      out.set(id, nextAction({ createdAt: r.claimed_at, status: r.status, whatsappSentAt: r.whatsapp_sent_at, attemptsToday: tries.today, attemptDays: tries.days, now })?.label ?? null);
+    }
+    return out;
+  }
+
+  /** A lead and everything trailing it (its promised calls, its owed booking reminder calls) to another rep, as a fresh claim. */
+  private async handOver(em: EntityManager, s: Scope, leadId: number, fromUserId: string | null, toUserId: string, now: Date) {
+    // the first claim is kept before claimed_at moves (MySQL applies SET left to right, so one statement would read the new value)
+    await em
+      .getRepository(Lead)
+      .createQueryBuilder()
+      .update()
+      .set({ first_claimed_at: () => 'COALESCE(first_claimed_at, claimed_at, :now)' } as any)
+      .where('company_id = :c AND id = :id', { c: s.companyId, id: leadId, now })
+      .execute();
+    await em.getRepository(Lead).update({ company_id: s.companyId, id: leadId }, { owner_user_id: toUserId, claimed_at: now });
+    await em.getRepository(LeadHandover).insert({ company_id: s.companyId, lead_id: leadId, from_user_id: fromUserId, to_user_id: toUserId, reason: 'redistributed', attempts: 0 });
+    const moved = fromUserId ? (await em.getRepository(Reminder).update({ company_id: s.companyId, lead_id: leadId, user_id: fromUserId }, { user_id: toUserId })).affected ?? 0 : 0;
+    await em
+      .getRepository(Booking)
+      .createQueryBuilder()
+      .update()
+      .set({ reminder_owner_user_id: toUserId })
+      .where("company_id = :c AND lead_id = :id AND status = 'scheduled' AND reminder_call_at IS NULL", { c: s.companyId, id: leadId })
+      .execute();
+    return moved;
+  }
+
+  /**
+   * Hands selected rows of one tab to one rep. A promised call moves with its lead (only the lead's holder can record
+   * the outcome); a booking moves only its reminder call (the lead stays with the rep the month's share is measured
+   * against); an untouched or second-day lead moves itself. What stays is named, with the reason.
+   */
+  async transfer(user: TenantPrincipal, dto: TransferDto) {
+    const s = this.scope(user);
+    const target = await this.dataSource.getRepository(CompanyMembership).findOne({ where: { company_id: s.companyId, user_id: dto.user_id }, relations: ['user'] });
+    if (!target || target.status !== MembershipStatus.ACTIVE || (target.user && target.user.status !== 'active' && target.user.status !== 'pending')) {
+      throw new BadRequestException({ message: 'لازم تحدد موظف موجود', code: 'OWNER_NOT_FOUND' });
+    }
+    if (!s.all && target.team_id !== null && target.team_id !== s.teamId) throw new ForbiddenException({ message: 'الموظف ده مش في فريقك', code: 'OTHER_TEAM' });
+
+    const ids = [...new Set(dto.ids)];
+    const kind: FollowupKind = dto.kind;
+    const base = (qb: SelectQueryBuilder<any>) => {
+      qb.innerJoin(Campaign, 'c', 'c.id = l.campaign_id AND c.company_id = l.company_id')
+        .innerJoin(Doctor, 'd', 'd.id = c.doctor_id AND d.company_id = l.company_id')
+        .andWhere('l.company_id = :company', { company: s.companyId });
+      if (!s.all) qb.andWhere(s.teamId === null ? '1 = 0' : 'd.team_id = :team', { team: s.teamId });
+      return qb;
+    };
+    let rows: { id: number; owner: string | null; lead_id: number; team_id: number | null; called: boolean; live: boolean }[];
+    if (kind === 'scheduled') {
+      const qb = this.dataSource.getRepository(Reminder).createQueryBuilder('r').innerJoin(Lead, 'l', 'l.id = r.lead_id AND l.company_id = r.company_id').where('r.id IN (:...ids)', { ids });
+      rows = (await base(qb).select(['r.id AS id', 'r.user_id AS owner', 'r.lead_id AS lead_id', 'd.team_id AS team_id']).getRawMany()).map((r) => ({ ...r, called: false, live: true }));
+    } else if (kind === 'bookings') {
+      const qb = this.dataSource.getRepository(Booking).createQueryBuilder('b').innerJoin(Lead, 'l', 'l.id = b.lead_id AND l.company_id = b.company_id').where('b.id IN (:...ids)', { ids });
+      rows = (await base(qb).select(['b.id AS id', 'b.reminder_owner_user_id AS owner', 'b.lead_id AS lead_id', 'd.team_id AS team_id', 'b.reminder_call_at AS called', 'b.status AS status']).getRawMany()).map((r) => ({
+        ...r,
+        called: !!r.called,
+        live: r.status === 'scheduled',
+      }));
+    } else {
+      const qb = this.dataSource.getRepository(Lead).createQueryBuilder('l').where('l.id IN (:...ids)', { ids });
+      rows = (await base(qb).select(['l.id AS id', 'l.owner_user_id AS owner', 'l.id AS lead_id', 'd.team_id AS team_id']).getRawMany()).map((r) => ({ ...r, called: false, live: true }));
+    }
+
+    const byId = new Map(rows.map((r) => [Number(r.id), { ...r, id: Number(r.id), lead_id: Number(r.lead_id), team_id: r.team_id == null ? null : Number(r.team_id) }]));
+    const skipped: { id: number; reason: string; message: string }[] = [];
+    const eligible: typeof rows = [];
+    const skip = (id: number, reason: string) => skipped.push({ id, reason, message: SKIP_MESSAGES[reason] });
+    for (const id of ids) {
+      const row = byId.get(id);
+      if (!row) skip(id, 'missing');
+      else if (!row.live) skip(id, 'not_live');
+      else if (row.called) skip(id, 'reminder_called');
+      else if (row.owner === target.user_id) skip(id, 'already_owned');
+      else if (row.team_id !== null && target.team_id !== null && target.team_id !== row.team_id) skip(id, 'target_team');
+      else eligible.push(row);
+    }
+
+    let movedReminders = 0;
+    if (eligible.length) {
+      const now = new Date();
+      await this.dataSource.transaction(async (em) => {
+        if (kind === 'bookings') {
+          await em.getRepository(Booking).update({ company_id: s.companyId, id: In(eligible.map((r) => r.id)) }, { reminder_owner_user_id: target.user_id });
+          return;
+        }
+        // a lead named twice (two promises on one lead) moves once
+        const leads = new Map(eligible.map((r) => [r.lead_id, r.owner]));
+        for (const [leadId, from] of leads) movedReminders += await this.handOver(em, s, leadId, from, target.user_id, now);
+      });
+    }
+    return { kind, to_name: target.user?.name ?? null, moved_count: eligible.length, skipped, moved_reminder_count: movedReminders };
+  }
+}

@@ -1,0 +1,45 @@
+/* billing.css: the subscription and payments page (/billing), a new SaaS page with no original to copy.
+   Tokens only (styles/tokens.css), like settings.css: test/saas-css.test.ts fails on a literal colour. */
+
+.billing { max-width: 960px; }
+
+.billing-muted { font-size: 13px; color: var(--text-secondary); }
+
+/* The subscription card: an accent on the inline-start edge in the state's colour. */
+.billing-status { padding: 18px 20px; border-inline-start: 4px solid var(--gridline); }
+.billing-status.edge-good { border-inline-start-color: var(--good); }
+.billing-status.edge-warning { border-inline-start-color: var(--warning); }
+.billing-status.edge-critical { border-inline-start-color: var(--critical); }
+.billing-status.edge-brand { border-inline-start-color: var(--brand); }
+.billing-status-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.billing-plan-name { font-size: 18px; font-weight: 650; color: var(--text-primary); }
+.billing-state-text { margin: 12px 0 0; font-size: 14px; color: var(--text-primary); }
+.billing-period { margin: 6px 0 0; font-size: 13px; color: var(--text-secondary); }
+.billing-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.billing-actions:empty { display: none; }
+
+/* How to pay. */
+.billing-method { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; margin-bottom: 14px; }
+.billing-address { font-size: 16px; font-weight: 650; color: var(--text-primary); margin: 2px 0; word-break: break-all; }
+.billing-support { font-size: 13px; font-weight: 600; color: var(--brand); text-decoration: none; }
+.billing-support:hover { text-decoration: underline; }
+
+/* Plans: as many columns as fit, one on a phone. */
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.plan-card { display: flex; flex-direction: column; gap: 10px; padding: 18px; }
+.plan-card.current { border-color: var(--brand); box-shadow: var(--shadow-md); }
+.plan-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.plan-card-head strong { font-size: 16px; }
+.plan-card p { margin: 0; }
+.plan-features { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13.5px; color: var(--text-primary); }
+.plan-features li { padding-inline-start: 18px; position: relative; }
+.plan-features li::before { content: '✓'; position: absolute; inset-inline-start: 0; color: var(--good); font-weight: 700; }
+.plan-prices { margin-top: auto; display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--gridline); }
+.plan-price { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.plan-amount { font-size: 18px; font-weight: 700; color: var(--text-primary); }
+
+@media (max-width: 560px) {
+  .billing-status-head { flex-direction: column-reverse; }
+  .billing-method button, .billing-actions > * { flex: 1; justify-content: center; }
+  .plan-price button { min-width: 96px; justify-content: center; }
+}
