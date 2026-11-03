@@ -2,7 +2,7 @@
  * Unit Tests - Logging Interceptor
  */
 
-import { ExecutionContext, StreamableFile } from '@nestjs/common';
+import { Logger, StreamableFile } from '@nestjs/common';
 import { LoggingInterceptor } from './logging.interceptor';
 import { firstValueFrom, of } from 'rxjs';
 import { tap } from 'rxjs/operators';
@@ -18,7 +18,7 @@ describe('LoggingInterceptor', () => {
     expect(interceptor).toBeDefined();
   });
 
-  it('should intercept and log requests', () => {
+  it('should intercept and log requests', async () => {
     const context = {
       switchToHttp: () => ({
         getRequest: () => ({
@@ -26,6 +26,7 @@ describe('LoggingInterceptor', () => {
           url: '/api/test',
           ip: '127.0.0.1',
         }),
+        getResponse: () => ({ statusCode: 200 }),
       }),
     } as any;
 
@@ -33,13 +34,15 @@ describe('LoggingInterceptor', () => {
       handle: () => of({ message: 'success' }),
     } as any;
 
-    const spy = jest.spyOn(console, 'log').mockImplementation(() => {});
+    const spy = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
 
-    interceptor.intercept(context, call).subscribe(() => {
-      expect(spy).toHaveBeenCalled();
-    });
-
-    spy.mockRestore();
+    try {
+      expect(await firstValueFrom(interceptor.intercept(context, call))).toEqual({ message: 'success' });
+      expect(spy).toHaveBeenCalledWith('[GET] /api/test - IP: 127.0.0.1');
+      expect(spy).toHaveBeenCalledWith(expect.stringMatching(/^\[GET\] \/api\/test - 200 - \d+ms$/));
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
