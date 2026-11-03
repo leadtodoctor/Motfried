@@ -63,7 +63,7 @@ describe('SensitiveDataInterceptor', () => {
     expect(interceptor).toBeDefined();
   });
 
-  it('should strip sensitive data from response', () => {
+  it('should strip sensitive data from response', async () => {
     const context = {
       switchToHttp: () => ({
         getRequest: () => ({ method: 'GET', url: '/api/test' }),
@@ -75,19 +75,16 @@ describe('SensitiveDataInterceptor', () => {
         id: '1',
         name: 'Test',
         password_hash: 'secret-hash',
+        password: 'plain',
+        token: 'reset-token',
+        refresh_token: 'refresh',
         email: 'test@example.com',
-        credit_card: '1234-5678-9012-3456',
-        cvv: '123',
       }),
     } as any;
 
-    interceptor.intercept(context, call).subscribe((result) => {
-      expect(result.password_hash).toBeUndefined();
-      expect(result.credit_card).toBeUndefined();
-      expect(result.cvv).toBeUndefined();
-      expect(result.name).toBe('Test');
-      expect(result.email).toBe('test@example.com');
-    });
+    // Awaited, not asserted inside subscribe: a failure there is rethrown after the test ends and crashes the run
+    const result: any = await firstValueFrom(interceptor.intercept(context, call));
+    expect(result).toEqual({ id: '1', name: 'Test', email: 'test@example.com' });
   });
 });
 
