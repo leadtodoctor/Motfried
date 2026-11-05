@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { toCanonicalPhone } from '../common/phone/phone';
+import { SYSTEM_ROLE_KEYS } from '../modules/rbac/permissions.catalogue';
 
 /** Minimal shape of a mysql2/promise connection, so tests and the CLI can both supply one. */
 export interface Conn {
@@ -50,7 +51,8 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
   if (!company) throw new Error(`Company ${o.companyId} does not exist. Create it first (platform admin), then import into it.`);
   const [{ n: existingLeads }] = await q('SELECT COUNT(*) AS n FROM leads WHERE company_id = ?', [o.companyId]);
   if (Number(existingLeads) > 0) throw new Error('This company already has leads. Import only into an empty company (no partial re-imports).');
-  const roles = (await q('SELECT `key` FROM roles WHERE company_id = ?', [o.companyId])).map((r: any) => r.key);
+  // system roles exist as code defaults (a company only has rows for its own custom roles / overrides)
+  const roles = [...SYSTEM_ROLE_KEYS, ...(await q('SELECT `key` FROM roles WHERE company_id = ?', [o.companyId])).map((r: any) => r.key)];
 
   await c.beginTransaction();
   try {
@@ -70,6 +72,7 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
     let ownerEmailUsed = false;
     for (const u of T('users')) {
       const role = ROLE_MAP[u.role] ?? 'sales';
+      if (!ROLE_MAP[u.role]) warnings.push(`User "${u.name}" had the old role "${u.role}", which has no equivalent: imported as "sales" (least access). Change it from the accounts page if needed.`);
       if (!roles.includes(role)) throw new Error(`The company has no "${role}" role. Was it created through the normal flow?`);
       const key = toCanonicalPhone(u.phone);
       let email = `${key ?? 'user' + u.id}@import.invalid`;

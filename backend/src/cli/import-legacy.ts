@@ -23,6 +23,12 @@ async function main() {
   const conn = await mysql.createConnection({ host: cfg.host, port: cfg.port, user: cfg.username, password: cfg.password, database: cfg.database, timezone: 'Z', charset: 'utf8mb4' });
   try {
     const rep = await importLegacy(conn as any, dump, { companyId, ownerEmail: arg('owner-email'), dryRun: process.argv.includes('--dry-run'), log: console.log });
+    if (!process.argv.includes('--dry-run')) {
+      await conn.query(
+        "UPDATE companies SET owner_user_id = (SELECT user_id FROM company_memberships WHERE company_id = ? AND role = 'owner' ORDER BY created_at LIMIT 1) WHERE id = ? AND owner_user_id IS NULL",
+        [companyId, companyId],
+      );
+    }
     console.log('\nImported:', rep.counts);
     if (Object.keys(rep.skipped).length) console.log('Skipped:', rep.skipped);
     rep.warnings.forEach((w) => console.log('Note:', w));

@@ -21,6 +21,7 @@
     "typeorm": "typeorm-ts-node-commonjs -d src/data-source.ts",
     "legacy:export": "node tools/export-legacy.js",
     "legacy:import": "ts-node src/cli/import-legacy.ts",
+    "legacy:founding": "ts-node src/cli/create-founding-company.ts",
     "migration:generate": "npm run typeorm -- migration:generate",
     "migration:run": "npm run typeorm -- migration:run",
     "migration:revert": "npm run typeorm -- migration:revert"
