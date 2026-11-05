@@ -3,32 +3,32 @@
    fails if a declaration here is not the original's, apart from the justified allowlist in that test. */
 
 /* ---------------------------------------------------------------- Controls */
-button {
-  font-family: inherit; font-size: 14px; font-weight: 500;
-  border-radius: var(--radius-sm); border: 1px solid var(--border);
-  background: var(--surface-1); color: var(--text-primary);
-  padding: 8px 14px; cursor: pointer;
-  display: inline-flex; align-items: center; gap: 6px;
-  transition: background 140ms cubic-bezier(0.2, 0, 0, 1), border-color 140ms, color 140ms;
+button, .btn {
+  font-family: inherit; font-size: 12px; font-weight: 600; line-height: 16px;
+  border-radius: var(--radius-sm); border: none;
+  background: var(--surface-3); color: var(--text-primary);
+  height: 32px; padding: 0 14px; cursor: pointer; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-shadow: var(--shadow-sm);
+  transition: background 140ms, opacity 140ms;
 }
-button:hover { background: var(--surface-2); border-color: var(--text-muted); }
-button:active { background: var(--surface-3); }
-button.primary { background: var(--brand); color: #fff; border-color: transparent; }
-button.primary:hover { background: var(--brand-hover); }
+button:hover, .btn:hover { background: var(--surface-4); }
+button:active { opacity: 0.85; }
+button.primary, .btn.primary { background: var(--brand); color: var(--brand-on); }
+button.primary:hover, .btn.primary:hover { background: var(--brand-hover); }
 button.danger { color: var(--critical); }
-button.danger:hover { background: var(--critical-soft); border-color: var(--critical); }
+button.danger:hover { background: var(--critical-soft); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
-button.icon-only { padding: 7px; }
+button.icon-only { padding: 0; width: 32px; }
 
 select, input[type="text"], input[type="search"], input[type="tel"], input[type="password"], input[type="date"], input[type="datetime-local"], textarea {
-  font-family: inherit; font-size: 14px;
-  border-radius: var(--radius-sm); border: 1px solid var(--gridline);
-  background: var(--surface-1); color: var(--text-primary);
-  padding: 8px 12px;
+  font-family: inherit; font-size: 13px;
+  border-radius: var(--radius-sm); border: none;
+  background: var(--surface-2); color: var(--text-primary);
+  min-height: 32px; padding: 6px 10px;
   transition: border-color 140ms;
 }
 select { cursor: pointer; }
-select:hover, input:hover, textarea:hover { border-color: var(--text-muted); }
+input:focus, select:focus, textarea:focus { outline: none; box-shadow: 0 0 0 1px var(--brand); }
 input::placeholder, textarea::placeholder { color: var(--text-muted); }
 input:disabled, select:disabled, textarea:disabled { opacity: 0.55; cursor: not-allowed; }
 
@@ -43,13 +43,13 @@ input:disabled, select:disabled, textarea:disabled { opacity: 0.55; cursor: not-
 
 .field { text-align: start; margin-bottom: 14px; }
 .field label { display: block; font-size: 13px; color: var(--text-secondary); margin-bottom: 6px; }
-.field input, .field select, .field textarea { width: 100%; padding: 10px 12px; font-size: 15px; }
+.field input, .field select, .field textarea { width: 100%; padding: 8px 10px; font-size: 13px; }
 .error { color: var(--critical); font-size: 13px; margin: 8px 0 0; min-height: 16px; }
 
 /* ---------------------------------------------------------------- Blocks */
 section { margin-top: 22px; }
 section:first-child { margin-top: 0; }
-section h3 { font-size: 15px; color: var(--text-primary); margin: 0 0 12px; font-weight: 650; }
+section h3 { font-size: 14px; color: var(--text-primary); margin: 0 0 12px; font-weight: 650; }
 .section-head {
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px; flex-wrap: wrap; margin-bottom: 12px;
@@ -58,21 +58,21 @@ section h3 { font-size: 15px; color: var(--text-primary); margin: 0 0 12px; font
 .hint { font-size: 13px; color: var(--text-secondary); margin: 0 0 12px; }
 
 .card {
-  background: var(--surface-1); border: 1px solid var(--gridline);
-  border-radius: var(--radius); box-shadow: var(--shadow-sm);
+  background: var(--surface-1); border-radius: var(--radius); box-shadow: var(--shadow-sm);
 }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
 
 .tile {
-  background: var(--surface-1); border: 1px solid var(--gridline);
-  border-radius: var(--radius); padding: 16px 18px;
+  background: var(--surface-1); border-radius: var(--radius); padding: 16px;
   position: relative; overflow: hidden; box-shadow: var(--shadow-sm);
+  display: flex; flex-direction: column; gap: 6px; transition: background 140ms;
 }
-.tile .value { font-size: 26px; font-weight: 680; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-.tile .label { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+.tile:hover { background: var(--surface-2); }
+.tile .value { font-family: var(--font-mono); font-size: 28px; line-height: 34px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.tile .label { font-size: 12px; font-weight: 500; color: var(--text-secondary); }
 .tile .pct { font-size: 12px; color: var(--text-muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
-.tile .bar { position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 3px; }
+.tile .bar { position: absolute; inset-inline: 0; bottom: 0; height: 3px; width: auto; opacity: 0.85; }
 /* A tile that opens onto who did how many, for which doctor. */
 .tile.clickable { cursor: pointer; transition: border-color .15s, transform .15s; }
 .tile.clickable:hover { border-color: var(--brand); }
@@ -84,16 +84,16 @@ section h3 { font-size: 15px; color: var(--text-primary); margin: 0 0 12px; font
    the rows under a header that stays put. */
 .table-wrap {
   overflow: auto; max-height: min(78vh, 900px);
-  border-radius: var(--radius); border: 1px solid var(--gridline); box-shadow: var(--shadow-sm);
+  border-radius: var(--radius); box-shadow: var(--shadow-sm);
   background: var(--surface-1);
 }
 .table-wrap th { z-index: 1; }
-table { width: 100%; border-collapse: collapse; background: var(--surface-1); }
+table { width: 100%; border-collapse: collapse; background: transparent; }
 .table-wrap table { border: none; }
 /* Cells wrap rather than stretch the table: a page is read top to bottom, and a table
    that needs a sideways scroll to reach its buttons is a table nobody reads (the owner,
    2026-09-15). Numbers, phones and dates stay on one line; words break where they can. */
-th, td { padding: 10px 12px; text-align: start; font-size: 14px; border-bottom: 1px solid var(--gridline); white-space: normal; vertical-align: middle; }
+th, td { padding: 9px 12px; text-align: start; font-size: 13px; border-bottom: 1px solid var(--gridline); white-space: normal; vertical-align: middle; }
 td[dir="ltr"], td.nowrap, th.nowrap { white-space: nowrap; }
 /* The worksheet mirrors a 24-column Google sheet: it keeps its own sideways scroll. */
 td button { margin: 2px 0; }
@@ -102,22 +102,22 @@ td button { margin: 2px 0; }
    header treatment breaks the joins instead of reading as refined. The inset shadow
    gives the sticky header a defined edge without a second visible border. */
 th {
-  color: var(--text-muted); font-weight: 650; font-size: 14px;
+  color: var(--text-muted); font-weight: 600; font-size: 12px;
   background: var(--surface-2); position: sticky; top: 0;
-  box-shadow: inset 0 -1px 0 var(--gridline);
 }
 td { font-variant-numeric: tabular-nums; }
+td[dir="ltr"], .num { font-family: var(--font-mono); font-size: 12px; }
 tbody tr:last-child td { border-bottom: none; }
 tbody tr { transition: background 120ms; }
 /* A faint stripe on every other row carries the eye across wide tables without
    competing with the stronger tone reserved for hover and the brand tint for selection. */
-tbody tr:nth-child(even) { background: var(--surface-2); }
-tbody tr:hover, tbody tr:nth-child(even):hover { background: var(--surface-3); }
+tbody tr:nth-child(even) { background: transparent; }
+tbody tr:hover, tbody tr:nth-child(even):hover { background: var(--surface-2); }
 td button { padding: 4px 8px; font-size: 12.5px; }
 
 .empty-row { padding: 40px 16px !important; text-align: center; color: var(--text-muted); font-size: 13.5px; white-space: normal; }
 
-.badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--radius-badge); font-size: 11px; font-weight: 600; background: var(--surface-3); }
 
 .pager {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
@@ -128,7 +128,7 @@ td button { padding: 4px 8px; font-size: 12.5px; }
 
 .empty {
   text-align: center; padding: 44px 20px; color: var(--text-secondary);
-  background: var(--surface-1); border: 1px dashed var(--gridline); border-radius: var(--radius);
+  background: var(--surface-1); border-radius: var(--radius);
 }
 .empty strong { display: block; color: var(--text-primary); font-size: 15px; margin-bottom: 4px; }
 
@@ -146,7 +146,7 @@ td button { padding: 4px 8px; font-size: 12.5px; }
 }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 .modal {
-  background: var(--surface-1); border: 1px solid var(--gridline);
+  background: var(--surface-2);
   border-radius: var(--radius-lg); padding: 24px;
   width: 100%; max-width: 420px; max-height: 85vh; overflow-y: auto;
   box-shadow: var(--shadow-lg);
@@ -167,8 +167,8 @@ td button { padding: 4px 8px; font-size: 12.5px; }
   width: min(92vw, 420px); pointer-events: none;
 }
 .toast {
-  background: var(--surface-1); color: var(--text-primary);
-  border: 1px solid var(--gridline); border-inline-start: 3px solid var(--text-muted);
+  background: var(--surface-3); color: var(--text-primary);
+  border-inline-start: 3px solid var(--text-muted);
   border-radius: var(--radius-sm); box-shadow: var(--shadow-lg);
   padding: 12px 14px; font-size: 14px; pointer-events: auto;
   display: flex; align-items: flex-start; gap: 10px;
@@ -184,7 +184,7 @@ td button { padding: 4px 8px; font-size: 12.5px; }
 #login-view { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .login-card {
   width: 100%; max-width: 380px; background: var(--surface-1);
-  border: 1px solid var(--gridline); border-radius: var(--radius-lg);
+  border-radius: var(--radius-lg);
   padding: 36px 32px; text-align: center; box-shadow: var(--shadow-md);
 }
 .login-card h2 { margin: 0 0 4px; font-size: 22px; }
@@ -192,9 +192,19 @@ td button { padding: 4px 8px; font-size: 12.5px; }
 
 .bulk-bar {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  background: var(--brand-soft); border: 1px solid var(--brand);
+  background: var(--brand-soft);
   border-radius: var(--radius-sm); padding: 9px 13px; margin-bottom: 10px;
   font-size: 13px; color: var(--brand-ink);
 }
 .bulk-bar .count { font-weight: 650; }
 
+
+/* Stitch page header + KPI mini-cards */
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.page-head h1 { font-size: 24px; line-height: 32px; font-weight: 700; letter-spacing: -0.015em; }
+.page-head .sub { color: var(--text-secondary); font-size: 13px; margin: 2px 0 0; }
+.page-head .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--teal); background: var(--teal-soft); border-radius: 999px; padding: 2px 8px; }
+.live::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--teal); animation: pulse 2s infinite; }
+.chip-mono { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); background: var(--surface-3); padding: 2px 8px; border-radius: var(--radius-sm); }
+.hint, .muted { color: var(--text-secondary); }

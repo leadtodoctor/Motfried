@@ -1,3 +1,4 @@
+import { AuthShell } from '../../../components/auth/AuthShell';
 import '../../../components/pages/register.css';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -13,7 +14,7 @@ export default async function LoginPage({ searchParams }: { searchParams: { next
   if (session.kind === 'user') redirect(safeNext(searchParams.next));
 
   return (
-    <div id="login-view">
+    <AuthShell>
       <div className="login-card">
         <h2>متفرّد</h2>
         <p>لوحة تحكم المديرين</p>
@@ -22,6 +23,6 @@ export default async function LoginPage({ searchParams }: { searchParams: { next
           شركة جديدة؟ <Link href="/register">سجّل شركتك</Link>
         </p>
       </div>
-    </div>
+    </AuthShell>
   );
 }

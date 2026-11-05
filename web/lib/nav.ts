@@ -30,7 +30,7 @@ const item = (id: string, label: string, group: string | null, extra: Partial<Na
 });
 
 export const NAV: NavItem[] = [
-  item('overview', 'نظرة عامة', null),
+  item('overview', 'نظرة عامة', null, { permission: 'dashboard.view' }),
 
   item('leads', 'العملاء', 'الشغل اليومي'),
   item('worksheet', 'متابعة العملاء', null),
@@ -41,9 +41,9 @@ export const NAV: NavItem[] = [
   item('calls', 'سجل المكالمات', null),
 
   item('reps', 'السيلز والأداء', 'الفريق'),
-  item('distribution', 'التوزيع والربط', null),
-  item('workload', 'حمل الشغل والتوزيع اليدوي', null),
-  item('attendance', 'الحضور والغياب', null),
+  item('distribution', 'التوزيع والربط', null, { permission: 'leads.manage' }),
+  item('workload', 'حمل الشغل والتوزيع اليدوي', null, { permission: 'leads.manage' }),
+  item('attendance', 'الحضور والغياب', null, { permission: 'accounts.view' }),
 
   item('upload', 'رفع الشيتات', 'البيانات', { permission: 'uploads.manage' }),
   item('doctors', 'الدكاترة والكامبينات', null, { permission: 'doctors.manage' }),
@@ -51,8 +51,8 @@ export const NAV: NavItem[] = [
 
   item('finance', 'حسابات الموظفين', 'المالية', { permission: 'finance.view' }),
 
-  item('services', 'الخدمات', 'الإعدادات'),
-  item('templates', 'نصوص الرسائل', null),
+  item('services', 'الخدمات', 'الإعدادات', { permission: 'services.manage' }),
+  item('templates', 'نصوص الرسائل', null, { permission: 'templates.manage' }),
   item('accounts', 'الحسابات والصلاحيات', null, { permission: 'accounts.manage' }),
 ];
 
@@ -73,6 +73,7 @@ export const PLATFORM_NAV: NavItem[] = [
   item('platform-companies', 'الشركات', null, { href: '/platform/companies' }),
   item('platform-payments', 'مراجعة المدفوعات', null, { href: '/platform/payments' }),
   item('platform-plans', 'الباقات والأسعار', null, { href: '/platform/plans' }),
+  item('platform-app-release', 'إصدار التطبيق', null, { href: '/platform/app-release' }),
 ];
 
 /** Titles built from the company's words; with the clinic words each one is exactly the original title. */
@@ -139,3 +140,19 @@ export const matches = (item: NavItem, pathname: string) =>
 /** The menu item for this address: the most specific match, so /platform/companies is not also /platform. */
 export const currentItem = (items: NavItem[], pathname: string) =>
   items.filter((n) => matches(n, pathname)).sort((a, b) => b.href.length - a.href.length)[0];
+
+/** Material Symbols icon per page, used by the icon rail. */
+export const NAV_ICON: Record<string, string> = {
+  overview: 'query_stats', leads: 'group', worksheet: 'fact_check', bookings: 'event', reminders: 'notifications_active',
+  'plan-start': 'healing', overdue: 'alarm', calls: 'call', reps: 'groups', distribution: 'hub', workload: 'balance',
+  attendance: 'event_available', upload: 'database', doctors: 'stethoscope', 'doctor-report': 'summarize', finance: 'payments',
+  services: 'tune', templates: 'chat', accounts: 'manage_accounts', 'company-settings': 'settings', roles: 'admin_panel_settings',
+  teams: 'diversity_3', billing: 'receipt_long', platform: 'dashboard', 'platform-companies': 'apartment',
+  'platform-payments': 'fact_check', 'platform-plans': 'sell', 'platform-app-release': 'system_update',
+};
+
+/** Whether a principal may open this address: true for addresses that are no menu page (the API still checks). */
+export function canOpen(nav: NavItem[], allowed: NavItem[], pathname: string): boolean {
+  const page = currentItem(nav, pathname);
+  return !page || allowed.some((n) => n.id === page.id);
+}

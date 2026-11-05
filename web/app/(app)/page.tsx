@@ -51,6 +51,17 @@ export default async function OverviewPage() {
 
   return (
     <div style={{ display: 'grid', gap: 20 }}>
+      <div className="page-head">
+        <div>
+          <h1>لوحة المؤشرات العامة</h1>
+          <p className="sub">ملخص اليوم: {t?.clients ?? 'العملاء'}، المكالمات، {t?.bookings ?? 'الحجوزات'} والمتابعات المتأخرة.</p>
+        </div>
+        <div className="actions">
+          <span className="live">بث حي</span>
+          <Link className="btn" href="/leads">إضافة {t?.client ?? 'عميل'}</Link>
+          <Link className="btn primary" href="/bookings">{t?.bookings ?? 'الحجوزات'}</Link>
+        </div>
+      </div>
       {!stats.ok && <p className="hint" role="alert">{stats.message}</p>}
 
       {incomplete.length > 0 && (

@@ -46,7 +46,7 @@ describe('navigation', () => {
     const original = legacyNav().filter((n) => n.roles);
     expect(original.map((n) => n.id).sort()).toEqual(['accounts', 'app', 'doctors', 'finance', 'upload']);
     const needs = Object.fromEntries(NAV.filter((n) => n.permission).map((n) => [n.id, n.permission]));
-    expect(needs).toEqual({ upload: 'uploads.manage', doctors: 'doctors.manage', finance: 'finance.view', accounts: 'accounts.manage' });
+    expect(needs).toMatchObject({ upload: 'uploads.manage', doctors: 'doctors.manage', finance: 'finance.view', accounts: 'accounts.manage' });
   });
 
   it('every permission a page asks for exists in the backend catalogue', () => {

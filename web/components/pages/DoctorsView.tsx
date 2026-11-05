@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Fragment, useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
 import { g, lil, withAl, withoutAl, type Terms } from '../../lib/terms';
@@ -169,7 +170,7 @@ export function DoctorsView({
                     <Fragment key={d.id}>
                       <tr className={off ? 'inactive-row' : undefined}>
                         <td>
-                          <strong>{d.name}</strong>
+                          <strong>{canManage ? <Link href={`/doctors/${d.id}`} style={{ color: 'inherit' }}>{d.name}</Link> : d.name}</strong>
                           {off && (
                             <>
                               {' '}

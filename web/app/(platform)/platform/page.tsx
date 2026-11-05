@@ -39,6 +39,12 @@ export default async function PlatformOverviewPage() {
 
   return (
     <div className="platform">
+      <div className="page-head">
+        <div>
+          <h1>لوحة إدارة المنصة</h1>
+          <p className="sub">كل الشركات، الاشتراكات والمدفوعات في مكان واحد — ده مش لوحة أي شركة.</p>
+        </div>
+      </div>
       <section>
         <h3>محتاج منك</h3>
         <div className="attention-grid">

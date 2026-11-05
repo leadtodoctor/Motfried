@@ -1,3 +1,4 @@
+import { AuthShell } from '../../../components/auth/AuthShell';
 import '../../../components/pages/register.css';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
@@ -21,7 +22,7 @@ export default async function RegisterPage() {
   const days = info.ok ? info.data.trial_days : 0;
 
   return (
-    <div id="login-view">
+    <AuthShell>
       <div className="login-card register-card">
         <h2>سجّل شركتك</h2>
         <p>{days > 0 ? `جرّب ${days} يوم ببلاش، من غير كارت ومن غير التزام.` : 'جهّز شركتك في دقايق.'}</p>
@@ -33,6 +34,6 @@ export default async function RegisterPage() {
           </p>
         )}
       </div>
-    </div>
+    </AuthShell>
   );
 }

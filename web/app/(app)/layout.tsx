@@ -5,8 +5,12 @@ import { AppShell } from '../../components/shell/AppShell';
 import { NoAccess } from '../../components/shell/NoAccess';
 import { getSession } from '../../lib/server-api';
 import { accessFor } from '../../lib/me';
-import { NAV, SAAS_NAV, groupedNav, localizeNav, navFor } from '../../lib/nav';
+import { headers } from 'next/headers';
+import { NAV, SAAS_NAV, canOpen, groupedNav, localizeNav, navFor } from '../../lib/nav';
 import { billingOnly } from '../../lib/me';
+
+const ROLE_LABEL: Record<string, string> = { owner: 'مالك الشركة', admin: 'مدير CRM', team_lead: 'قائد فريق', sales: 'سيلز' };
+const roleLabel = (r: string | null) => (r ? ROLE_LABEL[r] ?? r : undefined);
 
 export const dynamic = 'force-dynamic'; // the menu depends on who is looking
 
@@ -51,15 +55,28 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (access === 'platform') redirect('/platform');
   if (access !== 'dashboard') return <NoAccess kind={access} name={me.name} />;
 
+  // A page the role has no permission for is not only hidden from the menu: opening its address shows no data either.
+  const full = localizeNav([...NAV, ...SAAS_NAV], me.company);
+  const allowed = navFor(full, me.permissions);
+  const open = canOpen(full, allowed, headers().get('x-pathname') ?? '/');
+
   return (
     <AppShell
-      groups={groupedNav(navFor(localizeNav([...NAV, ...SAAS_NAV], me.company), me.permissions))}
+      roleLabel={roleLabel(me.role)}
+      groups={groupedNav(allowed)}
       userName={me.name}
       brandName={me.company?.name || undefined}
       logoUrl={me.company?.logo_url}
       banner={me.entitlement?.read_only ? <>{READ_ONLY_NOTICE} {me.permissions.includes('billing.view') && RENEW}</> : undefined}
     >
-      {children}
+      {open ? children : (
+        <div className="forbidden">
+          <span className="material-symbols-outlined" aria-hidden="true">lock</span>
+          <h1>الصفحة دي مش ضمن صلاحياتك</h1>
+          <p>لو محتاجها كلّم مالك الشركة عشان يديك الصلاحية.</p>
+          <Link href="/" className="btn">رجوع للوحة</Link>
+        </div>
+      )}
     </AppShell>
   );
 }

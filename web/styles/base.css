@@ -31,9 +31,9 @@ body {
   overflow-x: hidden;
   background: var(--page);
   color: var(--text-primary);
-  font-family: "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: 15px;
-  line-height: 1.55;
+  font-family: "Cairo", "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
   min-height: 100vh;
   caret-color: var(--brand);
 }
@@ -44,14 +44,14 @@ body {
 *::-webkit-scrollbar { width: 10px; height: 10px; }
 *::-webkit-scrollbar-track { background: transparent; }
 *::-webkit-scrollbar-thumb {
-  background: var(--surface-3); border-radius: 999px;
+  background: var(--surface-4); border-radius: 999px;
   border: 3px solid var(--page); background-clip: padding-box;
 }
 *::-webkit-scrollbar-thumb:hover { background: var(--text-muted); background-clip: padding-box; }
 
 :focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
+  outline: 1px solid var(--brand);
+  outline-offset: 1px;
   border-radius: var(--radius-sm);
 }
 
@@ -59,3 +59,7 @@ h1, h2, h3, h4 { text-wrap: balance; letter-spacing: -0.011em; }
 
 /* Icon buttons carry a visible label for screen readers and touch users. */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+h1, h2, h3 { margin: 0; }
+.mono, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.material-symbols-outlined { font-family: 'Material Symbols Outlined'; font-weight: normal; font-style: normal; line-height: 1; letter-spacing: normal; text-transform: none; display: inline-block; white-space: nowrap; font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; font-size: 20px; }

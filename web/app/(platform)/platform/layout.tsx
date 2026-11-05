@@ -20,7 +20,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
   if (session.me.platform_role !== 'platform_admin') redirect('/');
 
   return (
-    <AppShell groups={groupedNav(PLATFORM_NAV)} userName={session.me.name} brandName="إدارة المنصة">
+    <AppShell groups={groupedNav(PLATFORM_NAV)} userName={session.me.name} brandName="إدارة المنصة" roleLabel="مدير المنصة">
       {children}
     </AppShell>
   );
