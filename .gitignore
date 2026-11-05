@@ -16,3 +16,8 @@ coverage/
 .DS_Store
 
 *.tsbuildinfo
+
+# private legacy data (phone numbers, password hashes)
+Sqlite-Backup/
+legacy-export.json
+_to_delete/
