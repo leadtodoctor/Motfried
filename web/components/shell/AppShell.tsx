@@ -6,7 +6,6 @@ import { useEffect, useState } from 'react';
 import { ICONS } from '../../lib/icons';
 import { currentItem, type NavGroup } from '../../lib/nav';
 import { ShellFooter } from './ShellFooter';
-import { ThemeToggle } from './ThemeToggle';
 
 
 /**
@@ -16,7 +15,7 @@ import { ThemeToggle } from './ThemeToggle';
 export function AppShell({
   groups,
   userName,
-  brandName = 'Lead to Doctor',
+  brandName = 'متفرّد',
   logoUrl,
   banner,
   children,
@@ -92,7 +91,11 @@ export function AppShell({
           </button>
           <h2 id="page-title">{title}</h2>
           <div className="spacer" />
-          <ThemeToggle />
+          <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); const q = String(new FormData(e.currentTarget).get('q') || '').trim(); if (q) window.location.href = `/leads?q=${encodeURIComponent(q)}`; }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <input name="q" type="search" placeholder="بحث عن عميل بالاسم أو الرقم…" aria-label="بحث" />
+          </form>
+          <span className="avatar" aria-hidden="true">{(userName || '؟').trim().charAt(0)}</span>
         </div>
 
         {banner && (

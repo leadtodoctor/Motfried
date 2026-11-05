@@ -1,0 +1,111 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { LeadStatusEditor } from '../../../../components/pages/LeadStatusEditor';
+import { formatDate } from '../../../../lib/billing';
+import { SOURCE_LABEL, STATUS_COLOR, statusLabel, type LeadRow } from '../../../../lib/leads';
+import { abilities, serverGet } from '../../../../lib/server-api';
+
+export const dynamic = 'force-dynamic';
+
+interface ActivityEvent {
+  at: string;
+  kind: string;
+  by?: string | null;
+  source?: string | null;
+  outcome?: string;
+  label?: string;
+  note?: string | null;
+  reason?: string | null;
+  from?: string | null;
+  to?: string | null;
+  remind_at?: string | null;
+  scheduled_for?: string | null;
+  next_on?: string | null;
+}
+
+function describe(e: ActivityEvent, bookingWord: string): string {
+  switch (e.kind) {
+    case 'created': return `اتسجّل${e.source ? ` (${SOURCE_LABEL[e.source] ?? e.source})` : ''}`;
+    case 'call_result': return `نتيجة مكالمة: ${e.outcome ?? ''}`;
+    case 'handover': return `اتحوّل${e.from ? ` من ${e.from}` : ''}${e.to ? ` إلى ${e.to}` : ''}${e.reason ? ` — ${e.reason}` : ''}`;
+    case 'reminder': return `متابعة لاحقة${e.remind_at ? ` ${formatDate(e.remind_at)}` : ''}${e.reason ? ` — ${e.reason}` : ''}`;
+    case 'booking': return `${bookingWord}${e.scheduled_for ? ` ${formatDate(e.scheduled_for)}` : ''}`;
+    case 'plan_followup': return `متابعة الخطة: ${e.label ?? e.outcome ?? ''}${e.note ? ` — ${e.note}` : ''}`;
+    default: return e.kind;
+  }
+}
+
+export default async function LeadProfilePage({ params }: { params: { id: string } }) {
+  const id = Number(params.id);
+  if (!Number.isInteger(id) || id < 1) notFound();
+  const ab = await abilities();
+  const [lead, activity] = await Promise.all([
+    serverGet<LeadRow & { whatsapp_count?: number }>(`/leads/${id}`),
+    serverGet<ActivityEvent[]>(`/leads/${id}/activity`),
+  ]);
+  if (!lead.ok) {
+    if (lead.status === 404) notFound();
+    return <p className="hint" role="alert">{lead.message}</p>;
+  }
+  const l = lead.data;
+  const terms = ab!.terms;
+  const wa = (l.whatsapp_phone || l.phone).replace(/\D/g, '');
+
+  return (
+    <div style={{ display: 'grid', gap: 16 }}>
+      <div className="section-head">
+        <div>
+          <h3 style={{ fontSize: 20 }}>{l.name}</h3>
+          <span className="badge" style={{ color: STATUS_COLOR[l.status] }}>{statusLabel(l.status, terms)}</span>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <a className="btn primary" href={`tel:${l.phone}`}>اتصال</a>
+          <a className="btn" href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer">واتساب</a>
+          <Link className="btn" href="/leads">رجوع للقائمة</Link>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+        <section className="card" style={{ padding: 16 }}>
+          <h3>البيانات</h3>
+          <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 16px', margin: 0 }}>
+            <dt className="hint">الموبايل</dt><dd dir="ltr" style={{ margin: 0, textAlign: 'end' }}>{l.phone}</dd>
+            {l.alt_phone && (<><dt className="hint">{l.alt_name || 'رقم تاني'}</dt><dd dir="ltr" style={{ margin: 0, textAlign: 'end' }}>{l.alt_phone}</dd></>)}
+            <dt className="hint">{terms.unit}</dt><dd style={{ margin: 0 }}>{l.doctor_name}</dd>
+            <dt className="hint">الحملة</dt><dd style={{ margin: 0 }}>{l.campaign_name}</dd>
+            <dt className="hint">المسؤول</dt><dd style={{ margin: 0 }}>{l.owner_name || 'غير موزّع'}</dd>
+            <dt className="hint">المصدر</dt><dd style={{ margin: 0 }}>{SOURCE_LABEL[l.source ?? 'unknown'] ?? l.source}</dd>
+            <dt className="hint">اتسجّل</dt><dd style={{ margin: 0 }}>{formatDate(l.created_at)}</dd>
+          </dl>
+        </section>
+
+        <section className="card" style={{ padding: 16 }}>
+          <h3>تحديث</h3>
+          {ab!.canWrite ? (
+            <LeadStatusEditor id={l.id} status={l.status} notes={l.notes ?? ''} terms={terms} />
+          ) : (
+            <p className="hint">{l.notes || 'مفيش ملاحظات.'}</p>
+          )}
+        </section>
+      </div>
+
+      <section className="card" style={{ padding: 16 }}>
+        <h3>سجل النشاط</h3>
+        {!activity.ok ? (
+          <p className="hint" role="alert">{activity.message}</p>
+        ) : activity.data.length === 0 ? (
+          <p className="hint">لسه مفيش نشاط.</p>
+        ) : (
+          <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
+            {activity.data.map((e, i) => (
+              <li key={i} style={{ display: 'flex', gap: 12, borderBottom: '1px solid var(--gridline)', paddingBottom: 10 }}>
+                <span className="hint nowrap" style={{ minWidth: 130 }}>{formatDate(e.at)}</span>
+                <span>{describe(e, terms.booking)}{e.by ? <span className="hint"> · {e.by}</span> : null}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+    </div>
+  );
+}

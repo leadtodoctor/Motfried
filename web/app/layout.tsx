@@ -3,10 +3,9 @@ import '../styles/tokens.css';
 import '../styles/base.css';
 import '../styles/components.css';
 import '../styles/shell.css';
-import { themeInitScript } from '../lib/theme';
 
 export const metadata: Metadata = {
-  title: 'Lead to Doctor — لوحة التحكم',
+  title: 'متفرّد — لوحة التحكم',
 };
 
 export const viewport: Viewport = {
@@ -17,9 +16,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // Arabic, right-to-left from the first byte; a pinned theme is applied before first paint (see lib/theme.ts).
-    <html lang="ar" dir="rtl" suppressHydrationWarning>
+    <html lang="ar" dir="rtl" className="dark">
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        
       </head>
       <body>{children}</body>
     </html>

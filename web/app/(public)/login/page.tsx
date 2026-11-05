@@ -15,7 +15,7 @@ export default async function LoginPage({ searchParams }: { searchParams: { next
   return (
     <div id="login-view">
       <div className="login-card">
-        <h2>Lead to Doctor</h2>
+        <h2>متفرّد</h2>
         <p>لوحة تحكم المديرين</p>
         <LoginForm next={searchParams.next} />
         <p className="register-switch">

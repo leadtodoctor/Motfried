@@ -9,7 +9,7 @@ import { groupedNav, PLATFORM_NAV } from '../../../lib/nav';
 import { getSession } from '../../../lib/server-api';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'إدارة المنصة — Lead to Doctor' };
+export const metadata: Metadata = { title: 'إدارة المنصة — متفرّد' };
 
 /** The platform administrator's shell: the dashboard's frame with the platform's own menu. Everyone else goes back. */
 export default async function PlatformLayout({ children }: { children: React.ReactNode }) {

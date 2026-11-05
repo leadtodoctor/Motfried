@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDate } from '../../lib/billing';
 import { downloadFile } from '../../lib/download';
@@ -324,7 +325,7 @@ export function LeadsView({
                     </td>
                   )}
                   <td className="lead-name-cell">
-                    {lead.name}
+                    <Link href={`/leads/${lead.id}`} style={{ color: "inherit", fontWeight: 600 }}>{lead.name}</Link>
                     {lead.source === 'public_form' && (
                       <>
                         {' '}

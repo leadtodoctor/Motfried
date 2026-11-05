@@ -7,7 +7,7 @@ import { serverGet } from '../../../lib/server-api';
 import type { IndustryTemplate } from '../../../lib/types';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'سجّل شركتك — Lead to Doctor' };
+export const metadata: Metadata = { title: 'سجّل شركتك — متفرّد' };
 
 /** Company sign-up: public, in the sign-in page's card; someone already signed in goes to their dashboard. */
 export default async function RegisterPage() {

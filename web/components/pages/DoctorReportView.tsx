@@ -1,0 +1,73 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { cairoToday } from '../../lib/bookings';
+import { apiRequest } from '../../lib/http';
+import type { Doctor } from '../../lib/types';
+
+interface Report {
+  period: { from: string; to: string };
+  doctor: { name: string; city: string | null };
+  leads: { total: number; allTime: number; byStatus: { status: string; label: string; n: number; pct: number }[]; interested: number; notInterested: number; bySource: { source?: string; label?: string; n: number }[] };
+  bookings: { made: number; madeCancelled: number; visits: { total: number; examined: number; no_show?: number } };
+  cases: { examined: number; started: number };
+  funnel: { bookedPct: number; examinedPct: number; startedPct: number };
+  services: { name?: string; label?: string; n?: number }[];
+  ai?: { summary?: string; text?: string } | string | null;
+}
+
+/** تقرير الدكتور on GET /api/doctors/:id/report: leads by status, bookings, visits and plans started for a period. */
+export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms: { unit: string } }) {
+  const today = cairoToday();
+  const [doctorId, setDoctorId] = useState('');
+  const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
+  const [to, setTo] = useState(today);
+  const [r, setR] = useState<Report | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setR(null); setError(null);
+    if (!doctorId) return;
+    apiRequest<Report>(`/doctors/${doctorId}/report?from=${from}&to=${to}`).then(setR).catch((e) => setError(e instanceof Error ? e.message : 'حصل خطأ'));
+  }, [doctorId, from, to]);
+
+  const ai = r?.ai ? (typeof r.ai === 'string' ? r.ai : r.ai.summary ?? r.ai.text ?? null) : null;
+  return (
+    <div style={{ display: 'grid', gap: 16 }}>
+      <div className="card" style={{ padding: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)} aria-label={terms.unit}>
+          <option value="">اختار {terms.unit}…</option>
+          {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select>
+        <label className="hint">من <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="hint">إلى <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        {r && <button type="button" onClick={() => window.print()}>طباعة</button>}
+      </div>
+      {error && <p className="hint" role="alert" style={{ color: 'var(--critical)' }}>{error}</p>}
+      {r && (
+        <>
+          <div className="tiles">
+            <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">العملاء في المدة</div><div className="value">{r.leads.total}</div><div className="pct">من {r.leads.allTime} إجمالي</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">مهتمين</div><div className="value">{r.leads.interested}</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--teal)' }} /><div className="label">حجوزات</div><div className="value">{r.bookings.made}</div><div className="pct">{r.funnel.bookedPct}% من العملاء</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--violet)' }} /><div className="label">اتكشف</div><div className="value">{r.bookings.visits.examined}</div><div className="pct">{r.funnel.examinedPct}% من الزيارات</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">بدأ خطة</div><div className="value">{r.cases.started}</div><div className="pct">{r.funnel.startedPct}% من اللي اتكشفوا</div></div>
+          </div>
+          <section className="card" style={{ padding: 16 }}>
+            <h3>العملاء حسب الحالة</h3>
+            <div style={{ display: 'grid', gap: 8 }}>
+              {r.leads.byStatus.filter((s) => s.n > 0).map((s) => (
+                <div key={s.status} style={{ display: 'grid', gridTemplateColumns: '140px 1fr 70px', gap: 10, alignItems: 'center' }}>
+                  <span>{s.label}</span>
+                  <div style={{ height: 8, borderRadius: 4, background: 'var(--surface-3)' }}><div style={{ width: `${s.pct}%`, height: '100%', borderRadius: 4, background: 'var(--brand)' }} /></div>
+                  <span className="hint" dir="ltr">{s.n} · {s.pct}%</span>
+                </div>
+              ))}
+            </div>
+          </section>
+          {ai && <section className="card" style={{ padding: 16 }}><h3>ملخص ذكي</h3><p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{ai}</p></section>}
+        </>
+      )}
+    </div>
+  );
+}
