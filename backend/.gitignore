@@ -1,3 +1,5 @@
 
 # uploaded APK releases
 releases/
+legacy-export*.json
+*.sqlite

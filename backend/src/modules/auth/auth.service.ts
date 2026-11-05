@@ -10,6 +10,7 @@ import { In, Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as argon2 from 'argon2';
+import { isBcryptHash, verifyPassword } from '../../common/password/verify-password';
 import { User, UserStatus } from '../users/entities/user.entity';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -49,8 +50,9 @@ export class AuthService {
   async login(dto: LoginDto) {
     const user = await this.findForLogin(dto);
     this.dummyHash ??= argon2.hash('not-a-real-password');
-    const valid = await argon2.verify(user ? user.password_hash : await this.dummyHash, dto.password).catch(() => false);
+    const valid = await verifyPassword(user ? user.password_hash : await this.dummyHash, dto.password);
     if (!user || !valid) throw new UnauthorizedException('Invalid credentials');
+    if (isBcryptHash(user.password_hash)) await this.usersRepo.update(user.id, { password_hash: await argon2.hash(dto.password) });
     // Only someone who knows the password learns that the account is blocked.
     if (user.status === UserStatus.SUSPENDED || user.status === UserStatus.INACTIVE) {
       throw new UnauthorizedException('Account is not active');
@@ -89,7 +91,7 @@ export class AuthService {
   async changePassword(userId: string, currentPassword: string, newPassword: string) {
     const user = await this.usersRepo.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
-    const valid = await argon2.verify(user.password_hash, currentPassword);
+    const valid = await verifyPassword(user.password_hash, currentPassword);
     if (!valid) throw new UnauthorizedException('Current password is incorrect');
     if (currentPassword === newPassword) throw new BadRequestException('The new password must differ from the current one');
     assertAcceptablePassword(newPassword, user);

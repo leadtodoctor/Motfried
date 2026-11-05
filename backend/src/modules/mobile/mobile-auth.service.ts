@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/c
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import * as argon2 from 'argon2';
+import { isBcryptHash, verifyPassword } from '../../common/password/verify-password';
 import { User } from '../users/entities/user.entity';
 import { Company } from '../companies/entities/company.entity';
 import { CompanyMembership, MembershipStatus } from '../company-memberships/entities/company-membership.entity';
@@ -31,8 +32,9 @@ export class MobileAuthService {
     const key = toCanonicalPhone(phone);
     const user = key ? await this.users.findOne({ where: { phone_key: key, status: In(LIVE_STATUSES) } }) : null;
     this.dummyHash ??= argon2.hash('not-a-real-password');
-    const matches = await argon2.verify(user ? user.password_hash : await this.dummyHash, password).catch(() => false);
+    const matches = await verifyPassword(user ? user.password_hash : await this.dummyHash, password);
     if (!user || !matches) throw new UnauthorizedException('Invalid phone or password');
+    if (isBcryptHash(user.password_hash)) await this.users.update(user.id, { password_hash: await argon2.hash(password) });
 
     const membership = user.company_id
       ? await this.memberships.findOne({ where: { user_id: user.id, company_id: user.company_id, status: MembershipStatus.ACTIVE } })
