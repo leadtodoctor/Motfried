@@ -30,6 +30,6 @@ import { resolveJwtSecret } from '../../common/config/jwt-secret';
   ],
   providers: [AuthService, JwtStrategy, RegistrationService],
   controllers: [AuthController],
-  exports: [AuthService],
+  exports: [AuthService, JwtModule],
 })
 export class AuthModule {}

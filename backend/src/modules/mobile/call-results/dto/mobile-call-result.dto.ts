@@ -1,0 +1,25 @@
+import { IsOptional } from 'class-validator';
+
+/**
+ * Bodies the Android app sends. The service validates each value with the original's messages (a missing or unreadable
+ * one is its 400, not a generic validation error), so these only pin the field NAMES: anything else (status, owner,
+ * company, …) is refused by the whitelist, which is what stops a client from setting what only the server may set.
+ */
+export class CallResultDto {
+  @IsOptional() leadId?: unknown;
+  @IsOptional() outcome?: unknown;
+  @IsOptional() kind?: unknown;
+  @IsOptional() direction?: unknown;
+  @IsOptional() durationSeconds?: unknown;
+  @IsOptional() notes?: unknown;
+  @IsOptional() remindAt?: unknown;
+  @IsOptional() contactedVia?: unknown;
+  @IsOptional() contactNote?: unknown;
+}
+
+export class CreateReminderDto {
+  @IsOptional() leadId?: unknown;
+  @IsOptional() remindAt?: unknown;
+  @IsOptional() contactedVia?: unknown;
+  @IsOptional() contactNote?: unknown;
+}

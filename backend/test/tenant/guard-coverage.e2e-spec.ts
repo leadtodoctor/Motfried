@@ -15,6 +15,10 @@ const EXEMPT: Record<string, string> = {
   PlansController: 'public price catalogue (writes are platform_admin only)',
   PlanPricesController: 'public price catalogue (writes are platform_admin only)',
   IndustriesController: 'public list of industry templates (words and features); holds no company data',
+  PublicFormController: "a doctor's public registration link (/dr/:slug): no login by design, the slug is the key; strict validation, honeypot, rate limit, and it never reveals stored data",
+  ClinicPortalPublicController: "a clinic's own page (/clinic/:slug): its own password and its own kind of token (never a staff session); read-only, login rate-limited, one answer for every kind of refusal",
+  MobileReleaseController: 'the app\'s update check (/api/mobile/downloads/version.json): must answer before a rep can log in; one platform-wide file, no company data',
+  AppReleaseController: 'platform_admin only (JwtAuthGuard + RolesGuard): publishes the Android build for every company; holds no tenant data',
   HealthController: 'public liveness for the platform health check; answers only up/down, holds no data',
 };
 

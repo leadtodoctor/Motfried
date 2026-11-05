@@ -1,17 +1,18 @@
 /**
- * B2.4 — mobile lead writes and messages (/api/mobile): POST/PATCH/DELETE /leads, reopen,
- * written-contact, whatsapp-sent, doctor-messages, message/:key. Written before the implementation.
- * Messages and status codes follow the legacy backend (Egyptian Arabic in `error`).
+ * Mobile lead writes and messages (/api/mobile): POST/PATCH/DELETE /leads, reopen, written-contact, whatsapp-sent,
+ * doctor-messages, message/:key, on the unified lead model. Messages and status codes follow the legacy backend
+ * (Egyptian Arabic in `error`).
  */
 import { bootstrap } from './harness';
+import { mobileFixtures } from './mobile-fixtures';
 import { Company } from '../../src/modules/companies/entities/company.entity';
-import { Lead } from '../../src/modules/leads/entities/lead.entity';
-import { LeadContact } from '../../src/modules/lead-contacts/entities/lead-contact.entity';
-import { Doctor } from '../../src/modules/doctors/entities/doctor.entity';
-import { UserDoctor } from '../../src/modules/doctors/entities/user-doctor.entity';
-import { DoctorMessage } from '../../src/modules/doctors/entities/doctor-message.entity';
+import { Campaign } from '../../src/domain/core/campaign.entity';
+import { Lead } from '../../src/domain/core/lead.entity';
+import { LeadPhone } from '../../src/domain/core/lead-phone.entity';
+import { DoctorMessage } from '../../src/domain/core/doctor-message.entity';
+import { Booking } from '../../src/domain/history/booking.entity';
+import { CallResult } from '../../src/domain/history/call-result.entity';
 import { MessageTemplate } from '../../src/modules/message-templates/entities/message-template.entity';
-import { CallResult } from '../../src/modules/call-results/entities/call-result.entity';
 import { User, UserStatus } from '../../src/modules/users/entities/user.entity';
 import { Subscription, SubscriptionStatus } from '../../src/modules/subscriptions/entities/subscription.entity';
 import { Plan } from '../../src/modules/plans/entities/plan.entity';
@@ -24,9 +25,9 @@ const days = (d: number) => new Date(Date.now() - d * DAY);
 
 describe('Mobile lead writes and messages (/api/mobile)', () => {
   let h: Awaited<ReturnType<typeof bootstrap>>;
+  let f: ReturnType<typeof mobileFixtures>;
   const ids: Record<string, any> = {};
   const mob: Record<string, number> = {};
-  let seq = 0;
   let phoneSeq = 1000;
   const newPhone = () => `0101${String(++phoneSeq).padStart(7, '0')}`;
   const repo = (e: any) => h.db.getRepository(e);
@@ -36,19 +37,18 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
     patch: (who: string, url: string, body: any) => h.patch(who, `/mobile${url}`, body),
     del: (who: string, url: string) => h.del(who, `/mobile${url}`),
   };
-  const row = (label: string) => repo(LeadContact).findOneByOrFail({ id: ids[label] });
+  const row = (label: string) => repo(Lead).findOneByOrFail({ id: ids[label] });
 
-  const mk = async (label: string, company: string, source: string, extra: any = {}) => {
-    const c = (await repo(LeadContact).save(
-      repo(LeadContact).create({ company_id: company, lead_id: source, name: label, phone: newPhone(), work_status: 'new', ...extra }) as any,
-    )) as any;
-    ids[label] = c.id;
-    mob[label] = (await repo(LeadContact).findOneByOrFail({ id: c.id })).mobile_id;
-    return c;
+  const mk = async (label: string, company: string, campaign: number, extra: any = {}) => {
+    const l = await f.mkLead(company, campaign, label, { phone: newPhone(), ...extra });
+    ids[label] = Number(l.id);
+    mob[label] = Number(l.id);
+    return l;
   };
 
   beforeAll(async () => {
     h = await bootstrap({ reset: true, noThrottle: true });
+    f = mobileFixtures(h);
     const plan = await repo(Plan).save({ name: 'P', slug: `p-${Date.now()}`, is_active: true } as any);
     const price = await repo(PlanPrice).save({ plan_id: plan.id, amount: 1, currency: 'EGP', interval: PriceInterval.MONTH, is_active: true } as any);
     const mkCo = async (name: string, sub: any) => {
@@ -65,18 +65,17 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       ids[k] = (await h.mkUser(k, `mw-${k}@t.test`, co.id, 'sales')).id;
       h.tokenFor(k, ids[k]);
     }
-    ids.docA1 = (await repo(Doctor).save({ company_id: A.id, name: 'د. أحمد' } as any)).id;
-    ids.docA2 = (await repo(Doctor).save({ company_id: A.id, name: 'د. سارة' } as any)).id;
-    ids.docA3 = (await repo(Doctor).save({ company_id: A.id, name: 'د. غير مربوط' } as any)).id;
-    ids.docB = (await repo(Doctor).save({ company_id: B.id, name: 'Dr B' } as any)).id;
-    for (const k of ['docA1', 'docA2', 'docA3', 'docB']) mob[k] = (await repo(Doctor).findOneByOrFail({ id: ids[k] })).mobile_id;
-    await repo(UserDoctor).save({ company_id: A.id, user_id: ids.repA1, doctor_id: ids.docA1, rank: 'primary' } as any);
-    await repo(UserDoctor).save({ company_id: A.id, user_id: ids.repA1, doctor_id: ids.docA2, rank: 'secondary' } as any);
-    await repo(UserDoctor).save({ company_id: B.id, user_id: ids.repB, doctor_id: ids.docB, rank: 'primary' } as any);
+    mob.docA1 = ids.docA1 = await f.mkDoctor(A.id, 'د. أحمد');
+    mob.docA2 = ids.docA2 = await f.mkDoctor(A.id, 'د. سارة');
+    mob.docA3 = ids.docA3 = await f.mkDoctor(A.id, 'د. غير مربوط');
+    mob.docB = ids.docB = await f.mkDoctor(B.id, 'Dr B');
+    await f.link(A.id, ids.repA1, ids.docA1, 'primary');
+    await f.link(A.id, ids.repA1, ids.docA2, 'secondary');
+    await f.link(B.id, ids.repB, ids.docB, 'primary');
 
-    ids.srcA1 = (await repo(Lead).save({ company_id: A.id, name: 'Campaign A1', source_type: 'manual', doctor_id: ids.docA1 } as any)).id;
-    ids.srcB = (await repo(Lead).save({ company_id: B.id, name: 'Campaign B', source_type: 'manual', doctor_id: ids.docB } as any)).id;
-    ids.srcNone = (await repo(Lead).save({ company_id: A.id, name: 'No doctor', source_type: 'manual' } as any)).id;
+    ids.srcA1 = await f.mkCampaign(A.id, ids.docA1, 'Campaign A1');
+    ids.srcB = await f.mkCampaign(B.id, ids.docB, 'Campaign B');
+    ids.srcDoc3 = await f.mkCampaign(A.id, ids.docA3, 'Campaign unlinked doctor');
 
     // doctor messages: docA1 has two (out of order on purpose), docA2 one, docB one
     await repo(DoctorMessage).save({ company_id: A.id, doctor_id: ids.docA1, title: 'ثانياً', body: 'ثاني {{lead_name}}', sort_order: 2 } as any);
@@ -87,21 +86,23 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
     await repo(MessageTemplate).save({ company_id: B.id, key: 'whatsapp_followup', label: 'B', body: 'تخصيص B السري' } as any);
 
     const claimed = hours(2);
-    const mine = { assigned_user_id: ids.repA1, claimed_at: claimed, first_claimed_at: claimed };
-    await mk('own', A.id, ids.srcA1, { ...mine, whatsapp_phone: '01512345678', source: 'rep', notes: 'n' });
+    const mine = { owner_user_id: ids.repA1, claimed_at: claimed, first_claimed_at: claimed };
+    await mk('own', A.id, ids.srcA1, { ...mine, whatsapp_phone: '01512345678', source: 'manual_rep', notes: 'n' });
     await mk('imported', A.id, ids.srcA1, { ...mine, source: null });
-    await mk('terminal', A.id, ids.srcA1, { assigned_user_id: ids.repA1, claimed_at: days(10), first_claimed_at: days(12), work_status: 'not_interested', whatsapp_sent_at: days(9) });
-    await mk('nodoctor', A.id, ids.srcNone, { ...mine });
-    await mk('colleague', A.id, ids.srcA1, { assigned_user_id: ids.repA2, claimed_at: claimed, first_claimed_at: claimed });
-    await mk('orphan', A.id, ids.srcA1, { assigned_user_id: null, claimed_at: null, work_status: 'not_interested' }); // in the pool, nobody holds it
-    await mk('touchedOwned', A.id, ids.srcA1, { assigned_user_id: ids.repA2, claimed_at: days(5), first_claimed_at: days(5), work_status: 'unreachable' });
-    await mk('touchedFree', A.id, ids.srcA1, { assigned_user_id: null, claimed_at: null, first_claimed_at: days(5), work_status: 'unreachable' });
-    await mk('stranger', A.id, ids.srcA1, { assigned_user_id: ids.repA2, claimed_at: days(5), first_claimed_at: days(5), work_status: 'unreachable' });
-    await mk('otherCo', B.id, ids.srcB, { assigned_user_id: ids.repB, claimed_at: claimed, first_claimed_at: claimed, name: 'B Secret Lead' });
-    await mk('delRep', A.id, ids.srcA1, { ...mine, source: 'rep' });
+    await mk('terminal', A.id, ids.srcA1, { owner_user_id: ids.repA1, claimed_at: days(10), first_claimed_at: days(12), status: 'not_interested', whatsapp_sent_at: days(9) });
+    await mk('nodoctor', A.id, ids.srcDoc3, { ...mine });
+    await mk('colleague', A.id, ids.srcA1, { owner_user_id: ids.repA2, claimed_at: claimed, first_claimed_at: claimed });
+    await mk('orphan', A.id, ids.srcA1, { owner_user_id: null, claimed_at: null, status: 'not_interested' }); // in the pool, nobody holds it
+    await mk('touchedOwned', A.id, ids.srcA1, { owner_user_id: ids.repA2, claimed_at: days(5), first_claimed_at: days(5), status: 'unreachable' });
+    await mk('touchedFree', A.id, ids.srcA1, { owner_user_id: null, claimed_at: null, first_claimed_at: days(5), status: 'unreachable' });
+    await mk('stranger', A.id, ids.srcA1, { owner_user_id: ids.repA2, claimed_at: days(5), first_claimed_at: days(5), status: 'unreachable' });
+    await mk('otherCo', B.id, ids.srcB, { owner_user_id: ids.repB, claimed_at: claimed, first_claimed_at: claimed });
+    await repo(Lead).update({ id: ids.otherCo }, { name: 'B Secret Lead' });
+    await mk('delRep', A.id, ids.srcA1, { ...mine, source: 'manual_rep' });
     await mk('delImported', A.id, ids.srcA1, { ...mine, source: null });
-    const touch = (label: string, user: string, at = days(5)) =>
-      repo(CallResult).save(repo(CallResult).create({ company_id: A.id, lead_contact_id: ids[label], user_id: ids[user], outcome: 'no_answer', kind: 'lead', created_at: at } as any));
+    await mk('delBooked', A.id, ids.srcA1, { ...mine, source: 'manual_rep', status: 'booked' });
+    await repo(Booking).save({ company_id: A.id, lead_id: ids.delBooked, booked_by_user_id: ids.repA1, reminder_owner_user_id: ids.repA1, contacted_at: new Date(), scheduled_for: new Date(Date.now() + 2 * DAY), status: 'scheduled' } as any);
+    const touch = (label: string, user: string, at = days(5)) => f.mkResult(A.id, ids[label], ids[user], 'no_answer', at);
     await touch('touchedOwned', 'repA1');
     await touch('touchedFree', 'repA1');
     await touch('delRep', 'repA1', hours(1));
@@ -118,19 +119,20 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       expect(res.body.ok).toBe(true);
       expect(res.body.lead).toMatchObject({ name: 'عميل جديد', phone, status: 'new', doctorId: mob.docA1, doctorName: 'د. أحمد', notes: 'ملاحظة', source: 'rep', nextAction: { action: 'call' } });
       expect(res.body.lead.claimed_at).toMatch(STAMP);
-      const saved = await repo(LeadContact).findOneByOrFail({ mobile_id: res.body.lead.id });
-      expect(saved).toMatchObject({ company_id: ids.A, assigned_user_id: ids.repA1, source: 'rep', work_status: 'new' });
+      const saved = await repo(Lead).findOneByOrFail({ id: res.body.lead.id });
+      expect(saved).toMatchObject({ company_id: ids.A, owner_user_id: ids.repA1, source: 'manual_rep', status: 'new' });
       expect(saved.claimed_at).toBeInstanceOf(Date);
       expect(saved.first_claimed_at).toBeInstanceOf(Date);
-      expect(saved.lead_id).toBe(ids.srcA1); // the doctor's existing campaign
+      expect(saved.campaign_id).toBe(ids.srcA1); // the doctor's existing campaign
+      expect(await repo(LeadPhone).countBy({ company_id: ids.A, lead_id: saved.id })).toBe(1); // its canonical number row
     });
 
     it('creates the doctor\'s manual source when the doctor has none, and uses a chosen linked doctor', async () => {
       const res = await api.post('repA1', '/leads', { name: 'عند الدكتورة', phone: newPhone(), doctorId: mob.docA2 });
       expect(res.status).toBe(201);
       expect(res.body.lead.doctorId).toBe(mob.docA2);
-      const src = await repo(Lead).findOneByOrFail({ doctor_id: ids.docA2 });
-      expect(src).toMatchObject({ company_id: ids.A, name: 'إدخال يدوي', source_type: 'manual' });
+      const src = await repo(Campaign).findOneByOrFail({ doctor_id: ids.docA2 });
+      expect(src).toMatchObject({ company_id: ids.A, name: 'إدخال يدوي' });
     });
 
     it('canonicalises numbers typed into free text and the WhatsApp line', async () => {
@@ -194,7 +196,8 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       const rs = await Promise.all([1, 2, 3, 4].map(() => api.post('repA1', '/leads', { name: 'race', phone })));
       expect(rs.filter((r) => r.status === 201)).toHaveLength(1);
       expect(rs.filter((r) => r.status === 409)).toHaveLength(3);
-      expect(await repo(LeadContact).countBy({ company_id: ids.A, phone_key: phone })).toBe(1);
+      expect(await repo(LeadPhone).countBy({ company_id: ids.A, phone_key: phone })).toBe(1);
+      expect(await repo(Lead).countBy({ company_id: ids.A, phone })).toBe(1);
     });
 
     it('clamps notes to 2000 characters', async () => {
@@ -203,7 +206,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
     });
 
     it('ignores nothing it should refuse: unknown fields are rejected, so status/owner/company cannot be set', async () => {
-      for (const extra of [{ status: 'booked' }, { assigned_user_id: ids.repA2 }, { company_id: ids.B }, { source: 'upload' }]) {
+      for (const extra of [{ status: 'booked' }, { owner_user_id: ids.repA2 }, { company_id: ids.B }, { source: 'upload' }]) {
         const res = await api.post('repA1', '/leads', { name: 'x', phone: newPhone(), ...extra });
         expect(res.status).toBe(400);
         expect(typeof res.body.error).toBe('string');
@@ -275,12 +278,12 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
     });
 
     it('cannot change status, owner, company or source through a PATCH', async () => {
-      for (const body of [{ status: 'booked' }, { assigned_user_id: ids.repA2 }, { company_id: ids.B }, { source: 'rep' }, { whatsapp_count: 99 }]) {
+      for (const body of [{ status: 'booked' }, { owner_user_id: ids.repA2 }, { company_id: ids.B }, { source: 'rep' }, { whatsapp_count: 99 }]) {
         const res = await api.patch('repA1', `/leads/${mob.imported}`, body);
         expect(res.status).toBe(400);
       }
       const after = await row('imported');
-      expect(after).toMatchObject({ company_id: ids.A, assigned_user_id: ids.repA1, work_status: 'new', whatsapp_count: 0 });
+      expect(after).toMatchObject({ company_id: ids.A, owner_user_id: ids.repA1, status: 'new', whatsapp_count: 0 });
     });
   });
 
@@ -291,8 +294,15 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       const res = await api.del('repA1', `/leads/${id}`);
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ ok: true, id });
-      expect(await repo(LeadContact).countBy({ id: ids.delRep })).toBe(0);
-      expect(await repo(CallResult).countBy({ lead_contact_id: ids.delRep })).toBe(0);
+      expect(await repo(Lead).countBy({ id: ids.delRep })).toBe(0);
+      expect(await repo(CallResult).countBy({ lead_id: ids.delRep })).toBe(0);
+    });
+
+    it('refuses a lead that has a booking, and keeps it', async () => {
+      const res = await api.del('repA1', `/leads/${mob.delBooked}`);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('الليد ده عليه حجز - مينفعش يتمسح');
+      expect(await repo(Lead).countBy({ id: ids.delBooked })).toBe(1);
     });
 
     it('refuses an imported lead; hides colleagues\' and other companies\' leads', async () => {
@@ -304,8 +314,8 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
         expect(res.status).toBe(404);
         expect(res.body.error).toBe('الليد ده مبقاش في قايمتك');
       }
-      expect(await repo(LeadContact).countBy({ id: ids.delImported })).toBe(1);
-      expect(await repo(LeadContact).countBy({ id: ids.otherCo })).toBe(1);
+      expect(await repo(Lead).countBy({ id: ids.delImported })).toBe(1);
+      expect(await repo(Lead).countBy({ id: ids.otherCo })).toBe(1);
     });
   });
 
@@ -321,7 +331,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       const after = await row('terminal');
       expect(after.first_claimed_at!.getTime()).toBe(before.first_claimed_at!.getTime()); // COALESCE: the chase started earlier
       expect(after.claimed_at!.getTime()).toBeGreaterThan(before.claimed_at!.getTime());
-      const manual = await repo(CallResult).findBy({ lead_contact_id: ids.terminal, kind: 'manual', outcome: 'follow_up' });
+      const manual = await repo(CallResult).findBy({ lead_id: ids.terminal, kind: 'manual', outcome: 'follow_up' });
       expect(manual).toHaveLength(1);
     });
 
@@ -336,12 +346,12 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       const free = await api.post('repA1', `/leads/${mob.touchedFree}/reopen`);
       expect(free.status).toBe(200);
       expect(free.body.reopened).toBe(true);
-      expect((await row('touchedFree')).assigned_user_id).toBe(ids.repA1);
+      expect((await row('touchedFree')).owner_user_id).toBe(ids.repA1);
 
       const held = await api.post('repA1', `/leads/${mob.touchedOwned}/reopen`);
       expect(held.status).toBe(409);
       expect(held.body).toMatchObject({ error: 'الليد ده مع repA2 دلوقتي - اطلب من الأدمن ينقله ليك', ownerName: 'repA2' });
-      expect((await row('touchedOwned')).assigned_user_id).toBe(ids.repA2);
+      expect((await row('touchedOwned')).owner_user_id).toBe(ids.repA2);
     });
 
     it('a lead held by a colleague who is no longer active can be taken back by someone who worked it', async () => {
@@ -349,7 +359,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       const res = await api.post('repA1', `/leads/${mob.touchedOwned}/reopen`);
       await repo(User).update(ids.repA2, { status: UserStatus.ACTIVE } as any);
       expect(res.status).toBe(200);
-      expect((await row('touchedOwned')).assigned_user_id).toBe(ids.repA1);
+      expect((await row('touchedOwned')).owner_user_id).toBe(ids.repA1);
     });
 
     it('a lead I never touched is 403; another company\'s or an unknown lead does not exist', async () => {
@@ -361,7 +371,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
         expect(res.status).toBe(404);
         expect(res.body.error).toBe('الليد ده مش موجود');
       }
-      expect((await row('otherCo')).assigned_user_id).toBe(ids.repB);
+      expect((await row('otherCo')).owner_user_id).toBe(ids.repB);
     });
   });
 
@@ -438,10 +448,10 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       expect(JSON.stringify(res.body)).not.toMatch(/Other doctor|should not appear|B secret/);
     });
 
-    it('a lead with no doctor gets an empty list; a colleague\'s lead is 404', async () => {
+    it('a doctor with no messages gets an empty list; a colleague\'s lead is 404', async () => {
       const none = await api.get('repA1', `/leads/${mob.nodoctor}/doctor-messages`);
       expect(none.status).toBe(200);
-      expect(none.body).toEqual({ doctorId: null, doctorName: null, messages: [] });
+      expect(none.body).toEqual({ doctorId: mob.docA3, doctorName: 'د. غير مربوط', messages: [] });
       const other = await api.get('repA1', `/leads/${mob.colleague}/doctor-messages`);
       expect(other.status).toBe(404);
       expect(other.body.error).toBe('الليد ده مبقاش في قايمتك');

@@ -24,16 +24,7 @@ const SRC = resolve(__dirname, '../../src/modules/mobile');
 const available = existsSync(KOTLIN);
 
 /** Android requests whose routes belong to later packages (B4 … B10). Remove an entry when its route lands. */
-const PENDING = new Set<string>([
-    'POST /call-results', 'POST /daily-stats',
-  'POST /my/claim', 'GET /my/claim-status', 'POST /my/no-work', 'GET /my/worklist',
-  'POST /bookings', 'GET /bookings/today', 'POST /bookings/1/reminder-message', 'POST /bookings/1/reminder-call',
-  'POST /bookings/1/attendance', 'PATCH /bookings/1/case-name', 'GET /my/bookings-made', 'GET /my/target',
-  'POST /reminders', 'DELETE /reminders/1',
-  'GET /my/followups', 'GET /my/followups/counts', 'GET /my/plan-followups',
-  'POST /my/plan-followups/1/outcome', 'POST /my/plan-cases/1/started',
-  'GET /downloads/version.json',
-]);
+const PENDING = new Set<string>([]);
 
 const kotlin = available ? readFileSync(KOTLIN, 'utf8') : '';
 const sourceText = (dir: string): string =>

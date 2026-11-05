@@ -1,0 +1,130 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import * as ExcelJS from 'exceljs';
+import { DataSource } from 'typeorm';
+import { addDays, cairoDay, cairoDateTime, cairoWallStamp } from '../../common/clock/cairo-clock';
+import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
+import { MAX_EXPORT_ROWS } from '../leads/leads-bulk.service';
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+export const CALL_LOG_PAGE_MAX = 200;
+const KIND_SQL: Record<string, string> = {
+  ring: "e.direction = 'outbound' AND e.duration_seconds = 0",
+  answered: "e.direction = 'outbound' AND e.duration_seconds > 0",
+  inbound: "e.direction = 'inbound'",
+  missed: "e.direction = 'missed'",
+};
+export const CALL_KIND_LABELS: Record<string, string> = { ring: 'رنّة - مردّش', answered: 'رد', inbound: 'واردة', missed: 'فايتة' };
+const STATUS_AR: Record<string, string> = {
+  new: 'جديد', no_answer: 'لم يرد', very_interested: 'مهتم جداً', interested: 'مهتم', not_interested: 'غير مهتم',
+  booked: 'تم الحجز', examined: 'تم الكشف', no_show: 'محضرش', follow_up: 'متابعة لاحقة', unreachable: 'مقفول - مبيردش',
+};
+const callKindOf = (row: { direction: string; durationSeconds: number }) =>
+  row.direction === 'outbound' ? (Number(row.durationSeconds) > 0 ? 'answered' : 'ring') : row.direction;
+
+export interface CallLogQuery { from?: string; to?: string; type?: string; repId?: string; q?: string; page?: string; pageSize?: string }
+
+const SELECT = `
+  SELECT e.id, e.occurred_at AS occurredAt, e.direction, e.duration_seconds AS durationSeconds,
+         e.phone_number AS phoneNumber, e.cached_name AS cachedName,
+         e.user_id AS repId, u.name AS repName,
+         l.id AS leadId, l.name AS leadName, l.status AS leadStatus, doc.name AS doctorName
+  FROM call_log_entries e
+  JOIN company_memberships cm ON cm.company_id = e.company_id AND cm.user_id = e.user_id
+  JOIN users u ON u.id = e.user_id
+  LEFT JOIN leads l ON l.company_id = e.company_id AND l.id = e.lead_id
+  LEFT JOIN campaigns camp ON camp.company_id = l.company_id AND camp.id = l.campaign_id
+  LEFT JOIN doctors doc ON doc.company_id = camp.company_id AND doc.id = camp.doctor_id`;
+const FROM_ONLY = `FROM call_log_entries e
+  JOIN company_memberships cm ON cm.company_id = e.company_id AND cm.user_id = e.user_id
+  JOIN users u ON u.id = e.user_id
+  LEFT JOIN leads l ON l.company_id = e.company_id AND l.id = e.lead_id`;
+
+/** The team's synced phone call log: who rang whom, for how long, and which calls matched no lead. */
+@Injectable()
+export class CallLogService {
+  constructor(@InjectDataSource() private readonly ds: DataSource) {}
+
+  private filter(user: TenantPrincipal, q: CallLogQuery) {
+    const today = cairoDay();
+    const from = ISO_DATE_RE.test(String(q.from || '')) ? (q.from as string) : today;
+    const to = ISO_DATE_RE.test(String(q.to || '')) ? (q.to as string) : from;
+    if (to < from) throw new BadRequestException('تاريخ النهاية قبل البداية');
+    const kind = String(q.type || '');
+    if (kind && !KIND_SQL[kind]) throw new BadRequestException('نوع المكالمة مش معروف');
+    const companyId = tenantScope(user) as string;
+    const clauses = ['e.company_id = ?', 'e.occurred_at >= ?', 'e.occurred_at < ?'];
+    const params: any[] = [companyId, cairoDateTime(from, '00:00').getTime(), cairoDateTime(addDays(to, 1), '00:00').getTime()];
+    if (q.repId) { clauses.push('e.user_id = ?'); params.push(q.repId); }
+    if (!hasPermission(user, 'scope.all_teams')) {
+      if (user.team_id == null) clauses.push('1 = 0');
+      else { clauses.push('cm.team_id = ?'); params.push(user.team_id); }
+    }
+    if (kind) clauses.push(KIND_SQL[kind]);
+    const text = String(q.q || '').trim();
+    const digits = text.replace(/\D/g, '');
+    if (text) {
+      const like = `%${text}%`;
+      const parts = ['l.name LIKE ?', 'e.cached_name LIKE ?', 'EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = e.company_id AND b.lead_id = l.id AND b.case_name LIKE ?)'];
+      const ps: any[] = [like, like, like];
+      if (digits) { parts.unshift('e.phone_number LIKE ?'); ps.unshift(`%${digits}%`); }
+      clauses.push(`(${parts.join(' OR ')})`);
+      params.push(...ps);
+    }
+    return { where: clauses.join(' AND '), params, from, to };
+  }
+
+  async list(user: TenantPrincipal, q: CallLogQuery) {
+    const f = this.filter(user, q);
+    const page = Math.max(1, Math.floor(Number(q.page) || 1));
+    const pageSize = Math.min(CALL_LOG_PAGE_MAX, Math.max(1, Math.floor(Number(q.pageSize) || 100)));
+    const [t] = await this.ds.query(
+      `SELECT COUNT(*) AS listed, SUM(e.direction <> 'missed') AS calls,
+              SUM(e.direction = 'outbound' AND e.duration_seconds = 0) AS rings,
+              SUM(e.direction = 'outbound' AND e.duration_seconds > 0) AS answered,
+              SUM(e.direction = 'inbound') AS inbound, SUM(e.direction = 'missed') AS missed,
+              SUM(e.duration_seconds) AS talkSeconds, SUM(e.lead_id IS NULL) AS unmatched
+       ${FROM_ONLY} WHERE ${f.where}`,
+      f.params,
+    );
+    const byRep: any[] = await this.ds.query(
+      `SELECT e.user_id AS repId, u.name AS repName, SUM(e.direction <> 'missed') AS calls,
+              SUM(e.direction = 'outbound' AND e.duration_seconds > 0) AS answered,
+              SUM(e.duration_seconds) AS talkSeconds, MAX(e.created_at) AS lastSyncAt
+       ${FROM_ONLY} WHERE ${f.where} GROUP BY e.user_id, u.name ORDER BY calls DESC`,
+      f.params,
+    );
+    const rows: any[] = await this.ds.query(`${SELECT} WHERE ${f.where} ORDER BY e.occurred_at DESC, e.id DESC LIMIT ? OFFSET ?`, [...f.params, pageSize, (page - 1) * pageSize]);
+    const n = (v: any) => Number(v) || 0;
+    return {
+      from: f.from, to: f.to, page, pageSize,
+      total: n(t.listed),
+      totals: { listed: n(t.listed), calls: n(t.calls), rings: n(t.rings), answered: n(t.answered), inbound: n(t.inbound), missed: n(t.missed), talkSeconds: n(t.talkSeconds), unmatched: n(t.unmatched) },
+      byRep: byRep.map((r) => ({ repId: r.repId, repName: r.repName, calls: n(r.calls), answered: n(r.answered), talkSeconds: n(r.talkSeconds), lastSyncAt: r.lastSyncAt })),
+      rows: rows.map((r) => {
+        const kind = callKindOf(r);
+        return { ...r, id: Number(r.id), occurredAt: Number(r.occurredAt), durationSeconds: Number(r.durationSeconds), leadId: r.leadId === null ? null : Number(r.leadId), kind, kindLabel: CALL_KIND_LABELS[kind] };
+      }),
+      kinds: CALL_KIND_LABELS,
+    };
+  }
+
+  async export(user: TenantPrincipal, q: CallLogQuery): Promise<{ file: Buffer; name: string }> {
+    const f = this.filter(user, q);
+    const [{ c }] = await this.ds.query(`SELECT COUNT(*) AS c ${FROM_ONLY} WHERE ${f.where}`, f.params);
+    if (Number(c) > MAX_EXPORT_ROWS) throw new BadRequestException({ message: `التصدير أكبر من ${MAX_EXPORT_ROWS} صف - ضيّق الفلتر وحاول تاني`, code: 'EXPORT_TOO_BIG', rows: Number(c) });
+    const rows: any[] = await this.ds.query(`${SELECT} WHERE ${f.where} ORDER BY e.occurred_at DESC, e.id DESC`, f.params);
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Calls', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
+    const heads = ['الوقت', 'الموظف', 'النوع', 'المدة (ثواني)', 'الرقم', 'العميل', 'حالة الليد', 'الدكتور'];
+    ws.columns = heads.map((header) => ({ header, width: 18 }));
+    ws.getRow(1).font = { bold: true };
+    for (const r of rows) {
+      ws.addRow([
+        cairoWallStamp(new Date(Number(r.occurredAt))), r.repName, CALL_KIND_LABELS[callKindOf(r)], Number(r.durationSeconds), r.phoneNumber,
+        r.leadName || r.cachedName || '', r.leadStatus ? STATUS_AR[r.leadStatus] || r.leadStatus : '', r.doctorName || '',
+      ]);
+    }
+    return { file: Buffer.from(await wb.xlsx.writeBuffer()), name: `calls-${f.from}-${f.to}.xlsx` };
+  }
+}

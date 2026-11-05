@@ -22,6 +22,21 @@ import { ClinicsModule } from './features/clinics/clinics.module';
 import { LeadsModule } from './features/leads/leads.module';
 import { BookingsModule } from './features/bookings/bookings.module';
 import { FollowupsModule } from './features/followups/followups.module';
+import { PublicFormModule } from './features/public-form/public-form.module';
+import { DistributionModule } from './features/distribution/distribution.module';
+import { PerformanceModule } from './features/performance/performance.module';
+import { PlanFollowupModule } from './features/plan-followup/plan-followup.module';
+import { ClinicPortalModule } from './features/clinic-portal/clinic-portal.module';
+import { AppReleaseModule } from './features/app-release/app-release.module';
+import { MessagesAdminModule } from './features/messages-admin/messages-admin.module';
+import { AccountExitModule } from './features/account-exit/account-exit.module';
+import { OnboardingModule } from './features/onboarding/onboarding.module';
+import { DoctorReportModule } from './features/doctor-report/doctor-report.module';
+import { FinanceModule } from './features/finance/finance.module';
+import { ReportsModule } from './features/reports/reports.module';
+import { NoWorkModule } from './features/no-work/no-work.module';
+import { CallLogModule } from './features/call-log/call-log.module';
+import { UploadsModule } from './features/uploads/uploads.module';
 import { CallResult } from './modules/call-results/entities/call-result.entity';
 import { CompanySetting } from './modules/company-settings/entities/company-setting.entity';
 import { EntitlementModule } from './modules/subscriptions/entitlement.module';
@@ -133,6 +148,21 @@ import { SensitiveDataInterceptor } from './common/interceptors/sensitive-data.i
     LeadsModule,
     BookingsModule,
     FollowupsModule,
+    UploadsModule,
+    DistributionModule,
+    NoWorkModule,
+    ReportsModule,
+    FinanceModule,
+    ClinicPortalModule,
+    DoctorReportModule,
+    AppReleaseModule,
+    OnboardingModule,
+    AccountExitModule,
+    MessagesAdminModule,
+    PlanFollowupModule,
+    CallLogModule,
+    PerformanceModule,
+    PublicFormModule,
     AuthModule,
     UsersModule,
     CompaniesModule,

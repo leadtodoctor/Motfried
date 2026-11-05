@@ -12,6 +12,12 @@ import { FollowupsService } from './followups.service';
 export class FollowupsController {
   constructor(private readonly followups: FollowupsService) {}
 
+  @Get('counts')
+  @RequirePermission('dashboard.view')
+  counts(@Query('date') date: string | undefined, @Tenant() user: TenantPrincipal) {
+    return this.followups.counts(user, date);
+  }
+
   @Get()
   @RequirePermission('dashboard.view')
   list(@Query() q: FollowupQuery, @Tenant() user: TenantPrincipal) {

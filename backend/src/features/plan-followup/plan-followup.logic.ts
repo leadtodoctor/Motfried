@@ -1,0 +1,53 @@
+/** After the visit: the rules for chasing the clients who were examined and have not started the plan. */
+
+/** Days after the visit the first ring is suggested for. None: it can happen at once. */
+export const FIRST_AFTER_DAYS = 0;
+export const EVERY_DAYS = 7;
+export const NO_ANSWER_AFTER_DAYS = 2;
+export const MAX_TRIES = 4;
+/** How far ahead a rep may push the next ring. */
+export const MAX_AHEAD_DAYS = 90;
+export const MAX_NOTE = 300;
+export const DOUBLE_TAP_MS = 30 * 1000;
+
+export const OUTCOMES = ['will_start', 'undecided', 'no_answer', 'started', 'not_continuing'] as const;
+/** The ones that use up a try. */
+export const TRY_OUTCOMES = ['will_start', 'undecided', 'no_answer'];
+/** The ones that claim the client said something, and so need the evidence. */
+export const GUARDED_OUTCOMES = ['will_start', 'undecided', 'started', 'not_continuing'];
+/** The ones where the rep may name the day of the next ring. */
+export const DATED_OUTCOMES = ['will_start', 'undecided'];
+
+export const OUTCOME_LABELS: Record<string, string> = {
+  will_start: 'هيبدأ',
+  undecided: 'لسه مقررش - متابعة لاحقاً',
+  no_answer: 'مردّش',
+  started: 'بدأ الخطة',
+  not_continuing: 'مش هيكمل',
+};
+
+/** What a rep may give as the reason; the rest are the system's and the dashboard's. */
+export const REP_CLOSE_REASONS = ['price', 'other_clinic', 'not_needed', 'other'];
+export const CLOSE_REASON_LABELS: Record<string, string> = {
+  price: 'السعر',
+  other_clinic: 'راح عيادة تانية',
+  not_needed: 'مش محتاج دلوقتي',
+  other: 'سبب تاني',
+  tries_exhausted: 'خلصت المحاولات',
+  admin: 'اتقفلت من الداشبورد',
+  twin_started: 'بدأ الخطة في زيارة تانية',
+  twin_newer: 'بيتابع في زيارته الأحدث',
+};
+
+export const REP_TABS = ['pending', 'started', 'closed'] as const;
+export const ADMIN_STATES = ['pending', 'started', 'closed', 'all'];
+
+/** Whole days from one 'YYYY-MM-DD' to another. */
+export function daysBetween(from: string, to: string) {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+}
+
+/** Digits of a typed search, Arabic-Indic folded, leading zeros dropped (stored numbers may carry the country code). */
+export function searchDigits(text: string) {
+  return text.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '').replace(/^0+/, '');
+}

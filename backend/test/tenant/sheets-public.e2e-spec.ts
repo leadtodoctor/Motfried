@@ -1,0 +1,170 @@
+/** Phase 2: automatic Google Sheets (setup, poll, pause) and the doctor's public registration form. */
+import { bootstrap } from './harness';
+import { mobileFixtures } from './mobile-fixtures';
+import { Lead } from '../../src/domain/core/lead.entity';
+import { LeadPhone } from '../../src/domain/core/lead-phone.entity';
+import { DoctorSheet } from '../../src/domain/core/doctor-sheet.entity';
+import { SheetSource } from '../../src/features/uploads/sheet-source';
+import { DoctorSheetsService } from '../../src/features/uploads/doctor-sheets.service';
+import { botSignal, validateSubmission } from '../../src/features/public-form/public-form.rules';
+import { guessSheetColumns } from '../../src/common/sheet/guess-columns';
+import { parseSheetUrl } from '../../src/common/sheet/google-sheet';
+
+const URL1 = 'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit#gid=0';
+
+describe('Sheets and public form', () => {
+  let h: Awaited<ReturnType<typeof bootstrap>>;
+  let fx: ReturnType<typeof mobileFixtures>;
+  let content = '';
+  const ids: Record<string, any> = {};
+
+  beforeAll(async () => {
+    h = await bootstrap({ reset: true, noThrottle: true });
+    fx = mobileFixtures(h);
+    jest.spyOn(h.app.get(SheetSource, { strict: false }), 'fetch').mockImplementation(async () => Buffer.from(content, 'utf8'));
+    const A = await h.mkCompany('Sh A');
+    const B = await h.mkCompany('Sh B');
+    await h.subscribe(A.id);
+    await h.subscribe(B.id);
+    ids.A = A.id;
+    ids.B = B.id;
+    for (const [co, t] of [[A.id, 'A'], [B.id, 'B']] as const) {
+      for (const r of ['admin', 'sales']) {
+        ids[`${r}_${t}`] = (await h.mkUser(r, `${r}-${t}@sh.test`, co, r)).id;
+        h.tokenFor(`${r}_${t}`, ids[`${r}_${t}`]);
+      }
+    }
+    ids.docA = await fx.mkDoctor(A.id, 'د. سامي', { slug: 'dr-sami', city: 'القاهرة' });
+    ids.docB = await fx.mkDoctor(B.id, 'د. بسمة', { slug: 'dr-basma' });
+    ids.docOff = await fx.mkDoctor(A.id, 'د. موقوف', { slug: 'dr-off', active: false });
+  });
+  afterAll(async () => { await h.app?.close(); });
+
+  describe('helpers', () => {
+    it('recognises Google Sheets links only', () => {
+      expect(parseSheetUrl(URL1)).toEqual({ id: '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789', gid: '0' });
+      expect(parseSheetUrl('https://evil.example/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789')).toBeNull();
+    });
+    it('guesses the columns from Arabic and English headers', () => {
+      expect(guessSheetColumns(['الاسم', 'رقم الموبايل', 'واتساب', 'ملاحظات'])).toEqual({ phone: 'رقم الموبايل', name: 'الاسم', whatsapp: 'واتساب' });
+      expect(guessSheetColumns(['Full Name', 'Phone'])).toEqual({ phone: 'Phone', name: 'Full Name' });
+    });
+    it('form rules: strict fields, all errors at once, whatsapp defaults to the phone, bot signals', () => {
+      expect(validateSubmission({ name: '01012345678', phone: 'احمد' })).toMatchObject({ ok: false, errors: { name: expect.any(String), phone: expect.any(String) } });
+      expect(validateSubmission({ name: ' منى   علي ', phone: '٠١٠١٢٣٤٥٦٧٨' })).toMatchObject({ ok: true, values: { name: 'منى علي', phone: '01012345678', whatsapp: '01012345678' } });
+      expect(botSignal({ website: 'x' })).toBe('honeypot');
+      expect(botSignal({ openedAt: 10000 }, 11000)).toBe('too_fast');
+      expect(botSignal({ openedAt: 10000 }, 10000 + 13 * 3600e3)).toBe('stale');
+      expect(botSignal({ openedAt: 10000 }, 20000)).toBeNull();
+      expect(botSignal({})).toBeNull();
+    });
+  });
+
+  describe('automatic sheets', () => {
+    const body = (extra: any = {}) => ({ label: 'شيت فيسبوك', sheetUrl: URL1, columns: { phone: 'الرقم', name: 'الاسم' }, ...extra });
+
+    it('needs uploads.manage and the doctor in scope', async () => {
+      expect((await h.post('sales_A', `/doctors/${ids.docA}/sheets`, body())).status).toBe(403);
+      expect((await h.post('admin_B', `/doctors/${ids.docA}/sheets`, body())).status).toBe(404);
+      expect((await h.get('sales_A', `/doctors/${ids.docA}/sheets`)).status).toBe(403);
+    });
+    it('sheet-headers returns headers, a sample and a guess', async () => {
+      content = 'الاسم,الرقم\nأحمد,01011110001\n';
+      const res = await h.post('admin_A', '/sheet-headers', { sheetUrl: URL1 });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ headers: ['الاسم', 'الرقم'], totalRows: 1, guess: { phone: 'الرقم', name: 'الاسم' } });
+    });
+    it('refuses unknown columns; adding a sheet polls it at once into the doctor\'s automatic campaign', async () => {
+      content = 'الاسم,الرقم\nأحمد,01011110001\nمنى,01011110002\nبدون,xx\n';
+      expect((await h.post('admin_A', `/doctors/${ids.docA}/sheets`, body({ columns: { phone: 'nope' } }))).status).toBe(400);
+      expect((await h.post('admin_A', `/doctors/${ids.docA}/sheets`, body({ columns: {} }))).status).toBe(400);
+      const res = await h.post('admin_A', `/doctors/${ids.docA}/sheets`, body());
+      expect(res.status).toBe(201);
+      expect(res.body.firstPoll).toMatchObject({ status: 'ok', added: 2 });
+      expect(res.body).toMatchObject({ label: 'شيت فيسبوك', intervalMinutes: 30, enabled: true, lastStatus: 'ok', lastAdded: 2, totalAdded: 2 });
+      ids.sheet = res.body.id;
+      const leads = await h.db.getRepository(Lead).find({ where: { company_id: ids.A, campaign_id: res.body.campaignId }, order: { id: 'ASC' } });
+      expect(leads.map((l) => [l.name, l.phone, l.source, l.owner_user_id])).toEqual([['أحمد', '01011110001', 'sheet', null], ['منى', '01011110002', 'sheet', null]]);
+      expect(await h.db.getRepository(LeadPhone).count({ where: { company_id: ids.A } })).toBe(2);
+    });
+    it('"check now" adds only the new numbers; an unreachable sheet is recorded, not thrown', async () => {
+      content += 'سارة,01011110003\n';
+      const res = await h.post('admin_A', `/sheets/${ids.sheet}/poll`);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ status: 'ok', added: 1, sheet: { totalAdded: 3, lastAdded: 1 } });
+      expect((await h.post('admin_A', `/sheets/${ids.sheet}/poll`)).body.added).toBe(0);
+      content = 'غير,ذلك\n1,2\n';
+      const bad = await h.post('admin_A', `/sheets/${ids.sheet}/poll`);
+      expect(bad.body).toMatchObject({ status: 'error', added: 0, sheet: { lastStatus: 'error' } });
+      expect(bad.body.message).toContain('اختفى');
+    });
+    it('the background tick polls only enabled sheets that are due', async () => {
+      content = 'الاسم,الرقم\nهدى,01011110004\n';
+      const svc = h.app.get(DoctorSheetsService);
+      await h.db.getRepository(DoctorSheet).update({ id: ids.sheet }, { next_poll_at: new Date(Date.now() + 3600e3) });
+      expect(await svc.pollDue()).toBe(0);
+      await h.db.getRepository(DoctorSheet).update({ id: ids.sheet }, { next_poll_at: new Date(Date.now() - 1000) });
+      expect(await svc.pollDue()).toBe(1);
+      expect(await h.db.getRepository(Lead).count({ where: { company_id: ids.A, phone: '01011110004' } })).toBe(1);
+      const row = await h.db.getRepository(DoctorSheet).findOneByOrFail({ id: ids.sheet });
+      expect(row.next_poll_at!.getTime()).toBeGreaterThan(Date.now() + 25 * 60000);
+      const paused = await h.patch('admin_A', `/sheets/${ids.sheet}`, { enabled: false, intervalMinutes: 60 });
+      expect(paused.body).toMatchObject({ enabled: false, intervalMinutes: 60 });
+      await h.db.getRepository(DoctorSheet).update({ id: ids.sheet }, { next_poll_at: new Date(Date.now() - 1000) });
+      expect(await svc.pollDue()).toBe(0);
+    });
+    it('lists, validates updates, is scoped to the company, and deletes', async () => {
+      expect((await h.get('admin_A', `/doctors/${ids.docA}/sheets`)).body).toHaveLength(1);
+      expect((await h.patch('admin_A', `/sheets/${ids.sheet}`, { intervalMinutes: 5 })).status).toBe(400);
+      expect((await h.patch('admin_B', `/sheets/${ids.sheet}`, { label: 'x' })).status).toBe(404);
+      expect((await h.del('admin_B', `/sheets/${ids.sheet}`)).status).toBe(404);
+      expect((await h.del('admin_A', `/sheets/${ids.sheet}`)).status).toBe(200);
+      expect((await h.get('admin_A', `/doctors/${ids.docA}/sheets`)).body).toEqual([]);
+    });
+  });
+
+  describe('public registration form', () => {
+    const lead = (slug: string, body: any) => h.http().post(`/api/dr/${slug}/lead`).send({ openedAt: Date.now() - 10000, ...body });
+
+    it('info needs no login and says nothing about an unknown or stopped link', async () => {
+      const ok = await h.http().get('/api/dr/dr-sami/info');
+      expect(ok.status).toBe(200);
+      expect(ok.body.doctor).toEqual({ name: 'د. سامي', city: 'القاهرة' });
+      expect(typeof ok.body.issuedAt).toBe('number');
+      expect((await h.http().get('/api/dr/nobody/info')).status).toBe(404);
+      expect((await h.http().get('/api/dr/dr-off/info')).status).toBe(404);
+      expect((await lead('dr-off', { name: 'منى علي', phone: '01099990001' })).status).toBe(404);
+    });
+    it('creates an unowned lead in the doctor\'s registration campaign', async () => {
+      const res = await lead('dr-sami', { name: 'منى علي', phone: '01099990001', note: 'عايزة تقويم' });
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({ ok: true });
+      const l = await h.db.getRepository(Lead).findOneByOrFail({ company_id: ids.A, phone: '01099990001' });
+      expect(l).toMatchObject({ name: 'منى علي', whatsapp_phone: '01099990001', source: 'public_form', owner_user_id: null, status: 'new', notes: 'عايزة تقويم' });
+      expect(await h.db.getRepository(LeadPhone).count({ where: { company_id: ids.A, lead_id: l.id } })).toBe(1);
+      await lead('dr-sami', { name: 'كريم حسن', phone: '01099990002' });
+      const camps = new Set((await h.db.getRepository(Lead).find({ where: { company_id: ids.A, source: 'public_form' } })).map((x) => x.campaign_id));
+      expect(camps.size).toBe(1);
+    });
+    it('answers a duplicate exactly like a success and stores nothing, even through the whatsapp number', async () => {
+      const dup = await lead('dr-sami', { name: 'اسم تاني', phone: '01099990001' });
+      expect(dup.status).toBe(201);
+      const viaWa = await lead('dr-sami', { name: 'شخص ثالث', phone: '01099990003', whatsapp: '01099990002' });
+      expect(viaWa.status).toBe(201);
+      expect(await h.db.getRepository(Lead).count({ where: { company_id: ids.A, source: 'public_form' } })).toBe(2);
+    });
+    it('shows every field to fix on a bad submission; bots get a silent success and no lead', async () => {
+      const bad = await lead('dr-sami', { name: '12', phone: 'abc' });
+      expect(bad.status).toBe(400);
+      expect(Object.keys(bad.body.fields).sort()).toEqual(['name', 'phone']);
+      const before = await h.db.getRepository(Lead).count();
+      expect((await lead('dr-sami', { name: 'روبوت اسم', phone: '01099990009', website: 'http://spam' })).status).toBe(201);
+      expect((await h.http().post('/api/dr/dr-sami/lead').send({ name: 'سريع جدا', phone: '01099990008', openedAt: Date.now() - 500 })).status).toBe(201);
+      expect(await h.db.getRepository(Lead).count()).toBe(before);
+    });
+    it('the same number can register with a doctor of another company', async () => {
+      expect((await lead('dr-basma', { name: 'منى علي', phone: '01099990001' })).status).toBe(201);
+      expect(await h.db.getRepository(Lead).count({ where: { company_id: ids.B, phone: '01099990001' } })).toBe(1);
+    });
+  });
+});

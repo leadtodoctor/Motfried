@@ -1,8 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
-import { CallLogEntry } from '../../call-log/entities/call-log-entry.entity';
-import { LeadContact } from '../../lead-contacts/entities/lead-contact.entity';
+import { Lead } from '../../../domain/core/lead.entity';
+import { CallLogEntry } from '../../../domain/history/call-log-entry.entity';
 import { callPhoneKey, callPhoneTail, phoneMatchSets } from '../../../common/phone/call-phone';
 
 export const CALL_DIRECTIONS = ['outbound', 'inbound', 'missed'];
@@ -33,7 +33,7 @@ const cleanText = (value: unknown, max: number): string | null => {
 export class MobileCallLogService {
   constructor(
     @InjectRepository(CallLogEntry) private readonly calls: Repository<CallLogEntry>,
-    @InjectRepository(LeadContact) private readonly contacts: Repository<LeadContact>,
+    @InjectRepository(Lead) private readonly leads: Repository<Lead>,
   ) {}
 
   /**
@@ -42,26 +42,32 @@ export class MobileCallLogService {
    * this rep holds; one this rep worked before; any lead with the number (the one someone holds first, then the
    * newest). The same call must always land on the same lead, hence the full ordering.
    */
-  async findLead(companyId: string, userId: string, phoneKey: string): Promise<LeadContact | null> {
+  async findLead(companyId: string, userId: string, phoneKey: string): Promise<{ id: number } | null> {
     const tail = callPhoneTail(phoneKey);
-    const qb = this.contacts
-      .createQueryBuilder('c')
-      .where('c.company_id = :companyId', { companyId })
+    const row = await this.leads
+      .createQueryBuilder('l')
+      .select('l.id', 'id')
+      .where('l.company_id = :companyId', { companyId })
       .andWhere(
-        `(c.phone_key IN (:key, :plusKey) OR c.whatsapp_phone IN (:key, :plusKey) OR c.alt_phone IN (:key, :plusKey)
-          OR (:tail IS NOT NULL AND (RIGHT(c.phone_key, 10) = :tail OR RIGHT(c.whatsapp_phone, 10) = :tail OR RIGHT(c.alt_phone, 10) = :tail)))`,
+        `EXISTS (SELECT 1 FROM lead_phones p WHERE p.company_id = l.company_id AND p.lead_id = l.id
+           AND (p.phone_key IN (:key, :plusKey) OR (:tail IS NOT NULL AND RIGHT(p.phone_key, 10) = :tail)))`,
         { key: phoneKey, plusKey: `+${phoneKey}`, tail },
       )
-      .addSelect('(c.assigned_user_id = :userId)', 'rank_held')
-      .addSelect('(EXISTS (SELECT 1 FROM spec_call_results cr WHERE cr.lead_contact_id = c.id AND cr.user_id = :userId))', 'rank_worked')
-      .addSelect('(c.assigned_user_id IS NOT NULL)', 'rank_owned')
+      .addSelect('(l.owner_user_id = :userId)', 'rank_held')
+      .addSelect(
+        `(EXISTS (SELECT 1 FROM call_results cr WHERE cr.company_id = l.company_id AND cr.lead_id = l.id AND cr.user_id = :userId)
+          OR EXISTS (SELECT 1 FROM lead_handovers h WHERE h.company_id = l.company_id AND h.lead_id = l.id AND (h.from_user_id = :userId OR h.to_user_id = :userId)))`,
+        'rank_worked',
+      )
+      .addSelect('(l.owner_user_id IS NOT NULL)', 'rank_owned')
       .setParameter('userId', userId)
       .orderBy('rank_held', 'DESC')
       .addOrderBy('rank_worked', 'DESC')
       .addOrderBy('rank_owned', 'DESC')
-      .addOrderBy('c.mobile_id', 'DESC')
-      .limit(1);
-    return qb.getOne();
+      .addOrderBy('l.id', 'DESC')
+      .limit(1)
+      .getRawOne();
+    return row ? { id: Number(row.id) } : null;
   }
 
   /**
@@ -70,14 +76,14 @@ export class MobileCallLogService {
    * calls stamped in the same second stay two rows, and a resync of the same window is still idempotent because
    * `consumed` makes the second entry match the second row.
    */
-  private async findStored(companyId: string, userId: string, number: string, occurredAt: number, direction: string, deviceCallId: number | null, consumed: Set<string>) {
+  private async findStored(companyId: string, userId: string, number: string, occurredAt: number, direction: string, deviceCallId: number | null, consumed: Set<number>) {
     if (deviceCallId != null) {
       const byDevice = await this.calls.findOne({ where: { company_id: companyId, user_id: userId, device_call_id: deviceCallId } });
       if (byDevice) return byDevice;
     }
     // A row already carrying a different device id is a different call; an entry that names its id only adopts
     // a row that has none. A build sending no id at all matches whatever is there.
-    const rows = await this.calls.find({ where: { company_id: companyId, user_id: userId, phone_number: number, occurred_at: occurredAt as any }, order: { mobile_id: 'ASC' } });
+    const rows = await this.calls.find({ where: { company_id: companyId, user_id: userId, phone_number: number, occurred_at: occurredAt as any }, order: { id: 'ASC' } });
     const free = rows.filter((r) => !consumed.has(r.id) && (deviceCallId == null || r.device_call_id == null || r.device_call_id === deviceCallId));
     return free.find((r) => r.direction === direction) || free[0] || null;
   }
@@ -92,7 +98,7 @@ export class MobileCallLogService {
     let skipped = 0;
     // Why each refused entry was refused, so "the server threw your calls away" can be diagnosed, not only counted.
     const skippedDetail: { reason: string; occurredAt: number | null }[] = [];
-    const consumed = new Set<string>();
+    const consumed = new Set<number>();
     const refuse = (reason: string, row: any) => {
       skipped++;
       if (skippedDetail.length < MAX_CALL_LOG_SYNC_ENTRIES) skippedDetail.push({ reason, occurredAt: Number(row?.occurredAt) || null });
@@ -123,14 +129,14 @@ export class MobileCallLogService {
           // already made is never dropped by a resync that happens to run while the lead is unassigned.
           const changed =
             stored.direction !== direction || stored.duration_seconds !== duration ||
-            (!stored.lead_contact_id && !!lead) || (stored.device_call_id == null && deviceCallId != null);
+            (!stored.lead_id && !!lead) || (stored.device_call_id == null && deviceCallId != null);
           if (changed) {
             await this.calls.update(stored.id, {
               direction,
               duration_seconds: duration,
               cached_name: cachedName ?? stored.cached_name,
               phone_account_id: phoneAccountId ?? stored.phone_account_id,
-              lead_contact_id: stored.lead_contact_id ?? lead?.id ?? null,
+              lead_id: stored.lead_id ?? lead?.id ?? null,
               device_call_id: stored.device_call_id ?? deviceCallId,
             });
             updated++;
@@ -139,7 +145,7 @@ export class MobileCallLogService {
         }
         const saved = await this.calls.save(
           this.calls.create({
-            company_id: companyId, user_id: userId, phone_number: phoneNumber, lead_contact_id: lead?.id ?? null, direction,
+            company_id: companyId, user_id: userId, phone_number: phoneNumber, lead_id: lead?.id ?? null, direction,
             duration_seconds: duration, occurred_at: occurredAt, cached_name: cachedName, phone_account_id: phoneAccountId, device_call_id: deviceCallId,
           }),
         );
@@ -157,23 +163,23 @@ export class MobileCallLogService {
     const limit = Math.min(Math.max(Number(limitParam) || 30, 1), 100);
     const rows = await this.calls
       .createQueryBuilder('e')
-      .leftJoinAndSelect('e.lead_contact', 'lead')
+      .leftJoinAndSelect('e.lead', 'lead')
       .where('e.company_id = :companyId AND e.user_id = :userId', { companyId, userId })
       .orderBy('e.occurred_at', 'DESC')
-      .addOrderBy('e.mobile_id', 'DESC')
+      .addOrderBy('e.id', 'DESC')
       .limit(limit)
       .getMany();
     return {
       entries: rows.map((e) => ({
-        id: e.mobile_id,
+        id: Number(e.id),
         phoneNumber: e.phone_number,
         direction: e.direction,
         durationSeconds: e.duration_seconds,
         occurredAt: e.occurred_at,
         cachedName: e.cached_name,
         phoneAccountId: e.phone_account_id,
-        leadId: e.lead_contact?.mobile_id ?? null,
-        leadName: e.lead_contact?.name ?? null,
+        leadId: e.lead_id == null ? null : Number(e.lead_id),
+        leadName: e.lead?.name ?? null,
       })),
     };
   }
@@ -183,12 +189,12 @@ export class MobileCallLogService {
    * once, when the phone first reports it, yet every number a lead has can be learned afterwards (a second number
    * saved, a client typed in after the call). Called wherever a lead's numbers appear or change; idempotent.
    */
-  async attachCallsToLead(companyId: string, contactId: string): Promise<number> {
-    const lead = await this.contacts.findOne({ where: { id: contactId, company_id: companyId } });
+  async attachCallsToLead(companyId: string, leadId: number): Promise<number> {
+    const lead = await this.leads.findOne({ where: { id: leadId, company_id: companyId } });
     if (!lead) return 0;
     const { keys, tails } = phoneMatchSets([lead.phone, lead.whatsapp_phone, lead.alt_phone]);
     if (!keys.length && !tails.length) return 0;
-    const qb = this.calls.createQueryBuilder().update(CallLogEntry).set({ lead_contact_id: lead.id }).where('company_id = :companyId AND lead_contact_id IS NULL', { companyId });
+    const qb = this.calls.createQueryBuilder().update(CallLogEntry).set({ lead_id: lead.id }).where('company_id = :companyId AND lead_id IS NULL', { companyId });
     const clauses: string[] = [];
     if (keys.length) clauses.push('phone_number IN (:...keys)');
     if (tails.length) clauses.push('RIGHT(phone_number, 10) IN (:...tails)');
@@ -197,26 +203,30 @@ export class MobileCallLogService {
   }
 
   /** Outbound dials of each lead (epoch ms), in one query: they raise the attempt counts the cadence reads. */
-  async dialsByLead(companyId: string, contactIds: string[]): Promise<Map<string, number[]>> {
-    const map = new Map<string, number[]>();
-    if (!contactIds.length) return map;
-    const rows = await this.calls.find({ where: { company_id: companyId, lead_contact_id: In(contactIds), direction: 'outbound' }, select: { lead_contact_id: true, occurred_at: true } });
-    for (const r of rows) map.set(r.lead_contact_id!, [...(map.get(r.lead_contact_id!) ?? []), r.occurred_at]);
+  async dialsByLead(companyId: string, leadIds: number[]): Promise<Map<number, number[]>> {
+    const map = new Map<number, number[]>();
+    if (!leadIds.length) return map;
+    const rows = await this.calls.find({ where: { company_id: companyId, lead_id: In(leadIds), direction: 'outbound' }, select: { lead_id: true, occurred_at: true } });
+    for (const r of rows) {
+      const id = Number(r.lead_id);
+      map.set(id, [...(map.get(id) ?? []), Number(r.occurred_at)]);
+    }
     return map;
   }
 
   /** Calls on a lead's story: linked to it, or not linked yet but to one of its numbers (up to 100, newest first). */
-  async phoneCallsFor(companyId: string, lead: LeadContact) {
+  async phoneCallsFor(companyId: string, lead: Lead) {
     const { keys, tails } = phoneMatchSets([lead.phone, lead.whatsapp_phone, lead.alt_phone]);
     const qb = this.calls
       .createQueryBuilder('e')
-      .leftJoinAndSelect('e.user', 'u')
+      .leftJoinAndSelect('e.user', 'm')
+      .leftJoinAndSelect('m.user', 'u')
       .where('e.company_id = :companyId', { companyId });
     const unlinked: string[] = [];
     if (keys.length) unlinked.push('e.phone_number IN (:...keys)');
     if (tails.length) unlinked.push('RIGHT(e.phone_number, 10) IN (:...tails)');
-    qb.andWhere(unlinked.length ? `(e.lead_contact_id = :leadId OR (e.lead_contact_id IS NULL AND (${unlinked.join(' OR ')})))` : 'e.lead_contact_id = :leadId', { leadId: lead.id, keys, tails });
-    return qb.orderBy('e.occurred_at', 'DESC').addOrderBy('e.mobile_id', 'DESC').limit(100).getMany();
+    qb.andWhere(unlinked.length ? `(e.lead_id = :leadId OR (e.lead_id IS NULL AND (${unlinked.join(' OR ')})))` : 'e.lead_id = :leadId', { leadId: lead.id, keys, tails });
+    return qb.orderBy('e.occurred_at', 'DESC').addOrderBy('e.id', 'DESC').limit(100).getMany();
   }
 }
 

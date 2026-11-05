@@ -1,0 +1,218 @@
+import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { InjectDataSource } from '@nestjs/typeorm';
+import * as argon2 from 'argon2';
+import { randomBytes } from 'crypto';
+import { DataSource } from 'typeorm';
+import { cairoDay, cairoWallStamp } from '../../common/clock/cairo-clock';
+import { TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
+import { effectiveProfile } from '../../modules/companies/industry/industries';
+
+const TOKEN_TTL = '30d';
+const PASSWORD_MIN = 1;
+const NOT_USABLE = 'الباسورد غلط أو اللينك مش شغال';
+const CHANGED = 'اللينك اتغيّر أو اتوقف - اطلب اللينك الجديد من الشركة';
+
+const parseJson = (v: unknown) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return null; } };
+const newSlug = () => randomBytes(8).toString('hex');
+const wall = (v: unknown) => (v ? cairoWallStamp(new Date(v as any)).slice(0, 16) : null);
+const iso = (v: unknown) => (v ? new Date(v as any).toISOString() : null);
+
+/** What a booking is, in the clinic's terms, from the row's own fields. */
+export function clinicStateOf(b: { status: string; scheduledFor: string; reminderOutcome: string | null }, today: string) {
+  if (b.status === 'cancelled') return 'cancelled';
+  if (b.status === 'examined') return 'attended';
+  if (b.status === 'no_show') return 'no_show';
+  // a visit day that passed with nothing recorded is the clinic's own loose end, whatever the reminder call said before it
+  if (String(b.scheduledFor).slice(0, 10) < today) return 'overdue';
+  if (b.reminderOutcome === 'reminder_confirmed') return 'confirmed';
+  if (b.reminderOutcome === 'reminder_rescheduled') return 'moved';
+  if (b.reminderOutcome === 'reminder_no_answer') return 'unreached';
+  return 'pending';
+}
+
+/**
+ * The clinic's own page. One link per doctor behind a password the dashboard sets, showing every booking the clinic has
+ * with its state and its story. Strictly read-only: there is no write route, so nothing the clinic does can move a booking.
+ * Its session is its own kind of token (`kind: 'clinic'`, no `sub`), so it can never pass the staff guard, and a staff token
+ * can never open the page.
+ */
+@Injectable()
+export class ClinicPortalService {
+  private dummyHash: Promise<string> | null = null;
+  constructor(@InjectDataSource() private readonly ds: DataSource, private readonly jwt: JwtService) {}
+
+  private async featureOn(companyId: string) {
+    const [c] = await this.ds.query('SELECT industry, terms, features FROM companies WHERE id = ?', [companyId]);
+    return effectiveProfile(c?.industry, parseJson(c?.terms), parseJson(c?.features)).features.unit_portal;
+  }
+  private async assertFeature(companyId: string) {
+    if (!(await this.featureOn(companyId))) throw new BadRequestException('بوابة العيادة مش مفعّلة للشركة دي');
+  }
+
+  // ───────────────────────────── the dashboard's side ─────────────────────────────
+
+  private view(p: any) {
+    const base = String(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+    return { slug: p.slug, url: `${base}/clinic/${p.slug}`, enabled: Boolean(Number(p.enabled)), lastSeenAt: iso(p.last_seen_at), createdAt: iso(p.created_at), updatedAt: iso(p.updated_at) };
+  }
+  private async portalOf(companyId: string, doctorId: number) {
+    const [p] = await this.ds.query('SELECT * FROM clinic_portals WHERE company_id = ? AND doctor_id = ?', [companyId, doctorId]);
+    return p ?? null;
+  }
+  private async doctorOf(companyId: string, doctorId: number) {
+    const [d] = await this.ds.query('SELECT id, name FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId]);
+    if (!d) throw new NotFoundException('الدكتور ده مش موجود');
+    return d;
+  }
+
+  async get(user: TenantPrincipal, doctorId: number) {
+    const companyId = tenantScope(user) as string;
+    await this.doctorOf(companyId, doctorId);
+    await this.assertFeature(companyId);
+    const p = await this.portalOf(companyId, doctorId);
+    return { portal: p ? this.view(p) : null };
+  }
+
+  /** Creates the link on the first call (a password is required then); afterwards changes the password and/or switches it on and off. */
+  async put(user: TenantPrincipal, doctorId: number, body: { password?: unknown; enabled?: unknown }) {
+    const companyId = tenantScope(user) as string;
+    await this.doctorOf(companyId, doctorId);
+    await this.assertFeature(companyId);
+    const { password, enabled } = body ?? {};
+    if (password !== undefined && (typeof password !== 'string' || password.length < PASSWORD_MIN)) throw new BadRequestException('اكتب الباسورد');
+    if (enabled !== undefined && typeof enabled !== 'boolean') throw new BadRequestException('enabled لازم يكون true أو false');
+    const existing = await this.portalOf(companyId, doctorId);
+    if (!existing) {
+      if (!password) throw new BadRequestException('حدد باسورد للعيادة عشان اللينك يتعمل');
+      await this.ds.query(
+        'INSERT INTO clinic_portals (company_id, doctor_id, slug, password_hash, enabled, updated_by) VALUES (?,?,?,?,?,?)',
+        [companyId, doctorId, newSlug(), await argon2.hash(password as string), enabled === false ? 0 : 1, user.id],
+      );
+      return { created: true, portal: this.view(await this.portalOf(companyId, doctorId)) };
+    }
+    const sets = ['updated_at = CURRENT_TIMESTAMP(3)', 'updated_by = ?'];
+    const args: any[] = [user.id];
+    let revoke = false;
+    if (password) { sets.push('password_hash = ?'); args.push(await argon2.hash(password as string)); revoke = true; }
+    if (enabled !== undefined) { sets.push('enabled = ?'); args.push(enabled ? 1 : 0); if (!enabled) revoke = true; }
+    // a new password or a stop ends every open session on the clinic's side
+    if (revoke) sets.push('token_version = token_version + 1');
+    await this.ds.query(`UPDATE clinic_portals SET ${sets.join(', ')} WHERE company_id = ? AND doctor_id = ?`, [...args, companyId, doctorId]);
+    return { created: false, portal: this.view(await this.portalOf(companyId, doctorId)) };
+  }
+
+  /** A fresh link for the same clinic: the old address stops working at once. */
+  async rotate(user: TenantPrincipal, doctorId: number) {
+    const companyId = tenantScope(user) as string;
+    await this.doctorOf(companyId, doctorId);
+    await this.assertFeature(companyId);
+    if (!(await this.portalOf(companyId, doctorId))) throw new NotFoundException('مفيش لينك للدكتور ده لسه');
+    await this.ds.query('UPDATE clinic_portals SET slug = ?, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP(3), updated_by = ? WHERE company_id = ? AND doctor_id = ?', [newSlug(), user.id, companyId, doctorId]);
+    return { portal: this.view(await this.portalOf(companyId, doctorId)) };
+  }
+
+  // ───────────────────────────── the clinic's side ─────────────────────────────
+
+  /** The portal an address names, by either of its two names: the random one issued with the link, or the doctor's readable slug. */
+  private async bySlug(slug: string) {
+    const clean = String(slug || '');
+    const select = `SELECT p.*, d.name AS doctorName, d.city, d.active AS doctorActive, d.slug AS doctorSlug FROM clinic_portals p JOIN doctors d ON d.company_id = p.company_id AND d.id = p.doctor_id`;
+    const [byPortal] = await this.ds.query(`${select} WHERE p.slug = ?`, [clean]);
+    if (byPortal) return byPortal;
+    const [byDoctor] = await this.ds.query(`${select} WHERE d.slug = ?`, [clean.toLowerCase()]);
+    return byDoctor ?? null;
+  }
+  private addresses(slug: string, p: any) {
+    const clean = String(slug || '');
+    return p.slug === clean || (p.doctorSlug && p.doctorSlug === clean.toLowerCase());
+  }
+  private async usable(p: any) {
+    return Boolean(p && Number(p.enabled) && Number(p.doctorActive) && (await this.featureOn(p.company_id)));
+  }
+
+  async login(slug: string, password: unknown) {
+    if (typeof password !== 'string' || !password) throw new BadRequestException('اكتب الباسورد');
+    const p = await this.bySlug(slug);
+    const ok = await this.usable(p);
+    // one answer for a wrong password, an unknown address and a stopped link, timed alike
+    this.dummyHash ??= argon2.hash('not-a-real-clinic-password');
+    const matches = await argon2.verify(ok ? p.password_hash : await this.dummyHash, password).catch(() => false);
+    if (!ok || !matches) throw new UnauthorizedException(NOT_USABLE);
+    await this.ds.query('UPDATE clinic_portals SET last_seen_at = CURRENT_TIMESTAMP(3) WHERE company_id = ? AND doctor_id = ?', [p.company_id, p.doctor_id]);
+    const token = await this.jwt.signAsync({ kind: 'clinic', companyId: p.company_id, doctorId: Number(p.doctor_id), tv: Number(p.token_version) }, { expiresIn: TOKEN_TTL });
+    return { token, clinic: { name: p.doctorName, city: p.city ?? null } };
+  }
+
+  /** Checks the clinic's session for this address. */
+  private async session(slug: string, authorization: string | undefined) {
+    const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : null;
+    if (!token) throw new UnauthorizedException('سجّل الدخول الأول');
+    let payload: any;
+    try { payload = await this.jwt.verifyAsync(token); } catch { throw new UnauthorizedException('الجلسة انتهت - سجّل الدخول تاني'); }
+    if (payload?.kind !== 'clinic') throw new UnauthorizedException('الجلسة دي مش للعيادة');
+    const p = await this.bySlug(slug);
+    if (!p || p.company_id !== payload.companyId || Number(p.doctor_id) !== Number(payload.doctorId) || !(await this.usable(p)) || !this.addresses(slug, p) || Number(p.token_version) !== Number(payload.tv)) {
+      throw new UnauthorizedException(CHANGED);
+    }
+    return { companyId: p.company_id as string, doctorId: Number(p.doctor_id), name: p.doctorName as string, city: (p.city ?? null) as string | null };
+  }
+
+  async bookings(slug: string, authorization: string | undefined) {
+    const clinic = await this.session(slug, authorization);
+    const { companyId, doctorId } = clinic;
+    const today = cairoDay();
+    const rows: any[] = await this.ds.query(
+      `SELECT b.id, b.status, b.scheduled_for AS scheduledFor, b.contacted_at AS contactedAt, b.created_at AS bookedAt,
+              b.reminder_call_at AS reminderCallAt, b.reminder_outcome AS reminderOutcome, b.reminder_message_at AS reminderMessageAt, b.notes, b.case_name AS caseName,
+              l.name AS leadName, l.phone AS leadPhone, l.whatsapp_phone AS whatsappPhone,
+              s.name AS serviceName, u.name AS bookedByName, c.name AS campaignName
+       FROM bookings b
+       JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id
+       JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+       LEFT JOIN services s ON s.company_id = b.company_id AND s.id = b.service_id
+       LEFT JOIN users u ON u.id = b.booked_by_user_id
+       WHERE b.company_id = ? AND c.doctor_id = ?
+       ORDER BY b.scheduled_for DESC, b.id DESC`,
+      [companyId, doctorId],
+    );
+    const events: any[] = await this.ds.query(
+      `SELECT e.booking_id AS bookingId, e.kind, e.detail, e.at, u.name AS byName
+       FROM booking_events e LEFT JOIN users u ON u.id = e.by_user_id
+       WHERE e.company_id = ? AND e.booking_id IN (
+         SELECT b.id FROM bookings b JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+         WHERE b.company_id = ? AND c.doctor_id = ?)
+       ORDER BY e.id`,
+      [companyId, companyId, doctorId],
+    );
+    const byBooking = new Map<number, any[]>();
+    for (const e of events) {
+      let detail: unknown = null;
+      try { detail = e.detail ? JSON.parse(e.detail) : null; } catch { detail = null; }
+      const id = Number(e.bookingId);
+      byBooking.set(id, [...(byBooking.get(id) ?? []), { kind: e.kind, detail, at: iso(e.at), byName: e.byName }]);
+    }
+    // The examinations the accounts hold with no booking behind them (typed in by hand): they are what the clinic is billed
+    // for, so the clinic sees them as attended visits on their own day. The accounts' notes stay out: they are about bonuses.
+    const caseRows: any[] = await this.ds.query(
+      `SELECT c.id, c.day, c.case_name AS caseName, c.phone, COALESCE(e.name, c.employee_name) AS employeeName
+       FROM fin_cases c LEFT JOIN fin_employees e ON e.company_id = c.company_id AND e.id = c.employee_id
+       WHERE c.company_id = ? AND c.doctor_id = ? AND c.booking_id IS NULL AND c.arrived = 1`,
+      [companyId, doctorId],
+    );
+    await this.ds.query('UPDATE clinic_portals SET last_seen_at = CURRENT_TIMESTAMP(3) WHERE company_id = ? AND doctor_id = ?', [companyId, doctorId]);
+    const own = rows.map((b) => {
+      const scheduledFor = wall(b.scheduledFor)!;
+      return {
+        ...b, id: Number(b.id), scheduledFor, contactedAt: wall(b.contactedAt), bookedAt: wall(b.bookedAt),
+        reminderCallAt: wall(b.reminderCallAt), reminderMessageAt: wall(b.reminderMessageAt),
+        state: clinicStateOf({ status: b.status, scheduledFor, reminderOutcome: b.reminderOutcome }, today), events: byBooking.get(Number(b.id)) ?? [],
+      };
+    });
+    const fromCases = caseRows.map((c) => ({
+      id: -Number(c.id), status: 'examined', state: 'attended', fromCases: true, scheduledFor: c.day, caseName: c.caseName, leadName: c.caseName,
+      leadPhone: String(c.phone || '').split(/[\n,،/]+/)[0].trim() || null, whatsappPhone: null, serviceName: null, notes: null, bookedByName: c.employeeName, events: [],
+    }));
+    return { clinic: { name: clinic.name, city: clinic.city }, today, generatedAt: new Date().toISOString(), bookings: [...own, ...fromCases] };
+  }
+}

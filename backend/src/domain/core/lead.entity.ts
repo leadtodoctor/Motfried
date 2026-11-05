@@ -104,6 +104,17 @@ export class Lead {
   @Column({ type: 'enum', enum: LEAD_SOURCES, nullable: true })
   source: LeadSource | null;
 
+  /** The Google Sheet (doctor_sheets.id) and the row in it this lead was pulled from; the row is where its state is written back. */
+  @IdRef('source_sheet_id', true)
+  source_sheet_id: number | null;
+
+  @Column({ type: 'int', unsigned: true, nullable: true })
+  source_sheet_row: number | null;
+
+  /** The state last written into the sheet's status column (NULL until the first write). */
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  sheet_synced_status: string | null;
+
   @Column({ type: 'text', nullable: true })
   notes: string | null;
 

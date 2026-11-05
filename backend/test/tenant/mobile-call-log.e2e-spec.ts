@@ -1,15 +1,12 @@
 /**
- * B5.1/B5.2 — the rep's synced phone call log (/api/mobile/call-log/sync, /call-log/recent), its linking to
- * leads, and its effect on attempts and the lead timeline. Written before the implementation.
+ * The rep's synced phone call log (/api/mobile/call-log/sync, /call-log/recent), its linking to leads, and its effect on
+ * attempts and the lead timeline, on the unified lead model (lead_phones carries the numbers the match runs on).
  */
 import { bootstrap } from './harness';
+import { mobileFixtures } from './mobile-fixtures';
 import { Company } from '../../src/modules/companies/entities/company.entity';
-import { Lead } from '../../src/modules/leads/entities/lead.entity';
-import { LeadContact } from '../../src/modules/lead-contacts/entities/lead-contact.entity';
-import { Doctor } from '../../src/modules/doctors/entities/doctor.entity';
-import { UserDoctor } from '../../src/modules/doctors/entities/user-doctor.entity';
-import { CallResult } from '../../src/modules/call-results/entities/call-result.entity';
-import { CallLogEntry } from '../../src/modules/call-log/entities/call-log-entry.entity';
+import { Lead } from '../../src/domain/core/lead.entity';
+import { CallLogEntry } from '../../src/domain/history/call-log-entry.entity';
 import { Subscription, SubscriptionStatus } from '../../src/modules/subscriptions/entities/subscription.entity';
 import { Plan } from '../../src/modules/plans/entities/plan.entity';
 import { PlanPrice, PriceInterval } from '../../src/modules/plan-prices/entities/plan-price.entity';
@@ -20,6 +17,7 @@ const minutesAgo = (m: number) => Date.now() - m * MIN;
 
 describe('Mobile call log (/api/mobile)', () => {
   let h: Awaited<ReturnType<typeof bootstrap>>;
+  let f: ReturnType<typeof mobileFixtures>;
   const ids: Record<string, any> = {};
   const mob: Record<string, number> = {};
   const P = { l1: '01021000001', l2: '01021000002', pool: '01021000004', alt: '01021000005', other: '01021000006', fresh: '01021000007', foreign: '+249912345678', b: '01021000003' };
@@ -30,14 +28,15 @@ describe('Mobile call log (/api/mobile)', () => {
   const entry = (phone: string, o: any = {}) => ({ deviceCallId: ++deviceSeq, phoneNumber: phone, direction: 'outbound', durationSeconds: 30, occurredAt: minutesAgo(10), cachedName: null, phoneAccountId: null, ...o });
   const rowsOf = (user: string) => repo(CallLogEntry).find({ where: { user_id: ids[user] }, order: { occurred_at: 'ASC' } });
 
-  const mkContact = async (label: string, company: string, source: string, extra: any) => {
-    const c = (await repo(LeadContact).save(repo(LeadContact).create({ company_id: company, lead_id: source, name: label, work_status: 'new', ...extra }) as any)) as any;
-    ids[label] = c.id;
-    mob[label] = (await repo(LeadContact).findOneByOrFail({ id: c.id })).mobile_id;
+  const mkContact = async (label: string, company: string, campaign: number, extra: any) => {
+    const l = await f.mkLead(company, campaign, label, extra);
+    ids[label] = Number(l.id);
+    mob[label] = Number(l.id);
   };
 
   beforeAll(async () => {
     h = await bootstrap({ reset: true, noThrottle: true });
+    f = mobileFixtures(h);
     const plan = await repo(Plan).save({ name: 'P', slug: `p-${Date.now()}`, is_active: true } as any);
     const price = await repo(PlanPrice).save({ plan_id: plan.id, amount: 1, currency: 'EGP', interval: PriceInterval.MONTH, is_active: true } as any);
     const mkCo = async (name: string, sub: any) => {
@@ -54,20 +53,21 @@ describe('Mobile call log (/api/mobile)', () => {
       ids[k] = (await h.mkUser(k, `cl-${k}@t.test`, co.id, 'sales')).id;
       h.tokenFor(k, ids[k]);
     }
-    ids.docA = (await repo(Doctor).save({ company_id: A.id, name: 'Dr A' } as any)).id;
-    await repo(UserDoctor).save({ company_id: A.id, user_id: ids.repA1, doctor_id: ids.docA, rank: 'primary' } as any);
-    ids.srcA = (await repo(Lead).save({ company_id: A.id, name: 'Src A', source_type: 'manual', doctor_id: ids.docA } as any)).id;
-    ids.srcB = (await repo(Lead).save({ company_id: B.id, name: 'Src B', source_type: 'manual' } as any)).id;
+    ids.docA = await f.mkDoctor(A.id, 'Dr A');
+    ids.docB = await f.mkDoctor(B.id, 'Dr B');
+    await f.link(A.id, ids.repA1, ids.docA, 'primary');
+    ids.srcA = await f.mkCampaign(A.id, ids.docA, 'Src A');
+    ids.srcB = await f.mkCampaign(B.id, ids.docB, 'Src B');
     const now = new Date(Date.now() - 2 * 3600e3);
-    const mine = { assigned_user_id: ids.repA1, claimed_at: now, first_claimed_at: now };
+    const mine = { owner_user_id: ids.repA1, claimed_at: now, first_claimed_at: now };
     await mkContact('L1', A.id, ids.srcA, { ...mine, phone: P.l1 });
-    await mkContact('L2', A.id, ids.srcA, { assigned_user_id: ids.repA2, claimed_at: now, first_claimed_at: now, phone: P.l2 });
-    await mkContact('Pool', A.id, ids.srcA, { assigned_user_id: null, phone: P.pool, work_status: 'new' });
+    await mkContact('L2', A.id, ids.srcA, { owner_user_id: ids.repA2, claimed_at: now, first_claimed_at: now, phone: P.l2 });
+    await mkContact('Pool', A.id, ids.srcA, { owner_user_id: null, phone: P.pool, status: 'new' });
     await mkContact('WithAlt', A.id, ids.srcA, { ...mine, phone: '01021000099', alt_phone: P.alt });
     await mkContact('Foreign', A.id, ids.srcA, { ...mine, phone: P.foreign });
-    await mkContact('LB', B.id, ids.srcB, { assigned_user_id: ids.repB, claimed_at: now, first_claimed_at: now, phone: P.b });
+    await mkContact('LB', B.id, ids.srcB, { owner_user_id: ids.repB, claimed_at: now, first_claimed_at: now, phone: P.b });
     // rep A1 once worked the pool lead and L2 (so "worked before" ranks them)
-    await repo(CallResult).save(repo(CallResult).create({ company_id: A.id, lead_contact_id: ids.Pool, user_id: ids.repA1, outcome: 'no_answer', kind: 'lead', created_at: new Date(Date.now() - 3 * DAY) } as any));
+    await f.mkResult(A.id, ids.Pool, ids.repA1, 'no_answer', new Date(Date.now() - 3 * DAY));
   });
   afterAll(async () => { await h.app?.close(); });
 
@@ -77,9 +77,9 @@ describe('Mobile call log (/api/mobile)', () => {
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ ok: true, synced: 1, updated: 0, skipped: 0, skippedDetail: [] });
       const [row] = await rowsOf('repA1');
-      expect(row).toMatchObject({ company_id: ids.A, phone_number: P.l1, direction: 'outbound', duration_seconds: 45, cached_name: 'ليد ١', phone_account_id: 'sim-1', lead_contact_id: ids.L1 });
+      expect(row).toMatchObject({ company_id: ids.A, phone_number: P.l1, direction: 'outbound', duration_seconds: 45, cached_name: 'ليد ١', phone_account_id: 'sim-1', lead_id: ids.L1 });
       expect(typeof row.occurred_at).toBe('number');
-      expect(Number.isInteger(row.mobile_id)).toBe(true);
+      expect(Number.isInteger(row.id)).toBe(true);
     });
 
     it('is idempotent: re-sending the same window changes nothing', async () => {
@@ -105,11 +105,11 @@ describe('Mobile call log (/api/mobile)', () => {
       const fixed = await sync('repA1', [{ ...e, direction: 'outbound', durationSeconds: 60 }]);
       expect(fixed.body).toMatchObject({ synced: 0, updated: 1 });
       const row = await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repA1, device_call_id: e.deviceCallId } as any);
-      expect(row).toMatchObject({ direction: 'outbound', duration_seconds: 60, lead_contact_id: ids.L1 });
-      await repo(LeadContact).update(ids.L1, { assigned_user_id: null } as any); // the lead is unassigned during a resync
+      expect(row).toMatchObject({ direction: 'outbound', duration_seconds: 60, lead_id: ids.L1 });
+      await repo(Lead).update(ids.L1, { owner_user_id: null } as any); // the lead is unassigned during a resync
       await sync('repA1', [{ ...e, durationSeconds: 61 }]);
-      expect((await repo(CallLogEntry).findOneByOrFail({ id: row.id })).lead_contact_id).toBe(ids.L1);
-      await repo(LeadContact).update(ids.L1, { assigned_user_id: ids.repA1 } as any);
+      expect((await repo(CallLogEntry).findOneByOrFail({ id: row.id })).lead_id).toBe(ids.L1);
+      await repo(Lead).update(ids.L1, { owner_user_id: ids.repA1 } as any);
     });
 
     it('refuses bad rows one by one, says why, and still stores the good ones', async () => {
@@ -163,21 +163,21 @@ describe('Mobile call log (/api/mobile)', () => {
     it('prefers the lead I hold, then one I worked, then any lead (holder first, newest)', async () => {
       await sync('repA1', [entry(P.l2, { occurredAt: minutesAgo(61) })]); // a colleague's lead nobody on my side worked
       await sync('repA1', [entry(P.pool, { occurredAt: minutesAgo(62) })]); // the pool lead I worked before
-      const byNumber = async (n: string) => (await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repA1, phone_number: n } as any)).lead_contact_id;
+      const byNumber = async (n: string) => (await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repA1, phone_number: n } as any)).lead_id;
       expect(await byNumber(P.l2)).toBe(ids.L2); // anyone's lead: the call is the lead's, whoever holds it
       expect(await byNumber(P.pool)).toBe(ids.Pool);
     });
 
     it('matches the second number, and foreign numbers by their last ten digits', async () => {
       await sync('repA1', [entry(P.alt, { occurredAt: minutesAgo(63) }), entry('00249912345678', { occurredAt: minutesAgo(64) })]);
-      expect((await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repA1, phone_number: P.alt } as any)).lead_contact_id).toBe(ids.WithAlt);
-      expect((await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repA1, phone_number: '249912345678' } as any)).lead_contact_id).toBe(ids.Foreign);
+      expect((await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repA1, phone_number: P.alt } as any)).lead_id).toBe(ids.WithAlt);
+      expect((await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repA1, phone_number: '249912345678' } as any)).lead_id).toBe(ids.Foreign);
     });
 
     it('never links to another company\'s lead, even with the same number', async () => {
       await sync('repA1', [entry(P.b, { occurredAt: minutesAgo(65) })]); // company B's lead number, synced by a company A rep
       const row = await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repA1, phone_number: P.b } as any);
-      expect(row.lead_contact_id).toBeNull();
+      expect(row.lead_id).toBeNull();
       expect(row.company_id).toBe(ids.A);
     });
 
@@ -187,16 +187,16 @@ describe('Mobile call log (/api/mobile)', () => {
       const created = await h.post('repA1', '/mobile/leads', { name: 'جديد', phone: '01021000071' });
       expect(created.status).toBe(201);
       const aRow = await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repA1, phone_number: '01021000071' } as any);
-      expect(aRow.lead_contact_id).not.toBeNull();
+      expect(aRow.lead_id).not.toBeNull();
       const bRow = await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repB, phone_number: '01021000071' } as any);
-      expect(bRow.lead_contact_id).toBeNull();
+      expect(bRow.lead_id).toBeNull();
     });
 
     it('a second number the rep adds picks up the calls already made to it', async () => {
       await sync('repA1', [entry('01021000072', { occurredAt: minutesAgo(72) })]);
       const patch = await h.patch('repA1', `/mobile/leads/${mob.L1}`, { altPhone: '01021000072' });
       expect(patch.status).toBe(200);
-      expect((await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repA1, phone_number: '01021000072' } as any)).lead_contact_id).toBe(ids.L1);
+      expect((await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repA1, phone_number: '01021000072' } as any)).lead_id).toBe(ids.L1);
     });
   });
 

@@ -1,0 +1,149 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
+import { addDays, cairoDay, cairoDayRange, cairoWallStamp, sqlStamp } from '../../common/clock/cairo-clock';
+import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
+import { effectiveProfile } from '../../modules/companies/industry/industries';
+import { ReportAi } from './report-ai';
+import { summariseNotes } from './report-notes';
+
+export const REPORT_STATUS_LABELS: Record<string, string> = {
+  new: 'جديد', no_answer: 'لم يرد', very_interested: 'مهتم جداً', interested: 'مهتم', not_interested: 'غير مهتم',
+  booked: 'تم الحجز', examined: 'تم الكشف', no_show: 'محضرش', follow_up: 'متابعة لاحقة', unreachable: 'مقفول - مبيردش',
+};
+export const REPORT_STATUS_ORDER = ['very_interested', 'interested', 'follow_up', 'booked', 'examined', 'no_show', 'not_interested', 'no_answer', 'unreachable', 'new'];
+/** A lead or a visit with no service written on it. Neutral on purpose: the platform serves many industries. */
+export const UNSPECIFIED_SERVICE = 'غير محدد';
+
+const parseJson = (v: unknown) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return null; } };
+const isDay = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && addDays(s, 0) === s;
+const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : null);
+
+/**
+ * The doctor's report: everything the system knows about one unit's leads over a period, in one page the dashboard prints.
+ * Leads that ARRIVED in the period (by what they are now), bookings MADE in it and visits whose DAY falls in it (by how they
+ * ended), plans started (from the accounts' cases), services, and the reps' follow-up notes summarised (counting, and AI if a key exists).
+ */
+@Injectable()
+export class DoctorReportService {
+  constructor(@InjectDataSource() private readonly ds: DataSource, private readonly ai: ReportAi) {}
+
+  async build(user: TenantPrincipal, doctorId: number, q: { from?: unknown; to?: unknown; ai?: unknown }) {
+    const companyId = tenantScope(user) as string;
+    const [c] = await this.ds.query('SELECT industry, terms, features FROM companies WHERE id = ?', [companyId]);
+    if (!effectiveProfile(c?.industry, parseJson(c?.terms), parseJson(c?.features)).features.unit_report) {
+      throw new ForbiddenException('تقرير الدكتور مش مفعّل للشركة دي');
+    }
+    const today = cairoDay();
+    const from = isDay(q.from) ? q.from : `${today.slice(0, 7)}-01`;
+    const to = isDay(q.to) ? q.to : today;
+    if (from > to) throw new BadRequestException('من لازم تكون قبل لـ');
+
+    const [d] = await this.ds.query(
+      'SELECT id, name, city, team_id AS teamId, phone, whatsapp, address, hours, active FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId]);
+    if (!d) throw new NotFoundException('الدكتور ده مش موجود');
+    if (!hasPermission(user, 'scope.all_teams') && (d.teamId == null || Number(d.teamId) !== Number(user.team_id))) {
+      throw new ForbiddenException('الدكتور ده مش من فريقك');
+    }
+
+    const start = sqlStamp(cairoDayRange(from).start);
+    const end = sqlStamp(cairoDayRange(to).end);
+    const scope = 'JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id AND c.doctor_id = ?';
+
+    const statusRows = await this.ds.query(
+      `SELECT l.status, COUNT(*) AS n FROM leads l ${scope} WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY l.status`,
+      [doctorId, companyId, start, end]);
+    const byStatus: Record<string, number> = Object.fromEntries(REPORT_STATUS_ORDER.map((s) => [s, 0]));
+    let total = 0;
+    for (const r of statusRows) { byStatus[r.status] = (byStatus[r.status] || 0) + Number(r.n); total += Number(r.n); }
+    const bySource = (await this.ds.query(
+      `SELECT COALESCE(l.source, 'unknown') AS kind, COUNT(*) AS n FROM leads l ${scope}
+       WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY 1`, [doctorId, companyId, start, end]))
+      .map((r: any) => ({ kind: r.kind, n: Number(r.n) }));
+
+    const [made] = await this.ds.query(
+      `SELECT COUNT(*) AS n, COALESCE(SUM(b.status = 'cancelled'), 0) AS cancelled FROM bookings b
+       JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id ${scope}
+       WHERE b.company_id = ? AND b.created_at >= ? AND b.created_at < ?`, [doctorId, companyId, start, end]);
+    const visits = { total: 0, examined: 0, noShow: 0, cancelled: 0, unrecorded: 0 };
+    for (const r of await this.ds.query(
+      `SELECT b.status, COUNT(*) AS n FROM bookings b JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id ${scope}
+       WHERE b.company_id = ? AND b.scheduled_for >= ? AND b.scheduled_for < ? GROUP BY b.status`, [doctorId, companyId, start, end])) {
+      const n = Number(r.n);
+      visits.total += n;
+      if (r.status === 'examined') visits.examined += n;
+      else if (r.status === 'no_show') visits.noShow += n;
+      else if (r.status === 'cancelled') visits.cancelled += n;
+      else visits.unrecorded += n;
+    }
+
+    const [cases] = await this.ds.query(
+      `SELECT COUNT(*) AS examined, COALESCE(SUM(plan_started = 1), 0) AS startedOfThese FROM fin_cases
+       WHERE company_id = ? AND doctor_id = ? AND arrived = 1 AND day >= ? AND day <= ?`, [companyId, doctorId, from, to]);
+    const [st] = await this.ds.query(
+      `SELECT COUNT(*) AS n FROM fin_cases WHERE company_id = ? AND doctor_id = ? AND arrived = 1 AND plan_started = 1
+       AND plan_started_on >= ? AND plan_started_on <= ?`, [companyId, doctorId, from, to]);
+    const started = Number(st.n);
+
+    const serviceMap = new Map<string, { name: string; leads: number; booked: number; examined: number }>();
+    const service = (name: string | null) => {
+      const key = name || UNSPECIFIED_SERVICE;
+      if (!serviceMap.has(key)) serviceMap.set(key, { name: key, leads: 0, booked: 0, examined: 0 });
+      return serviceMap.get(key)!;
+    };
+    for (const r of await this.ds.query(
+      `SELECT s.name, COUNT(*) AS n FROM leads l ${scope} LEFT JOIN services s ON s.company_id = l.company_id AND s.id = l.service_id
+       WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY s.name`, [doctorId, companyId, start, end])) {
+      service(r.name).leads += Number(r.n);
+    }
+    for (const r of await this.ds.query(
+      `SELECT COALESCE(sb.name, sl.name) AS name, b.status, COUNT(*) AS n FROM bookings b
+       JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id ${scope}
+       LEFT JOIN services sb ON sb.company_id = b.company_id AND sb.id = b.service_id
+       LEFT JOIN services sl ON sl.company_id = l.company_id AND sl.id = l.service_id
+       WHERE b.company_id = ? AND b.scheduled_for >= ? AND b.scheduled_for < ? AND b.status <> 'cancelled'
+       GROUP BY COALESCE(sb.name, sl.name), b.status`, [doctorId, companyId, start, end])) {
+      const s = service(r.name);
+      s.booked += Number(r.n);
+      if (r.status === 'examined') s.examined += Number(r.n);
+    }
+    const services = [...serviceMap.values()].sort((a, b) => b.leads + b.booked - (a.leads + a.booked));
+    const offered = (await this.ds.query(
+      `SELECT DISTINCT s.name FROM services s WHERE s.company_id = ? AND s.active = 1 AND (
+         EXISTS (SELECT 1 FROM leads l ${scope} WHERE l.company_id = s.company_id AND l.service_id = s.id)
+         OR EXISTS (SELECT 1 FROM bookings b JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id ${scope}
+                    WHERE b.company_id = s.company_id AND b.service_id = s.id))
+       ORDER BY s.name`, [companyId, doctorId, doctorId])).map((r: any) => r.name);
+
+    const [all] = await this.ds.query(`SELECT COUNT(*) AS n FROM leads l ${scope} WHERE l.company_id = ?`, [doctorId, companyId]);
+
+    // Only the after-visit follow-up notes: a lead's own notes are about getting the client in, these are about what they said after.
+    const notes: string[] = (await this.ds.query(
+      `SELECT f.note AS t FROM fin_case_followups f JOIN fin_cases c ON c.company_id = f.company_id AND c.id = f.case_id
+       WHERE f.company_id = ? AND c.doctor_id = ? AND f.created_at >= ? AND f.created_at < ? AND f.note IS NOT NULL AND f.note <> ''`,
+      [companyId, doctorId, start, end])).map((r: any) => r.t);
+
+    const period = { from, to };
+    const ai = String(q.ai) === '0' ? { status: 'skipped' } : await this.ai.summarise(d.name, period, notes);
+    const madeN = Number(made.n);
+    return {
+      generatedAt: cairoWallStamp(),
+      period,
+      doctor: { id: Number(d.id), name: d.name, city: d.city, phone: d.phone, whatsapp: d.whatsapp, address: d.address, hours: d.hours, active: Boolean(Number(d.active)), services: offered },
+      leads: {
+        total, allTime: Number(all.n),
+        byStatus: REPORT_STATUS_ORDER.map((s) => ({ status: s, label: REPORT_STATUS_LABELS[s], n: byStatus[s] || 0, pct: pct(byStatus[s] || 0, total) })),
+        interested: (byStatus.interested || 0) + (byStatus.very_interested || 0),
+        notInterested: byStatus.not_interested || 0,
+        bySource,
+      },
+      bookings: { made: madeN, madeCancelled: Number(made.cancelled), visits },
+      cases: { examined: Number(cases.examined), startedOfThese: Number(cases.startedOfThese), started },
+      // Started is measured against the accounts' examinations, not the system's bookings alone: sheet rows are cases too.
+      funnel: { bookedPct: pct(madeN, total), examinedPct: pct(visits.examined, visits.total), startedPct: pct(started, Number(cases.examined)) },
+      services,
+      notes: summariseNotes(notes),
+      ai,
+    };
+  }
+}

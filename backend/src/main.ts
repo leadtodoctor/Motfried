@@ -10,28 +10,21 @@ import { configureApp } from './app.setup';
 function getAllowedOrigins(): (string | RegExp)[] {
   const origins: (string | RegExp)[] = [];
 
-  // 1. Web Frontend (production + local)
-  if (process.env.FRONTEND_URL) {
-    origins.push(process.env.FRONTEND_URL);
+  const production = process.env.NODE_ENV === 'production';
+
+  // 1. The web frontend: its own address, set per deployment
+  if (process.env.FRONTEND_URL) origins.push(process.env.FRONTEND_URL.replace(/\/+$/, ''));
+
+  // 2. Local development only. In production nothing on localhost, and no wildcard host of a shared platform
+  //    (any other app on *.railway.app could otherwise call this API with a user's cookies): every allowed
+  //    origin is named in FRONTEND_URL / ALLOWED_ORIGINS. The Android app is native and sends no Origin.
+  if (!production) {
+    origins.push('http://localhost:3001', 'http://localhost:3000');
+    origins.push('capacitor://localhost', 'ionic://localhost', 'http://localhost', 'https://localhost');
+    origins.push('exp://127.0.0.1:8081', 'exp://10.0.2.2:8081');
   }
-  origins.push('http://localhost:3001'); // Local frontend dev
-  origins.push('http://localhost:3000'); // Local backend dev (if frontend served from backend)
 
-  // 2. Mobile Apps (Capacitor, Ionic, React Native WebView, Expo)
-  origins.push('capacitor://localhost');
-  origins.push('ionic://localhost');
-  origins.push('http://localhost');
-  origins.push('https://localhost');
-
-  // Expo development
-  origins.push('exp://127.0.0.1:8081');
-  origins.push('exp://192.168.1.*:8081');
-  origins.push('exp://10.0.2.2:8081'); // Android emulator
-
-  // 3. Railway Preview Deployments (auto-generated domains)
-  origins.push(/^https:\/\/.*\.railway\.app$/);
-
-  // 4. Custom domains from env (comma-separated)
+  // 3. Custom domains from env (comma-separated)
   if (process.env.ALLOWED_ORIGINS) {
     process.env.ALLOWED_ORIGINS.split(',').forEach((o) => {
       const trimmed = o.trim();
@@ -39,7 +32,7 @@ function getAllowedOrigins(): (string | RegExp)[] {
     });
   }
 
-  // 5. Mobile-specific origins from env (comma-separated)
+  // 4. Mobile-specific origins from env (comma-separated)
   if (process.env.MOBILE_CORS_ORIGINS) {
     process.env.MOBILE_CORS_ORIGINS.split(',').forEach((o) => {
       const trimmed = o.trim();

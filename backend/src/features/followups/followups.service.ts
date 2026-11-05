@@ -193,6 +193,32 @@ export class FollowupsService {
     return { kind: f.kind, items: rows.map((r) => ({ ...this.common(r), id: Number(r.id), at: wall(r.at), next_action: next.get(Number(r.lead_id)) ?? null })) };
   }
 
+
+  /**
+   * Per rep, how many rows each list holds (the dashboard's header over the board): promised calls and bookings on `date`,
+   * the untouched and second-day states as they stand. Only active reps in the caller's reach, so a count of four opens onto a
+   * list of four.
+   */
+  async counts(user: TenantPrincipal, date?: string) {
+    const s = this.scope(user);
+    const day = date && /^\d{4}-\d{2}-\d{2}$/.test(date) && addDays(date, 0) === date ? date : cairoDay();
+    const reps: any[] = await this.dataSource.query(
+      `SELECT u.id, u.name, cm.team_id AS teamId FROM company_memberships cm JOIN users u ON u.id = cm.user_id
+       WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active' AND u.status IN ('active','pending')
+         ${s.all ? '' : 'AND cm.team_id <=> ?'} ORDER BY cm.team_id, u.name`,
+      s.all ? [s.companyId] : [s.companyId, s.teamId]);
+    const rows = new Map(reps.map((r) => [r.id as string, { id: r.id as string, name: r.name as string, teamId: r.teamId == null ? null : Number(r.teamId), scheduled: 0, bookings: 0, untouched: 0, secondDay: 0, total: 0 }]));
+    const tally = async (kind: FollowupKind, key: 'scheduled' | 'bookings' | 'untouched' | 'secondDay') => {
+      const dated = kind === 'scheduled' || kind === 'bookings';
+      const { items } = await this.list(user, { kind, ...(dated ? { from: day, to: day } : {}) } as FollowupQuery);
+      for (const it of items) { const r = rows.get(it.rep_id); if (r) r[key] += 1; }
+    };
+    await tally('scheduled', 'scheduled'); await tally('bookings', 'bookings'); await tally('untouched', 'untouched'); await tally('second_day', 'secondDay');
+    const out = [...rows.values()].map((r) => ({ ...r, total: r.scheduled + r.bookings + r.untouched + r.secondDay }));
+    const totals = out.reduce((a, r) => ({ scheduled: a.scheduled + r.scheduled, bookings: a.bookings + r.bookings, untouched: a.untouched + r.untouched, secondDay: a.secondDay + r.secondDay, total: a.total + r.total }), { scheduled: 0, bookings: 0, untouched: 0, secondDay: 0, total: 0 });
+    return { date: day, reps: out, totals };
+  }
+
   private common(r: any) {
     return {
       lead_id: Number(r.lead_id),

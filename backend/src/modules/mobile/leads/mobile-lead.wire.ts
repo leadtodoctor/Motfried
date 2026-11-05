@@ -1,5 +1,5 @@
-import { LeadContact } from '../../lead-contacts/entities/lead-contact.entity';
-import { sqlStamp } from '../../../common/clock/cairo-clock';
+import { cairoWallStamp, sqlStamp, toInstant } from '../../../common/clock/cairo-clock';
+import { Lead } from '../../../domain/core/lead.entity';
 
 /** Statuses with nothing left for the rep to do: a lead in one of these leaves the working list after a week. */
 export const TERMINAL_LEAD_STATUSES = ['not_interested', 'unreachable', 'examined', 'no_show'];
@@ -11,35 +11,52 @@ export const LEAD_GONE_MESSAGE = 'الليد ده مبقاش في قايمتك';
 /** A MySQL Date as the legacy backend wrote it ('YYYY-MM-DD HH:MM:SS', UTC): what the app's parser expects. */
 export const stamp = (d: Date | null | undefined): string | null => (d ? sqlStamp(d) : null);
 
+/** A visit time as Cairo wall time, "2026-11-05 16:30": how the original stored and the app reads appointments. */
+export const wallTime = (d: Date | string | null | undefined): string | null => {
+  const at = toInstant(d as any);
+  return at ? cairoWallStamp(at).slice(0, 16) : null;
+};
+
+/** The lead's one live (scheduled) booking, when it has one: what the card shows beside the lead. */
+export interface LiveBooking {
+  id: number;
+  scheduled_for: Date;
+  case_name: string | null;
+}
+
+/** How a lead entered the system, in the words the app knows ('rep' lets the rep edit the number and delete the lead). */
+const WIRE_SOURCES: Record<string, string> = { manual_rep: 'rep', manual_admin: 'admin', upload: 'upload', sheet: 'sheet', public_form: 'public_form' };
+export const wireSource = (source: string | null | undefined): string | null => (source ? WIRE_SOURCES[source] ?? source : null);
+
 /**
- * One lead in the shape the legacy backend sent (REP_LEAD_SELECT), which the Android parsers read.
- * `id` is the integer `mobile_id` (D8). Booking-derived fields are null until the bookings package
- * exists. Tenant internals (company_id, uuids) never go on the wire.
+ * One lead in the shape the legacy backend sent (REP_LEAD_SELECT), which the Android parsers read. `id` is the lead's own
+ * integer id (the rebuilt schema keeps integer ids, so the app's contract needs no mapping). Tenant internals (company_id,
+ * owner) never go on the wire.
  */
-export function toWireLead(c: LeadContact, outcomeCount: number) {
+export function toWireLead(l: Lead, outcomeCount: number, booking: LiveBooking | null = null) {
   return {
-    id: c.mobile_id,
-    name: c.name,
-    phone: c.phone,
-    whatsappPhone: c.whatsapp_phone ?? null,
-    status: c.work_status,
-    created_at: stamp(c.created_at),
-    claimed_at: stamp(c.claimed_at),
-    whatsapp_sent_at: stamp(c.whatsapp_sent_at),
-    whatsappCount: c.whatsapp_count ?? 0,
-    notes: c.notes ?? null,
-    altName: c.alt_name ?? null,
-    altPhone: c.alt_phone ?? null,
-    clientContactAt: stamp(c.client_contact_at),
-    clientContactVia: c.client_contact_via ?? null,
-    source: c.source ?? null,
-    doctorId: c.lead?.doctor?.mobile_id ?? null,
-    doctorName: c.lead?.doctor?.name ?? null,
-    serviceName: c.service?.name ?? null,
-    caseName: null as string | null, // from bookings (package B6)
+    id: Number(l.id),
+    name: l.name,
+    phone: l.phone,
+    whatsappPhone: l.whatsapp_phone ?? null,
+    status: l.status,
+    created_at: stamp(l.created_at),
+    claimed_at: stamp(l.claimed_at),
+    whatsapp_sent_at: stamp(l.whatsapp_sent_at),
+    whatsappCount: l.whatsapp_count ?? 0,
+    notes: l.notes ?? null,
+    altName: l.alt_name ?? null,
+    altPhone: l.alt_phone ?? null,
+    clientContactAt: stamp(l.client_contact_at),
+    clientContactVia: l.client_contact_via ?? null,
+    source: wireSource(l.source),
+    doctorId: l.campaign?.doctor?.id == null ? null : Number(l.campaign.doctor.id),
+    doctorName: l.campaign?.doctor?.name ?? null,
+    serviceName: l.service?.name ?? null,
+    caseName: booking?.case_name ?? null,
     callCount: outcomeCount,
-    activeBookingId: null as number | null, // from bookings (package B6)
-    activeBookingAt: null as string | null,
+    activeBookingId: booking ? Number(booking.id) : null,
+    activeBookingAt: booking ? wallTime(booking.scheduled_for) : null,
   };
 }
 
@@ -56,7 +73,7 @@ export function orderForCalling<T extends { status: string; attemptsToday: numbe
     .map((e) => e.lead);
 }
 
-/** A phone-call-log row as the activity timeline shows it (the call log itself is ported in package B9). */
+/** A phone-call-log row as the activity timeline shows it. */
 export const CALL_DIRECTION_LABELS: Record<string, string> = { outbound: 'صادرة', inbound: 'واردة', missed: 'فايتة' };
 
 export function toWirePhoneCall(row: { id?: string | number; phoneNumber?: string; direction: string; durationSeconds: number; occurredAt: number; repName?: string | null; leadId?: unknown }) {

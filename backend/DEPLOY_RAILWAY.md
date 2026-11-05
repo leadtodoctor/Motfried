@@ -1,136 +1,62 @@
-# رفع الـ backend على Railway (من غير GitHub)
+# رفع الـ backend على Railway (من GitHub)
 
-الـ backend بيترفع من الجهاز مباشرة بـ `railway up`، ومعاه خدمة MySQL على Railway. الخطوات دي اتجرّبت بمحاكاة كاملة على الجهاز: قاعدة فاضية، `DATABASE_URL` بس، وضع production، وmigrations بتشتغل لوحدها.
+الـ backend بيترفع من مستودع GitHub، وبيتوصّل بخدمة MySQL على Railway بالمتغيرات بس. كل push على الفرع بيعمل نشر جديد.
 
 ## اللي الكود بيعمله لوحده
 
 | الحاجة | إزاي |
 |---|---|
-| الاتصال بالداتابيز | بيقرا `DATABASE_URL` (أو `MYSQL_URL` أو `MYSQLHOST`…) — `src/common/config/database.ts` |
-| إنشاء الجداول | لما `DB_MIGRATIONS_RUN=true`، الـ migrations بتشتغل مع كل تشغيل (اللي اتعمل قبل كده مش بيتعاد) |
-| أول مدير للمنصة | من `PLATFORM_ADMIN_EMAIL` و`PLATFORM_ADMIN_PASSWORD`، مرة واحدة بس — `src/seed/platform-admin.bootstrap.ts` |
-| فحص الصحة | `GET /api/health` بيرجع 200 لو الداتابيز شغالة، و503 لو لأ |
+| الاتصال بالداتابيز | بيقرا `DATABASE_URL` (أو `MYSQL_URL` أو `MYSQLHOST`…) - `src/common/config/database.ts` |
+| إنشاء الجداول | لما `DB_MIGRATIONS_RUN=true` الـ migrations بتشتغل مع كل تشغيل (اللي اتعمل قبل كده مش بيتعاد) |
+| أول مدير للمنصة | من `PLATFORM_ADMIN_EMAIL` و`PLATFORM_ADMIN_PASSWORD`، مرة واحدة بس |
+| فحص الصحة | `GET /api/health` بيرجع 200 لو الداتابيز شغالة |
 | البورت | بيسمع على `PORT` اللي Railway بيحطه |
-| الأمان | في production بيرفض يشتغل لو `JWT_SECRET` أقل من 32 حرف، والـ demo مش بيتعمل أبدًا، والـ cookies بتبقى `Secure` |
-| الملفات اللي بتترفع | `.railwayignore` بيمنع رفع `.env` و`node_modules` و`dist` |
+| الأمان | في production بيرفض يشتغل لو `JWT_SECRET` أقل من 32 حرف، ومفيش بيانات تجريبية، والـ CORS مفيهوش localhost ولا wildcard |
+| الشغل في الخلفية | سحب الشيتات، كتابة حالة الليد في الشيت، ترجيع الليدز للبول آخر اليوم، فحص الاشتراكات |
 
-## الخطوات (مرة واحدة)
+## المتغيرات (من Variables في خدمة الـ backend)
 
-كل الأوامر من فولدر الـ backend:
+| المتغير | القيمة |
+|---|---|
+| `NODE_ENV` | `production` |
+| `DATABASE_URL` | `${{MySQL.MYSQL_URL}}` (اسم خدمة الداتابيز عندك) |
+| `DB_MIGRATIONS_RUN` | `true` |
+| `DB_SYNCHRONIZE` | `false` |
+| `SEED_DEMO_DATA` | `false` |
+| `TRUST_PROXY` | `1` |
+| `JWT_SECRET` | نص عشوائي 48 حرف على الأقل (`openssl rand -hex 32`) |
+| `REFRESH_TOKEN_SECRET` | نص عشوائي تاني |
+| `FRONTEND_URL` | رابط الواجهة بعد ما تترفع (من غير `/` في الآخر) |
+| `PUBLIC_BASE_URL` | رابط الواجهة (بيتبني عليه لينك صفحة العيادة) |
+| `API_BASE_URL` | الرابط العام للـ backend (اللينك اللي التليفونات بتحمّل منه التحديث) |
+| `PLATFORM_ADMIN_EMAIL` / `PLATFORM_ADMIN_NAME` / `PLATFORM_ADMIN_PASSWORD` | أول مدير للمنصة (12 حرف على الأقل). امسح الباسورد بعد أول دخول |
+| `GOOGLE_SHEETS_SA_JSON` | مفتاح الـ Service Account في سطر واحد (لكتابة حالة الليد في الشيت) |
+| `RELEASE_DIR` | `/data/releases` (لازم يكون على Volume، شوف تحت) |
+| `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` | اختياري: ملخص الذكاء الاصطناعي في تقرير الدكتور |
+| `INSTAPAY_ADDRESS` / `INSTAPAY_ACCOUNT_NAME` / `BILLING_SUPPORT_WHATSAPP` | اختياري: صفحة الدفع |
 
-```bash
-cd "/home/mossad/Desktop/saas monfared/saas-crm/backend"
-```
+## الخطوات
 
-### 1. تسطيب الـ CLI وتسجيل الدخول
+1. **GitHub:** ارفع المشروع على المستودع (`git push`).
+2. **Railway ← New Project ← Deploy from GitHub repo**، واختار المستودع.
+3. **خدمة MySQL:** من نفس المشروع ← New ← Database ← MySQL.
+4. **خدمة الـ backend:** من Settings حط **Root Directory** = `/backend`. الـ `railway.json` فيه جوه، وبيبني الـ `Dockerfile` ويفحص `/api/health`.
+5. **المتغيرات:** حطها من الجدول فوق.
+6. **Volume (مهم):** من خدمة الـ backend ← Settings ← Volumes ← Add، وحط Mount Path = `/data`. من غيره ملف نسخة الأندرويد المنشورة بيضيع مع كل نشر جديد، وتضطر تنشره تاني.
+7. **Networking ← Generate Domain**، وبعدين حط الرابط في `API_BASE_URL`.
+8. **اتأكد:** `curl https://YOUR-DOMAIN/api/health` لازم يرجع `{"status":"ok","database":"up"}`.
+9. **بعد أول دخول للمنصة:** امسح `PLATFORM_ADMIN_PASSWORD` من المتغيرات، وادخل `/platform` واعمل الباقات والأسعار.
 
-```bash
-npm i -g @railway/cli
-```
+## الشيتات
 
-```bash
-railway login
-```
+- القراءة بتتم من الشيت اللي "أي حد معاه الرابط يشوف".
+- كتابة الحالة في الشيت: اعمل Service Account من Google Cloud، فعّل Sheets API، حط مفتاحه في `GOOGLE_SHEETS_SA_JSON`، وكل شركة تشارك شيتها مع `client_email` بتاعه بصلاحية Editor.
 
-### 2. مشروع جديد
+## تشغيل نسخة واحدة بس
 
-```bash
-railway init
-```
-
-### 3. خدمة MySQL
-
-```bash
-railway add --database mysql
-```
-
-بعدها افتح المشروع على railway.com واتأكد إن اسم الخدمة `MySQL` (الاسم بيدخل في الخطوة 5).
-
-### 4. خدمة الـ backend (فاضية لحد ما ترفع عليها)
-
-```bash
-railway add --service backend
-```
-
-### 5. المتغيرات
-
-الـ `${{MySQL.MYSQL_URL}}` لازم تفضل بين علامتين `'...'` عشان الـ shell ما يفسرهاش. Railway بيحط مكانها رابط الداتابيز الحقيقي (على الشبكة الداخلية).
-
-```bash
-railway variable set -s backend NODE_ENV=production 'DATABASE_URL=${{MySQL.MYSQL_URL}}' DB_MIGRATIONS_RUN=true DB_SYNCHRONIZE=false SEED_DEMO_DATA=false TRUST_PROXY=1 TRIAL_DAYS=14 --skip-deploys
-```
-
-الـ `JWT_SECRET` بيتولّد عشوائي ومش بيظهر على الشاشة:
-
-```bash
-openssl rand -hex 32 | railway variable set -s backend JWT_SECRET --stdin --skip-deploys
-```
-
-أول مدير للمنصة (حط إيميلك):
-
-```bash
-railway variable set -s backend PLATFORM_ADMIN_EMAIL=you@yourcompany.com PLATFORM_ADMIN_NAME="Platform Admin" --skip-deploys
-```
-
-الباسورد: اكتبه بعد الأمر ده (12 حرف على الأقل)، واضغط Enter وبعدين Ctrl+D:
-
-```bash
-railway variable set -s backend PLATFORM_ADMIN_PASSWORD --stdin --skip-deploys
-```
-
-اختياري (صفحة الدفع): `INSTAPAY_ADDRESS` و`INSTAPAY_ACCOUNT_NAME` و`BILLING_SUPPORT_WHATSAPP`. ولما الواجهة تترفع بعدين: `FRONTEND_URL`.
-
-### 6. الرفع
-
-```bash
-railway up . --path-as-root --service backend
-```
-
-الأمر ده بيرفع فولدر الـ backend لوحده، وRailway بيبني الـ `Dockerfile` اللي فيه. لو البناء فشل وقال إنه مش لاقي `Dockerfile`: من صفحة خدمة الـ backend على railway.com، حط **Root Directory** = `/backend` وارفع تاني.
-
-### 7. فحص الصحة ورابط عام
-
-من صفحة خدمة الـ backend ← **Settings**:
-
-- **Healthcheck Path** = `/api/health`. كده أي نسخة جديدة مش هتتحط مكان القديمة غير لما تتصل بالداتابيز فعلًا.
-- **Networking ← Generate Domain**، أو من الـ CLI:
-
-```bash
-railway domain --service backend
-```
-
-### 8. اتأكد
-
-```bash
-curl https://YOUR-DOMAIN/api/health
-```
-
-لازم يرجع `{"status":"ok","database":"up"}`. وفي اللوجز هتلاقي `Platform administrator created for …`.
-
-```bash
-railway logs --service backend
-```
-
-### 9. بعد أول تسجيل دخول ناجح
-
-امسح باسورد المدير من المتغيرات. الحساب بيفضل زي ما هو، والكود مش بيغيّره أبدًا:
-
-```bash
-railway variable delete -s backend PLATFORM_ADMIN_PASSWORD
-```
-
-بعد كده ادخل `/platform` واعمل الباقات والأسعار. التجربة المجانية في `/register` محتاجة باقة شهرية مفعّلة.
-
-## كل تحديث بعد كده
-
-```bash
-cd "/home/mossad/Desktop/saas monfared/saas-crm/backend" && railway up . --path-as-root --service backend
-```
-
-أي migration جديدة بتشتغل لوحدها مع التشغيل.
+سحب الشيتات وترجيع الليدز للبول شغالين جوه الـ backend نفسه. لو شغّلت أكتر من نسخة، خلي الباقي بـ `SHEETS_POLLER=off` و`POOL_RETURN_OFF=1`.
 
 ## ملاحظات
 
-- الـ backend لوحده يكفي للـ API ولتطبيق الموبايل. الواجهة (`web/`) خدمة تانية بتترفع بعدين، وبتاخد `API_URL` = رابط الـ backend.
 - متحطش `DB_HOST` في متغيرات Railway: لو اتحط هيتقدّم على `DATABASE_URL`.
-- قاعدة البيانات على Railway فاضية في الأول، ومفيش بيانات تجريبية في production.
+- قاعدة البيانات على Railway فاضية في الأول.

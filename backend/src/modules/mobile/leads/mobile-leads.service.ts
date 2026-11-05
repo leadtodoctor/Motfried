@@ -1,23 +1,23 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
-import { LeadContact } from '../../lead-contacts/entities/lead-contact.entity';
-import { CallResult } from '../../call-results/entities/call-result.entity';
-import { UserDoctor } from '../../doctors/entities/user-doctor.entity';
-import { Service, ServiceStatus } from '../../services/entities/service.entity';
-import { UserStatus } from '../../users/entities/user.entity';
-import { MobileCallLogService } from '../call-log/mobile-call-log.service';
+import { DataSource, EntityManager, In } from 'typeorm';
 import { addDays, cairoDay, cairoDayRange } from '../../../common/clock/cairo-clock';
 import { escapeLike, foldSql, foldText } from '../../../common/text/arabic-fold';
+import { Lead } from '../../../domain/core/lead.entity';
+import { Service } from '../../../domain/core/service.entity';
+import { UserDoctor } from '../../../domain/core/user-doctor.entity';
+import { Booking } from '../../../domain/history/booking.entity';
+import { CallResult } from '../../../domain/history/call-result.entity';
+import { UserStatus } from '../../users/entities/user.entity';
+import { MobileCallLogService } from '../call-log/mobile-call-log.service';
 import { AttemptHistory, decorateLeads } from '../lifecycle/lifecycle';
 import {
-  HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LEAD_LIST_RECENT_DAYS, TERMINAL_LEAD_STATUSES,
+  HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LEAD_LIST_RECENT_DAYS, LiveBooking, TERMINAL_LEAD_STATUSES,
   orderForCalling, stamp, toWireLead, toWirePhoneCall,
 } from './mobile-lead.wire';
 
 const DOCTOR_SLOT_ORDER = ['primary', 'secondary', 'tertiary'];
 
-const ACTIVITY_OUTCOME_LABELS: Record<string, string> = {
+export const ACTIVITY_OUTCOME_LABELS: Record<string, string> = {
   no_answer: 'لم يرد', very_interested: 'مهتم جداً', interested: 'مهتم', not_interested: 'غير مهتم',
   booked: 'تم الحجز', examined: 'تم الكشف', no_show: 'محضرش', follow_up: 'متابعة لاحقة',
   unreachable: 'مقفول - مبيردش', reminder_confirmed: 'تأكيد حضور', reminder_no_answer: 'تذكير - لم يرد',
@@ -28,49 +28,55 @@ const WRITTEN_CONTACT_LABELS: Record<string, string> = {
 };
 
 /**
- * The rep-facing lead reads of the mobile API. Everything is scoped by the verified company AND the
- * caller's own ownership: a lead id from the app only ever resolves among this rep's leads (history
- * search additionally includes leads this rep has called), never another rep's or another company's.
+ * The rep-facing lead reads of the mobile API, on the unified lead model. Everything is scoped by the verified company
+ * AND the caller's own ownership: a lead id from the app only ever resolves among this rep's leads (history search
+ * additionally includes leads this rep has called), never another rep's or another company's.
  */
 @Injectable()
 export class MobileLeadsService {
-  constructor(
-    @InjectRepository(LeadContact) private readonly contacts: Repository<LeadContact>,
-    @InjectRepository(CallResult) private readonly results: Repository<CallResult>,
-    @InjectRepository(UserDoctor) private readonly links: Repository<UserDoctor>,
-    @InjectRepository(Service) private readonly services: Repository<Service>,
-    private readonly callLog: MobileCallLogService,
-  ) {}
+  constructor(private readonly dataSource: DataSource, private readonly callLog: MobileCallLogService) {}
 
-  private baseQuery() {
-    return this.contacts
-      .createQueryBuilder('c')
-      .leftJoinAndSelect('c.lead', 'src')
-      .leftJoinAndSelect('src.doctor', 'doc')
-      .leftJoinAndSelect('c.service', 'svc');
+  /** Leads with their campaign's doctor and service, as `l`, `c`, `d`, `s`. */
+  baseQuery(em: EntityManager = this.dataSource.manager) {
+    return em
+      .getRepository(Lead)
+      .createQueryBuilder('l')
+      .leftJoinAndSelect('l.campaign', 'c')
+      .leftJoinAndSelect('c.doctor', 'd')
+      .leftJoinAndSelect('l.service', 's');
+  }
+
+  /** The live booking of each lead, in one query. */
+  async liveBookings(companyId: string, leadIds: number[]) {
+    const map = new Map<number, LiveBooking>();
+    if (!leadIds.length) return map;
+    const rows = await this.dataSource.getRepository(Booking).find({ where: { company_id: companyId, lead_id: In(leadIds), status: 'scheduled' } });
+    for (const b of rows) map.set(Number(b.lead_id), { id: Number(b.id), scheduled_for: b.scheduled_for, case_name: b.case_name });
+    return map;
   }
 
   /** Call history for a batch of leads in one query, grouped per lead (never one query per lead). */
-  private async historyFor(companyId: string, rows: LeadContact[]) {
+  private async historyFor(companyId: string, rows: Lead[]) {
     const history = new Map<number, AttemptHistory & { outcomes: number }>();
-    for (const c of rows) history.set(c.mobile_id, { results: [], dials: [], firstClaimedAt: c.first_claimed_at, outcomes: 0 });
+    for (const l of rows) history.set(Number(l.id), { results: [], dials: [], firstClaimedAt: l.first_claimed_at, outcomes: 0 });
     if (!rows.length) return history;
-    const byUuid = new Map(rows.map((c) => [c.id, c.mobile_id]));
-    const found = await this.results.find({ where: { company_id: companyId, lead_contact_id: In([...byUuid.keys()]) } });
+    const ids = rows.map((l) => Number(l.id));
+    const found = await this.dataSource.getRepository(CallResult).find({ where: { company_id: companyId, lead_id: In(ids) } });
     for (const r of found) {
-      const h = history.get(byUuid.get(r.lead_contact_id)!)!;
+      const h = history.get(Number(r.lead_id))!;
       h.results.push({ at: r.created_at, kind: r.kind, user_id: r.user_id });
       if (r.kind === 'lead') h.outcomes += 1;
     }
     // The phone's own outbound dials raise the attempt counts: a recorded outcome is one answer, not one ring.
-    const dials = await this.callLog.dialsByLead(companyId, [...byUuid.keys()]);
-    for (const [uuid, list] of dials) history.get(byUuid.get(uuid)!)!.dials = list;
+    const dials = await this.callLog.dialsByLead(companyId, ids);
+    for (const [id, list] of dials) history.get(id)!.dials = list;
     return history;
   }
 
-  async decorate(companyId: string, rows: LeadContact[]) {
+  async decorate(companyId: string, rows: Lead[]) {
     const history = await this.historyFor(companyId, rows);
-    const wire = rows.map((c) => toWireLead(c, history.get(c.mobile_id)!.outcomes));
+    const bookings = await this.liveBookings(companyId, rows.map((l) => Number(l.id)));
+    const wire = rows.map((l) => toWireLead(l, history.get(Number(l.id))!.outcomes, bookings.get(Number(l.id)) ?? null));
     return decorateLeads(wire, history, new Date());
   }
 
@@ -78,25 +84,25 @@ export class MobileLeadsService {
   async list(companyId: string, userId: string) {
     const recentSince = cairoDayRange(addDays(cairoDay(new Date()), -(LEAD_LIST_RECENT_DAYS - 1))).start;
     const rows = await this.baseQuery()
-      .where('c.company_id = :companyId AND c.assigned_user_id = :userId AND c.claimed_at IS NOT NULL', { companyId, userId })
-      .andWhere('(c.work_status NOT IN (:...terminal) OR c.claimed_at >= :recentSince)', { terminal: TERMINAL_LEAD_STATUSES, recentSince })
-      .orderBy('c.created_at', 'DESC')
-      .addOrderBy('c.mobile_id', 'DESC')
+      .where('l.company_id = :companyId AND l.owner_user_id = :userId AND l.claimed_at IS NOT NULL', { companyId, userId })
+      .andWhere('(l.status NOT IN (:...terminal) OR l.claimed_at >= :recentSince)', { terminal: TERMINAL_LEAD_STATUSES, recentSince })
+      .orderBy('l.created_at', 'DESC')
+      .addOrderBy('l.id', 'DESC')
       .getMany();
     return { leads: orderForCalling(await this.decorate(companyId, rows)) };
   }
 
-  async ownLead(companyId: string, userId: string, mobileId: number, withOwner = false) {
-    const qb = this.baseQuery().where('c.company_id = :companyId AND c.assigned_user_id = :userId AND c.mobile_id = :mobileId', { companyId, userId, mobileId });
-    if (withOwner) qb.leftJoinAndSelect('c.assigned_user', 'owner');
+  async ownLead(companyId: string, userId: string, leadId: number, withOwner = false, em?: EntityManager) {
+    const qb = this.baseQuery(em).where('l.company_id = :companyId AND l.owner_user_id = :userId AND l.id = :leadId', { companyId, userId, leadId });
+    if (withOwner) qb.leftJoinAndSelect('l.owner', 'm').leftJoinAndSelect('m.user', 'owner');
     const row = await qb.getOne();
     if (!row) throw new NotFoundException(LEAD_GONE_MESSAGE);
     return row;
   }
 
   /** One of the rep's own leads, fresh, in the same shape the list sends. */
-  async get(companyId: string, userId: string, mobileId: number) {
-    const row = await this.ownLead(companyId, userId, mobileId);
+  async get(companyId: string, userId: string, leadId: number) {
+    const row = await this.ownLead(companyId, userId, leadId);
     return { lead: (await this.decorate(companyId, [row]))[0] };
   }
 
@@ -110,45 +116,51 @@ export class MobileLeadsService {
     const q = String(params.q ?? '').trim().slice(0, 60);
 
     const qb = this.baseQuery()
-      .leftJoinAndSelect('c.assigned_user', 'owner')
-      .where('c.company_id = :companyId', { companyId });
+      .leftJoinAndSelect('l.owner', 'm')
+      .leftJoinAndSelect('m.user', 'owner')
+      .where('l.company_id = :companyId', { companyId });
 
     if (q) {
       const digits = q.replace(/\D/g, '');
       const like = `%${escapeLike(foldText(q))}%`;
       qb.andWhere(
-        `(c.assigned_user_id = :userId OR EXISTS (SELECT 1 FROM spec_call_results cr WHERE cr.lead_contact_id = c.id AND cr.company_id = :companyId AND cr.user_id = :userId))`,
+        `(l.owner_user_id = :userId OR EXISTS (SELECT 1 FROM call_results cr WHERE cr.lead_id = l.id AND cr.company_id = l.company_id AND cr.user_id = :userId))`,
         { userId },
       );
-      const nameMatch = `${foldSql('c.name')} LIKE :like ESCAPE '\\\\' OR ${foldSql('c.alt_name')} LIKE :like ESCAPE '\\\\'`;
+      const nameMatch = `${foldSql('l.name')} LIKE :like ESCAPE '\\\\' OR ${foldSql('l.alt_name')} LIKE :like ESCAPE '\\\\'`;
       if (digits) {
-        qb.andWhere(`(${nameMatch} OR c.phone LIKE :digits OR c.phone_key LIKE :digits OR c.whatsapp_phone LIKE :digits OR c.alt_phone LIKE :digits)`, { like, digits: `%${digits}%` });
+        qb.andWhere(
+          `(${nameMatch} OR l.phone LIKE :digits OR l.whatsapp_phone LIKE :digits OR l.alt_phone LIKE :digits
+            OR EXISTS (SELECT 1 FROM lead_phones p WHERE p.company_id = l.company_id AND p.lead_id = l.id AND p.phone_key LIKE :digits))`,
+          { like, digits: `%${digits}%` },
+        );
       } else {
         qb.andWhere(`(${nameMatch})`, { like });
       }
     } else {
       const recentSince = cairoDayRange(addDays(cairoDay(new Date()), -(LEAD_LIST_RECENT_DAYS - 1))).start;
-      qb.andWhere('c.assigned_user_id = :userId AND c.claimed_at IS NOT NULL AND c.work_status IN (:...terminal) AND c.claimed_at < :recentSince', {
+      qb.andWhere('l.owner_user_id = :userId AND l.claimed_at IS NOT NULL AND l.status IN (:...terminal) AND l.claimed_at < :recentSince', {
         userId, terminal: TERMINAL_LEAD_STATUSES, recentSince,
       });
     }
 
     const total = await qb.getCount();
     const rows = await qb
-      .addSelect('COALESCE(c.claimed_at, c.created_at)', 'sort_at')
+      .addSelect('COALESCE(l.claimed_at, l.created_at)', 'sort_at')
       .orderBy('sort_at', 'DESC')
-      .addOrderBy('c.mobile_id', 'DESC')
+      .addOrderBy('l.id', 'DESC')
       .offset((page - 1) * pageSize)
       .limit(pageSize)
       .getMany();
 
     const decorated = await this.decorate(companyId, rows);
-    const byMobileId = new Map(rows.map((c) => [c.mobile_id, c]));
+    const byId = new Map(rows.map((l) => [Number(l.id), l]));
     const leads = decorated.map((lead) => {
-      const owner = byMobileId.get(lead.id)!.assigned_user;
+      const row = byId.get(lead.id)!;
+      const owner = row.owner?.user;
       return {
         ...lead,
-        mine: owner?.id === userId,
+        mine: row.owner_user_id === userId,
         ownerName: owner ? owner.name : null,
         ownerActive: owner ? [UserStatus.ACTIVE, UserStatus.PENDING].includes(owner.status) : null,
       };
@@ -156,14 +168,17 @@ export class MobileLeadsService {
     return { leads, page, pageSize, total, hasMore: page * pageSize < total, q: q || null };
   }
 
-  /** The lead's story: every recorded call, the WhatsApp, the client's written contact. (Bookings, reminders and phone calls join as their packages land.) */
-  async activity(companyId: string, userId: string, mobileId: number) {
-    const lead = await this.ownLead(companyId, userId, mobileId);
-    const calls = await this.results
+  /** The lead's story: every recorded call, the WhatsApp, the client's written contact, the phone's own calls. */
+  async activity(companyId: string, userId: string, leadId: number) {
+    const lead = await this.ownLead(companyId, userId, leadId);
+    const calls = await this.dataSource
+      .getRepository(CallResult)
       .createQueryBuilder('cr')
-      .leftJoinAndSelect('cr.user', 'u')
-      .where('cr.company_id = :companyId AND cr.lead_contact_id = :id', { companyId, id: lead.id })
+      .leftJoinAndSelect('cr.user', 'm')
+      .leftJoinAndSelect('m.user', 'u')
+      .where('cr.company_id = :companyId AND cr.lead_id = :id', { companyId, id: lead.id })
       .orderBy('cr.created_at', 'ASC')
+      .addOrderBy('cr.id', 'ASC')
       .getMany();
 
     const events: { type: string; time: string | null; label: string; repName: string | null; status?: string }[] = [];
@@ -172,7 +187,7 @@ export class MobileLeadsService {
         type: call.kind === 'reminder' ? 'reminder_call' : call.kind === 'manual' ? 'status_update' : 'call',
         time: stamp(call.created_at),
         label: ACTIVITY_OUTCOME_LABELS[call.outcome] || call.outcome,
-        repName: call.user?.name ?? null,
+        repName: call.user?.user?.name ?? null,
       });
     }
     if (lead.whatsapp_sent_at) {
@@ -187,7 +202,7 @@ export class MobileLeadsService {
       });
     }
     const phoneCalls = (await this.callLog.phoneCallsFor(companyId, lead)).map((e) =>
-      toWirePhoneCall({ id: e.mobile_id, phoneNumber: e.phone_number, direction: e.direction, durationSeconds: e.duration_seconds, occurredAt: e.occurred_at, repName: e.user?.name ?? null, leadId: e.lead_contact_id }),
+      toWirePhoneCall({ id: Number(e.id), phoneNumber: e.phone_number, direction: e.direction, durationSeconds: e.duration_seconds, occurredAt: Number(e.occurred_at), repName: e.user?.user?.name ?? null, leadId: e.lead_id }),
     );
     // The client ringing us: answered or not, once the call is linked to the lead.
     for (const e of phoneCalls.filter((c) => c.matched && (c.direction === 'inbound' || c.direction === 'missed'))) {
@@ -205,22 +220,26 @@ export class MobileLeadsService {
     };
   }
 
-  /** The rep's linked doctors in slot order (primary first); links that point outside the company are ignored. */
+  /** The rep's linked doctors in slot order (primary first); a doctor switched off drops out as if unlinked. */
   async linkedDoctors(companyId: string, userId: string) {
-    const rows = await this.links.find({ where: { company_id: companyId, user_id: userId }, relations: ['doctor'] });
-    return rows
-      .filter((l) => l.doctor && l.doctor.company_id === companyId)
-      .sort((a, b) => DOCTOR_SLOT_ORDER.indexOf(a.rank) - DOCTOR_SLOT_ORDER.indexOf(b.rank))
-      .map((l) => l.doctor);
+    const rows = await this.dataSource
+      .getRepository(UserDoctor)
+      .createQueryBuilder('ud')
+      .innerJoinAndSelect('ud.doctor', 'd')
+      .where('ud.company_id = :companyId AND ud.user_id = :userId AND d.active = 1', { companyId, userId })
+      .getMany();
+    return rows.sort((a, b) => DOCTOR_SLOT_ORDER.indexOf(a.rank) - DOCTOR_SLOT_ORDER.indexOf(b.rank)).map((l) => l.doctor);
   }
 
   /** The doctors this rep can add a lead under, primary first. */
   async doctors(companyId: string, userId: string) {
-    return { doctors: (await this.linkedDoctors(companyId, userId)).map((d) => ({ id: d.mobile_id, name: d.name })) };
+    return { doctors: (await this.linkedDoctors(companyId, userId)).map((d) => ({ id: Number(d.id), name: d.name })) };
   }
 
   async servicesList(companyId: string) {
-    const rows = await this.services.find({ where: { company_id: companyId, status: ServiceStatus.ACTIVE }, order: { mobile_id: 'ASC' } });
-    return { services: rows.map((s) => ({ id: s.mobile_id, name: s.name })) };
+    const rows = await this.dataSource.getRepository(Service).find({ where: { company_id: companyId, active: true }, order: { id: 'ASC' } });
+    return { services: rows.map((s) => ({ id: Number(s.id), name: s.name })) };
   }
 }
+
+export { LEAD_GONE_MESSAGE };

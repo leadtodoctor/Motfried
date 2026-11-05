@@ -4,5 +4,6 @@
   "testRegex": "tenant/.*\\.e2e-spec\\.ts$",
   "transform": { "^.+\\.(t|j)s$": ["ts-jest", { "isolatedModules": true }] },
   "testEnvironment": "node",
-  "testTimeout": 60000
+  "testTimeout": 60000,
+  "maxWorkers": 1
 }

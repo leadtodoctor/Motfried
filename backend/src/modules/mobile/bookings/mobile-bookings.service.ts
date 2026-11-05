@@ -1,0 +1,364 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { DataSource, EntityManager } from 'typeorm';
+import { addDays, cairoDateTime, cairoDay, cairoDayRange } from '../../../common/clock/cairo-clock';
+import {
+  dropAutoReminders, logBookingEvent, recordBookingAttendance, renameBookingCase, scheduleNextDayCall,
+} from '../../../domain/booking-lifecycle';
+import { Lead } from '../../../domain/core/lead.entity';
+import { Service } from '../../../domain/core/service.entity';
+import { Booking } from '../../../domain/history/booking.entity';
+import { CallResult } from '../../../domain/history/call-result.entity';
+import { REMINDER_OUTCOMES } from '../../../domain/vocabulary';
+import { MessageTemplate } from '../../message-templates/entities/message-template.entity';
+import { EvidenceService } from '../evidence/evidence.service';
+import { FOLLOW_UP_WINDOW_DAYS, LIFECYCLE_STATUSES } from '../lifecycle/lifecycle';
+import { RepTodoService } from '../claim/rep-todo.service';
+import { stamp, wallTime } from '../leads/mobile-lead.wire';
+import { str } from '../leads/mobile-lead-writes.service';
+import { DEFAULT_TEMPLATES, NO_BOOKING_BLANKS, buildContext, renderTemplate } from '../messages/templates';
+import { AttendanceDto, BookingDto, CaseNameDto, ReminderCallDto } from './dto/mobile-booking.dto';
+
+/** The reminder-call outcomes that only make sense if the client picked up. "No answer" is exactly what nobody answering reports. */
+const REMINDER_OUTCOMES_NEEDING_A_CALL = ['reminder_confirmed', 'reminder_cancelled', 'reminder_rescheduled'];
+/** Two "no answer" on one booking closer together than this are one ring tapped twice. */
+const UNREACHED_RETRY_GAP_MS = 30 * 60 * 1000;
+const DATETIME_RE = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?/;
+
+/** 'YYYY-MM-DDTHH:MM' / 'YYYY-MM-DD HH:MM(:SS)' as a Cairo wall time, or null. */
+function parseWall(value: unknown): { wall: string; at: Date } | null {
+  const m = DATETIME_RE.exec(String(value ?? ''));
+  if (!m) return null;
+  const at = cairoDateTime(m[1], m[2]);
+  return Number.isNaN(at.getTime()) ? null : { wall: `${m[1]} ${m[2]}`, at };
+}
+
+const isDuplicateKey = (e: any) => ['ER_DUP_ENTRY', 'ER_LOCK_DEADLOCK'].includes(e?.code ?? e?.driverError?.code);
+
+/**
+ * The rep's bookings: taking one (outcome, status and appointment in one transaction), the reminder calls and messages
+ * that follow, the visit's attendance and the case name. Every query carries the verified company, and a booking is
+ * only ever the rep's through the reminder owner or the lead's holder.
+ */
+@Injectable()
+export class MobileBookingsService {
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly evidence: EvidenceService,
+    private readonly todo: RepTodoService,
+  ) {}
+
+  // ───────────────────────────── rendering ─────────────────────────────
+  /** One message template rendered for one lead and one booking: the app opens the chat with one tap. */
+  private async render(companyId: string, key: string, leadId: number, bookingId: number | null) {
+    const lead = await this.dataSource
+      .getRepository(Lead)
+      .createQueryBuilder('l')
+      .leftJoinAndSelect('l.campaign', 'c')
+      .leftJoinAndSelect('c.doctor', 'd')
+      .leftJoinAndSelect('l.owner', 'm')
+      .leftJoinAndSelect('m.user', 'owner')
+      .where('l.company_id = :companyId AND l.id = :leadId', { companyId, leadId })
+      .getOne();
+    if (!lead) return null;
+    const own = await this.dataSource.getRepository(MessageTemplate).findOne({ where: { company_id: companyId, key } });
+    const template = own ? { key: own.key, label: own.label, body: own.body } : DEFAULT_TEMPLATES.find((t) => t.key === key);
+    if (!template) return null;
+    let booking = null;
+    if (bookingId) {
+      const b = await this.dataSource
+        .getRepository(Booking)
+        .createQueryBuilder('b')
+        .leftJoinAndSelect('b.service', 's')
+        .leftJoinAndSelect('b.booked_by', 'bm')
+        .leftJoinAndSelect('bm.user', 'bu')
+        .where('b.company_id = :companyId AND b.id = :bookingId', { companyId, bookingId })
+        .getOne();
+      if (b) {
+        booking = {
+          scheduled_for: wallTime(b.scheduled_for),
+          contacted_at: wallTime(b.contacted_at),
+          notes: b.notes,
+          case_name: b.case_name,
+          service_name: b.service?.name ?? null,
+          booked_by: b.booked_by?.user?.name ?? null,
+        };
+      }
+    }
+    const context = {
+      ...buildContext({
+        lead: { name: lead.name, phone: lead.phone, whatsapp_phone: lead.whatsapp_phone, rep_name: lead.owner?.user?.name ?? null, doctor_name: lead.campaign?.doctor?.name ?? null },
+        booking,
+      }),
+      ...(booking ? {} : NO_BOOKING_BLANKS),
+    };
+    return renderTemplate(template, context);
+  }
+
+  // ───────────────────────────── POST /mobile/bookings ─────────────────────────────
+  async create(companyId: string, userId: string, dto: BookingDto) {
+    if (!dto.leadId || !dto.scheduledFor) throw new BadRequestException('leadId and scheduledFor required');
+    // Blank means the client is the patient; stored as null so every reader can tell "not given" from a name.
+    const caseName = str(dto.caseName, 200) || null;
+    const scheduled = parseWall(dto.scheduledFor);
+    if (!scheduled) throw new BadRequestException('تاريخ الحجز لازم يكون بصيغة YYYY-MM-DD HH:MM');
+    // Defaults to now: the usual case is booking during the call that secured it.
+    const contacted = dto.contactedAt ? parseWall(dto.contactedAt) : null;
+    if (dto.contactedAt && !contacted) throw new BadRequestException('تاريخ التواصل لازم يكون بصيغة YYYY-MM-DD HH:MM');
+
+    const leadId = Number(dto.leadId);
+    if (!Number.isInteger(leadId) || leadId <= 0) throw new NotFoundException('Lead not found for this user');
+    const lead = await this.dataSource.getRepository(Lead).findOne({ where: { company_id: companyId, id: leadId, owner_user_id: userId } });
+    if (!lead) throw new NotFoundException('Lead not found for this user');
+
+    // A client who agrees to a time in the chat books as truly as one who says it on the phone; the booking's
+    // call result is then 'manual', so a booking taken in writing adds no phone call to any "calls made" figure.
+    const written = this.evidence.written(dto);
+    if (written.error) throw new BadRequestException(written.error);
+    const realCall = await this.evidence.hasRecentConnectedCall(companyId, userId, EvidenceService.phonesOf(lead));
+    if (!realCall && !this.evidence.contactedRecently(lead) && !written.via && !(await this.evidence.isUnrestricted(companyId, userId))) {
+      this.evidence.refuse();
+    }
+    const bookedOnWrittenContact = !realCall;
+
+    // One live booking per lead (the database enforces it too): reschedule through the reminder call, or cancel first.
+    const live = await this.dataSource.getRepository(Booking).findOne({ where: { company_id: companyId, lead_id: leadId, status: 'scheduled' } });
+    if (live) {
+      throw new BadRequestException({ message: `الليد ده عنده حجز قايم بالفعل (${wallTime(live.scheduled_for)}) - الغيه الأول أو أجّله من مكالمة التذكير`, bookingId: Number(live.id) });
+    }
+
+    let serviceId: number | null = null;
+    if (dto.serviceId) {
+      const service = await this.dataSource.getRepository(Service).findOne({ where: { company_id: companyId, id: Number(dto.serviceId), active: true } });
+      if (!service) throw new BadRequestException('الخدمة دي مش موجودة');
+      serviceId = Number(service.id);
+    }
+
+    let bookingId = 0;
+    try {
+      await this.dataSource.transaction(async (em) => {
+        const saved = await em.getRepository(Booking).save(
+          em.getRepository(Booking).create({
+            company_id: companyId,
+            lead_id: leadId,
+            booked_by_user_id: userId,
+            service_id: serviceId,
+            contacted_at: contacted?.at ?? new Date(),
+            scheduled_for: scheduled.at,
+            reminder_owner_user_id: userId,
+            notes: str(dto.notes, 2000),
+            case_name: caseName,
+          }),
+        );
+        bookingId = Number(saved.id);
+        await logBookingEvent(em, companyId, bookingId, 'booked', { scheduledFor: scheduled.wall }, userId);
+        await em.getRepository(CallResult).insert({
+          company_id: companyId, lead_id: leadId, user_id: userId, outcome: 'booked', kind: bookedOnWrittenContact ? 'manual' : 'lead', booking_id: bookingId,
+        });
+        if (written.via) await this.evidence.recordWrittenContact(em, companyId, leadId, written);
+        await em.getRepository(Lead).update({ id: leadId, company_id: companyId }, { status: 'booked' });
+        // A new appointment is what the no-show call was for.
+        await dropAutoReminders(em, companyId, leadId);
+      });
+    } catch (e) {
+      if (isDuplicateKey(e)) throw new BadRequestException('الليد ده عنده حجز قايم بالفعل - الغيه الأول أو أجّله من مكالمة التذكير');
+      throw e;
+    }
+    // Returned with the booking so the rep can copy it straight away.
+    return { id: bookingId, leadId, scheduledFor: scheduled.wall, summary: await this.render(companyId, 'booking_summary', leadId, bookingId) };
+  }
+
+  // ───────────────────────────── GET /mobile/bookings/today ─────────────────────────────
+  /** Today's reminder calls: derived from the bookings themselves, so a moved or cancelled one simply drops out. */
+  async today(companyId: string, userId: string) {
+    const { start, end } = cairoDayRange(cairoDay());
+    const rows = await this.dataSource
+      .getRepository(Booking)
+      .createQueryBuilder('b')
+      .innerJoinAndSelect('b.lead', 'l')
+      .leftJoinAndSelect('l.campaign', 'c')
+      .leftJoinAndSelect('c.doctor', 'd')
+      .leftJoinAndSelect('b.service', 's')
+      .leftJoinAndSelect('b.booked_by', 'bm')
+      .leftJoinAndSelect('bm.user', 'booker')
+      .where("b.company_id = :companyId AND b.reminder_owner_user_id = :userId AND b.reminder_call_at IS NULL AND b.status = 'scheduled'", { companyId, userId })
+      .andWhere('b.scheduled_for >= :start AND b.scheduled_for < :end', { start, end })
+      .orderBy('b.scheduled_for', 'ASC')
+      .addOrderBy('b.id', 'ASC')
+      .getMany();
+
+    const bookings = [];
+    for (const b of rows) {
+      bookings.push({
+        id: Number(b.id),
+        leadId: Number(b.lead_id),
+        scheduledFor: wallTime(b.scheduled_for),
+        notes: b.notes,
+        caseName: b.case_name,
+        leadName: b.lead.name,
+        leadPhone: b.lead.phone,
+        serviceName: b.service?.name ?? null,
+        doctorName: b.lead.campaign?.doctor?.name ?? null,
+        bookedById: b.booked_by_user_id,
+        bookedByName: b.booked_by?.user?.name ?? null,
+        // Flagged so a rep handed someone else's reminders can tell which calls are not from their own book.
+        isReassigned: b.booked_by_user_id !== userId,
+        script: await this.render(companyId, 'reminder_call_script', Number(b.lead_id), Number(b.id)),
+      });
+    }
+    return { bookings };
+  }
+
+  // ───────────────────────────── GET /mobile/my/worklist ─────────────────────────────
+  /** Everything waiting on this rep in one number: today's reminder calls plus the leads past their follow-up window. */
+  async worklist(companyId: string, userId: string) {
+    const { start, end } = cairoDayRange(cairoDay());
+    const reminders = await this.dataSource
+      .getRepository(Booking)
+      .createQueryBuilder('b')
+      .where("b.company_id = :companyId AND b.reminder_owner_user_id = :userId AND b.reminder_call_at IS NULL AND b.status = 'scheduled'", { companyId, userId })
+      .andWhere('b.scheduled_for >= :start AND b.scheduled_for < :end', { start, end })
+      .getCount();
+    // The dashboard's definition of overdue, written once: claimed before the start of the follow-up window, still in a lifecycle status.
+    const overdueBefore = cairoDayRange(addDays(cairoDay(), -(FOLLOW_UP_WINDOW_DAYS - 1))).start;
+    const overdue = await this.dataSource
+      .getRepository(Lead)
+      .createQueryBuilder('l')
+      .where('l.company_id = :companyId AND l.owner_user_id = :userId AND l.status IN (:...statuses) AND l.claimed_at < :overdueBefore', {
+        companyId, userId, statuses: LIFECYCLE_STATUSES, overdueBefore,
+      })
+      .getCount();
+    return { reminders, overdue, total: reminders + overdue };
+  }
+
+  // ───────────────────────────── booking access ─────────────────────────────
+  /** A booking that is the rep's: the reminder they hold, or one on a lead they hold. */
+  private async ownBooking(companyId: string, userId: string, bookingId: number) {
+    const b = await this.dataSource
+      .getRepository(Booking)
+      .createQueryBuilder('b')
+      .innerJoinAndSelect('b.lead', 'l')
+      .where('b.company_id = :companyId AND b.id = :bookingId', { companyId, bookingId })
+      .getOne();
+    if (!b || (b.reminder_owner_user_id !== userId && b.lead.owner_user_id !== userId)) throw new NotFoundException('الحجز ده مش في قايمتك');
+    return b;
+  }
+
+  // ───────────────────────────── POST /mobile/bookings/:id/reminder-message ─────────────────────────────
+  async reminderMessage(companyId: string, userId: string, bookingId: number) {
+    const b = await this.ownBooking(companyId, userId, bookingId);
+    if (b.status !== 'scheduled') throw new BadRequestException('الحجز ده مش قايم');
+    let sentAt = b.reminder_message_at;
+    if (!sentAt) {
+      sentAt = new Date();
+      await this.dataSource.transaction(async (em) => {
+        await em.getRepository(Booking).update({ id: bookingId, company_id: companyId }, { reminder_message_at: sentAt });
+        await logBookingEvent(em, companyId, bookingId, 'reminder_message', null, userId);
+      });
+    }
+    const owed = (await this.todo.counts(companyId, userId, new Date())).messages;
+    return { ok: true, id: bookingId, reminderMessageAt: stamp(sentAt), messagesOwed: owed };
+  }
+
+  // ───────────────────────────── POST /mobile/bookings/:id/reminder-call ─────────────────────────────
+  async reminderCall(companyId: string, userId: string, bookingId: number, dto: ReminderCallDto) {
+    const outcome = String(dto.outcome ?? '');
+    if (!(REMINDER_OUTCOMES as readonly string[]).includes(outcome)) throw new BadRequestException('Invalid reminder outcome');
+
+    const booking = await this.dataSource.getRepository(Booking).findOne({ where: { company_id: companyId, id: bookingId } });
+    if (!booking) throw new NotFoundException('الحجز ده مش موجود');
+    if (booking.reminder_owner_user_id !== userId) throw new ForbiddenException('التذكير ده مش مكلّف بيه');
+    // The write below puts the booking back to 'scheduled' for every outcome but a cancel: it must not resurrect or reopen one.
+    if (booking.status !== 'scheduled') throw new BadRequestException('الحجز ده مش قايم - اتلغى أو اتسجلت نتيجته خلاص');
+
+    const lead = await this.dataSource.getRepository(Lead).findOneOrFail({ where: { company_id: companyId, id: booking.lead_id } });
+    // A client who cancels over WhatsApp may say so on the record; the channel rides into the booking's timeline.
+    const written = this.evidence.written(dto);
+    if (written.error) throw new BadRequestException(written.error);
+    const realCall = await this.evidence.hasRecentConnectedCall(companyId, userId, EvidenceService.phonesOf(lead));
+    const guarded = REMINDER_OUTCOMES_NEEDING_A_CALL.includes(outcome);
+    const contactedRecently = this.evidence.contactedRecently(lead);
+    const withoutEvidence = guarded && !realCall && !contactedRecently && !written.via;
+    if (withoutEvidence && !(await this.evidence.isUnrestricted(companyId, userId))) this.evidence.refuse();
+    // What let it through decides what the row is: a chat or a stamp is not a reminder *call*.
+    const onWrittenContact = !realCall && (Boolean(written.via) || (guarded && contactedRecently) || withoutEvidence);
+
+    let next: { wall: string; at: Date } | null = null;
+    if (outcome === 'reminder_rescheduled') {
+      next = parseWall(dto.rescheduledTo);
+      if (!next) throw new BadRequestException('لازم تحدد الميعاد الجديد');
+    }
+    const nextStatus = outcome === 'reminder_cancelled' ? 'cancelled' : 'scheduled';
+
+    const now = new Date();
+    // One more unanswered ring, unless it is the same ring tapped twice.
+    const lastNoAnswerMs = booking.reminder_outcome === 'reminder_no_answer' && booking.reminder_call_at ? booking.reminder_call_at.getTime() : null;
+    const countsAsRing = outcome === 'reminder_no_answer' && !(lastNoAnswerMs && now.getTime() - lastNoAnswerMs < UNREACHED_RETRY_GAP_MS);
+    // A moved appointment starts over: its reminder is a new call on a new day.
+    const startsOver = outcome === 'reminder_rescheduled';
+
+    await this.dataSource.transaction(async (em) => {
+      await em.getRepository(Booking).update(
+        { id: bookingId, company_id: companyId },
+        {
+          reminder_call_at: next ? null : now,
+          reminder_outcome: outcome,
+          status: nextStatus,
+          scheduled_for: next ? next.at : booking.scheduled_for,
+          reminder_no_answer_count: startsOver ? 0 : booking.reminder_no_answer_count + (countsAsRing ? 1 : 0),
+          reminder_first_no_answer_at: startsOver ? null : countsAsRing ? booking.reminder_first_no_answer_at ?? now : booking.reminder_first_no_answer_at,
+        },
+      );
+      const detail: Record<string, unknown> = {};
+      if (next) {
+        detail.from = wallTime(booking.scheduled_for);
+        detail.to = next.wall;
+      }
+      if (written.via) {
+        detail.contactedVia = written.via;
+        detail.contactNote = written.note;
+      }
+      await logBookingEvent(em, companyId, bookingId, outcome, Object.keys(detail).length ? detail : null, userId);
+      if (written.via) await this.evidence.recordWrittenContact(em, companyId, Number(booking.lead_id), written);
+
+      await em.getRepository(CallResult).insert({
+        company_id: companyId, lead_id: booking.lead_id, user_id: userId, outcome, kind: onWrittenContact ? 'manual' : 'reminder', booking_id: bookingId,
+      });
+      // A cancelled booking hands the lead back to whoever works the follow-up list, rather than guessing at a sentiment.
+      if (outcome === 'reminder_cancelled') await em.getRepository(Lead).update({ id: booking.lead_id, company_id: companyId }, { status: 'follow_up' });
+      // Unanswered: rung again the next morning (or before the visit). Confirmed, moved or cancelled: that call is no longer owed.
+      if (outcome === 'reminder_no_answer') await scheduleNextDayCall(em, companyId, bookingId, 'unconfirmed');
+      else await dropAutoReminders(em, companyId, Number(booking.lead_id), ['unconfirmed']);
+    });
+    return { ok: true, id: bookingId, outcome, scheduledFor: next ? next.wall : null, contactedVia: written.via || null };
+  }
+
+  // ───────────────────────────── POST /mobile/bookings/:id/attendance ─────────────────────────────
+  /** The rep's own "تم الكشف" / "مجاش": attributable (reportedBy: rep) rather than refused, and never before the slot. */
+  async attendance(companyId: string, userId: string, bookingId: number, dto: AttendanceDto) {
+    if (typeof dto.attended !== 'boolean') throw new BadRequestException('attended لازم يكون true أو false');
+    const booking = await this.dataSource.getRepository(Booking).findOne({ where: { company_id: companyId, id: bookingId } });
+    if (!booking) throw new NotFoundException('الحجز ده مش موجود');
+    // The rep carrying this booking, and nobody else, whether or not they made it.
+    if (booking.reminder_owner_user_id !== userId) throw new ForbiddenException('الحجز ده مش مكلّف بيه');
+    // Correcting a booking with a result is the dashboard's job (it rewrites an audit row).
+    if (booking.status !== 'scheduled') throw new BadRequestException('الحجز ده مش قايم - اتلغى أو اتسجلت نتيجته خلاص');
+    if (booking.scheduled_for.getTime() > Date.now()) throw new BadRequestException('معاد الكشف لسه مجاش - سجّل تم الكشف أو مجاش بعد الميعاد');
+
+    const outcome = dto.attended ? 'examined' : 'no_show';
+    await this.dataSource.transaction((em: EntityManager) =>
+      recordBookingAttendance(em, companyId, { bookingId, leadId: Number(booking.lead_id), outcome, byUserId: userId, detail: { reportedBy: 'rep' } }),
+    );
+    return { ok: true, id: bookingId, outcome };
+  }
+
+  // ───────────────────────────── PATCH /mobile/bookings/:id/case-name ─────────────────────────────
+  async caseName(companyId: string, userId: string, bookingId: number, dto: CaseNameDto) {
+    await this.ownBooking(companyId, userId, bookingId);
+    const clean = str(dto.caseName, 200);
+    if (!clean) throw new BadRequestException('اكتب اسم الحالة');
+    const result = await this.dataSource.transaction((em) => renameBookingCase(em, companyId, bookingId, clean, userId));
+    return { ok: true, id: bookingId, ...result };
+  }
+}
+
+export { ConflictException };

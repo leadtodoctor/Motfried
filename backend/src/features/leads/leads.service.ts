@@ -4,6 +4,7 @@ import { DataSource, EntityManager, Repository, SelectQueryBuilder } from 'typeo
 import { cairoDateTime } from '../../common/clock/cairo-clock';
 import { toCanonicalPhone } from '../../common/phone/phone';
 import { escapeLike, foldSql, foldText } from '../../common/text/arabic-fold';
+import { OUTCOME_LABELS } from '../plan-followup/plan-followup.logic';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { Campaign } from '../../domain/core/campaign.entity';
 import { Doctor } from '../../domain/core/doctor.entity';
@@ -91,7 +92,8 @@ export class LeadsService {
         qb.andWhere(`(${plain('l.phone')} LIKE :d OR ${plain('l.whatsapp_phone')} LIKE :d OR ${plain('l.alt_phone')} LIKE :d)`, { d: like });
       } else {
         const folded = `%${escapeLike(foldText(text))}%`;
-        qb.andWhere(`(${foldSql('l.name')} LIKE :t OR ${foldSql('l.alt_name')} LIKE :t)`, { t: folded });
+        // the name a booking was made under (the case) finds the lead too
+        qb.andWhere(`(${foldSql('l.name')} LIKE :t OR ${foldSql('l.alt_name')} LIKE :t OR EXISTS (SELECT 1 FROM bookings bq WHERE bq.company_id = l.company_id AND bq.lead_id = l.id AND ${foldSql('bq.case_name')} LIKE :t))`, { t: folded });
       }
     }
     return qb;
@@ -370,8 +372,15 @@ export class LeadsService {
       this.dataSource.getRepository(Reminder).find({ where, order: { created_at: 'DESC' }, take: 100 }),
       this.dataSource.getRepository(Booking).find({ where, order: { contacted_at: 'DESC' }, take: 100 }),
     ]);
+    // the after-visit plan chase on the lead's examined visits (clinics that use it; elsewhere there are none)
+    const plan: any[] = await this.dataSource.query(
+      `SELECT f.created_at AS at, f.outcome, f.note, f.next_on AS nextOn, f.user_id AS userId
+       FROM fin_case_followups f JOIN fin_cases c ON c.company_id = f.company_id AND c.id = f.case_id
+       JOIN bookings b ON b.company_id = c.company_id AND b.id = c.booking_id
+       WHERE f.company_id = ? AND b.lead_id = ? ORDER BY f.id DESC LIMIT 100`, [s.companyId, id]);
     const events = [
       { at: lead.created_at, kind: 'created', source: lead.source, by: null as string | null },
+      ...plan.map((p) => ({ at: p.at, kind: 'plan_followup', outcome: p.outcome, label: OUTCOME_LABELS[p.outcome] || p.outcome, note: p.note ?? null, next_on: p.nextOn ?? null, by: who(p.userId) })),
       ...results.map((r) => ({ at: r.created_at, kind: 'call_result', outcome: r.outcome, call_kind: r.kind, by: who(r.user_id) })),
       ...handovers.map((h) => ({ at: h.created_at, kind: 'handover', reason: h.reason, from: who(h.from_user_id), to: who(h.to_user_id), by: null })),
       ...reminders.map((r) => ({ at: r.created_at, kind: 'reminder', remind_at: r.remind_at, reason: r.reason, by: who(r.user_id) })),

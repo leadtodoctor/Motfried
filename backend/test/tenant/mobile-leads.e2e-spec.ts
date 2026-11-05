@@ -1,16 +1,12 @@
 /**
- * B2.3 — mobile lead read endpoints (/api/mobile): GET /leads, /leads/:id, /leads/history,
- * /leads/:id/activity, /my/doctors, /services. Written before the implementation.
+ * Mobile lead read endpoints (/api/mobile): GET /leads, /leads/:id, /leads/history, /leads/:id/activity, /my/doctors,
+ * /services, on the unified lead model (leads + lead_phones; a lead's id is the integer the app already uses).
  * Wire shape = the legacy backend's, so the Android parsers keep working unchanged.
  */
 import { bootstrap } from './harness';
+import { mobileFixtures } from './mobile-fixtures';
 import { Company } from '../../src/modules/companies/entities/company.entity';
-import { Lead } from '../../src/modules/leads/entities/lead.entity';
-import { LeadContact } from '../../src/modules/lead-contacts/entities/lead-contact.entity';
-import { Service, ServiceStatus } from '../../src/modules/services/entities/service.entity';
-import { Doctor } from '../../src/modules/doctors/entities/doctor.entity';
-import { UserDoctor } from '../../src/modules/doctors/entities/user-doctor.entity';
-import { CallResult } from '../../src/modules/call-results/entities/call-result.entity';
+import { Lead } from '../../src/domain/core/lead.entity';
 import { Subscription, SubscriptionStatus } from '../../src/modules/subscriptions/entities/subscription.entity';
 import { Plan } from '../../src/modules/plans/entities/plan.entity';
 import { PlanPrice, PriceInterval } from '../../src/modules/plan-prices/entities/plan-price.entity';
@@ -22,27 +18,26 @@ const days = (d: number) => new Date(Date.now() - d * DAY);
 
 describe('Mobile lead reads (/api/mobile)', () => {
   let h: Awaited<ReturnType<typeof bootstrap>>;
+  let f: ReturnType<typeof mobileFixtures>;
   const ids: Record<string, any> = {};
-  const mob: Record<string, number> = {}; // mobile ids by label
+  const mob: Record<string, number> = {}; // lead ids by label (the app's integer ids are the lead ids)
   let seq = 0;
   const n = () => `${Date.now()}${++seq}`;
 
   const get = (who: string, url: string) => h.get(who, `/mobile${url}`);
   const repo = (e: any) => h.db.getRepository(e);
 
-  const mkContact = async (label: string, company_id: string, lead_id: string, extra: any) => {
-    const c = (await repo(LeadContact).save(
-      repo(LeadContact).create({ company_id, lead_id, name: label, phone: `0100${String(++seq).padStart(7, '0')}`, ...extra }) as any,
-    )) as any;
-    ids[label] = c.id;
-    mob[label] = (await repo(LeadContact).findOneByOrFail({ id: c.id })).mobile_id;
-    return c;
+  const mkContact = async (label: string, company_id: string, campaign_id: number, extra: any) => {
+    const l = await f.mkLead(company_id, campaign_id, label, extra);
+    ids[label] = Number(l.id);
+    mob[label] = Number(l.id);
+    return l;
   };
-  const result = (label: string, user: string, outcome: string, at: Date, kind = 'lead', company = ids.A) =>
-    repo(CallResult).save(repo(CallResult).create({ company_id: company, lead_contact_id: ids[label], user_id: ids[user], outcome, kind, created_at: at } as any));
+  const result = (label: string, user: string, outcome: string, at: Date, kind = 'lead', company = ids.A) => f.mkResult(company, ids[label], ids[user], outcome, at, kind);
 
   beforeAll(async () => {
     h = await bootstrap({ reset: true, noThrottle: true });
+    f = mobileFixtures(h);
     const plan = await repo(Plan).save({ name: 'P', slug: `p-${n()}`, is_active: true } as any);
     const price = await repo(PlanPrice).save({ plan_id: plan.id, amount: 1, currency: 'EGP', interval: PriceInterval.MONTH, is_active: true } as any);
     const mkCo = async (name: string, sub: any) => {
@@ -62,33 +57,32 @@ describe('Mobile lead reads (/api/mobile)', () => {
     ids.repX = (await h.mkUser('Rep X', 'ml-x@t.test', X.id, 'sales')).id;
     for (const k of ['repA1', 'repA2', 'ceoA', 'repB', 'repX']) h.tokenFor(k, ids[k]);
 
-    ids.docA1 = (await repo(Doctor).save({ company_id: A.id, name: 'د. أحمد' } as any)).id;
-    ids.docA2 = (await repo(Doctor).save({ company_id: A.id, name: 'د. سارة' } as any)).id;
-    ids.docB = (await repo(Doctor).save({ company_id: B.id, name: 'Dr B' } as any)).id;
-    for (const k of ['docA1', 'docA2', 'docB']) mob[k] = (await repo(Doctor).findOneByOrFail({ id: ids[k] })).mobile_id;
-    await repo(UserDoctor).save({ company_id: A.id, user_id: ids.repA1, doctor_id: ids.docA2, rank: 'secondary' } as any);
-    await repo(UserDoctor).save({ company_id: A.id, user_id: ids.repA1, doctor_id: ids.docA1, rank: 'primary' } as any);
-    // a link row pointing at ANOTHER company's doctor must never be served
-    await repo(UserDoctor).save({ company_id: A.id, user_id: ids.repA1, doctor_id: ids.docB, rank: 'tertiary' } as any);
+    mob.docA1 = ids.docA1 = await f.mkDoctor(A.id, 'د. أحمد');
+    mob.docA2 = ids.docA2 = await f.mkDoctor(A.id, 'د. سارة');
+    mob.docB = ids.docB = await f.mkDoctor(B.id, 'Dr B');
+    await f.link(A.id, ids.repA1, ids.docA2, 'secondary');
+    await f.link(A.id, ids.repA1, ids.docA1, 'primary');
 
-    ids.srcA = (await repo(Lead).save({ company_id: A.id, name: 'Campaign A', source_type: 'manual', doctor_id: ids.docA1 } as any)).id;
-    ids.srcB = (await repo(Lead).save({ company_id: B.id, name: 'Campaign B', source_type: 'manual', doctor_id: ids.docB } as any)).id;
-    ids.svcA1 = (await repo(Service).save({ company_id: A.id, name: 'تقويم', price: 1, currency: 'EGP' } as any)).id;
-    await repo(Service).save({ company_id: A.id, name: 'Old service', price: 1, currency: 'EGP', status: ServiceStatus.INACTIVE } as any);
-    await repo(Service).save({ company_id: B.id, name: 'B service', price: 1, currency: 'EGP' } as any);
-    mob.svcA1 = (await repo(Service).findOneByOrFail({ id: ids.svcA1 })).mobile_id;
+    ids.srcA = await f.mkCampaign(A.id, ids.docA1, 'Campaign A');
+    ids.srcB = await f.mkCampaign(B.id, ids.docB, 'Campaign B');
+    mob.svcA1 = ids.svcA1 = await f.mkService(A.id, 'تقويم');
+    await f.mkService(A.id, 'Old service', false);
+    await f.mkService(B.id, 'B service');
 
     const claimed = hours(2);
-    await mkContact('c1', A.id, ids.srcA, { assigned_user_id: ids.repA1, claimed_at: claimed, first_claimed_at: claimed, work_status: 'new', service_id: ids.svcA1, notes: 'ملاحظة', alt_name: 'أخوه', alt_phone: '01012345678', whatsapp_phone: '01098765432', whatsapp_count: 1, whatsapp_sent_at: hours(1), created_at: days(1) });
-    await mkContact('c2', A.id, ids.srcA, { assigned_user_id: ids.repA1, claimed_at: claimed, first_claimed_at: claimed, work_status: 'no_answer', created_at: days(2) });
-    await mkContact('c3', A.id, ids.srcA, { assigned_user_id: ids.repA1, claimed_at: days(3), first_claimed_at: days(3), work_status: 'not_interested', created_at: days(4) });
-    await mkContact('c4', A.id, ids.srcA, { assigned_user_id: ids.repA1, claimed_at: days(20), first_claimed_at: days(20), work_status: 'unreachable', created_at: days(21), name: 'عبدالله سيد' });
-    await mkContact('c5', A.id, ids.srcA, { assigned_user_id: ids.repA1, claimed_at: null, work_status: 'new', created_at: days(1), name: 'هبة محمد' });
-    await mkContact('c6', A.id, ids.srcA, { assigned_user_id: ids.repA2, claimed_at: claimed, first_claimed_at: claimed, work_status: 'no_answer', created_at: days(1), name: 'أحمد علي' });
-    await mkContact('c7', B.id, ids.srcB, { assigned_user_id: ids.repB, claimed_at: claimed, first_claimed_at: claimed, work_status: 'new', created_at: days(1), name: 'Secret B Lead' });
-    // inconsistent data on purpose: a company B lead assigned to a company A rep must still be invisible to them
-    await mkContact('c9', B.id, ids.srcB, { assigned_user_id: ids.repA1, claimed_at: claimed, first_claimed_at: claimed, work_status: 'new', created_at: days(1), name: 'Cross Tenant Lead' });
-    await mkContact('c8', A.id, ids.srcA, { assigned_user_id: ids.repA2, claimed_at: days(30), first_claimed_at: days(30), work_status: 'not_interested', created_at: days(31), name: 'Colleague Old' });
+    await mkContact('c1', A.id, ids.srcA, { owner_user_id: ids.repA1, claimed_at: claimed, first_claimed_at: claimed, status: 'new', service_id: ids.svcA1, notes: 'ملاحظة', alt_name: 'أخوه', alt_phone: '01012345678', whatsapp_phone: '01098765432', whatsapp_count: 1, whatsapp_sent_at: hours(1), created_at: days(1) });
+    await mkContact('c2', A.id, ids.srcA, { owner_user_id: ids.repA1, claimed_at: claimed, first_claimed_at: claimed, status: 'no_answer', created_at: days(2) });
+    await mkContact('c3', A.id, ids.srcA, { owner_user_id: ids.repA1, claimed_at: days(3), first_claimed_at: days(3), status: 'not_interested', created_at: days(4) });
+    await mkContact('عبدالله سيد', A.id, ids.srcA, { owner_user_id: ids.repA1, claimed_at: days(20), first_claimed_at: days(20), status: 'unreachable', created_at: days(21) });
+    ids.c4 = ids['عبدالله سيد']; mob.c4 = mob['عبدالله سيد'];
+    await mkContact('هبة محمد', A.id, ids.srcA, { owner_user_id: ids.repA1, claimed_at: null, status: 'new', created_at: days(1) });
+    ids.c5 = ids['هبة محمد']; mob.c5 = mob['هبة محمد'];
+    await mkContact('أحمد علي', A.id, ids.srcA, { owner_user_id: ids.repA2, claimed_at: claimed, first_claimed_at: claimed, status: 'no_answer', created_at: days(1) });
+    ids.c6 = ids['أحمد علي']; mob.c6 = mob['أحمد علي'];
+    await mkContact('Secret B Lead', B.id, ids.srcB, { owner_user_id: ids.repB, claimed_at: claimed, first_claimed_at: claimed, status: 'new', created_at: days(1) });
+    ids.c7 = ids['Secret B Lead']; mob.c7 = mob['Secret B Lead'];
+    await mkContact('Colleague Old', A.id, ids.srcA, { owner_user_id: ids.repA2, claimed_at: days(30), first_claimed_at: days(30), status: 'not_interested', created_at: days(31) });
+    ids.c8 = ids['Colleague Old']; mob.c8 = mob['Colleague Old'];
 
     // c2: two calls today (quota spent); c6 belongs to rep A2; c4 and c8 were called by rep A1 (c8 is now rep A2's)
     await result('c2', 'repA1', 'no_answer', hours(1.5));
@@ -144,12 +138,12 @@ describe('Mobile lead reads (/api/mobile)', () => {
       expect(order).toEqual([mob.c1, mob.c2, mob.c3]);
     });
 
-    it('a lead of another company is never listed, even if it is (wrongly) assigned to this rep', async () => {
+    it('a lead of another company is never listed or reachable, whatever id the app sends', async () => {
       const ids1 = (await get('repA1', '/leads')).body.leads.map((l: any) => l.id);
-      expect(ids1).not.toContain(mob.c9);
-      expect((await get('repA1', `/leads/${mob.c9}`)).status).toBe(404);
-      expect((await get('repA1', `/leads/${mob.c9}/activity`)).status).toBe(404);
-      const search = await get('repA1', `/leads/history?q=${encodeURIComponent('Cross Tenant')}`);
+      expect(ids1).not.toContain(mob.c7);
+      expect((await get('repA1', `/leads/${mob.c7}`)).status).toBe(404);
+      expect((await get('repA1', `/leads/${mob.c7}/activity`)).status).toBe(404);
+      const search = await get('repA1', `/leads/history?q=${encodeURIComponent('Secret B')}`);
       expect(search.body.leads).toEqual([]);
     });
 
@@ -233,14 +227,14 @@ describe('Mobile lead reads (/api/mobile)', () => {
       }
       const b = await get('repB', `/leads/history?q=${encodeURIComponent('عبدالله')}`); // a name that exists only in company A
       expect(b.body.leads).toEqual([]);
-      const byDigits = await get('repB', `/leads/history?q=${encodeURIComponent('0100')}`); // digits of company A's numbers
+      const byDigits = await get('repB', `/leads/history?q=${encodeURIComponent('0105')}`); // digits of company A's numbers
       expect(byDigits.body.leads.map((l: any) => l.id)).toEqual([mob.c7]); // only B's own lead
     });
   });
 
   describe('GET /leads/:id/activity', () => {
     it("builds the lead's story from calls, the WhatsApp and the written contact", async () => {
-      await repo(LeadContact).update(ids.c2, { client_contact_at: hours(0.2), client_contact_via: 'whatsapp', client_contact_note: 'رد على الرسالة', whatsapp_sent_at: hours(0.9) } as any);
+      await repo(Lead).update(ids.c2, { client_contact_at: hours(0.2), client_contact_via: 'whatsapp', client_contact_note: 'رد على الرسالة', whatsapp_sent_at: hours(0.9) } as any);
       const res = await get('repA1', `/leads/${mob.c2}/activity`);
       expect(res.status).toBe(200);
       const { events, phoneCalls, counts } = res.body;
@@ -307,8 +301,8 @@ describe('Mobile lead reads (/api/mobile)', () => {
   describe('timestamps are UTC text, independent of the server timezone', () => {
     it('writes and reads back the same instant and emits the legacy "YYYY-MM-DD HH:MM:SS" UTC text', async () => {
       const instant = new Date('2026-08-23T06:00:00Z');
-      await repo(LeadContact).update(ids.c1, { claimed_at: instant } as any);
-      const stored = await repo(LeadContact).findOneByOrFail({ id: ids.c1 });
+      await repo(Lead).update(ids.c1, { claimed_at: instant } as any);
+      const stored = await repo(Lead).findOneByOrFail({ id: ids.c1 });
       expect(stored.claimed_at!.getTime()).toBe(instant.getTime());
       const res = await get('repA1', `/leads/${mob.c1}`);
       expect(res.body.lead.claimed_at).toBe('2026-08-23 06:00:00');

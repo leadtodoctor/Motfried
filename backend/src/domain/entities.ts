@@ -1,3 +1,6 @@
+import { FINANCE_ENTITIES } from './finance/finance.entities';
+import { PERFORMANCE_ENTITIES } from './performance/performance.entities';
+import { ClinicPortal } from './clinic-portal/clinic-portal.entity';
 import { Team } from './core/team.entity';
 import { Doctor } from './core/doctor.entity';
 import { Campaign } from './core/campaign.entity';
@@ -6,6 +9,8 @@ import { Upload } from './core/upload.entity';
 import { Lead } from './core/lead.entity';
 import { LeadPhone } from './core/lead-phone.entity';
 import { UserDoctor } from './core/user-doctor.entity';
+import { DoctorSheet } from './core/doctor-sheet.entity';
+import { DoctorMessage } from './core/doctor-message.entity';
 import { Booking } from './history/booking.entity';
 import { CallResult } from './history/call-result.entity';
 import { CallLogEntry } from './history/call-log-entry.entity';
@@ -19,6 +24,9 @@ import { ClaimAttempt } from './history/claim-attempt.entity';
  * under `spec_*` table names until the modules that use them are rebuilt.
  */
 export const DOMAIN_ENTITIES = [
-  Team, Doctor, Campaign, Service, Upload, Lead, LeadPhone, UserDoctor,
+  Team, Doctor, Campaign, Service, Upload, Lead, LeadPhone, UserDoctor, DoctorMessage, DoctorSheet,
   Booking, CallResult, CallLogEntry, Reminder, BookingEvent, LeadHandover, ClaimAttempt,
+  ClinicPortal,
+  ...PERFORMANCE_ENTITIES,
+  ...FINANCE_ENTITIES,
 ];

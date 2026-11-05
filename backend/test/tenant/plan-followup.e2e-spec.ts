@@ -1,0 +1,229 @@
+/** Phase 4b: after the visit - chasing the examined clients who have not started the plan (app + dashboard). */
+import { bootstrap } from './harness';
+import { mobileFixtures } from './mobile-fixtures';
+import { addDays, cairoDateTime, cairoDay } from '../../src/common/clock/cairo-clock';
+import { Company } from '../../src/modules/companies/entities/company.entity';
+import { CompanyMembership } from '../../src/modules/company-memberships/entities/company-membership.entity';
+import { Booking } from '../../src/domain/history/booking.entity';
+import { CallLogEntry } from '../../src/domain/history/call-log-entry.entity';
+
+describe('Plan follow-up: examined clients who have not started', () => {
+  let h: Awaited<ReturnType<typeof bootstrap>>;
+  let fx: ReturnType<typeof mobileFixtures>;
+  const ids: Record<string, any> = {};
+  const today = cairoDay();
+  const m = (who: string, url: string, body: any = {}) => h.post(who, `/mobile${url}`, body);
+  const mget = (who: string, url: string) => h.get(who, `/mobile${url}`);
+  let device = 0;
+
+  /** An examined visit booked by `rep`, synced into a case; returns the case id. */
+  const mkCase = async (label: string, rep: string, extra: any = {}) => {
+    const lead = await fx.mkLead(ids.A, ids.camp, label, { owner_user_id: ids[rep], status: 'booked', ...extra });
+    const bk = await h.db.getRepository(Booking).save({
+      company_id: ids.A, lead_id: lead.id, booked_by_user_id: ids[rep], reminder_owner_user_id: ids[rep],
+      contacted_at: new Date(), scheduled_for: cairoDateTime(today, '10:00'), status: 'examined',
+    } as any);
+    await h.post('admin_A', '/finance/sync', {});
+    const [c] = await h.db.query('SELECT id FROM fin_cases WHERE company_id = ? AND booking_id = ?', [ids.A, bk.id]);
+    ids[label] = Number(c.id);
+    ids[`${label}_lead`] = lead;
+    return Number(c.id);
+  };
+  /** A connected call from `rep` to the case's client, a minute ago. */
+  const call = (rep: string, label: string) =>
+    h.db.getRepository(CallLogEntry).save({ company_id: ids.A, user_id: ids[rep], phone_number: ids[`${label}_lead`].phone, direction: 'outbound', duration_seconds: 40, occurred_at: Date.now() - 60e3, device_call_id: ++device } as any);
+
+  beforeAll(async () => {
+    h = await bootstrap({ reset: true, noThrottle: true });
+    fx = mobileFixtures(h);
+    const A = await h.mkCompany('Plan A');
+    const K = await h.mkCompany('Plan Kitchens');
+    await h.subscribe(A.id); await h.subscribe(K.id);
+    ids.A = A.id; ids.K = K.id;
+    await h.db.getRepository(Company).update({ id: K.id }, { industry: 'kitchens' } as any);
+    for (const r of ['owner', 'admin']) { ids[`${r}_A`] = (await h.mkUser(r, `${r}-a@p.test`, A.id, r)).id; h.tokenFor(`${r}_A`, ids[`${r}_A`]); }
+    ids.admin_K = (await h.mkUser('admin', 'admin-k@p.test', K.id, 'admin')).id; h.tokenFor('admin_K', ids.admin_K);
+    ids.rep_K = (await h.mkUser('rep', 'rep-k@p.test', K.id, 'sales')).id; h.tokenFor('rep_K', ids.rep_K);
+    ids.t1 = (await h.post('owner_A', '/teams', { name: 'فريق 1', code: 'A' })).body.id;
+    ids.t2 = (await h.post('owner_A', '/teams', { name: 'فريق 2', code: 'B' })).body.id;
+    for (const [key, role, team] of [['tl1', 'team_lead', 1], ['tl2', 'team_lead', 2], ['rep1', 'sales', 1], ['rep2', 'sales', 1], ['rep3', 'sales', 2], ['free', 'sales', 1]] as const) {
+      ids[key] = (await h.mkUser(key, `${key}@p.test`, A.id, role)).id;
+      await h.db.getRepository(CompanyMembership).update({ company_id: A.id, user_id: ids[key] }, { team_id: team === 1 ? ids.t1 : ids.t2 });
+      h.tokenFor(key, ids[key]);
+    }
+    await h.db.getRepository(CompanyMembership).update({ company_id: A.id, user_id: ids.free }, { unrestricted: true });
+    ids.d1 = await fx.mkDoctor(A.id, 'د. متابعة', { team_id: ids.t1 });
+    ids.camp = await fx.mkCampaign(A.id, ids.d1);
+  });
+  afterAll(async () => { await h.app?.close(); });
+
+  describe('the rep\'s list', () => {
+    it('an examined client is chased by the rep who booked them, and only that rep', async () => {
+      await mkCase('p1', 'rep1');
+      const r = (await mget('rep1', '/my/plan-followups?tab=pending')).body;
+      expect(r.cases).toHaveLength(1);
+      expect(r.cases[0]).toMatchObject({ caseId: ids.p1, caseName: 'p1', state: 'pending', due: true, tries: 0, maxTries: 4, leadId: Number(ids.p1_lead.id) });
+      expect(r.counts).toEqual({ pending: 1, due: 1, started: 0, closed: 0 });
+      expect((await mget('rep2', '/my/plan-followups?tab=pending')).body.cases).toEqual([]);
+      expect((await mget('rep1', '/my/plan-followups?q=p1')).body.cases).toHaveLength(1);
+      expect((await mget('rep2', '/my/plan-followups?q=p1')).body.cases).toEqual([]);
+    });
+
+    it('the counts and the examined list carry the plan', async () => {
+      const counts = (await mget('rep1', '/my/followups/counts')).body;
+      expect(counts).toMatchObject({ planFollowupsDue: 1, planFollowupsPending: 1 });
+      const ex = (await mget('rep1', '/my/followups?kind=examined')).body;
+      expect(ex.items[0].plan).toMatchObject({ caseId: ids.p1, started: false, closedReason: null });
+    });
+  });
+
+  describe('one ring', () => {
+    it('refuses what makes no sense', async () => {
+      const bad = (body: any) => m('rep1', `/my/plan-followups/${ids.p1}/outcome`, body);
+      expect((await bad({ outcome: 'wow' })).status).toBe(400);
+      expect((await bad({ outcome: 'undecided', nextOn: today })).status).toBe(400); // not after today
+      expect((await bad({ outcome: 'undecided', nextOn: addDays(today, 91) })).status).toBe(400);
+      expect((await bad({ outcome: 'undecided', nextOn: '2026-13-45' })).status).toBe(400);
+      expect((await bad({ outcome: 'not_continuing' })).status).toBe(400); // no reason
+      expect((await bad({ outcome: 'not_continuing', reason: 'other' })).status).toBe(400); // other needs a note
+      expect((await m('rep2', `/my/plan-followups/${ids.p1}/outcome`, { outcome: 'no_answer' })).status).toBe(403);
+      expect((await m('rep1', '/my/plan-followups/99999/outcome', { outcome: 'no_answer' })).status).toBe(404);
+    });
+
+    it('"no answer" needs no proof, comes back in two days, and uses one try', async () => {
+      const r = await m('rep1', `/my/plan-followups/${ids.p1}/outcome`, { outcome: 'no_answer' });
+      expect(r.status).toBe(200);
+      expect(r.body.case).toMatchObject({ tries: 1, nextOn: addDays(today, 2), due: false, lastOutcomeLabel: 'مردّش' });
+      expect(r.body.counts).toMatchObject({ pending: 1, due: 0 });
+    });
+
+    it('a claim that the client answered needs a connected call, or a written reason', async () => {
+      const refused = await m('rep1', `/my/plan-followups/${ids.p1}/outcome`, { outcome: 'undecided' });
+      expect(refused.status).toBe(400);
+      expect(refused.body).toMatchObject({ code: 'NEEDS_REAL_CALL', contactedViaOptions: ['whatsapp'] });
+      expect((await m('rep1', `/my/plan-followups/${ids.p1}/outcome`, { outcome: 'undecided', contactedVia: 'whatsapp' })).status).toBe(400); // no note
+      const chat = await m('rep1', `/my/plan-followups/${ids.p1}/outcome`, { outcome: 'undecided', contactedVia: 'whatsapp', contactNote: 'قال هيرد الأسبوع الجاي', note: 'محتار' });
+      expect(chat.status).toBe(200);
+      // the second try of the same day replaces the first: still one try, now "undecided", a week on
+      expect(chat.body.case).toMatchObject({ tries: 1, lastOutcomeLabel: 'لسه مقررش - متابعة لاحقاً', nextOn: addDays(today, 7) });
+      expect(chat.body.case.lastNote).toContain('رد مكتوب');
+      const rings = await h.db.query('SELECT outcome, evidence FROM fin_case_followups WHERE company_id = ? AND case_id = ?', [ids.A, ids.p1]);
+      expect(rings).toHaveLength(1);
+      expect(rings[0]).toMatchObject({ outcome: 'undecided', evidence: 'whatsapp' });
+    });
+
+    it('a connected call is proof, and "started" starts the plan - for the accounts too', async () => {
+      await call('rep1', 'p1');
+      const r = await m('rep1', `/my/plan-followups/${ids.p1}/outcome`, { outcome: 'started' });
+      expect(r.status).toBe(200);
+      expect(r.body.case).toMatchObject({ state: 'started', planStartedOn: today });
+      expect(r.body.counts).toEqual({ pending: 0, due: 0, started: 1, closed: 0 });
+      const acct = (await h.get('admin_A', `/finance/cases/${ids.p1}`)).body.case;
+      expect(acct).toMatchObject({ planStarted: true, planStartedOn: today });
+      expect((await m('rep1', `/my/plan-followups/${ids.p1}/outcome`, { outcome: 'no_answer' })).status).toBe(400); // already started
+      expect((await mget('rep1', '/my/plan-followups?tab=started')).body.cases.map((c: any) => c.caseId)).toContain(ids.p1);
+    });
+
+    it('the fourth try closes the chase', async () => {
+      await mkCase('p2', 'rep1');
+      const past = (n: number) => new Date(Date.now() - n * 86400e3);
+      for (const n of [10, 9, 8]) {
+        await h.db.query('INSERT INTO fin_case_followups (company_id, case_id, user_id, outcome, evidence, created_at) VALUES (?,?,?,?,?,?)', [ids.A, ids.p2, ids.rep1, 'no_answer', 'manual', past(n)]);
+      }
+      const r = await m('rep1', `/my/plan-followups/${ids.p2}/outcome`, { outcome: 'no_answer' });
+      expect(r.body.case).toMatchObject({ state: 'closed', closedReasonLabel: 'خلصت المحاولات', tries: 4 });
+      expect(r.body.counts.closed).toBe(1);
+    });
+
+    it('"not continuing" closes with the rep\'s reason; a closed case takes no more rings', async () => {
+      await mkCase('p3', 'rep1');
+      await call('rep1', 'p3');
+      const r = await m('rep1', `/my/plan-followups/${ids.p3}/outcome`, { outcome: 'not_continuing', reason: 'price' });
+      expect(r.body.case).toMatchObject({ state: 'closed', closedReasonLabel: 'السعر' });
+      expect((await m('rep1', `/my/plan-followups/${ids.p3}/outcome`, { outcome: 'no_answer' })).status).toBe(400);
+      expect((await mget('rep1', '/my/plan-followups?tab=closed')).body.cases.map((c: any) => c.caseId)).toEqual(expect.arrayContaining([ids.p3, ids.p2]));
+    });
+
+    it('an unrestricted account is not asked for proof', async () => {
+      await mkCase('p4', 'free');
+      const r = await m('free', `/my/plan-followups/${ids.p4}/outcome`, { outcome: 'will_start', nextOn: addDays(today, 5) });
+      expect(r.status).toBe(200);
+      expect(r.body.case).toMatchObject({ lastOutcomeLabel: 'هيبدأ', nextOn: addDays(today, 5) });
+    });
+  });
+
+  describe('"started", said outright', () => {
+    it('flips on and off for the rep\'s own case only', async () => {
+      await mkCase('p5', 'rep2');
+      expect((await m('rep1', `/my/plan-cases/${ids.p5}/started`, { started: true })).status).toBe(403);
+      expect((await m('rep2', `/my/plan-cases/${ids.p5}/started`, { started: 'yes' })).status).toBe(400);
+      const on = await m('rep2', `/my/plan-cases/${ids.p5}/started`, { started: true });
+      expect(on.body.case).toMatchObject({ state: 'started' });
+      expect(on.body.counts.started).toBe(1);
+      const off = await m('rep2', `/my/plan-cases/${ids.p5}/started`, { started: false });
+      expect(off.body.case).toMatchObject({ state: 'pending', planStartedOn: null });
+    });
+  });
+
+  describe('the dashboard', () => {
+    it('sales are refused; a team lead works their own team; an admin sees every team', async () => {
+      expect((await h.get('rep1', '/plan-followups')).status).toBe(403);
+      const tl1 = (await h.get('tl1', '/plan-followups?state=all')).body;
+      expect(tl1.cases.map((c: any) => c.caseId)).toEqual(expect.arrayContaining([ids.p1, ids.p2, ids.p3, ids.p4, ids.p5]));
+      expect(tl1.summary).toMatchObject({ examined: 5, started: 1, startedAfterFollowup: 1, closed: 2 });
+      expect((await h.get('tl2', '/plan-followups?state=all')).body.cases).toEqual([]);
+      expect((await h.get('admin_A', '/plan-followups?state=all')).body.cases.length).toBe(5);
+      expect((await h.get('admin_A', `/plan-followups?state=pending&userId=${ids.rep2}`)).body.cases.map((c: any) => c.caseId)).toEqual([ids.p5]);
+    });
+
+    it('hands a chase over without moving the credit; refuses another team', async () => {
+      expect((await h.post('tl2', '/plan-followups/transfer', { caseIds: [ids.p5], toUserId: ids.rep3 })).body.moved).toBe(0); // not their team's case
+      expect((await h.post('tl2', '/plan-followups/transfer', { caseIds: [ids.p5], toUserId: ids.rep1 })).status).toBe(403); // not their team's rep
+      expect((await h.post('tl1', '/plan-followups/transfer', { caseIds: [ids.p5], toUserId: ids.tl1 })).status).toBe(400); // not a sales rep
+      const r = await h.post('tl1', '/plan-followups/transfer', { caseIds: [ids.p5, 99999], toUserId: ids.rep1 });
+      expect(r.body).toMatchObject({ ok: true, moved: 1, skipped: 1 });
+      expect((await mget('rep1', '/my/plan-followups?tab=pending')).body.cases.map((c: any) => c.caseId)).toContain(ids.p5);
+      expect((await mget('rep2', '/my/plan-followups?tab=pending')).body.cases).toEqual([]);
+      // the credit stayed with rep2: the account still counts it for them
+      const acct = (await h.get('admin_A', `/finance/cases/${ids.p5}`)).body.case;
+      expect(acct.employeeName).toBeTruthy();
+    });
+
+    it('closes from the dashboard and reopens with the tries starting over', async () => {
+      const closed = await h.post('tl1', '/plan-followups/close', { caseIds: [ids.p4] });
+      expect(closed.body).toMatchObject({ closed: 1 });
+      expect((await h.post('tl1', '/plan-followups/close', {})).status).toBe(400);
+      expect((await h.post('tl2', `/plan-followups/${ids.p4}/reopen`, {})).status).toBe(403);
+      expect((await h.post('tl1', `/plan-followups/${ids.p1}/reopen`, {})).status).toBe(400); // not closed
+      const re = await h.post('tl1', `/plan-followups/${ids.p2}/reopen`, {});
+      expect(re.body.case).toMatchObject({ state: 'pending', tries: 0, due: true });
+      expect((await h.post('tl1', '/plan-followups/99999/reopen', {})).status).toBe(404);
+    });
+
+    it('looks a case up and flips it from the dashboard', async () => {
+      const found = (await h.get('tl1', `/plan-cases?q=${encodeURIComponent('p3')}`)).body;
+      expect(found.cases.map((c: any) => c.caseId)).toContain(ids.p3);
+      expect((await h.get('tl2', `/plan-cases?q=${encodeURIComponent('p3')}`)).body.cases).toEqual([]);
+      expect((await h.post('tl2', `/plan-cases/${ids.p3}/started`, { started: true })).status).toBe(403);
+      const r = await h.post('tl1', `/plan-cases/${ids.p3}/started`, { started: true });
+      expect(r.body.case).toMatchObject({ planStarted: true });
+      expect((await h.post('tl1', `/plan-cases/${ids.p3}/started`, { started: 1 })).status).toBe(400);
+    });
+  });
+
+  describe('industries without the chase', () => {
+    it('a kitchens company has it off: empty for the app, refused for the dashboard', async () => {
+      const r = await mget('rep_K', '/my/plan-followups');
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ cases: [], counts: { pending: 0, due: 0, started: 0, closed: 0 }, maxTries: 4 });
+      expect((await m('rep_K', '/my/plan-followups/1/outcome', { outcome: 'no_answer' })).status).toBe(403);
+      expect((await h.get('admin_K', '/plan-followups')).status).toBe(403);
+      expect((await mget('rep_K', '/my/followups/counts')).body).toMatchObject({ planFollowupsDue: 0, planFollowupsPending: 0 });
+    });
+
+    it('the owner can switch it on for their own company', async () => {
+      await h.db.getRepository(Company).update({ id: ids.K }, { features: { plan_followup: true } } as any);
+      expect((await h.get('admin_K', '/plan-followups')).status).toBe(200);
+    });
+  });
+});
