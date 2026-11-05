@@ -23,7 +23,11 @@ export class DomainDemoSeed {
   async run() {
     const company = await this.ds.getRepository(Company).findOne({ where: { name: 'Al-Amal Specialized Clinic' } });
     if (!company) return;
-    const companyId = company.id;
+    await this.fill(company.id, { password: 'Password@123', leadEmail: 'teamlead@clinic.com', leadPhone: '+201111111150', slugSuffix: '' });
+  }
+
+  /** Teams, clinics, campaigns, services and a team lead for one company; does nothing when it already has teams. */
+  async fill(companyId: string, o: { password: string; leadEmail: string; leadPhone: string; slugSuffix: string }) {
     if ((await this.ds.getRepository(Team).countBy({ company_id: companyId })) > 0) return;
 
     const teams = await this.ds.getRepository(Team).save(
@@ -39,7 +43,7 @@ export class DomainDemoSeed {
     ];
     for (const d of doctorsInput) {
       const doctor = await this.ds.getRepository(Doctor).save(
-        this.ds.getRepository(Doctor).create({ company_id: companyId, name: d.name, team_id: team[d.team], city: d.city, slug: d.slug, phone: d.phone, whatsapp: d.whatsapp, address: d.address, hours: d.hours, active: true }),
+        this.ds.getRepository(Doctor).create({ company_id: companyId, name: d.name, team_id: team[d.team], city: d.city, slug: d.slug + o.slugSuffix, phone: d.phone, whatsapp: d.whatsapp, address: d.address, hours: d.hours, active: true }),
       );
       for (const name of [`حملة ${d.name.replace(/^(د\.|دكتورة|عيادة)\s*/, '')} - إعلان فيسبوك`, 'حملة تيك توك']) {
         await this.ds.getRepository(Campaign).save(this.ds.getRepository(Campaign).create({ company_id: companyId, doctor_id: doctor.id, name }));
@@ -51,9 +55,9 @@ export class DomainDemoSeed {
     );
 
     // A team lead confined to team A, to try the team scoping with.
-    const hash = await argon2.hash('Password@123');
+    const hash = await argon2.hash(o.password);
     const lead = await this.ds.getRepository(User).save(
-      this.ds.getRepository(User).create({ name: 'Demo Team Lead', email: 'teamlead@clinic.com', password_hash: hash, phone: '+201111111150', status: UserStatus.ACTIVE, company_id: companyId }),
+      this.ds.getRepository(User).create({ name: 'Demo Team Lead', email: o.leadEmail, password_hash: hash, phone: o.leadPhone, status: UserStatus.ACTIVE, company_id: companyId }),
     );
     await this.ds.getRepository(CompanyMembership).save(
       this.ds.getRepository(CompanyMembership).create({ company_id: companyId, user_id: lead.id, role: 'team_lead', status: 'active' as any, team_id: team.A }),

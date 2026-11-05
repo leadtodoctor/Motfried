@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Distinct label so the staging install is never mistaken for the real app on the
+         same phone's home screen. -->
+    <string name="app_name">Lead to Doctor (تجربة)</string>
+</resources>

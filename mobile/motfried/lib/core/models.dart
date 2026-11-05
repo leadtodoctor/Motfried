@@ -1,0 +1,234 @@
+/// Lead outcomes the rep can record, with the server's keys and the original Arabic labels.
+class Outcome {
+  const Outcome(this.key, this.label);
+  final String key;
+  final String label;
+}
+
+const callOutcomes = <Outcome>[
+  Outcome('no_answer', 'لم يرد'),
+  Outcome('very_interested', 'مهتم جداً'),
+  Outcome('interested', 'مهتم'),
+  Outcome('not_interested', 'غير مهتم'),
+  Outcome('booked', 'تم الحجز'),
+  Outcome('follow_up', 'متابعة لاحقة'),
+];
+
+const statusLabels = <String, String>{
+  'new': 'جديد',
+  'no_answer': 'لم يرد',
+  'very_interested': 'مهتم جداً',
+  'interested': 'مهتم',
+  'not_interested': 'غير مهتم',
+  'booked': 'تم الحجز',
+  'examined': 'تم الكشف',
+  'no_show': 'محضرش',
+  'follow_up': 'متابعة لاحقة',
+  'unreachable': 'مقفول - مبيردش',
+};
+
+String? _s(dynamic v) {
+  if (v == null) return null;
+  final t = v.toString();
+  return t.trim().isEmpty ? null : t;
+}
+
+int _i(dynamic v, [int d = 0]) => v is num ? v.toInt() : (int.tryParse('${v ?? ''}') ?? d);
+bool _b(dynamic v) => v == true;
+
+class NextAction {
+  NextAction(this.action, this.label, this.callsLeftToday);
+  final String action;
+  final String label;
+  final int callsLeftToday;
+  static NextAction? from(dynamic j) =>
+      j is Map ? NextAction('${j['action'] ?? ''}', '${j['label'] ?? ''}', _i(j['callsLeftToday'])) : null;
+}
+
+class Lead {
+  Lead(Map<String, dynamic> j)
+      : id = _i(j['id']),
+        name = '${j['name'] ?? ''}',
+        phone = '${j['phone'] ?? ''}',
+        whatsappPhone = _s(j['whatsappPhone']),
+        status = '${j['status'] ?? 'new'}',
+        nextAction = NextAction.from(j['nextAction']),
+        attemptsToday = _i(j['attemptsToday']),
+        whatsappCount = _i(j['whatsappCount']),
+        doctorName = _s(j['doctorName']),
+        serviceName = _s(j['serviceName']),
+        notes = _s(j['notes']),
+        altName = _s(j['altName']),
+        altPhone = _s(j['altPhone']),
+        source = _s(j['source']),
+        caseName = _s(j['caseName']),
+        activeBookingId = j['activeBookingId'] == null ? null : _i(j['activeBookingId']),
+        activeBookingAt = _s(j['activeBookingAt']),
+        callCount = _i(j['callCount']),
+        mine = j['mine'] == null ? true : _b(j['mine']),
+        ownerName = _s(j['ownerName']),
+        claimedAt = _s(j['claimed_at']),
+        closeReason = _s(j['closeReason']);
+
+  final int id;
+  final String name;
+  final String phone;
+  final String? whatsappPhone;
+  final String status;
+  final NextAction? nextAction;
+  final int attemptsToday;
+  final int whatsappCount;
+  final String? doctorName;
+  final String? serviceName;
+  final String? notes;
+  final String? altName;
+  final String? altPhone;
+  final String? source;
+  final String? caseName;
+  final int? activeBookingId;
+  final String? activeBookingAt;
+  final int callCount;
+  final bool mine;
+  final String? ownerName;
+  final String? claimedAt;
+  final String? closeReason;
+
+  bool get unnamed => name.trim().isEmpty || name == 'بدون اسم';
+  String get displayName => unnamed ? 'بدون اسم' : name;
+  String get messagingPhone => whatsappPhone ?? phone;
+  String get statusLabel => statusLabels[status] ?? status;
+}
+
+class ClaimStatus {
+  ClaimStatus(Map<String, dynamic> j)
+      : canClaim = _b(j['canClaim']),
+        windowOpen = _b((j['window'] as Map?)?['open']),
+        windowFrom = '${(j['window'] as Map?)?['from'] ?? ''}',
+        windowTo = '${(j['window'] as Map?)?['to'] ?? ''}',
+        uncalledHeld = _i(j['uncalledHeld']),
+        holdLimit = _i(j['holdLimit']),
+        messagesPending = _i(j['messagesPending']),
+        totalAvailable = _i(j['totalAvailable']),
+        batchSizes = ((j['batchSizes'] as List?) ?? const []).map((e) => _i(e)).toList(),
+        noWorkAvailable = _b((j['noWork'] as Map?)?['available']),
+        noWorkDone = _b((j['noWork'] as Map?)?['done']),
+        noWorkPresses = _i((j['noWork'] as Map?)?['pressesToday']),
+        noWorkRequired = _i((j['noWork'] as Map?)?['required'], 5),
+        noWorkGap = _i((j['noWork'] as Map?)?['gapMinutes'], 45),
+        uncalledIds = ((j['uncalledIds'] as List?) ?? const []).map((e) => _i(e)).toList();
+
+  final bool canClaim;
+  final bool windowOpen;
+  final String windowFrom;
+  final String windowTo;
+  final int uncalledHeld;
+  final int holdLimit;
+  final int messagesPending;
+  final int totalAvailable;
+  final List<int> batchSizes;
+  final bool noWorkAvailable;
+  final bool noWorkDone;
+  final int noWorkPresses;
+  final int noWorkRequired;
+  final int noWorkGap;
+  final List<int> uncalledIds;
+}
+
+class FollowUp {
+  FollowUp(Map<String, dynamic> j)
+      : leadId = _i(j['leadId']),
+        leadName = '${j['leadName'] ?? ''}',
+        leadPhone = '${j['leadPhone'] ?? ''}',
+        whatsappPhone = _s(j['whatsappPhone']),
+        at = '${j['at'] ?? ''}',
+        status = '${j['status'] ?? ''}',
+        doctorName = _s(j['doctorName']),
+        serviceName = _s(j['serviceName']),
+        notes = _s(j['notes']),
+        bookingId = j['bookingId'] == null ? null : _i(j['bookingId']),
+        caseName = _s(j['caseName']),
+        reminderCallAt = _s(j['reminderCallAt']),
+        reminderOutcome = _s(j['reminderOutcome']),
+        reminderMessageAt = _s(j['reminderMessageAt']),
+        reminderReasonLabel = _s(j['reminderReasonLabel']),
+        visitPassed = _b(j['visitPassed']),
+        resultOverdue = _b(j['resultOverdue']),
+        reminderLate = _b(j['reminderLate']);
+
+  final int leadId;
+  final String leadName;
+  final String leadPhone;
+  final String? whatsappPhone;
+  final String at;
+  final String status;
+  final String? doctorName;
+  final String? serviceName;
+  final String? notes;
+  final int? bookingId;
+  final String? caseName;
+  final String? reminderCallAt;
+  final String? reminderOutcome;
+  final String? reminderMessageAt;
+  final String? reminderReasonLabel;
+  final bool visitPassed;
+  final bool resultOverdue;
+  final bool reminderLate;
+
+  String get messagingPhone => whatsappPhone ?? leadPhone;
+}
+
+class FollowUpCounts {
+  FollowUpCounts(Map<String, dynamic> j)
+      : scheduled = _i(j['scheduled']),
+        bookings = _i(j['bookings']),
+        untouched = _i(j['untouched']),
+        examined = _i(j['examined']),
+        total = _i(j['total']);
+  final int scheduled;
+  final int bookings;
+  final int untouched;
+  final int examined;
+  final int total;
+  FollowUpCounts.empty()
+      : scheduled = 0,
+        bookings = 0,
+        untouched = 0,
+        examined = 0,
+        total = 0;
+}
+
+class Service {
+  Service(Map<String, dynamic> j)
+      : id = _i(j['id']),
+        name = '${j['name'] ?? ''}';
+  final int id;
+  final String name;
+}
+
+class MessageText {
+  MessageText(Map<String, dynamic> j)
+      : label = '${j['label'] ?? ''}',
+        text = '${j['text'] ?? ''}',
+        whatsappUrl = '${j['whatsappUrl'] ?? ''}';
+  final String label;
+  final String text;
+  final String whatsappUrl;
+}
+
+class LeadEvent {
+  LeadEvent(Map<String, dynamic> j)
+      : label = '${j['label'] ?? ''}',
+        time = _s(j['time']),
+        repName = _s(j['repName']);
+  final String label;
+  final String? time;
+  final String? repName;
+}
+
+class Target {
+  Target(Map<String, dynamic> j)
+      : callsTarget = j['callsTarget'] == null ? null : _i(j['callsTarget']),
+        minutesTarget = j['minutesTarget'] == null ? null : _i(j['minutesTarget']);
+  final int? callsTarget;
+  final int? minutesTarget;
+}

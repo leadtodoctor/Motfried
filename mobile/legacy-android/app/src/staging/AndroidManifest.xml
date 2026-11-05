@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Staging talks to a local dev server over plain http:// - Android blocks all
+         cleartext traffic by default since API 28, which would otherwise make every
+         request in this build fail silently before it ever reaches the network. Debug
+         and release stay untouched, so production keeps its default (HTTPS-only) policy. -->
+    <application android:usesCleartextTraffic="true" />
+
+</manifest>

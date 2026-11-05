@@ -1,0 +1,81 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'theme.dart';
+
+String digits(String s) => s.replaceAll(RegExp(r'[^0-9+]'), '');
+
+/// Opens the phone's dialer with the number typed in (the rep taps call).
+Future<void> dial(BuildContext context, String phone) async {
+  final ok = await launchUrl(Uri.parse('tel:${digits(phone)}'));
+  if (!ok && context.mounted) toast(context, 'مقدرناش نفتح الاتصال');
+}
+
+/// Egyptian mobile numbers go to WhatsApp in international form.
+String waNumber(String phone) {
+  var d = digits(phone).replaceAll('+', '');
+  if (d.startsWith('00')) d = d.substring(2);
+  if (d.startsWith('0')) d = '20${d.substring(1)}';
+  return d;
+}
+
+Future<void> openWhatsapp(BuildContext context, String phone, {String? text, String? url}) async {
+  final uri = (url != null && url.isNotEmpty)
+      ? Uri.parse(url)
+      : Uri.parse('https://wa.me/${waNumber(phone)}${text == null ? '' : '?text=${Uri.encodeComponent(text)}'}');
+  final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (!ok && context.mounted) toast(context, 'مقدرناش نفتح واتساب');
+}
+
+void toast(BuildContext context, String msg) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating, backgroundColor: Pal.high));
+}
+
+Future<void> copy(BuildContext context, String text) async {
+  await Clipboard.setData(ClipboardData(text: text));
+  if (context.mounted) toast(context, 'اتنسخ ✓');
+}
+
+/// The server stores appointments as Cairo wall time "yyyy-MM-dd HH:mm".
+String wall(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')} '
+    '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+const _days = ['الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
+const _months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+String prettyDate(DateTime d) {
+  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  final ap = d.hour >= 12 ? 'م' : 'ص';
+  return '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]} — $h:${d.minute.toString().padLeft(2, '0')} $ap';
+}
+
+DateTime? parseWall(String s) {
+  if (s.isEmpty) return null;
+  return DateTime.tryParse(s.replaceFirst(' ', 'T').replaceAll('Z', ''));
+}
+
+String duration(int seconds) {
+  if (seconds <= 0) return '٠';
+  final m = seconds ~/ 60;
+  if (m >= 60) return '${m ~/ 60} س ${m % 60} د';
+  return '$m د';
+}
+
+Future<bool> confirm(BuildContext context, String title, String text, {String yes = 'تمام'}) async {
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      backgroundColor: Pal.high,
+      title: Text(title),
+      content: Text(text),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
+        TextButton(onPressed: () => Navigator.pop(c, true), child: Text(yes)),
+      ],
+    ),
+  );
+  return r == true;
+}

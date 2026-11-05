@@ -1,0 +1,214 @@
+import 'package:flutter/material.dart';
+import '../core/api.dart';
+import '../core/device_calls.dart';
+import '../core/helpers.dart';
+import '../core/models.dart';
+import '../core/session.dart';
+import '../core/theme.dart';
+import '../widgets/common.dart';
+import 'daily_report_screen.dart';
+import 'login_screen.dart';
+
+/// Home: greeting, today's target, the phone's own call numbers, and the way into the day's work.
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, required this.onGoLeads});
+  final VoidCallback onGoLeads;
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  DayStats _stats = DayStats();
+  Target? _target;
+  int _bookings = 0;
+  int _leads = 0;
+  bool _perm = true;
+  bool _loading = true;
+  String? _error;
+  final List<int> _week = List.filled(7, 0);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final perm = await DeviceCalls.hasPermission();
+      DayStats stats = DayStats();
+      final week = List.filled(7, 0);
+      if (perm) {
+        final today = DeviceCalls.startOfToday();
+        final rows = await DeviceCalls.since(today.subtract(const Duration(days: 6)));
+        stats = DeviceCalls.statsFor(rows.where((e) => (e.timestamp ?? 0) >= today.millisecondsSinceEpoch).toList());
+        for (final e in rows) {
+          final d = DateTime.fromMillisecondsSinceEpoch(e.timestamp ?? 0);
+          final diff = today.difference(DateTime(d.year, d.month, d.day)).inDays;
+          if (diff >= 0 && diff < 7 && DeviceCalls.direction(e.callType) == 'outbound') week[6 - diff]++;
+        }
+      }
+      final results = await Future.wait([
+        Api.get('/my/target'),
+        Api.get('/my/bookings-made'),
+        Api.get('/leads'),
+      ]);
+      if (perm) {
+        DeviceCalls.pushDailyStats().catchError((_) {});
+        DeviceCalls.sync().catchError((_) => 0);
+      }
+      if (!mounted) return;
+      setState(() {
+        _perm = perm;
+        _stats = stats;
+        for (var i = 0; i < 7; i++) {
+          _week[i] = week[i];
+        }
+        _target = Target(results[0]);
+        _bookings = (results[1]['count'] as num?)?.toInt() ?? 0;
+        _leads = ((results[2]['leads'] as List?) ?? const []).length;
+        _loading = false;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() {
+            _loading = false;
+            _error = errorText(e);
+          });
+    }
+  }
+
+  Future<void> _askPermission() async {
+    final ok = await DeviceCalls.request();
+    if (!ok && mounted) toast(context, 'من غير إذن سجل المكالمات مش هنقدر نحسب شغلك');
+    _load();
+  }
+
+  Future<void> _logout() async {
+    if (!await confirm(context, 'تسجيل الخروج', 'متأكد إنك عايز تخرج؟', yes: 'خروج')) return;
+    await Session.clear();
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen()), (_) => false);
+  }
+
+  String get _greeting {
+    final h = DateTime.now().hour;
+    return h < 12 ? 'صباح الخير' : (h < 18 ? 'مساء الخير' : 'مساء النور');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _target;
+    final callsT = t?.callsTarget;
+    final minutes = _stats.talkSeconds ~/ 60;
+    final progress = (callsT == null || callsT == 0) ? null : (_stats.outgoing / callsT).clamp(0.0, 1.0);
+    final maxWeek = _week.fold<int>(1, (a, b) => b > a ? b : a);
+    return SafeArea(
+      child: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('$_greeting،', style: const TextStyle(color: Pal.muted)),
+                Text(Session.name.isEmpty ? 'أهلاً' : Session.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              ]),
+            ),
+            IconButton(onPressed: _logout, icon: const Icon(Icons.logout, color: Pal.muted)),
+          ]),
+          const SizedBox(height: 12),
+          if (_error != null) ErrorBox(_error!, _load),
+          if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+          if (!_perm)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.phone_locked, color: Pal.warn),
+                title: const Text('محتاجين إذن سجل المكالمات'),
+                subtitle: const Text('بيه بنحسب مكالماتك ونثبّت نتايجك'),
+                trailing: TextButton(onPressed: _askPermission, child: const Text('اسمح')),
+              ),
+            ),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('هدف النهاردة', style: TextStyle(color: Pal.muted)),
+                const SizedBox(height: 8),
+                Text(callsT == null ? 'مفيش هدف محدد' : '${_stats.outgoing} / $callsT مكالمة',
+                    style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+                if (progress != null) ...[
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(value: progress, minHeight: 8, backgroundColor: Pal.high, color: progress >= 1 ? Pal.teal : Pal.primaryFill),
+                  ),
+                ],
+                if (t?.minutesTarget != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('وقت الكلام: $minutes / ${t!.minutesTarget} دقيقة', style: const TextStyle(color: Pal.muted))),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 12),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: 1.9,
+            children: [
+              StatTile('صادرة', '${_stats.outgoing}'),
+              StatTile('تم الرد', '${_stats.answered}'),
+              StatTile('وقت الكلام', duration(_stats.talkSeconds)),
+              StatTile('حجوزات النهاردة', '$_bookings'),
+            ],
+          ),
+          const SizedBox(height: 12),
+          GreenButton('ابدأ شغل النهاردة ($_leads ليد)', Icons.play_arrow_rounded, widget.onGoLeads),
+          const SectionTitle('آخر ٧ أيام (مكالمات صادرة)'),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: SizedBox(
+                height: 90,
+                child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  for (var i = 0; i < 7; i++)
+                    Expanded(
+                      child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                        Text('${_week[i]}', style: const TextStyle(fontSize: 10, color: Pal.muted)),
+                        const SizedBox(height: 2),
+                        Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 5),
+                          height: 6 + 56 * (_week[i] / maxWeek),
+                          decoration: BoxDecoration(color: i == 6 ? Pal.primaryFill : Pal.high, borderRadius: BorderRadius.circular(4)),
+                        ),
+                      ]),
+                    ),
+                ]),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DailyReportScreen())),
+            icon: const Icon(Icons.assignment_outlined),
+            label: const Text('التقرير اليومي'),
+          ),
+          const SizedBox(height: 16),
+          Center(child: Text('متفرّد $appVersionName', style: const TextStyle(color: Pal.muted, fontSize: 12))),
+        ]),
+      ),
+    );
+  }
+}

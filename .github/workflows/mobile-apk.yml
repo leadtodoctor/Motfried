@@ -1,0 +1,33 @@
+name: Mobile APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/motfried/**', '.github/workflows/mobile-apk.yml']
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/motfried
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: motfried-apk
+          path: mobile/motfried/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30

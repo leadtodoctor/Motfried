@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only thing this app ever shares outside itself: the APK it just downloaded, so
+     the system installer can read it. Scoped to cache/updates/ rather than the whole
+     cache, and deliberately not external public storage - nothing else on the phone can
+     see or swap the file, and the URI grant dies with the install intent. -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>
