@@ -66,9 +66,9 @@ describe('navigation', () => {
     const ids = (p: string[]) => navFor(NAV, p).map((n) => n.id);
 
     it('an admin sees every page', () => expect(ids(ADMIN)).toHaveLength(19));
-    it('a team lead sees all but the four admin-only pages (as in the original)', () => {
-      expect(ids(TEAM_LEAD)).toHaveLength(15);
-      for (const hidden of ['upload', 'doctors', 'finance', 'accounts']) expect(ids(TEAM_LEAD)).not.toContain(hidden);
+    it('a team lead sees the working pages, not the admin ones (the original hid four; services and templates are admin-managed now too)', () => {
+      expect(ids(TEAM_LEAD)).toHaveLength(13);
+      for (const hidden of ['upload', 'doctors', 'finance', 'accounts', 'services', 'templates']) expect(ids(TEAM_LEAD)).not.toContain(hidden);
     });
     it('hiding follows the permission list only, never a role name', () => {
       expect(ids(['uploads.manage'])).toContain('upload');

@@ -68,30 +68,35 @@ export class SeedService implements OnModuleInit {
     );
 
     // 2. SaaS Plans
-    const proPlan = await this.planRepo.save(
-      this.planRepo.create({
-        name: 'Pro Business Plan',
-        slug: 'pro-business',
-        description: 'Comprehensive CRM and Lead Distribution package',
-        features: {
-          max_users: 20,
-          max_lead_sources: 10,
-          max_contacts_per_month: 10000,
-          max_calls_per_month: 25000,
-        },
-        is_active: true,
-      }),
-    );
+    // The migrations already insert the default plans (slug is unique), so reuse them rather than insert a duplicate.
+    const proPlan =
+      (await this.planRepo.findOne({ where: { slug: 'pro-business' } })) ??
+      (await this.planRepo.save(
+        this.planRepo.create({
+          name: 'Pro Business Plan',
+          slug: 'pro-business',
+          description: 'Comprehensive CRM and Lead Distribution package',
+          features: {
+            max_users: 20,
+            max_lead_sources: 10,
+            max_contacts_per_month: 10000,
+            max_calls_per_month: 25000,
+          },
+          is_active: true,
+        }),
+      ));
 
-    const proPrice = await this.priceRepo.save(
-      this.priceRepo.create({
-        plan_id: proPlan.id,
-        amount: 299.0,
-        currency: 'EGP',
-        interval: PriceInterval.MONTH,
-        is_active: true,
-      }),
-    );
+    const proPrice =
+      (await this.priceRepo.findOne({ where: { plan_id: proPlan.id, interval: PriceInterval.MONTH } })) ??
+      (await this.priceRepo.save(
+        this.priceRepo.create({
+          plan_id: proPlan.id,
+          amount: 299.0,
+          currency: 'EGP',
+          interval: PriceInterval.MONTH,
+          is_active: true,
+        }),
+      ));
 
     // 3. Company 1 - Medical Clinic
     const ceo1 = await this.userRepo.save(

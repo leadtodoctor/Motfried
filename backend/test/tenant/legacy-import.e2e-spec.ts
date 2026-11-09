@@ -77,9 +77,10 @@ describe('Legacy import', () => {
 
   it('imports everything linked correctly', async () => {
     const r = await importLegacy(conn(), dump(), { companyId, ownerEmail: 'Boss@Example.com' });
-    expect(r.counts).toMatchObject({ users: 4, teams: 1, doctors: 2, user_doctors: 2, services: 1, campaigns: 1, uploads: 1, leads: 2, bookings: 2, booking_events: 1, call_results: 1, reminders: 1, lead_handovers: 1, call_log_entries: 1, doctor_messages: 1 });
+    expect(r.counts).toMatchObject({ users: 4, teams: 1, doctors: 2, user_doctors: 2, services: 1, campaigns: 1, uploads: 1, leads: 2, bookings: 2, booking_events: 1, call_results: 1, reminders: 1, lead_handovers: 1, call_log_entries: 1, doctor_messages: 1, fin_cases: 1 });
     expect(r.skipped).toMatchObject({ campaigns: 1, leads_without_campaign: 1, duplicate_live_bookings_cancelled: 1 });
-    expect(r.warnings.join(' ')).toContain('fin_cases');
+    // Phase 2 imports fin_cases now, so it is no longer reported as left behind.
+    expect(r.warnings.join(' ')).not.toContain('fin_cases');
 
     const [boss] = await h.db.query("SELECT u.email, m.role FROM users u JOIN company_memberships m ON m.user_id=u.id WHERE u.name='Boss'");
     expect(boss).toEqual({ email: 'boss@example.com', role: 'owner' });

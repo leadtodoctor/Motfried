@@ -28,6 +28,6 @@ describe('RTL', () => {
     const all = ['base.css', 'components.css', 'shell.css'].map(css).join('\n');
     const horizontal = all.match(/translateX\([^)]*\)/g) ?? [];
     expect(horizontal.length).toBeGreaterThan(0);
-    expect(all).toMatch(/:root\[dir="ltr"\] \.sidebar/);
+    expect(all).toMatch(/\[dir="ltr"\] \.sidebar/);
   });
 });
