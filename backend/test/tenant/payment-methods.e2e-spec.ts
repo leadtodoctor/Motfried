@@ -26,6 +26,7 @@ describe('Billing: payment methods and dates', () => {
   afterAll(async () => {
     delete process.env.INSTAPAY_ADDRESS;
     delete process.env.INSTAPAY_ACCOUNT_NAME;
+    delete process.env.INSTAPAY_LINK;
     delete process.env.BILLING_SUPPORT_WHATSAPP;
     await h.app?.close();
   });
@@ -33,7 +34,7 @@ describe('Billing: payment methods and dates', () => {
   it('with nothing configured, there is no address to show (the page asks the customer to contact support)', async () => {
     const res = await h.get('owner_A', '/billing/payment-methods');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ instapay: null, support_whatsapp: null });
+    expect(res.body).toMatchObject({ instapay: null, support_whatsapp: null });
   });
 
   it('shows the configured InstaPay address, account name and support number, trimmed', async () => {
@@ -41,7 +42,18 @@ describe('Billing: payment methods and dates', () => {
     process.env.INSTAPAY_ACCOUNT_NAME = 'Lead to Doctor';
     process.env.BILLING_SUPPORT_WHATSAPP = '+201000000000';
     const res = await h.get('owner_A', '/billing/payment-methods');
-    expect(res.body).toEqual({ instapay: { address: 'leadtodoctor@instapay', account_name: 'Lead to Doctor' }, support_whatsapp: '+201000000000' });
+    expect(res.body).toMatchObject({ instapay: { address: 'leadtodoctor@instapay', url: null, account_name: 'Lead to Doctor' }, support_whatsapp: '+201000000000' });
+  });
+
+  it('offers the INSTAPAY_LINK as the transfer button, but only if it is a real http(s) link', async () => {
+    process.env.INSTAPAY_ADDRESS = 'leadtodoctor@instapay';
+    process.env.INSTAPAY_LINK = 'https://ipn.eg/S/leadtodoctor/instapay/abc';
+    expect((await h.get('owner_A', '/billing/payment-methods')).body.instapay).toMatchObject({ address: 'leadtodoctor@instapay', url: 'https://ipn.eg/S/leadtodoctor/instapay/abc' });
+    process.env.INSTAPAY_LINK = 'javascript:alert(1)';
+    expect((await h.get('owner_A', '/billing/payment-methods')).body.instapay.url).toBeNull();
+    delete process.env.INSTAPAY_ADDRESS;
+    process.env.INSTAPAY_LINK = 'https://ipn.eg/S/leadtodoctor/instapay/abc';
+    expect((await h.get('owner_A', '/billing/payment-methods')).body.instapay).toMatchObject({ address: null, url: 'https://ipn.eg/S/leadtodoctor/instapay/abc' });
   });
 
   it('is open to a lapsed company (it has to pay) but only to those who may see billing', async () => {

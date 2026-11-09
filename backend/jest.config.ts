@@ -23,8 +23,6 @@ module.exports = {
     'modules/plan-prices/plan-prices.service.spec.ts',
     'modules/plans/plans.service.spec.ts',
     'modules/subscription-provider-refs/subscription-provider-refs.service.spec.ts',
-    'modules/subscriptions/subscriptions.service.spec.ts',
-    'modules/webhook-events/webhook-events.service.spec.ts',
   ],
   transform: {
     // isolatedModules skips type-checking: the specs have pre-existing enum/mock

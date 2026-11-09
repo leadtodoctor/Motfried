@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { CompanyExtendSubscription } from '../../../../../components/pages/CompanyExtendSubscription';
 import { CompanyStatusAction } from '../../../../../components/pages/CompanyStatusAction';
 import { EmptyState } from '../../../../../components/ui/EmptyState';
 import { formatDate, formatMoney, REQUEST_STATUS, type Plan } from '../../../../../lib/billing';
@@ -55,7 +56,16 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
       </div>
 
       <section>
-        <h3>الاشتراكات</h3>
+        <div className="section-head">
+          <h3>الاشتراكات</h3>
+          <CompanyExtendSubscription
+            companyId={c.id}
+            companyName={c.name}
+            hasSubscription={subscriptions.length > 0}
+            openEnded={subscriptions[0]?.status === 'active' && !subscriptions[0]?.current_period_end}
+            planOptions={(plans.ok ? plans.data : []).flatMap((p) => p.plan_prices.filter((pp) => pp.is_active).map((pp) => ({ value: pp.id, label: `${p.name} — ${formatMoney(pp.amount, pp.currency)}` })))}
+          />
+        </div>
         <div className="table-wrap">
           <table>
             <thead>

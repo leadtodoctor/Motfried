@@ -33,7 +33,8 @@
 | `GOOGLE_SHEETS_SA_JSON` | مفتاح الـ Service Account في سطر واحد (لكتابة حالة الليد في الشيت) |
 | `RELEASE_DIR` | `/data/releases` (لازم يكون على Volume، شوف تحت) |
 | `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` | اختياري: ملخص الذكاء الاصطناعي في تقرير الدكتور |
-| `INSTAPAY_ADDRESS` / `INSTAPAY_ACCOUNT_NAME` / `BILLING_SUPPORT_WHATSAPP` | اختياري: صفحة الدفع |
+| `INSTAPAY_LINK` | اختياري: رابط الدفع على InstaPay. لما يتحط، صفحة الدفع بتعرض زرار «افتح InstaPay وحوّل» بياخد العميل على الرابط مباشرة |
+| `INSTAPAY_ADDRESS` / `INSTAPAY_ACCOUNT_NAME` / `BILLING_SUPPORT_WHATSAPP` | اختياري: صفحة الدفع (عنوان InstaPay اللي بيتنسخ، واسم الحساب، وواتساب الدعم) |
 
 ## الخطوات
 

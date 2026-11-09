@@ -73,17 +73,6 @@ class _LeadsScreenState extends State<LeadsScreen> {
     _load();
   }
 
-  Future<void> _newLead() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط لإنشاء ليد'); return; }
-    final done = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Pal.card,
-      builder: (_) => const _NewLeadSheet(),
-    );
-    if (done == true) _load();
-  }
-
   List<Lead> get _visible {
     final q = _q.trim().toLowerCase();
     return _leads.where((l) {
@@ -133,12 +122,9 @@ class _LeadsScreenState extends State<LeadsScreen> {
     return SafeArea(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        floatingActionButton: Session.canWork
-            ? FloatingActionButton.extended(onPressed: _newLead, icon: const Icon(Icons.person_add_alt), label: const Text('ليد جديد'), backgroundColor: Pal.primaryFill, foregroundColor: Pal.onPrimary)
-            : null,
         body: RefreshIndicator(
           onRefresh: _load,
-          child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 90), children: [
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
             Row(children: [
               const Expanded(child: Text('الليدز', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800))),
               IconButton(
@@ -207,75 +193,6 @@ class _LeadCard extends StatelessWidget {
           ]),
         ),
       ),
-    );
-  }
-}
-
-class _NewLeadSheet extends StatefulWidget {
-  const _NewLeadSheet();
-  @override
-  State<_NewLeadSheet> createState() => _NewLeadSheetState();
-}
-
-class _NewLeadSheetState extends State<_NewLeadSheet> {
-  final _name = TextEditingController();
-  final _phone = TextEditingController();
-  List<Map<String, dynamic>> _doctors = [];
-  int? _doctor;
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    Api.get('/my/doctors').then((r) {
-      final d = ((r['doctors'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      if (mounted) setState(() {
-            _doctors = d;
-            if (d.isNotEmpty) _doctor = (d.first['id'] as num).toInt();
-          });
-    }).catchError((_) {});
-  }
-
-  Future<void> _save() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await Api.post('/leads', {'name': _name.text.trim(), 'phone': _phone.text.trim(), if (_doctor != null) 'doctorId': _doctor});
-      if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      setState(() {
-        _busy = false;
-        _error = errorText(e);
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(context).viewInsets.bottom + 16),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Text('ليد جديد', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 12),
-        TextField(controller: _name, decoration: const InputDecoration(labelText: 'الاسم')),
-        const SizedBox(height: 10),
-        TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'رقم التليفون')),
-        if (_doctors.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          DropdownButtonFormField<int>(
-            value: _doctor,
-            decoration: const InputDecoration(labelText: 'الدكتور'),
-            items: [for (final d in _doctors) DropdownMenuItem(value: (d['id'] as num).toInt(), child: Text('${d['name']}'))],
-            onChanged: (v) => setState(() => _doctor = v),
-          ),
-        ],
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(color: Pal.error))),
-        const SizedBox(height: 14),
-        FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'بيتحفظ…' : 'حفظ')),
-      ]),
     );
   }
 }

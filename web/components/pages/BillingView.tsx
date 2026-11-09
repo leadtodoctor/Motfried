@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   featureLines,
   formatDate,
@@ -11,6 +11,7 @@ import {
   PAYMENT_STATUS,
   payablePrices,
   periodLine,
+  PROVIDER_LABEL,
   REQUEST_STATUS,
   STATE_INFO,
   type ManualPaymentRequest,
@@ -27,6 +28,8 @@ import { useToasts } from '../ui/useToasts';
 
 const Badge = ({ tone, children }: { tone: Tone; children: React.ReactNode }) => <span className={`badge tone-${tone}`}>{children}</span>;
 
+type PayMethod = 'instapay' | 'paymob' | 'stripe';
+
 /**
  * الاشتراك والدفع: a new SaaS page (no original to copy), built from the dashboard's tokens and components.
  * The order follows what the owner needs next: the state of the subscription, then how to pay, then history.
@@ -39,6 +42,8 @@ export function BillingView({
   methods,
   canManage,
   loadErrors,
+  checkout,
+  provider,
 }: {
   status: SubscriptionStatus;
   plans: Plan[];
@@ -48,6 +53,9 @@ export function BillingView({
   /** billing.manage: pay and cancel. billing.view alone only reads. */
   canManage: boolean;
   loadErrors: string[];
+  /** ?checkout=success|cancelled, set by the provider's return URL. Display only. */
+  checkout?: string;
+  provider?: string;
 }) {
   const router = useRouter();
   const [status, setStatus] = useState(initialStatus);
@@ -59,7 +67,16 @@ export function BillingView({
   const needsPayment = NEEDS_PAYMENT.includes(status.state);
   const pending = requests.filter((r) => r.status === 'pending_verification');
   const priceById = new Map(plans.flatMap((p) => p.plan_prices.map((pp) => [pp.id, { plan: p, price: pp }] as const)));
-  const canPay = canManage && !!methods.instapay && status.state !== 'suspended';
+
+  const available = [
+    methods.instapay ? { id: 'instapay' as const, label: 'InstaPay', hint: 'تحويل ثم تأكيد يدوي' } : null,
+    methods.paymob?.enabled ? { id: 'paymob' as const, label: 'بطاقة (Paymob)', hint: 'دفعة واحدة لكل فترة' } : null,
+    methods.stripe?.enabled ? { id: 'stripe' as const, label: 'بطاقة (Stripe)', hint: 'تجديد تلقائي' } : null,
+  ].filter((m): m is { id: PayMethod; label: string; hint: string } => m !== null);
+  const [method, setMethod] = useState<PayMethod | null>(available[0]?.id ?? null);
+  const [starting, setStarting] = useState<string | null>(null);
+  const selected = available.some((m) => m.id === method) ? method : available[0]?.id ?? null;
+  const canPay = canManage && !!selected && status.state !== 'suspended';
 
   async function refresh() {
     const [s, r] = await Promise.all([
@@ -71,13 +88,14 @@ export function BillingView({
     router.refresh(); // the banner and the menu follow the new state
   }
 
-  async function pay(plan: Plan, price: PlanPrice) {
+  async function payInstapay(plan: Plan, price: PlanPrice) {
     const ip = methods.instapay!;
     const amount = formatMoney(price.amount, price.currency);
+    const target = ip.address ? `${ip.address}${ip.account_name ? ` — ${ip.account_name}` : ''}` : ip.account_name ?? 'حساب InstaPay بتاعنا';
     await openDialog({
       title: `ادفع ${plan.name}`,
       sub:
-        `حوّل ${amount} (${INTERVAL[price.interval].every}) على InstaPay إلى:\n${ip.address}${ip.account_name ? ` — ${ip.account_name}` : ''}\n\n` +
+        `حوّل ${amount} (${INTERVAL[price.interval].every}) على InstaPay إلى:\n${target}\n\n` +
         'بعد التحويل اكتب رقم العملية اللي ظهرلك في التطبيق. هنراجعها ونفعّل الاشتراك، وهتلاقي حالة الطلب في نفس الصفحة.',
       confirmLabel: 'ابعت طلب الدفع',
       fields: [
@@ -103,6 +121,52 @@ export function BillingView({
       },
     });
   }
+
+  /** Card payments leave the dashboard for the provider's hosted page; the webhook activates on return. */
+  async function pay(plan: Plan, price: PlanPrice) {
+    if (!selected) return;
+    if (selected === 'instapay') return payInstapay(plan, price);
+
+    const key = `${price.id}:${selected}`;
+    setStarting(key);
+    try {
+      const result = await apiRequest<{ url: string }>('/billing/checkout', {
+        method: 'POST',
+        body: { plan_price_id: price.id, provider: selected },
+      });
+      window.location.assign(result.url);
+    } catch (e) {
+      setStarting(null);
+      toast(e instanceof ApiError ? e.message : 'تعذر بدء الدفع، جرّب تاني', 'bad');
+    }
+  }
+
+  // Stripe/Paymob callbacks arrive after the browser returns. Poll briefly so the state card catches up
+  // without the customer having to know what a webhook is.
+  useEffect(() => {
+    if (checkout !== 'success') return;
+    let alive = true;
+    let tries = 0;
+    const timer = setInterval(async () => {
+      tries += 1;
+      try {
+        const next = await apiRequest<SubscriptionStatus>('/subscriptions/status');
+        if (!alive) return;
+        setStatus(next);
+        if (next.state === 'active' || next.state === 'trial') {
+          clearInterval(timer);
+          router.refresh();
+        }
+      } catch {
+        /* keep the last known state; the manual refresh button is still there */
+      }
+      if (tries >= 8) clearInterval(timer);
+    }, 2500);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [checkout, router]);
 
   async function cancelRenewal() {
     if (!status.subscription_id) return;
@@ -135,6 +199,20 @@ export function BillingView({
   return (
     <div className="billing">
       {loadErrors.length > 0 && <p className="hint">جزء من البيانات ماتحمّلش: {loadErrors[0]}</p>}
+
+      {checkout === 'success' && (
+        <p className="billing-notice good" role="status">
+          وصلنا الدفع{provider ? ` من ${PROVIDER_LABEL[provider] ?? provider}` : ''} وبنأكد الاشتراك خلال لحظات.{' '}
+          <button type="button" onClick={refresh}>
+            حدّث الحالة
+          </button>
+        </p>
+      )}
+      {checkout === 'cancelled' && (
+        <p className="billing-notice" role="status">
+          اتلغى الدفع. تقدر تختار طريقة تانية وتجرّب تاني.
+        </p>
+      )}
 
       <section>
         <h3>اشتراكك</h3>
@@ -175,27 +253,64 @@ export function BillingView({
       <section id="plans">
         <h3>الباقات</h3>
         <div className="card billing-method">
-          {methods.instapay ? (
-            <>
-              <div>
-                <div className="billing-muted">الدفع عن طريق InstaPay على</div>
-                <div className="billing-address" dir="ltr">
-                  {methods.instapay.address}
-                </div>
-                {methods.instapay.account_name && <div className="billing-muted">باسم {methods.instapay.account_name}</div>}
+          <div className="billing-method-main">
+            <div className="billing-muted">طريقة الدفع</div>
+            {available.length === 0 ? (
+              <p className="billing-muted">طريقة الدفع لسه بتتجهّز. كلّم الدعم عشان تدفع{whatsapp ? '' : '.'}</p>
+            ) : (
+              <div className="pay-methods" role="radiogroup" aria-label="طريقة الدفع">
+                {available.map((option) => (
+                  <label key={option.id} className={`pay-method${selected === option.id ? ' selected' : ''}`}>
+                    <input
+                      type="radio"
+                      name="pay-method"
+                      value={option.id}
+                      checked={selected === option.id}
+                      onChange={() => setMethod(option.id)}
+                    />
+                    <span>
+                      <strong>{option.label}</strong>
+                      <small>{option.hint}</small>
+                    </span>
+                  </label>
+                ))}
               </div>
-              <button type="button" onClick={() => copy(methods.instapay!.address)}>
+            )}
+            {selected === 'instapay' && methods.instapay && (
+              <div className="pay-instapay">
+                <div className="billing-muted">حوّل على InstaPay إلى</div>
+                {methods.instapay.address && (
+                  <div className="billing-address" dir="ltr">
+                    {methods.instapay.address}
+                  </div>
+                )}
+                {methods.instapay.account_name && <div className="billing-muted">باسم {methods.instapay.account_name}</div>}
+                {methods.instapay.url && (
+                  <a className="pay-open" href={methods.instapay.url} target="_blank" rel="noopener noreferrer">
+                    افتح InstaPay وحوّل
+                  </a>
+                )}
+              </div>
+            )}
+            {selected === 'stripe' && (
+              <p className="billing-muted">هيتم تحويلك لصفحة Stripe الآمنة، والاشتراك هيتجدد تلقائيًا. تقدر تلغي التجديد من نفس الصفحة.</p>
+            )}
+            {selected === 'paymob' && (
+              <p className="billing-muted">هيتم تحويلك لصفحة Paymob الآمنة. الدفعة بتغطي فترة واحدة، وبعدها تقدر تجدّد.</p>
+            )}
+          </div>
+          <div className="billing-method-actions">
+            {selected === 'instapay' && methods.instapay?.address && (
+              <button type="button" onClick={() => copy(methods.instapay!.address as string)}>
                 انسخ العنوان
               </button>
-            </>
-          ) : (
-            <div className="billing-muted">طريقة الدفع لسه بتتجهّز. كلّم الدعم عشان تدفع{whatsapp ? '' : '.'}</div>
-          )}
-          {whatsapp && (
-            <a className="billing-support" href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer">
-              كلّم الدعم على واتساب
-            </a>
-          )}
+            )}
+            {whatsapp && (
+              <a className="billing-support" href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer">
+                كلّم الدعم على واتساب
+              </a>
+            )}
+          </div>
         </div>
 
         {plans.length === 0 ? (
@@ -229,8 +344,13 @@ export function BillingView({
                           <span className="billing-muted"> / {INTERVAL[price.interval]?.per ?? price.interval}</span>
                         </div>
                         {canPay && (
-                          <button type="button" className={current ? undefined : 'primary'} onClick={() => pay(plan, price)}>
-                            {current ? 'جدّد' : 'اشترك'}
+                          <button
+                            type="button"
+                            className={current ? undefined : 'primary'}
+                            disabled={starting !== null}
+                            onClick={() => pay(plan, price)}
+                          >
+                            {starting === `${price.id}:${selected}` ? 'جاري التحويل…' : current ? 'جدّد' : 'اشترك'}
                           </button>
                         )}
                       </div>
@@ -311,7 +431,7 @@ export function BillingView({
                     <tr key={p.id}>
                       <td>{formatDate(p.paid_at ?? p.created_at)}</td>
                       <td>{formatMoney(p.amount, p.currency)}</td>
-                      <td>{p.provider === 'instapay' ? 'InstaPay' : p.provider}</td>
+                      <td>{PROVIDER_LABEL[p.provider] ?? p.provider}</td>
                       <td>{s ? <Badge tone={s.tone}>{s.label}</Badge> : p.status}</td>
                     </tr>
                   );

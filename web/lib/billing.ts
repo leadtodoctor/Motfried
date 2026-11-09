@@ -59,11 +59,21 @@ export interface Payment {
   created_at: string;
 }
 
-/** GET /api/billing/payment-methods */
+/** GET /api/billing/payment-methods. A provider is null while its credentials are not configured. */
 export interface PaymentMethods {
-  instapay: { address: string; account_name: string | null } | null;
+  /** `url` is the payment link (a real http(s) link) the transfer button opens; `address` is the handle to copy. */
+  instapay: { address: string | null; url?: string | null; account_name: string | null } | null;
+  stripe: { enabled: boolean } | null;
+  paymob: { enabled: boolean } | null;
   support_whatsapp: string | null;
 }
+
+/** How a payment's provider is named in the history table. */
+export const PROVIDER_LABEL: Record<string, string> = {
+  instapay: 'InstaPay',
+  stripe: 'بطاقة (Stripe)',
+  paymob: 'بطاقة (Paymob)',
+};
 
 export type Tone = 'good' | 'warning' | 'critical' | 'muted' | 'brand';
 

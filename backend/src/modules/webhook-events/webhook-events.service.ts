@@ -76,22 +76,21 @@ export class WebhookEventsService {
 
     switch (event.type) {
       case 'checkout.session.completed': {
-        // Links the provider subscription to ours (client_reference_id). Never activates by itself.
-        const ourId = obj.client_reference_id;
-        if (!ourId || !obj.subscription) return 'ignored: checkout session without subscription link';
-        const sub = await m.findOne(Subscription, { where: { id: ourId } });
-        if (!sub) return 'ignored: unknown subscription reference';
-        const existing = await m.findOne(SubscriptionProviderRef, { where: { provider: 'stripe', provider_subscription_id: obj.subscription } });
-        if (!existing) {
-          await m.save(SubscriptionProviderRef, m.create(SubscriptionProviderRef, { subscription_id: sub.id, provider: 'stripe', provider_subscription_id: obj.subscription }));
-        }
+        // Links the provider subscription to ours (client_reference_id). Never activates by itself; the
+        // amount-checked invoice event does. Only cash is attributed here.
+        if (!obj.subscription) return 'ignored: checkout session without subscription link';
+        const ref = await this.refForOrCreate(m, 'stripe', obj.subscription, obj.client_reference_id);
+        if (!ref) return 'ignored: unknown subscription reference';
         return;
       }
 
       case 'invoice.payment_succeeded':
       case 'invoice.paid':
       case 'invoice.payment_failed': {
-        const ref = obj.subscription ? await this.refFor(m, 'stripe', obj.subscription) : null;
+        // The invoice can arrive before checkout.session.completed. The subscription metadata (set when the
+        // checkout session was created) lets us create the link here instead of dropping a real payment.
+        const localId = obj.subscription_details?.metadata?.subscription_id ?? obj.metadata?.subscription_id;
+        const ref = obj.subscription ? await this.refForOrCreate(m, 'stripe', obj.subscription, localId) : null;
         if (!ref) return 'ignored: unknown provider subscription';
         const sub = await this.lockSubscription(m, ref.subscription_id);
         if (!sub) return 'ignored: subscription missing';
@@ -136,7 +135,7 @@ export class WebhookEventsService {
 
       case 'customer.subscription.updated':
       case 'customer.subscription.deleted': {
-        const ref = await this.refFor(m, 'stripe', obj.id);
+        const ref = await this.refForOrCreate(m, 'stripe', obj.id, obj.metadata?.subscription_id);
         if (!ref) return 'ignored: unknown provider subscription';
         const sub = await this.lockSubscription(m, ref.subscription_id);
         if (!sub) return 'ignored: subscription missing';
@@ -167,6 +166,27 @@ export class WebhookEventsService {
   private refFor(m: EntityManager, provider: string, providerSubId: string) {
     return m.findOne(SubscriptionProviderRef, { where: { provider, provider_subscription_id: providerSubId } });
   }
+
+  /**
+   * Finds the provider link, or creates it from our own subscription id when the event carries it in metadata.
+   * This is what makes out-of-order Stripe delivery safe: invoice.paid may arrive before checkout.session.completed.
+   */
+  private async refForOrCreate(m: EntityManager, provider: string, providerSubId: string, localId?: string | null) {
+    const existing = await this.refFor(m, provider, providerSubId);
+    if (existing || !localId) return existing;
+    const sub = await m.findOne(Subscription, { where: { id: localId } });
+    if (!sub) return null;
+    try {
+      return await m.save(
+        SubscriptionProviderRef,
+        m.create(SubscriptionProviderRef, { subscription_id: sub.id, provider, provider_subscription_id: providerSubId }),
+      );
+    } catch (e) {
+      // A concurrent delivery created it first: the unique (provider, provider_subscription_id) index decided.
+      if (isDuplicateKey(e)) return this.refFor(m, provider, providerSubId);
+      throw e;
+    }
+  }
   private isFresh(ref: SubscriptionProviderRef, eventAt: Date) {
     return !ref.last_event_at || eventAt.getTime() >= ref.last_event_at.getTime();
   }
@@ -192,7 +212,19 @@ export class WebhookEventsService {
   private async applyPaymob(m: EntityManager, obj: any, state: string): Promise<Outcome> {
     const orderId = obj.order?.id != null ? String(obj.order.id) : null;
     if (!orderId) return 'ignored: callback without order id';
-    const payment = await m.findOne(Payment, { where: { provider: 'paymob', provider_payment_id: orderId }, lock: { mode: 'pessimistic_write' } });
+    let payment = await m.findOne(Payment, { where: { provider: 'paymob', provider_payment_id: orderId }, lock: { mode: 'pessimistic_write' } });
+    if (!payment && obj.order?.merchant_order_id != null) {
+      // The intention was created with our payment id as special_reference; this survives a provider order id
+      // that happens to differ from intention_order_id.
+      payment = await m.findOne(Payment, {
+        where: { id: String(obj.order.merchant_order_id), provider: 'paymob' },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (payment) {
+        payment.provider_payment_id = orderId;
+        await m.save(Payment, payment);
+      }
+    }
     if (!payment) return 'ignored: no payment for this order';
     if (state === 'pending') return 'ignored: transaction still pending';
 

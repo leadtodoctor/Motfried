@@ -10,7 +10,12 @@ export const dynamic = 'force-dynamic';
 const TITLE = 'الاشتراك والدفع';
 
 /** The company's subscription, plans, how to pay, and its payment history. Reachable while lapsed (billing class). */
-export default async function BillingPage() {
+export default async function BillingPage({
+  searchParams,
+}: {
+  /** The provider's return URL says ?checkout=success|cancelled&provider=stripe|paymob; display only, never access. */
+  searchParams?: { checkout?: string; provider?: string };
+}) {
   const can = await abilities();
   if (!can) return null;
   if (!can.has('billing.view')) return <EmptyState title={TITLE} message={NO_ACCESS} />;
@@ -30,9 +35,11 @@ export default async function BillingPage() {
       plans={plans.ok ? plans.data.filter((p) => p.is_active) : []}
       requests={requests.ok ? requests.data : []}
       payments={payments.ok ? payments.data : []}
-      methods={methods.ok ? methods.data : { instapay: null, support_whatsapp: null }}
+      methods={methods.ok ? methods.data : { instapay: null, stripe: null, paymob: null, support_whatsapp: null }}
       canManage={can.has('billing.manage')}
       loadErrors={[plans, requests, payments, methods].filter((r) => !r.ok).map((r) => (r.ok ? '' : r.message))}
+      checkout={searchParams?.checkout}
+      provider={searchParams?.provider}
     />
   );
 }

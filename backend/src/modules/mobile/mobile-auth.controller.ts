@@ -1,9 +1,11 @@
-import { Body, Controller, HttpCode, Post, UseFilters, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, UseFilters, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { MobileAuthService } from './mobile-auth.service';
 import { MobileChangePasswordDto, MobileLoginDto } from './dto/mobile-auth.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { CurrentUser, Tenant } from '../../common/decorators/current-user.decorator';
+import { TenantPrincipal } from '../../common/tenant/tenant-scope';
+import { EntitlementService } from '../subscriptions/entitlement.service';
 import { AllowPasswordChange } from '../../common/decorators/allow-password-change.decorator';
 import { AllowFields } from '../../common/decorators/allow-fields.decorator';
 import { MobileExceptionFilter } from '../../common/filters/mobile-exception.filter';
@@ -16,7 +18,7 @@ import { MobileExceptionFilter } from '../../common/filters/mobile-exception.fil
 @Controller('mobile')
 @UseFilters(MobileExceptionFilter)
 export class MobileAuthController {
-  constructor(private readonly service: MobileAuthService) {}
+  constructor(private readonly service: MobileAuthService, private readonly entitlements: EntitlementService) {}
 
   @Post('login')
   @HttpCode(200)
@@ -41,5 +43,12 @@ export class MobileAuthController {
   @UseGuards(JwtAuthGuard)
   changePassword(@CurrentUser('id') userId: string, @Body() dto: MobileChangePasswordDto) {
     return this.service.changePassword(userId, dto.currentPassword, dto.newPassword);
+  }
+
+  /** Called by the app on resume and periodically so the UI always reflects the company's entitlement. */
+  @Get('my/entitlement')
+  @UseGuards(JwtAuthGuard)
+  entitlement(@Tenant() user: TenantPrincipal) {
+    return this.entitlements.resolve(user.company_id, user.role);
   }
 }

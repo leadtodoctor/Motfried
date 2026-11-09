@@ -12,6 +12,7 @@ import {
 import { SubscriptionsService } from './subscriptions.service';
 import { CreateSubscriptionDto } from './dto/create-subscription.dto';
 import { UpdateSubscriptionDto } from './dto/update-subscription.dto';
+import { ExtendSubscriptionDto } from './dto/extend-subscription.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -80,6 +81,13 @@ export class SubscriptionsController {
   @RequirePermissionOrPlatform('billing.manage')
   cancel(@Param('id') id: string, @Body('at_period_end') atPeriodEnd: boolean, @Tenant() user: TenantPrincipal) {
     return this.service.cancel(id, atPeriodEnd ?? true, tenantScope(user));
+  }
+
+  // Platform admin only: grants a company more time by hand, for any duration (up to 10 years).
+  @Post('company/:companyId/extend')
+  @Roles('platform_admin')
+  extend(@Param('companyId') companyId: string, @Body() dto: ExtendSubscriptionDto, @Tenant() user: TenantPrincipal) {
+    return this.service.extend(companyId, dto, user.id);
   }
 
   @Delete(':id')
