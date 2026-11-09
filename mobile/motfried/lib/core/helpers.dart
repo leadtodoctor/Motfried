@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'theme.dart';
+import 'session.dart';
 
 String digits(String s) => s.replaceAll(RegExp(r'[^0-9+]'), '');
 
@@ -62,6 +63,25 @@ String duration(int seconds) {
   final m = seconds ~/ 60;
   if (m >= 60) return '${m ~/ 60} س ${m % 60} د';
   return '$m د';
+}
+
+/// True when the company's subscription allows writes. When it does not, shows a
+/// one-line explanation so every blocked action gives the same, clear reason.
+bool requireWork(BuildContext context) {
+  if (Session.canWork) return true;
+  final state = Session.subState;
+  final msg = switch (state) {
+    'past_due' => 'الدفع متأخر — جدد الاشتراك للأدمن',
+    'payment_pending' => 'الدفع لسة بيتأكد',
+    'payment_failed' => 'فشل الدفع — كلم الأدمن',
+    'cancelled' => 'الاشتراك ملغي',
+    'expired' => 'الاشتراك منتهي',
+    'suspended' => 'الحساب موقوف',
+    'none' => 'مفيش اشتراك — كلم الأدمن',
+    _ => 'محتاج اشتراك نشط',
+  };
+  toast(context, '$msg — للقراءة فقط');
+  return false;
 }
 
 Future<bool> confirm(BuildContext context, String title, String text, {String yes = 'تمام'}) async {

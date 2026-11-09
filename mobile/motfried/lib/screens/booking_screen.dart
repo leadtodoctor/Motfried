@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/api.dart';
 import '../core/helpers.dart';
 import '../core/models.dart';
+import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 
@@ -40,6 +41,7 @@ class _BookingScreenState extends State<BookingScreen> {
   }
 
   Future<void> _pick() async {
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
     final now = DateTime.now();
     final d = await showDatePicker(context: context, initialDate: now, firstDate: now.subtract(const Duration(days: 1)), lastDate: now.add(const Duration(days: 180)));
     if (d == null || !mounted) return;
@@ -49,6 +51,7 @@ class _BookingScreenState extends State<BookingScreen> {
   }
 
   Future<void> _save() async {
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط لتسجيل حجز'); return; }
     if (_service == null || _when == null) {
       toast(context, 'اختار الخدمة والميعاد');
       return;
@@ -81,6 +84,7 @@ class _BookingScreenState extends State<BookingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final readOnly = !Session.canWork;
     if (_summary != null) {
       return Scaffold(
         appBar: AppBar(title: const Text('الحجز اتسجل')),
@@ -100,21 +104,35 @@ class _BookingScreenState extends State<BookingScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('حجز — ${widget.lead.displayName}')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
+        if (readOnly) const Padding(
+          padding: EdgeInsets.only(bottom: 16),
+          child: Card(
+            color: Pal.warn,
+            child: Padding(
+              padding: EdgeInsets.all(12),
+              child: Row(children: [
+                Icon(Icons.lock_outline, color: Pal.onPrimary, size: 20),
+                SizedBox(width: 8),
+                Expanded(child: Text('للقراءة فقط — يتطلب اشتراك نشط', style: TextStyle(color: Pal.onPrimary, fontWeight: FontWeight.w600))),
+              ]),
+            ),
+          ),
+        ),
         DropdownButtonFormField<int>(
           value: _service,
           decoration: const InputDecoration(labelText: 'نوع الخدمة'),
           items: [for (final s in _services) DropdownMenuItem(value: s.id, child: Text(s.name))],
-          onChanged: (v) => setState(() => _service = v),
+          onChanged: readOnly ? null : (v) => setState(() => _service = v),
         ),
         const SizedBox(height: 12),
-        OutlinedButton.icon(onPressed: _pick, icon: const Icon(Icons.event), label: Text(_when == null ? 'ميعاد الزيارة' : prettyDate(_when!))),
+        OutlinedButton.icon(onPressed: readOnly ? null : _pick, icon: const Icon(Icons.event), label: Text(_when == null ? 'ميعاد الزيارة' : prettyDate(_when!))),
         const SizedBox(height: 12),
-        TextField(controller: _case, decoration: const InputDecoration(labelText: 'اسم الحالة')),
+        TextField(controller: _case, decoration: const InputDecoration(labelText: 'اسم الحالة'), readOnly: readOnly),
         const SizedBox(height: 12),
-        TextField(controller: _notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات')),
+        TextField(controller: _notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات'), readOnly: readOnly),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: Pal.error))),
         const SizedBox(height: 16),
-        FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'بيتسجل…' : 'تسجيل الحجز')),
+        FilledButton(onPressed: (_busy || readOnly) ? null : _save, child: Text(_busy ? 'بيتسجل…' : 'تسجيل الحجز')),
       ]),
     );
   }

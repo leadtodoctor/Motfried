@@ -3,6 +3,7 @@ import '../core/api.dart';
 import '../core/device_calls.dart';
 import '../core/helpers.dart';
 import '../core/models.dart';
+import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import 'booking_screen.dart';
@@ -59,6 +60,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
   }
 
   Future<void> _saveNotes() async {
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
     try {
       await Api.patch('/leads/${widget.leadId}', {'notes': _notes.text});
       if (mounted) toast(context, 'الملاحظات اتحفظت ✓');
@@ -91,6 +93,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
   }
 
   Future<void> _submit() async {
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط لتسجيل نتيجة'); return; }
     final l = _lead;
     final outcome = _outcome;
     if (l == null || outcome == null) return;
@@ -186,6 +189,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
   }
 
   Future<void> _closeLead() async {
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
     if (!await confirm(context, 'قفل الليد', 'متأكد إنك عايز تقفله؟', yes: 'اقفل')) return;
     try {
       await Api.post('/call-results', {'leadId': widget.leadId, 'outcome': 'not_interested', 'notes': _notes.text, ...await _evidence(_lead!)});
@@ -196,6 +200,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
   }
 
   Future<void> _edit() async {
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
     final l = _lead!;
     final name = TextEditingController(text: l.unnamed ? '' : l.name);
     final alt = TextEditingController(text: l.altName ?? '');

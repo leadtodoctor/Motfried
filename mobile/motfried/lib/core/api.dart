@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'models.dart';
 
 /// The backend's mobile API. Override at build time: --dart-define=API_BASE=https://host/api/mobile
 const apiBase = String.fromEnvironment(
@@ -22,6 +23,14 @@ class ApiException implements Exception {
 class SessionExpired implements Exception {
   @override
   String toString() => 'الجلسة انتهت، سجّل دخول تاني';
+}
+
+class SubscriptionException implements Exception {
+  SubscriptionException(this.code, this.message);
+  final String code;
+  final String message;
+  @override
+  String toString() => message;
 }
 
 /// Plain JSON over HTTP with a bearer token, like the original app's ApiClient.
@@ -68,6 +77,13 @@ class Api {
       onExpired?.call();
       throw SessionExpired();
     }
+    // 402 Payment Required / 403 Forbidden with subscription codes
+    if (res.statusCode == 402 || (res.statusCode == 403 && (json['code'] == 'SUBSCRIPTION_REQUIRED' || json['code'] == 'SUBSCRIPTION_EXPIRED' || json['code'] == 'SUBSCRIPTION_CANCELLED' || json['code'] == 'PAYMENT_PENDING' || json['code'] == 'PAYMENT_FAILED' || json['code'] == 'READ_ONLY' || json['code'] == 'COMPANY_SUSPENDED'))) {
+      throw SubscriptionException(
+        json['code'] ?? 'SUBSCRIPTION_RESTRICTED',
+        json['message'] ?? 'الاشتراك غير نشط',
+      );
+    }
     if (res.statusCode < 200 || res.statusCode > 299) {
       final raw = json['error'] ?? json['message'];
       final msg = raw is List ? raw.join('، ') : (raw?.toString() ?? 'حصلت مشكلة (${res.statusCode})');
@@ -82,10 +98,17 @@ class Api {
   static Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body) =>
       request('PATCH', path, body: body);
   static Future<Map<String, dynamic>> delete(String path) => request('DELETE', path);
+
+  /// Called on resume and after any 402/403 to keep the UI in sync.
+  static Future<Entitlement> fetchEntitlement() async {
+    final j = await get('/my/entitlement');
+    return Entitlement(j);
+  }
 }
 
 String errorText(Object e, [String fallback = 'حصلت مشكلة، حاول تاني']) {
   if (e is ApiException) return e.message;
   if (e is SessionExpired) return e.toString();
+  if (e is SubscriptionException) return e.message;
   return fallback;
 }

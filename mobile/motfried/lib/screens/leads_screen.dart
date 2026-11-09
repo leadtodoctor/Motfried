@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/api.dart';
 import '../core/helpers.dart';
 import '../core/models.dart';
+import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import 'lead_work_screen.dart';
@@ -46,6 +47,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
   }
 
   Future<void> _doClaim(int n) async {
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط لاستلام ليدز'); return; }
     try {
       final r = await Api.post('/my/claim', {'count': n});
       if (mounted) toast(context, 'استلمت ${r['claimed'] ?? 0} ليد');
@@ -56,6 +58,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
   }
 
   Future<void> _noWork() async {
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
     try {
       await Api.post('/my/no-work');
       if (mounted) toast(context, 'اتسجلت ✓');
@@ -71,6 +74,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
   }
 
   Future<void> _newLead() async {
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط لإنشاء ليد'); return; }
     final done = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -129,7 +133,9 @@ class _LeadsScreenState extends State<LeadsScreen> {
     return SafeArea(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        floatingActionButton: FloatingActionButton.extended(onPressed: _newLead, icon: const Icon(Icons.person_add_alt), label: const Text('ليد جديد'), backgroundColor: Pal.primaryFill, foregroundColor: Pal.onPrimary),
+        floatingActionButton: Session.canWork
+            ? FloatingActionButton.extended(onPressed: _newLead, icon: const Icon(Icons.person_add_alt), label: const Text('ليد جديد'), backgroundColor: Pal.primaryFill, foregroundColor: Pal.onPrimary)
+            : null,
         body: RefreshIndicator(
           onRefresh: _load,
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 90), children: [

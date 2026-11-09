@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../core/api.dart';
 import '../core/models.dart';
+import '../core/session.dart';
+import '../core/theme.dart';
+import '../widgets/subscription_banner.dart';
 import 'followups_screen.dart';
 import 'home_screen.dart';
 import 'leads_screen.dart';
@@ -23,7 +26,17 @@ class ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
+    _refreshEntitlement();
     _loadBadge();
+  }
+
+  /// The server is the authority on the subscription; refresh it whenever the shell appears.
+  Future<void> _refreshEntitlement() async {
+    try {
+      final ent = await Api.fetchEntitlement();
+      await Session.updateEntitlement(ent);
+      if (mounted) setState(() {});
+    } catch (_) {}
   }
 
   Future<void> _loadBadge() async {
@@ -36,16 +49,22 @@ class ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(index: _tab, children: [
-        HomeScreen(onGoLeads: () => goTo(1)),
-        const LeadsScreen(),
-        FollowUpsScreen(key: _followKey, onChanged: _loadBadge),
+      body: Column(children: [
+        const SubscriptionBanner(),
+        Expanded(
+          child: IndexedStack(index: _tab, children: [
+            HomeScreen(onGoLeads: () => goTo(1)),
+            const LeadsScreen(),
+            FollowUpsScreen(key: _followKey, onChanged: _loadBadge),
+          ]),
+        ),
       ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) {
           goTo(i);
           _loadBadge();
+          _refreshEntitlement();
           if (i == 2) _followKey.currentState?.reload();
         },
         destinations: [

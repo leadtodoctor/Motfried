@@ -54,6 +54,7 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
   }
 
   Future<void> _sync() async {
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط للمزامنة مع السيرفر'); return; }
     setState(() => _busy = true);
     try {
       if (!_perm) _perm = await DeviceCalls.request();

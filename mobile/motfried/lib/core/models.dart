@@ -232,3 +232,68 @@ class Target {
   final int? callsTarget;
   final int? minutesTarget;
 }
+
+/// The company's subscription state as returned by /mobile/login and /mobile/my/entitlement.
+class Entitlement {
+  Entitlement(Map<String, dynamic> j)
+      : state = '${j['state'] ?? 'none'}',
+        allowed = _allowed(j['allowed']),
+        readOnly = _b(j['read_only']),
+        subscriptionId = _s(j['subscription_id']),
+        planName = _s((j['plan'] as Map?)?['name']),
+        planInterval = _s((j['plan'] as Map?)?['interval']),
+        planAmount = (j['plan'] as Map?)?['amount'] is num ? (j['plan'] as Map)['amount'] as num : null,
+        planCurrency = _s((j['plan'] as Map?)?['currency']),
+        planPriceId = _s((j['plan'] as Map?)?['plan_price_id']),
+        code = _s(j['code']),
+        graceUntil = _s(j['grace_until']),
+        currentPeriodEnd = _s(j['current_period_end']),
+        trialEndsAt = _s(j['trial_ends_at']),
+        cancelAtPeriodEnd = _b(j['cancel_at_period_end']);
+
+  final String state;
+  final Map<String, bool> allowed;
+  final bool readOnly;
+  final String? subscriptionId;
+  final String? planName;
+  final String? planInterval;
+  final num? planAmount;
+  final String? planCurrency;
+  final String? planPriceId;
+  final String? code;
+  final String? graceUntil;
+  final String? currentPeriodEnd;
+  final String? trialEndsAt;
+  final bool cancelAtPeriodEnd;
+
+  bool get canWork => allowed['work'] == true;
+  bool get canRead => allowed['read'] == true;
+  bool get canBill => allowed['billing'] == true;
+
+  static Map<String, bool> _allowed(dynamic a) {
+    if (a is Map) {
+      return {
+        'read': _b(a['read']),
+        'write': _b(a['write']),
+        'billing': _b(a['billing']),
+        'work': _b(a['work']),
+      };
+    }
+    return {'read': false, 'write': false, 'billing': true, 'work': false};
+  }
+
+  Map<String, dynamic> toJson() => {
+        'state': state,
+        'allowed': allowed,
+        'read_only': readOnly,
+        'subscription_id': subscriptionId,
+        'plan': planName == null
+            ? null
+            : {'name': planName, 'interval': planInterval, 'amount': planAmount, 'currency': planCurrency, 'plan_price_id': planPriceId},
+        'code': code,
+        'grace_until': graceUntil,
+        'current_period_end': currentPeriodEnd,
+        'trial_ends_at': trialEndsAt,
+        'cancel_at_period_end': cancelAtPeriodEnd,
+      };
+}

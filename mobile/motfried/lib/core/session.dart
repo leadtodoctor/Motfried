@@ -1,5 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 import 'api.dart';
+import 'models.dart';
 
 /// What the phone remembers between launches: the token, the rep's name, and the chosen work line.
 class Session {
@@ -7,6 +9,7 @@ class Session {
   static Future<void> init() async {
     _p = await SharedPreferences.getInstance();
     Api.token = _p.getString('token');
+    _entitlement = _loadEntitlement();
   }
 
   static String? get token => _p.getString('token');
@@ -15,6 +18,41 @@ class Session {
   static bool get signedIn => token != null;
   static bool get workLineChosen => _p.getBool('workLineChosen') ?? false;
   static String? get workLine => _p.getString('workLine');
+
+  // Entitlement ---------------
+  static Entitlement? _entitlement;
+  static Entitlement? get entitlement => _entitlement;
+  static bool get canWork => _entitlement?.canWork ?? true;
+  static bool get isReadOnly => _entitlement?.readOnly ?? false;
+  static bool get canRead => _entitlement?.canRead ?? true;
+  static String? get subState => _entitlement?.state;
+  static String? get planName => _entitlement?.planName;
+  static DateTime? get graceUntil => DateTime.tryParse(_entitlement?.graceUntil ?? '');
+  static DateTime? get trialEndsAt => DateTime.tryParse(_entitlement?.trialEndsAt ?? '');
+
+  static Entitlement? _loadEntitlement() {
+    final raw = _p.getString('entitlement');
+    if (raw == null) return null;
+    try {
+      return Entitlement(Map<String, dynamic>.from(jsonDecode(raw) as Map));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> updateEntitlement(Entitlement ent) async {
+    _entitlement = ent;
+    await _p.setString('entitlement', jsonEncode(ent.toJson()));
+  }
+
+  static Future<void> saveEntitlement(Map<String, dynamic>? j) async {
+    if (j == null) {
+      _entitlement = null;
+      await _p.remove('entitlement');
+    } else {
+      await updateEntitlement(Entitlement(Map<String, dynamic>.from(j)));
+    }
+  }
 
   static Future<void> save({required String token, required String name, String? company}) async {
     Api.token = token;

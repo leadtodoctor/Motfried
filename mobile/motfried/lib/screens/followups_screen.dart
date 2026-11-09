@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/api.dart';
 import '../core/helpers.dart';
 import '../core/models.dart';
+import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import 'lead_work_screen.dart';
@@ -73,6 +74,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
   }
 
   Future<void> _reminderCall(FollowUp f) async {
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
     final outcome = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Pal.card,
@@ -97,10 +99,13 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
     await _run(() => Api.post('/bookings/${f.bookingId}/reminder-call', {'outcome': outcome, if (resched != null) 'rescheduledTo': resched}), 'اتسجلت ✓');
   }
 
-  Future<void> _attendance(FollowUp f, bool attended) =>
-      _run(() => Api.post('/bookings/${f.bookingId}/attendance', {'attended': attended}), attended ? 'اتسجل إنه حضر ✓' : 'اتسجل إنه محضرش');
+  Future<void> _attendance(FollowUp f, bool attended) async {
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
+    return _run(() => Api.post('/bookings/${f.bookingId}/attendance', {'attended': attended}), attended ? 'اتسجل إنه حضر ✓' : 'اتسجل إنه محضرش');
+  }
 
   Future<void> _rename(FollowUp f) async {
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
     final c = TextEditingController(text: f.caseName ?? '');
     final ok = await showDialog<bool>(
       context: context,
@@ -153,19 +158,19 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
               padding: const EdgeInsets.only(top: 8),
               child: Wrap(spacing: 8, runSpacing: 8, children: [
                 if (f.visitPassed) ...[
-                  OutlinedButton(onPressed: () => _attendance(f, true), child: const Text('حضر')),
-                  OutlinedButton(onPressed: () => _attendance(f, false), child: const Text('محضرش')),
+                  OutlinedButton(onPressed: Session.canWork ? () => _attendance(f, true) : null, child: const Text('حضر')),
+                  OutlinedButton(onPressed: Session.canWork ? () => _attendance(f, false) : null, child: const Text('محضرش')),
                 ] else ...[
-                  OutlinedButton(onPressed: () => _reminderCall(f), child: const Text('نتيجة التذكير')),
-                  OutlinedButton(onPressed: () => _run(() => Api.post('/bookings/${f.bookingId}/reminder-message'), 'اتسجل ✓'), child: const Text('بعتّ رسالة')),
+                  OutlinedButton(onPressed: Session.canWork ? () => _reminderCall(f) : null, child: const Text('نتيجة التذكير')),
+                  OutlinedButton(onPressed: Session.canWork ? () => _run(() => Api.post('/bookings/${f.bookingId}/reminder-message'), 'اتسجل ✓') : null, child: const Text('بعتّ رسالة')),
                 ],
-                TextButton(onPressed: () => _rename(f), child: const Text('اسم الحالة')),
+                TextButton(onPressed: Session.canWork ? () => _rename(f) : null, child: const Text('اسم الحالة')),
               ]),
             ),
           if (_kind == 'scheduled' && row.reminderId != null)
             Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: TextButton(onPressed: () => _run(() => Api.delete('/reminders/${row.reminderId}'), 'اتلغى'), child: const Text('إلغاء التذكير', style: TextStyle(color: Pal.error))),
+              child: TextButton(onPressed: Session.canWork ? () => _run(() => Api.delete('/reminders/${row.reminderId}'), 'اتلغى') : null, child: const Text('إلغاء التذكير', style: TextStyle(color: Pal.error))),
             ),
         ]),
       ),

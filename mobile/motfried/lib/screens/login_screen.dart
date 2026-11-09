@@ -4,6 +4,7 @@ import '../core/helpers.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import 'shell.dart';
+import 'subscription_screen.dart';
 import 'work_line_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -39,9 +40,19 @@ class _LoginScreenState extends State<LoginScreen> {
       final user = (res['user'] as Map?) ?? {};
       final company = (res['company'] as Map?) ?? {};
       await Session.save(token: '${res['token']}', name: '${user['name'] ?? ''}', company: '${company['name'] ?? ''}');
+      // Keep the subscription state the server returned; gate work behind it.
+      await Session.saveEntitlement(res['entitlement'] as Map<String, dynamic>?);
       if (!mounted) return;
       if (res['must_change_password'] == true) await _forceChange();
       if (!mounted) return;
+      // A company whose subscription does not allow work sees the explanation first.
+      if (!Session.canWork) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => SubscriptionScreen(entitlement: Session.entitlement?.toJson() ?? {})),
+          (_) => false,
+        );
+        return;
+      }
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => Session.workLineChosen ? const Shell() : const WorkLineScreen()),
         (_) => false,
