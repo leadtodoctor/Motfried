@@ -21,3 +21,4 @@ coverage/
 Sqlite-Backup/
 legacy-export.json
 _to_delete/
+backend/import-result.txt

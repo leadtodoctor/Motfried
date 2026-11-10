@@ -208,15 +208,18 @@ class _HistoryScreenState extends State<_HistoryScreen> {
   String _q = '';
   bool _busy = false;
 
+  @override
+  void initState() {
+    super.initState();
+    _search(''); // today's calls, loaded when the screen opens
+  }
+
+  /// The record is today's calls only (number + status); nothing older is kept on the server side for the rep.
   Future<void> _search(String q) async {
     _q = q;
-    if (q.trim().length < 3) {
-      setState(() => _rows = []);
-      return;
-    }
     setState(() => _busy = true);
     try {
-      final r = await Api.get('/leads/history?q=${Uri.encodeQueryComponent(q.trim())}');
+      final r = await Api.get(q.trim().isEmpty ? '/leads/history' : '/leads/history?q=${Uri.encodeQueryComponent(q.trim())}');
       if (_q == q && mounted) setState(() => _rows = ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList());
     } catch (e) {
       if (mounted) toast(context, errorText(e));
@@ -240,11 +243,12 @@ class _HistoryScreenState extends State<_HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('سجل الليدز')),
+      appBar: AppBar(title: const Text('مكالمات النهارده')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        TextField(onChanged: _search, decoration: const InputDecoration(hintText: 'اكتب ٣ حروف أو أرقام على الأقل', prefixIcon: Icon(Icons.search))),
+        TextField(onChanged: _search, decoration: const InputDecoration(hintText: 'دوّر في مكالمات النهارده (اسم أو رقم)', prefixIcon: Icon(Icons.search))),
         const SizedBox(height: 12),
         if (_busy) const LinearProgressIndicator(),
+        if (!_busy && _rows.isEmpty) const Padding(padding: EdgeInsets.only(top: 24), child: Center(child: Text('مفيش مكالمات النهارده لسه'))),
         for (final l in _rows)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),

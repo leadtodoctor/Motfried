@@ -74,7 +74,13 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
       const role = ROLE_MAP[u.role] ?? 'sales';
       if (!ROLE_MAP[u.role]) warnings.push(`User "${u.name}" had the old role "${u.role}", which has no equivalent: imported as "sales" (least access). Change it from the accounts page if needed.`);
       if (!roles.includes(role)) throw new Error(`The company has no "${role}" role. Was it created through the normal flow?`);
-      const key = toCanonicalPhone(u.phone);
+      let key = toCanonicalPhone(u.phone);
+      // a phone can sign in to only one active account on the platform: if another account already owns it, the imported user keeps the
+      // data but gets no phone login (the platform admin can give them another number from the accounts page)
+      if (key) {
+        const [clash] = await q("SELECT id FROM users WHERE phone_key = ? AND status IN ('active','pending')", [key]);
+        if (clash) { warnings.push(`User "${u.name}": the phone ${u.phone} already belongs to another account on the platform, so it was imported without a login phone.`); key = null; }
+      }
       let email = `${key ?? 'user' + u.id}@import.invalid`;
       if (role === 'owner' && o.ownerEmail && !ownerEmailUsed) { email = o.ownerEmail.trim().toLowerCase(); ownerEmailUsed = true; }
       while (usedEmails.has(email)) email = `u${u.id}.${email}`;
@@ -270,7 +276,7 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
       bump(counts, 'badge_overrides');
     }
     for (const r of T('message_templates')) {
-      await q('INSERT INTO message_templates (id, company_id, `key`, label, body, updated_by, updated_at) VALUES (?,?,?,?,?,?,?)', [randomUUID(), o.companyId, r.key, r.label, r.body, U(r.updated_by), stamp(r.updated_at) ?? NOW()]);
+      await q('INSERT INTO spec_message_templates (id, company_id, `key`, label, body, updated_by, updated_at) VALUES (?,?,?,?,?,?,?)', [randomUUID(), o.companyId, r.key, r.label, r.body, U(r.updated_by), stamp(r.updated_at) ?? NOW()]);
       bump(counts, 'message_templates');
     }
 
