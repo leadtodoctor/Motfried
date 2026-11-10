@@ -92,12 +92,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _askPermission() async {
     final ok = await DeviceCalls.request();
-    if (!ok && mounted) toast(context, 'من غير إذن سجل المكالمات مش هنقدر نحسب شغلك');
+    if (!ok && mounted) toast(context, 'بدون إذن سجل المكالمات لا يمكننا احتساب عملك');
     _load();
   }
 
   Future<void> _logout() async {
-    if (!await confirm(context, 'تسجيل الخروج', 'متأكد إنك عايز تخرج؟', yes: 'خروج')) return;
+    if (!await confirm(context, 'تسجيل الخروج', 'هل أنت متأكد من رغبتك في الخروج؟', yes: 'خروج')) return;
     await Session.clear();
     if (!mounted) return;
     Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen()), (_) => false);
@@ -135,8 +135,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.phone_locked, color: Pal.warn),
-                title: const Text('محتاجين إذن سجل المكالمات'),
-                subtitle: const Text('بيه بنحسب مكالماتك ونثبّت نتايجك'),
+                title: const Text('نحتاج إلى إذن سجل المكالمات'),
+                subtitle: const Text('لنحتسب مكالماتك ونثبّت نتائجك'),
                 trailing: TextButton(onPressed: _askPermission, child: const Text('اسمح')),
               ),
             ),
@@ -144,9 +144,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('هدف النهاردة', style: TextStyle(color: Pal.muted)),
+                const Text('هدف اليوم', style: TextStyle(color: Pal.muted)),
                 const SizedBox(height: 8),
-                Text(callsT == null ? 'مفيش هدف محدد' : '${_stats.outgoing} / $callsT مكالمة',
+                Text(callsT == null ? 'لا يوجد هدف محدد' : '${_stats.outgoing} / $callsT مكالمة',
                     style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
                 if (progress != null) ...[
                   const SizedBox(height: 10),
@@ -155,7 +155,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     child: LinearProgressIndicator(value: progress, minHeight: 8, backgroundColor: Pal.high, color: progress >= 1 ? Pal.teal : Pal.primaryFill),
                   ),
                 ],
-                if (t?.minutesTarget != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('وقت الكلام: $minutes / ${t!.minutesTarget} دقيقة', style: const TextStyle(color: Pal.muted))),
+                if (t?.minutesTarget != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('مدة المكالمات: $minutes / ${t!.minutesTarget} دقيقة', style: const TextStyle(color: Pal.muted))),
               ]),
             ),
           ),
@@ -170,12 +170,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             children: [
               StatTile('صادرة', '${_stats.outgoing}'),
               StatTile('تم الرد', '${_stats.answered}'),
-              StatTile('وقت الكلام', duration(_stats.talkSeconds)),
-              StatTile('حجوزات النهاردة', '$_bookings'),
+              StatTile('مدة المكالمات', duration(_stats.talkSeconds)),
+              StatTile('حجوزات اليوم', '$_bookings'),
             ],
           ),
           const SizedBox(height: 12),
-          GreenButton('ابدأ شغل النهاردة ($_leads ليد)', Icons.play_arrow_rounded, widget.onGoLeads),
+          GreenButton('ابدأ عمل اليوم ($_leads ليد)', Icons.play_arrow_rounded, widget.onGoLeads),
           const SectionTitle('آخر ٧ أيام (مكالمات صادرة)'),
           Card(
             child: Padding(

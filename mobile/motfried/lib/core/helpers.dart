@@ -9,7 +9,7 @@ String digits(String s) => s.replaceAll(RegExp(r'[^0-9+]'), '');
 /// Opens the phone's dialer with the number typed in (the rep taps call).
 Future<void> dial(BuildContext context, String phone) async {
   final ok = await launchUrl(Uri.parse('tel:${digits(phone)}'));
-  if (!ok && context.mounted) toast(context, 'مقدرناش نفتح الاتصال');
+  if (!ok && context.mounted) toast(context, 'تعذّر فتح الاتصال');
 }
 
 /// Egyptian mobile numbers go to WhatsApp in international form.
@@ -25,7 +25,7 @@ Future<void> openWhatsapp(BuildContext context, String phone, {String? text, Str
       ? Uri.parse(url)
       : Uri.parse('https://wa.me/${waNumber(phone)}${text == null ? '' : '?text=${Uri.encodeComponent(text)}'}');
   final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-  if (!ok && context.mounted) toast(context, 'مقدرناش نفتح واتساب');
+  if (!ok && context.mounted) toast(context, 'تعذّر فتح واتساب');
 }
 
 void toast(BuildContext context, String msg) {
@@ -36,7 +36,7 @@ void toast(BuildContext context, String msg) {
 
 Future<void> copy(BuildContext context, String text) async {
   await Clipboard.setData(ClipboardData(text: text));
-  if (context.mounted) toast(context, 'اتنسخ ✓');
+  if (context.mounted) toast(context, 'تم النسخ ✓');
 }
 
 /// The server stores appointments as Cairo wall time "yyyy-MM-dd HH:mm".
@@ -71,20 +71,20 @@ bool requireWork(BuildContext context) {
   if (Session.canWork) return true;
   final state = Session.subState;
   final msg = switch (state) {
-    'past_due' => 'الدفع متأخر — جدد الاشتراك للأدمن',
-    'payment_pending' => 'الدفع لسة بيتأكد',
-    'payment_failed' => 'فشل الدفع — كلم الأدمن',
+    'past_due' => 'الدفع متأخر — يرجى تجديد الاشتراك عبر المدير',
+    'payment_pending' => 'جارٍ التحقق من الدفع',
+    'payment_failed' => 'فشل الدفع — تواصل مع المدير',
     'cancelled' => 'الاشتراك ملغي',
     'expired' => 'الاشتراك منتهي',
     'suspended' => 'الحساب موقوف',
-    'none' => 'مفيش اشتراك — كلم الأدمن',
-    _ => 'محتاج اشتراك نشط',
+    'none' => 'لا يوجد اشتراك — تواصل مع المدير',
+    _ => 'يتطلب اشتراكاً نشطاً',
   };
   toast(context, '$msg — للقراءة فقط');
   return false;
 }
 
-Future<bool> confirm(BuildContext context, String title, String text, {String yes = 'تمام'}) async {
+Future<bool> confirm(BuildContext context, String title, String text, {String yes = 'موافق'}) async {
   final r = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(

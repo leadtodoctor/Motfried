@@ -72,7 +72,7 @@ class ErrorBox extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(text, style: const TextStyle(color: Pal.error), textAlign: TextAlign.center),
           const SizedBox(height: 12),
-          OutlinedButton(onPressed: onRetry, child: const Text('حاول تاني')),
+          OutlinedButton(onPressed: onRetry, child: const Text('حاول مرة أخرى')),
         ]),
       );
 }

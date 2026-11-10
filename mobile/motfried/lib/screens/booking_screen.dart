@@ -41,7 +41,7 @@ class _BookingScreenState extends State<BookingScreen> {
   }
 
   Future<void> _pick() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
     final now = DateTime.now();
     final d = await showDatePicker(context: context, initialDate: now, firstDate: now.subtract(const Duration(days: 1)), lastDate: now.add(const Duration(days: 180)));
     if (d == null || !mounted) return;
@@ -51,9 +51,9 @@ class _BookingScreenState extends State<BookingScreen> {
   }
 
   Future<void> _save() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط لتسجيل حجز'); return; }
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً لتسجيل حجز'); return; }
     if (_service == null || _when == null) {
-      toast(context, 'اختار الخدمة والميعاد');
+      toast(context, 'اختر الخدمة والموعد');
       return;
     }
     setState(() {
@@ -87,7 +87,7 @@ class _BookingScreenState extends State<BookingScreen> {
     final readOnly = !Session.canWork;
     if (_summary != null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('الحجز اتسجل')),
+        appBar: AppBar(title: const Text('تم تسجيل الحجز')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           const Icon(Icons.check_circle, color: Pal.teal, size: 56),
           const SizedBox(height: 12),
@@ -95,7 +95,7 @@ class _BookingScreenState extends State<BookingScreen> {
           const SizedBox(height: 12),
           if (_summary!.isNotEmpty) GreenButton('نسخ الملخص', Icons.copy, () => copy(context, _summary!), color: Pal.primaryFill, fg: Pal.onPrimary),
           const SizedBox(height: 10),
-          OutlinedButton.icon(onPressed: () => openWhatsapp(context, widget.lead.messagingPhone, text: _summary), icon: const Icon(Icons.chat), label: const Text('ابعته واتساب')),
+          OutlinedButton.icon(onPressed: () => openWhatsapp(context, widget.lead.messagingPhone, text: _summary), icon: const Icon(Icons.chat), label: const Text('أرسله عبر واتساب')),
           const SizedBox(height: 10),
           OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('رجوع')),
         ]),
@@ -113,7 +113,7 @@ class _BookingScreenState extends State<BookingScreen> {
               child: Row(children: [
                 Icon(Icons.lock_outline, color: Pal.onPrimary, size: 20),
                 SizedBox(width: 8),
-                Expanded(child: Text('للقراءة فقط — يتطلب اشتراك نشط', style: TextStyle(color: Pal.onPrimary, fontWeight: FontWeight.w600))),
+                Expanded(child: Text('للقراءة فقط — يتطلب اشتراكاً نشطاً', style: TextStyle(color: Pal.onPrimary, fontWeight: FontWeight.w600))),
               ]),
             ),
           ),
@@ -125,14 +125,14 @@ class _BookingScreenState extends State<BookingScreen> {
           onChanged: readOnly ? null : (v) => setState(() => _service = v),
         ),
         const SizedBox(height: 12),
-        OutlinedButton.icon(onPressed: readOnly ? null : _pick, icon: const Icon(Icons.event), label: Text(_when == null ? 'ميعاد الزيارة' : prettyDate(_when!))),
+        OutlinedButton.icon(onPressed: readOnly ? null : _pick, icon: const Icon(Icons.event), label: Text(_when == null ? 'موعد الزيارة' : prettyDate(_when!))),
         const SizedBox(height: 12),
         TextField(controller: _case, decoration: const InputDecoration(labelText: 'اسم الحالة'), readOnly: readOnly),
         const SizedBox(height: 12),
         TextField(controller: _notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات'), readOnly: readOnly),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: Pal.error))),
         const SizedBox(height: 16),
-        FilledButton(onPressed: (_busy || readOnly) ? null : _save, child: Text(_busy ? 'بيتسجل…' : 'تسجيل الحجز')),
+        FilledButton(onPressed: (_busy || readOnly) ? null : _save, child: Text(_busy ? 'جارٍ التسجيل…' : 'تسجيل الحجز')),
       ]),
     );
   }

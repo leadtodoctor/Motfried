@@ -23,12 +23,12 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.expired) _error = 'الجلسة انتهت، سجّل دخول تاني';
+    if (widget.expired) _error = 'انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى';
   }
 
   Future<void> _login() async {
     if (_phone.text.trim().isEmpty || _pass.text.isEmpty) {
-      setState(() => _error = 'اكتب رقم التليفون وكلمة المرور');
+      setState(() => _error = 'أدخل رقم الهاتف وكلمة المرور');
       return;
     }
     setState(() {
@@ -58,7 +58,7 @@ class _LoginScreenState extends State<LoginScreen> {
         (_) => false,
       );
     } catch (e) {
-      setState(() => _error = e is ApiException && e.status == 401 ? 'رقم التليفون أو كلمة المرور غلط' : errorText(e));
+      setState(() => _error = e is ApiException && e.status == 401 ? 'رقم الهاتف أو كلمة المرور غير صحيحة' : errorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -74,7 +74,7 @@ class _LoginScreenState extends State<LoginScreen> {
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
           backgroundColor: Pal.high,
-          title: const Text('لازم تغيّر كلمة المرور'),
+          title: const Text('يجب تغيير كلمة المرور'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: next, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة')),
             if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: const TextStyle(color: Pal.error))),
@@ -128,7 +128,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         controller: _phone,
                         keyboardType: TextInputType.phone,
                         textDirection: TextDirection.ltr,
-                        decoration: const InputDecoration(labelText: 'رقم التليفون', hintText: '01X XXXX XXXX', prefixIcon: Icon(Icons.phone_outlined)),
+                        decoration: const InputDecoration(labelText: 'رقم الهاتف', hintText: '01X XXXX XXXX', prefixIcon: Icon(Icons.phone_outlined)),
                       ),
                       const SizedBox(height: 14),
                       TextField(

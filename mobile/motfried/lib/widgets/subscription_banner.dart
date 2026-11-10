@@ -15,13 +15,13 @@ class SubscriptionBanner extends StatelessWidget {
 
     final (String text, Color color, IconData icon) = switch (state) {
       'trial' || 'trialing' => ('فترة تجريبية${Session.trialEndsAt != null ? ' — تنتهي ${_d(Session.trialEndsAt!)}' : ''}', Pal.primary, Icons.science_outlined),
-      'past_due' => ('الدفع متأخر${Session.graceUntil != null ? ' — لحد ${_d(Session.graceUntil!)}' : ''}', Pal.warn, Icons.warning_amber_outlined),
+      'past_due' => ('الدفع متأخر${Session.graceUntil != null ? ' — حتى ${_d(Session.graceUntil!)}' : ''}', Pal.warn, Icons.warning_amber_outlined),
       'payment_pending' => ('الدفع قيد المراجعة', Pal.warn, Icons.hourglass_empty),
-      'payment_failed' => ('فشل الدفع — كلم الأدمن', Pal.error, Icons.error_outline),
+      'payment_failed' => ('فشل الدفع — تواصل مع المدير', Pal.error, Icons.error_outline),
       'cancelled' || 'canceled' => ('الاشتراك ملغي', Pal.error, Icons.cancel_outlined),
       'expired' => ('الاشتراك منتهي — للقراءة فقط', Pal.error, Icons.timer_off_outlined),
       'suspended' => ('الحساب موقوف', Pal.error, Icons.lock_outline),
-      'none' => ('مفيش اشتراك — كلم الأدمن', Pal.warn, Icons.info_outline),
+      'none' => ('لا يوجد اشتراك — تواصل مع المدير', Pal.warn, Icons.info_outline),
       _ => ('حالة الاشتراك: $state', Pal.muted, Icons.info_outline),
     };
 

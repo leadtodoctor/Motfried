@@ -22,9 +22,9 @@ const statusLabels = <String, String>{
   'not_interested': 'غير مهتم',
   'booked': 'تم الحجز',
   'examined': 'تم الكشف',
-  'no_show': 'محضرش',
+  'no_show': 'لم يحضر',
   'follow_up': 'متابعة لاحقة',
-  'unreachable': 'مقفول - مبيردش',
+  'unreachable': 'مغلق - لا يردّ',
 };
 
 String? _s(dynamic v) {

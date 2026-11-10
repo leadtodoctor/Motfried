@@ -242,7 +242,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const Shell()), (_) => false);
         return;
       }
-      toast(context, 'لسه الاشتراك مش متفعّل — ادخل الموقع بحساب الأدمن واكمل الدفع');
+      toast(context, 'الاشتراك غير مفعّل بعد — ادخل الموقع بحساب المدير وأكمل الدفع');
     } catch (e) {
       if (mounted) toast(context, errorText(e));
     } finally {

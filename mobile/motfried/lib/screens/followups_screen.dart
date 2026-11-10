@@ -10,7 +10,7 @@ import 'lead_work_screen.dart';
 const _tabs = <(String, String)>[
   ('scheduled', 'متابعة لاحقة'),
   ('bookings', 'الحجوزات'),
-  ('untouched', 'محدش كلمها'),
+  ('untouched', 'لم يتم التواصل معها'),
   ('examined', 'تم الكشف'),
 ];
 
@@ -74,14 +74,14 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
   }
 
   Future<void> _reminderCall(FollowUp f) async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
     final outcome = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Pal.card,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Padding(padding: EdgeInsets.all(16), child: Text('نتيجة مكالمة التذكير', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
-          for (final o in const [('reminder_confirmed', 'أكد الحضور'), ('reminder_no_answer', 'لم يرد'), ('reminder_rescheduled', 'عايز يأجل'), ('reminder_cancelled', 'ألغى الحجز')])
+          for (final o in const [('reminder_confirmed', 'أكد الحضور'), ('reminder_no_answer', 'لم يرد'), ('reminder_rescheduled', 'يرغب بالتأجيل'), ('reminder_cancelled', 'ألغى الحجز')])
             ListTile(title: Text(o.$2), onTap: () => Navigator.pop(c, o.$1)),
         ]),
       ),
@@ -96,16 +96,16 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
       if (t == null) return;
       resched = wall(DateTime(d.year, d.month, d.day, t.hour, t.minute));
     }
-    await _run(() => Api.post('/bookings/${f.bookingId}/reminder-call', {'outcome': outcome, if (resched != null) 'rescheduledTo': resched}), 'اتسجلت ✓');
+    await _run(() => Api.post('/bookings/${f.bookingId}/reminder-call', {'outcome': outcome, if (resched != null) 'rescheduledTo': resched}), 'تم التسجيل ✓');
   }
 
   Future<void> _attendance(FollowUp f, bool attended) async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
-    return _run(() => Api.post('/bookings/${f.bookingId}/attendance', {'attended': attended}), attended ? 'اتسجل إنه حضر ✓' : 'اتسجل إنه محضرش');
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
+    return _run(() => Api.post('/bookings/${f.bookingId}/attendance', {'attended': attended}), attended ? 'تم تسجيل الحضور ✓' : 'تم تسجيل عدم الحضور');
   }
 
   Future<void> _rename(FollowUp f) async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
     final c = TextEditingController(text: f.caseName ?? '');
     final ok = await showDialog<bool>(
       context: context,
@@ -116,7 +116,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
         actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')), TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('حفظ'))],
       ),
     );
-    if (ok == true) await _run(() => Api.patch('/bookings/${f.bookingId}/case-name', {'caseName': c.text.trim()}), 'اتحفظ ✓');
+    if (ok == true) await _run(() => Api.patch('/bookings/${f.bookingId}/case-name', {'caseName': c.text.trim()}), 'تم الحفظ ✓');
   }
 
   Widget _card(_Row row) {
@@ -159,10 +159,10 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
               child: Wrap(spacing: 8, runSpacing: 8, children: [
                 if (f.visitPassed) ...[
                   OutlinedButton(onPressed: Session.canWork ? () => _attendance(f, true) : null, child: const Text('حضر')),
-                  OutlinedButton(onPressed: Session.canWork ? () => _attendance(f, false) : null, child: const Text('محضرش')),
+                  OutlinedButton(onPressed: Session.canWork ? () => _attendance(f, false) : null, child: const Text('لم يحضر')),
                 ] else ...[
                   OutlinedButton(onPressed: Session.canWork ? () => _reminderCall(f) : null, child: const Text('نتيجة التذكير')),
-                  OutlinedButton(onPressed: Session.canWork ? () => _run(() => Api.post('/bookings/${f.bookingId}/reminder-message'), 'اتسجل ✓') : null, child: const Text('بعتّ رسالة')),
+                  OutlinedButton(onPressed: Session.canWork ? () => _run(() => Api.post('/bookings/${f.bookingId}/reminder-message'), 'تم التسجيل ✓') : null, child: const Text('أرسلتُ رسالة')),
                 ],
                 TextButton(onPressed: Session.canWork ? () => _rename(f) : null, child: const Text('اسم الحالة')),
               ]),
@@ -170,7 +170,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
           if (_kind == 'scheduled' && row.reminderId != null)
             Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: TextButton(onPressed: Session.canWork ? () => _run(() => Api.delete('/reminders/${row.reminderId}'), 'اتلغى') : null, child: const Text('إلغاء التذكير', style: TextStyle(color: Pal.error))),
+              child: TextButton(onPressed: Session.canWork ? () => _run(() => Api.delete('/reminders/${row.reminderId}'), 'تم الإلغاء') : null, child: const Text('إلغاء التذكير', style: TextStyle(color: Pal.error))),
             ),
         ]),
       ),
@@ -208,7 +208,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
           const SizedBox(height: 12),
           if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
           if (_error != null) ErrorBox(_error!, reload),
-          if (!_loading && _error == null && _rows.isEmpty) const EmptyBox('مفيش حاجة هنا'),
+          if (!_loading && _error == null && _rows.isEmpty) const EmptyBox('لا يوجد شيء هنا'),
           for (final r in _rows) Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r)),
         ]),
       ),

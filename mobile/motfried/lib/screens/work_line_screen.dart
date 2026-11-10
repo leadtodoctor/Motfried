@@ -56,20 +56,20 @@ class _WorkLineScreenState extends State<WorkLineScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('خط الشغل')),
+      appBar: AppBar(title: const Text('خط العمل')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('اختار خط الشغل', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+          const Text('اختر خط العمل', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
-          const Text('هيتحسب بيه تقريرك اليومي وسجل مكالماتك. لو غلطت أو غيّرت الشريحة، تقدر تغيّره من التقرير اليومي.', style: TextStyle(color: Pal.muted)),
+          const Text('سيُحتسب عليه تقريرك اليومي وسجل مكالماتك. إذا أخطأت أو غيّرت الشريحة فيمكنك تغييره من التقرير اليومي.', style: TextStyle(color: Pal.muted)),
           const SizedBox(height: 16),
           if (!_granted && !_loading)
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(color: Pal.warn.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12), border: Border.all(color: Pal.warn.withValues(alpha: 0.5))),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('محتاجين إذن قراءة سجل المكالمات عشان نعرض خطوطك', style: TextStyle(color: Pal.warn)),
+                const Text('نحتاج إلى إذن قراءة سجل المكالمات لعرض خطوطك', style: TextStyle(color: Pal.warn)),
                 const SizedBox(height: 10),
                 OutlinedButton(onPressed: _grant, child: const Text('إعطاء الإذن')),
               ]),
@@ -84,7 +84,7 @@ class _WorkLineScreenState extends State<WorkLineScreen> {
             ),
           _Option(
             title: 'كل الخطوط',
-            sub: 'هيتحسب كل مكالمة، من أي خط',
+            sub: 'ستُحتسب كل مكالمة من أي خط',
             selected: _selected == null,
             onTap: () => setState(() => _selected = null),
           ),
@@ -121,7 +121,7 @@ class _Option extends StatelessWidget {
                 Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
                 Text(sub, style: const TextStyle(color: Pal.muted, fontSize: 12)),
               ])),
-              if (selected) const Chip2('مختار'),
+              if (selected) const Chip2('محدد'),
             ]),
           ),
         ),

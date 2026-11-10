@@ -22,7 +22,7 @@ class ApiException implements Exception {
 
 class SessionExpired implements Exception {
   @override
-  String toString() => 'الجلسة انتهت، سجّل دخول تاني';
+  String toString() => 'انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى';
 }
 
 class SubscriptionException implements Exception {
@@ -64,7 +64,7 @@ class Api {
           res = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20));
       }
     } catch (_) {
-      throw ApiException(0, 'مقدرناش نتصل بالسيرفر — اتأكد من النت', const {});
+      throw ApiException(0, 'تعذّر الاتصال بالخادم — تحقّق من الاتصال بالإنترنت', const {});
     }
     Map<String, dynamic> json = {};
     if (res.body.isNotEmpty) {
@@ -86,7 +86,7 @@ class Api {
     }
     if (res.statusCode < 200 || res.statusCode > 299) {
       final raw = json['error'] ?? json['message'];
-      final msg = raw is List ? raw.join('، ') : (raw?.toString() ?? 'حصلت مشكلة (${res.statusCode})');
+      final msg = raw is List ? raw.join('، ') : (raw?.toString() ?? 'حدثت مشكلة (${res.statusCode})');
       throw ApiException(res.statusCode, msg, json);
     }
     return json;
@@ -106,7 +106,7 @@ class Api {
   }
 }
 
-String errorText(Object e, [String fallback = 'حصلت مشكلة، حاول تاني']) {
+String errorText(Object e, [String fallback = 'حدثت مشكلة، حاول مرة أخرى']) {
   if (e is ApiException) return e.message;
   if (e is SessionExpired) return e.toString();
   if (e is SubscriptionException) return e.message;

@@ -47,10 +47,10 @@ class _LeadsScreenState extends State<LeadsScreen> {
   }
 
   Future<void> _doClaim(int n) async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط لاستلام ليدز'); return; }
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً لاستلام ليدز'); return; }
     try {
       final r = await Api.post('/my/claim', {'count': n});
-      if (mounted) toast(context, 'استلمت ${r['claimed'] ?? 0} ليد');
+      if (mounted) toast(context, 'تم استلام ${r['claimed'] ?? 0} ليد');
     } catch (e) {
       if (mounted) toast(context, errorText(e));
     }
@@ -58,10 +58,10 @@ class _LeadsScreenState extends State<LeadsScreen> {
   }
 
   Future<void> _noWork() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
     try {
       await Api.post('/my/no-work');
-      if (mounted) toast(context, 'اتسجلت ✓');
+      if (mounted) toast(context, 'تم التسجيل ✓');
     } catch (e) {
       if (mounted) toast(context, errorText(e));
     }
@@ -88,28 +88,28 @@ class _LeadsScreenState extends State<LeadsScreen> {
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('مفيش ليدز متاحة دلوقتي', style: TextStyle(fontWeight: FontWeight.w700)),
+            const Text('لا توجد ليدز متاحة حالياً', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            Text('ضغطات «مفيش شغل» النهاردة: ${c.noWorkPresses}/${c.noWorkRequired}${c.noWorkDone ? ' — خلصت' : ''}', style: const TextStyle(color: Pal.muted, fontSize: 13)),
+            Text('ضغطات «لا يوجد عمل» اليوم: ${c.noWorkPresses}/${c.noWorkRequired}${c.noWorkDone ? ' — اكتمل' : ''}', style: const TextStyle(color: Pal.muted, fontSize: 13)),
             const SizedBox(height: 10),
-            OutlinedButton(onPressed: c.noWorkDone ? null : _noWork, child: const Text('مفيش شغل')),
+            OutlinedButton(onPressed: c.noWorkDone ? null : _noWork, child: const Text('لا يوجد عمل')),
           ]),
         ),
       );
     }
     if (!c.windowOpen) {
-      return Card(child: ListTile(leading: const Icon(Icons.schedule, color: Pal.warn), title: Text('استلام الليدز من ${c.windowFrom} لحد ${c.windowTo}')));
+      return Card(child: ListTile(leading: const Icon(Icons.schedule, color: Pal.warn), title: Text('استلام الليدز من ${c.windowFrom} حتى ${c.windowTo}')));
     }
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('هات ليدز (المتاح ${c.totalAvailable})', style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text('اطلب ليدز (المتاح ${c.totalAvailable})', style: const TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
-          Text('معاك ${c.uncalledHeld} لسه متكلمش من ${c.holdLimit}', style: const TextStyle(color: Pal.muted, fontSize: 13)),
+          Text('لديك ${c.uncalledHeld} لم يُتصل بهم بعد من أصل ${c.holdLimit}', style: const TextStyle(color: Pal.muted, fontSize: 13)),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final n in c.batchSizes) FilledButton(onPressed: c.canClaim ? () => _doClaim(n) : null, style: FilledButton.styleFrom(minimumSize: const Size(90, 44)), child: Text('هات $n')),
+            for (final n in c.batchSizes) FilledButton(onPressed: c.canClaim ? () => _doClaim(n) : null, style: FilledButton.styleFrom(minimumSize: const Size(90, 44)), child: Text('اطلب $n')),
           ]),
         ]),
       ),
@@ -128,7 +128,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
             Row(children: [
               const Expanded(child: Text('الليدز', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800))),
               IconButton(
-                tooltip: 'سجل الليدز',
+                tooltip: 'سجل مكالمات اليوم',
                 onPressed: () async {
                   await Navigator.push(context, MaterialPageRoute(builder: (_) => const _HistoryScreen()));
                   _load();
@@ -153,7 +153,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
             const SizedBox(height: 12),
             if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
             if (_error != null) ErrorBox(_error!, _load),
-            if (!_loading && _error == null && list.isEmpty) const EmptyBox('مفيش ليدز هنا'),
+            if (!_loading && _error == null && list.isEmpty) const EmptyBox('لا توجد ليدز هنا'),
             for (final l in list) Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(l, onTap: () => _open(l))),
           ]),
         ),
@@ -228,11 +228,11 @@ class _HistoryScreenState extends State<_HistoryScreen> {
   }
 
   Future<void> _reopen(Lead l) async {
-    if (!await confirm(context, 'إرجاع الليد', 'هيرجع لقايمتك: ${l.displayName}', yes: 'رجّعه')) return;
+    if (!await confirm(context, 'إرجاع الليد', 'سيعود إلى قائمتك: ${l.displayName}', yes: 'إعادته')) return;
     try {
       await Api.post('/leads/${l.id}/reopen');
       if (mounted) {
-        toast(context, 'رجع لقايمتك ✓');
+        toast(context, 'عاد إلى قائمتك ✓');
         _search(_q);
       }
     } catch (e) {
@@ -243,12 +243,12 @@ class _HistoryScreenState extends State<_HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('مكالمات النهارده')),
+      appBar: AppBar(title: const Text('مكالمات اليوم')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        TextField(onChanged: _search, decoration: const InputDecoration(hintText: 'دوّر في مكالمات النهارده (اسم أو رقم)', prefixIcon: Icon(Icons.search))),
+        TextField(onChanged: _search, decoration: const InputDecoration(hintText: 'ابحث في مكالمات اليوم (اسم أو رقم)', prefixIcon: Icon(Icons.search))),
         const SizedBox(height: 12),
         if (_busy) const LinearProgressIndicator(),
-        if (!_busy && _rows.isEmpty) const Padding(padding: EdgeInsets.only(top: 24), child: Center(child: Text('مفيش مكالمات النهارده لسه'))),
+        if (!_busy && _rows.isEmpty) const Padding(padding: EdgeInsets.only(top: 24), child: Center(child: Text('لا توجد مكالمات اليوم بعد'))),
         for (final l in _rows)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -257,7 +257,7 @@ class _HistoryScreenState extends State<_HistoryScreen> {
                 leading: Avatar(l.displayName),
                 title: Text(l.displayName),
                 subtitle: Text('${l.phone} • ${l.statusLabel}'),
-                trailing: TextButton(onPressed: () => _reopen(l), child: const Text('رجّعه')),
+                trailing: TextButton(onPressed: () => _reopen(l), child: const Text('إعادته')),
               ),
             ),
           ),

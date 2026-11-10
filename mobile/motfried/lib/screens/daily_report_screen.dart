@@ -48,19 +48,19 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
         'تم الرد: ${_s.answered}\n'
         'لم يرد: ${_s.noAnswer}\n'
         'واردة: ${_s.incoming}\n'
-        'فايتة: ${_s.missed}\n'
-        'وقت الكلام: ${duration(_s.talkSeconds)}\n'
+        'فائتة: ${_s.missed}\n'
+        'مدة المكالمات: ${duration(_s.talkSeconds)}\n'
         'حجوزات: $_bookings';
   }
 
   Future<void> _sync() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط للمزامنة مع السيرفر'); return; }
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً للمزامنة مع الخادم'); return; }
     setState(() => _busy = true);
     try {
       if (!_perm) _perm = await DeviceCalls.request();
       final n = await DeviceCalls.sync();
       await DeviceCalls.pushDailyStats();
-      if (mounted) toast(context, n < 0 ? 'محتاجين إذن سجل المكالمات' : 'اتبعت للسيرفر ✓');
+      if (mounted) toast(context, n < 0 ? 'نحتاج إلى إذن سجل المكالمات' : 'تم الإرسال إلى الخادم ✓');
     } catch (e) {
       if (mounted) toast(context, errorText(e));
     }
@@ -78,7 +78,7 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('التقرير اليومي')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        if (!_perm) const Card(child: ListTile(leading: Icon(Icons.phone_locked, color: Pal.warn), title: Text('الأرقام فاضية لأن إذن سجل المكالمات مش مفعّل'))),
+        if (!_perm) const Card(child: ListTile(leading: Icon(Icons.phone_locked, color: Pal.warn), title: Text('الأرقام فارغة لأن إذن سجل المكالمات غير مفعّل'))),
         GridView.count(
           crossAxisCount: 2,
           shrinkWrap: true,
@@ -91,8 +91,8 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
             StatTile('تم الرد', '${_s.answered}'),
             StatTile('لم يرد', '${_s.noAnswer}'),
             StatTile('واردة', '${_s.incoming}'),
-            StatTile('فايتة', '${_s.missed}'),
-            StatTile('وقت الكلام', duration(_s.talkSeconds)),
+            StatTile('فائتة', '${_s.missed}'),
+            StatTile('مدة المكالمات', duration(_s.talkSeconds)),
             StatTile('حجوزات', '$_bookings'),
           ],
         ),
@@ -101,9 +101,9 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
         const SizedBox(height: 12),
         GreenButton('نسخ التقرير', Icons.copy, () => copy(context, _text), color: Pal.primaryFill, fg: Pal.onPrimary),
         const SizedBox(height: 10),
-        OutlinedButton.icon(onPressed: _busy ? null : _sync, icon: const Icon(Icons.sync), label: Text(_busy ? 'بيتبعت…' : 'مزامنة مع السيرفر')),
+        OutlinedButton.icon(onPressed: _busy ? null : _sync, icon: const Icon(Icons.sync), label: Text(_busy ? 'جارٍ الإرسال…' : 'مزامنة مع الخادم')),
         const SizedBox(height: 10),
-        OutlinedButton.icon(onPressed: _changeLine, icon: const Icon(Icons.sim_card_outlined), label: const Text('تغيير خط الشغل')),
+        OutlinedButton.icon(onPressed: _changeLine, icon: const Icon(Icons.sim_card_outlined), label: const Text('تغيير خط العمل')),
       ]),
     );
   }

@@ -60,10 +60,10 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
   }
 
   Future<void> _saveNotes() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
     try {
       await Api.patch('/leads/${widget.leadId}', {'notes': _notes.text});
-      if (mounted) toast(context, 'الملاحظات اتحفظت ✓');
+      if (mounted) toast(context, 'تم حفظ الملاحظات ✓');
     } catch (e) {
       if (mounted) toast(context, errorText(e));
     }
@@ -93,7 +93,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
   }
 
   Future<void> _submit() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط لتسجيل نتيجة'); return; }
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً لتسجيل النتيجة'); return; }
     final l = _lead;
     final outcome = _outcome;
     if (l == null || outcome == null) return;
@@ -103,7 +103,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
       return;
     }
     if (outcome == 'follow_up' && _remindAt == null) {
-      toast(context, 'اختار ميعاد المتابعة');
+      toast(context, 'اختر موعد المتابعة');
       return;
     }
     setState(() => _busy = true);
@@ -117,7 +117,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
     try {
       await _post(body);
       if (!mounted) return;
-      toast(context, 'اتسجلت ✓');
+      toast(context, 'تم التسجيل ✓');
       Navigator.pop(context);
     } on ApiException catch (e) {
       if (e.code == 'NEEDS_REAL_CALL' && mounted) {
@@ -126,7 +126,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
           try {
             await Api.post('/call-results', {...body, 'contactedVia': w.$1, 'contactNote': w.$2});
             if (!mounted) return;
-            toast(context, 'اتسجلت ✓');
+            toast(context, 'تم التسجيل ✓');
             Navigator.pop(context);
             return;
           } catch (e2) {
@@ -168,11 +168,11 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
       context: context,
       builder: (c) => AlertDialog(
         backgroundColor: Pal.high,
-        title: const Text('مفيش مكالمة مسجلة'),
+        title: const Text('لا توجد مكالمة مسجلة'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('لو العميل رد عليك كتابةً على واتساب، اكتب قال إيه.'),
+          const Text('إذا ردّ العميل كتابةً عبر واتساب فاكتب ما قاله.'),
           const SizedBox(height: 10),
-          TextField(controller: note, maxLines: 3, decoration: const InputDecoration(hintText: 'العميل قال…')),
+          TextField(controller: note, maxLines: 3, decoration: const InputDecoration(hintText: 'ما قاله العميل…')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('إلغاء')),
@@ -189,8 +189,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
   }
 
   Future<void> _closeLead() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
-    if (!await confirm(context, 'قفل الليد', 'متأكد إنك عايز تقفله؟', yes: 'اقفل')) return;
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
+    if (!await confirm(context, 'إغلاق الليد', 'هل أنت متأكد من رغبتك في إغلاقه؟', yes: 'إغلاق')) return;
     try {
       await Api.post('/call-results', {'leadId': widget.leadId, 'outcome': 'not_interested', 'notes': _notes.text, ...await _evidence(_lead!)});
       if (mounted) Navigator.pop(context);
@@ -200,7 +200,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
   }
 
   Future<void> _edit() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراك نشط'); return; }
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
     final l = _lead!;
     final name = TextEditingController(text: l.unnamed ? '' : l.name);
     final alt = TextEditingController(text: l.altName ?? '');
@@ -214,9 +214,9 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: name, decoration: const InputDecoration(labelText: 'الاسم')),
             const SizedBox(height: 8),
-            TextField(controller: alt, decoration: const InputDecoration(labelText: 'اسم تاني')),
+            TextField(controller: alt, decoration: const InputDecoration(labelText: 'اسم آخر')),
             const SizedBox(height: 8),
-            TextField(controller: altPhone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'رقم تاني')),
+            TextField(controller: altPhone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'رقم آخر')),
           ]),
         ),
         actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')), TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('حفظ'))],
@@ -251,7 +251,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
                         if (l.altPhone != null) Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Row(children: [
-                            Expanded(child: Text('${l.altName ?? 'رقم تاني'}: ${l.altPhone}', style: const TextStyle(color: Pal.muted))),
+                            Expanded(child: Text('${l.altName ?? 'رقم آخر'}: ${l.altPhone}', style: const TextStyle(color: Pal.muted))),
                             IconButton(onPressed: () => _call(l.altPhone!), icon: const Icon(Icons.call, color: Pal.teal)),
                             IconButton(onPressed: () => openWhatsapp(context, l.altPhone!), icon: const Icon(Icons.chat, color: Pal.whatsapp)),
                           ]),
@@ -266,7 +266,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
                     Expanded(child: GreenButton('واتساب', Icons.chat, () => openWhatsapp(context, l.messagingPhone), color: Pal.whatsapp, fg: Colors.black)),
                   ]),
                   if (_messages.isNotEmpty) ...[
-                    const SectionTitle('رسايل جاهزة'),
+                    const SectionTitle('رسائل جاهزة'),
                     for (final m in _messages)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
@@ -300,14 +300,14 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
                   ),
                   if (_outcome == 'follow_up') ...[
                     const SizedBox(height: 10),
-                    OutlinedButton.icon(onPressed: _pickRemind, icon: const Icon(Icons.event), label: Text(_remindAt == null ? 'اختار ميعاد المتابعة' : prettyDate(_remindAt!))),
+                    OutlinedButton.icon(onPressed: _pickRemind, icon: const Icon(Icons.event), label: Text(_remindAt == null ? 'اختر موعد المتابعة' : prettyDate(_remindAt!))),
                   ],
                   const SizedBox(height: 12),
                   TextField(controller: _notes, maxLines: 3, onEditingComplete: _saveNotes, decoration: const InputDecoration(labelText: 'ملاحظات')),
                   const SizedBox(height: 12),
-                  FilledButton(onPressed: (_busy || _outcome == null) ? null : _submit, child: Text(_busy ? 'بيتسجل…' : (_outcome == 'booked' ? 'سجّل الحجز' : 'تم'))),
+                  FilledButton(onPressed: (_busy || _outcome == null) ? null : _submit, child: Text(_busy ? 'جارٍ التسجيل…' : (_outcome == 'booked' ? 'سجّل الحجز' : 'تم'))),
                   const SizedBox(height: 8),
-                  TextButton(onPressed: _closeLead, child: const Text('قفل الليد', style: TextStyle(color: Pal.error))),
+                  TextButton(onPressed: _closeLead, child: const Text('إغلاق الليد', style: TextStyle(color: Pal.error))),
                   if (_events.isNotEmpty) ...[
                     const SectionTitle('السجل'),
                     for (final e in _events)
