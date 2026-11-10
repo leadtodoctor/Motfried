@@ -110,11 +110,9 @@ class _LoginScreenState extends State<LoginScreen> {
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Container(
-                  width: 68,
-                  height: 68,
-                  decoration: BoxDecoration(color: Pal.card, borderRadius: BorderRadius.circular(18), border: Border.all(color: Pal.border)),
-                  child: const Icon(Icons.call, color: Pal.primary, size: 32),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: Image.asset('assets/logo.png', width: 84, height: 84),
                 ),
                 const SizedBox(height: 16),
                 const Text('متفرّد', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
