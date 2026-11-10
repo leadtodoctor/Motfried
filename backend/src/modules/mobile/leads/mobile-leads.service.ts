@@ -107,8 +107,8 @@ export class MobileLeadsService {
   }
 
   /**
-   * The rep's record: without a query, finished leads older than the working list keeps; with one,
-   * every lead they ever held or called, matched by name (Arabic-folded) or by number digits.
+   * The rep's record of today: every lead they called today, with its status; a query narrows it by name
+   * (Arabic-folded) or by number digits.
    */
   async history(companyId: string, userId: string, params: { q?: unknown; page?: unknown; pageSize?: unknown }) {
     const page = Math.max(1, Math.floor(Number(params.page) || 1));
@@ -120,13 +120,12 @@ export class MobileLeadsService {
       .leftJoinAndSelect('m.user', 'owner')
       .where('l.company_id = :companyId', { companyId });
 
+    // The rep's record is today's calls only (numbers + their status); nothing older stays reachable from the app.
+    const todayStart = cairoDayRange(cairoDay(new Date())).start;
+    qb.andWhere('EXISTS (SELECT 1 FROM call_results cr WHERE cr.lead_id = l.id AND cr.company_id = l.company_id AND cr.user_id = :userId AND cr.created_at >= :todayStart)', { userId, todayStart });
     if (q) {
       const digits = q.replace(/\D/g, '');
       const like = `%${escapeLike(foldText(q))}%`;
-      qb.andWhere(
-        `(l.owner_user_id = :userId OR EXISTS (SELECT 1 FROM call_results cr WHERE cr.lead_id = l.id AND cr.company_id = l.company_id AND cr.user_id = :userId))`,
-        { userId },
-      );
       const nameMatch = `${foldSql('l.name')} LIKE :like ESCAPE '\\\\' OR ${foldSql('l.alt_name')} LIKE :like ESCAPE '\\\\'`;
       if (digits) {
         qb.andWhere(
@@ -137,11 +136,6 @@ export class MobileLeadsService {
       } else {
         qb.andWhere(`(${nameMatch})`, { like });
       }
-    } else {
-      const recentSince = cairoDayRange(addDays(cairoDay(new Date()), -(LEAD_LIST_RECENT_DAYS - 1))).start;
-      qb.andWhere('l.owner_user_id = :userId AND l.claimed_at IS NOT NULL AND l.status IN (:...terminal) AND l.claimed_at < :recentSince', {
-        userId, terminal: TERMINAL_LEAD_STATUSES, recentSince,
-      });
     }
 
     const total = await qb.getCount();

@@ -87,7 +87,7 @@ describe('Mobile lead reads (/api/mobile)', () => {
     // c2: two calls today (quota spent); c6 belongs to rep A2; c4 and c8 were called by rep A1 (c8 is now rep A2's)
     await result('c2', 'repA1', 'no_answer', hours(1.5));
     await result('c2', 'repA1', 'no_answer', hours(1));
-    await result('c4', 'repA1', 'unreachable', days(20));
+    await result('c4', 'repA1', 'unreachable', hours(0.4)); // finished and called today: in today's record, not on the list
     await result('c6', 'repA2', 'no_answer', hours(1));
     await result('c8', 'repA1', 'not_interested', days(30));
     await result('c1', 'repA1', 'follow_up', hours(0.5), 'manual');
@@ -101,7 +101,7 @@ describe('Mobile lead reads (/api/mobile)', () => {
       const res = await get('repA1', '/leads');
       expect(res.status).toBe(200);
       const leads: any[] = res.body.leads;
-      expect(leads.map((l) => l.id).sort()).toEqual([mob.c1, mob.c2, mob.c3].sort());
+      expect(leads.map((l) => l.id).sort()).toEqual([mob.c1, mob.c2].sort());
       const c1 = leads.find((l) => l.id === mob.c1);
       expect(c1).toMatchObject({
         id: mob.c1, name: 'c1', status: 'new', whatsappPhone: '01098765432', whatsappCount: 1, notes: 'ملاحظة',
@@ -125,17 +125,17 @@ describe('Mobile lead reads (/api/mobile)', () => {
       expect(c1.callCount).toBe(0); // a manual outcome is not a call
     });
 
-    it('keeps a finished lead for a week, then moves it to history; unclaimed leads are not listed', async () => {
+    it('keeps no finished lead past the day it was worked; unclaimed leads are not listed', async () => {
       const list = (await get('repA1', '/leads')).body.leads;
-      expect(list.some((l: any) => l.id === mob.c3)).toBe(true); // closed 3 days ago
-      expect(list.some((l: any) => l.id === mob.c4)).toBe(false); // closed 20 days ago
+      expect(list.some((l: any) => l.id === mob.c3)).toBe(false); // closed 3 days ago
+      expect(list.some((l: any) => l.id === mob.c4)).toBe(false); // closed long ago
       expect(list.some((l: any) => l.id === mob.c5)).toBe(false); // assigned but never claimed
     });
 
     it('lists yesterday\'s silent numbers first', async () => {
       // c2 already has its two calls today, so it does not jump the queue; ordering stays newest first
       const order = (await get('repA1', '/leads')).body.leads.map((l: any) => l.id);
-      expect(order).toEqual([mob.c1, mob.c2, mob.c3]);
+      expect(order).toEqual([mob.c1, mob.c2]);
     });
 
     it('a lead of another company is never listed or reachable, whatever id the app sends', async () => {
@@ -178,12 +178,13 @@ describe('Mobile lead reads (/api/mobile)', () => {
   });
 
   describe('GET /leads/history', () => {
-    it('without a query: finished leads older than a week, paged', async () => {
+    it("without a query: only the leads the rep called today, with their status", async () => {
       const res = await get('repA1', '/leads/history');
       expect(res.status).toBe(200);
-      expect(res.body.leads.map((l: any) => l.id)).toEqual([mob.c4]);
-      expect(res.body).toMatchObject({ page: 1, pageSize: 50, total: 1, hasMore: false, q: null });
-      expect(res.body.leads[0]).toMatchObject({ mine: true, ownerName: 'Rep A1' });
+      expect(res.body.leads.map((l: any) => l.id).sort()).toEqual([mob.c1, mob.c2, mob.c4].sort());
+      expect(res.body.leads.map((l: any) => l.id)).not.toContain(mob.c8); // called 30 days ago
+      expect(res.body).toMatchObject({ page: 1, pageSize: 50, total: 3, hasMore: false, q: null });
+      expect(res.body.leads.find((l: any) => l.id === mob.c4)).toMatchObject({ mine: true, ownerName: 'Rep A1', status: 'unreachable' });
     });
 
     it('clamps the page size and treats junk paging as defaults', async () => {
@@ -192,17 +193,17 @@ describe('Mobile lead reads (/api/mobile)', () => {
       expect((await get('repA1', '/leads/history?page=abc&pageSize=xyz')).body).toMatchObject({ page: 1, pageSize: 50 });
     });
 
-    it('with a query: every lead the rep held or called, including a colleague\'s now', async () => {
-      const res = await get('repA1', `/leads/history?q=${encodeURIComponent('Colleague')}`);
-      expect(res.body.leads.map((l: any) => l.id)).toEqual([mob.c8]);
-      expect(res.body.leads[0]).toMatchObject({ mine: false, ownerName: 'Rep A2' }); // rep A1 called it, rep A2 holds it
-      expect(res.body.q).toBe('Colleague');
+    it("with a query: narrows today's calls only; an older call is never found", async () => {
+      const old = await get('repA1', `/leads/history?q=${encodeURIComponent('Colleague')}`);
+      expect(old.body.leads).toEqual([]); // rep A1 called it 30 days ago
+      expect(old.body.q).toBe('Colleague');
+      const today = await get('repA1', `/leads/history?q=${encodeURIComponent('c2')}`);
+      expect(today.body.leads.map((l: any) => l.id)).toEqual([mob.c2]);
     });
 
     it.each([
       ['عبد الله سيد', 'c4'], // typed with a space
       ['عبدالله', 'c4'],
-      ['هبه محمد', 'c5'], // ه for ة
       ['احمد', 'c6'], // plain alef for أ ... but c6 belongs to rep A2 and was never touched by rep A1
     ])('searches Arabic the way people type it: %s', async (q, label) => {
       const res = await get('repA1', `/leads/history?q=${encodeURIComponent(q)}`);

@@ -3,8 +3,8 @@ import { Lead } from '../../../domain/core/lead.entity';
 
 /** Statuses with nothing left for the rep to do: a lead in one of these leaves the working list after a week. */
 export const TERMINAL_LEAD_STATUSES = ['not_interested', 'unreachable', 'examined', 'no_show'];
-/** How long a finished lead stays on the rep's working list before moving to history. */
-export const LEAD_LIST_RECENT_DAYS = 7;
+/** A finished lead leaves the rep's list at the end of the day it was worked: the call center keeps no lead data past the day. */
+export const LEAD_LIST_RECENT_DAYS = 1;
 export const HISTORY_PAGE_SIZE_MAX = 200;
 export const LEAD_GONE_MESSAGE = 'الليد ده مبقاش في قايمتك';
 

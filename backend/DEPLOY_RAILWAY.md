@@ -30,7 +30,6 @@
 | `PUBLIC_BASE_URL` | رابط الواجهة (بيتبني عليه لينك صفحة العيادة) |
 | `API_BASE_URL` | الرابط العام للـ backend (اللينك اللي التليفونات بتحمّل منه التحديث) |
 | `PLATFORM_ADMIN_EMAIL` / `PLATFORM_ADMIN_NAME` / `PLATFORM_ADMIN_PASSWORD` | أول مدير للمنصة (12 حرف على الأقل). امسح الباسورد بعد أول دخول |
-| `GOOGLE_SHEETS_SA_JSON` | مفتاح الـ Service Account في سطر واحد (لكتابة حالة الليد في الشيت) |
 | `RELEASE_DIR` | `/data/releases` (لازم يكون على Volume، شوف تحت) |
 | `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` | اختياري: ملخص الذكاء الاصطناعي في تقرير الدكتور |
 | `INSTAPAY_LINK` | اختياري: رابط الدفع على InstaPay. لما يتحط، صفحة الدفع بتعرض زرار «افتح InstaPay وحوّل» بياخد العميل على الرابط مباشرة |
@@ -51,7 +50,6 @@
 ## الشيتات
 
 - القراءة بتتم من الشيت اللي "أي حد معاه الرابط يشوف".
-- كتابة الحالة في الشيت: اعمل Service Account من Google Cloud، فعّل Sheets API، حط مفتاحه في `GOOGLE_SHEETS_SA_JSON`، وكل شركة تشارك شيتها مع `client_email` بتاعه بصلاحية Editor.
 
 ## تشغيل نسخة واحدة بس
 

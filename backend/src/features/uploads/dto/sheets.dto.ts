@@ -23,12 +23,7 @@ export class CreateSheetDto {
   @IsOptional() @IsInt() @Min(10) @Max(1440)
   intervalMinutes?: number;
 
-  /** The column the system writes each lead's state into. */
-  @IsOptional() @IsString() @MaxLength(100)
-  statusColumn?: string;
 
-  @IsOptional() @IsBoolean()
-  writeBack?: boolean;
 }
 
 export class UpdateSheetDto {
@@ -47,9 +42,5 @@ export class UpdateSheetDto {
   @IsOptional() @IsInt()
   serviceId?: number | null;
 
-  @IsOptional() @IsString() @MaxLength(100)
-  statusColumn?: string;
 
-  @IsOptional() @IsBoolean()
-  writeBack?: boolean;
 }

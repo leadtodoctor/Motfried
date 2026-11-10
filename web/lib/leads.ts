@@ -11,7 +11,7 @@ export type LeadStatus = (typeof LEAD_STATUSES)[number];
 /** The original's STATUS_LABELS; "تم الكشف" follows the company's word for attending. */
 export function statusLabel(s: string, t: Terms): string {
   const labels: Record<string, string> = {
-    new: 'جديد',
+    new: 'لسه ما اتكلّمش',
     no_answer: 'لم يرد',
     very_interested: 'مهتم جداً',
     interested: 'مهتم',

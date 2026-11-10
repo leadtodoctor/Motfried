@@ -11,8 +11,6 @@ import { DoctorSheet } from '../../domain/core/doctor-sheet.entity';
 import { Service } from '../../domain/core/service.entity';
 import { CreateSheetDto, UpdateSheetDto } from './dto/sheets.dto';
 import { SheetSource } from './sheet-source';
-import { SheetWriter } from './sheet-writer';
-import { MARK_DUPLICATE, MARK_INVALID, SheetWriteBackService } from './sheet-writeback.service';
 import { commitLeadBatch, knownPhoneKeys } from './uploads.service';
 
 const POLL_TICK_MS = 60 * 1000;
@@ -22,7 +20,6 @@ const view = (s: DoctorSheet) => ({
   columns: JSON.parse(s.columns_json) as ColumnMap, serviceId: s.service_id === null ? null : Number(s.service_id), intervalMinutes: s.interval_minutes,
   enabled: !!s.enabled, nextPollAt: s.next_poll_at, lastPolledAt: s.last_polled_at, lastStatus: s.last_status, lastMessage: s.last_message,
   lastAdded: s.last_added, totalAdded: s.total_added, createdAt: s.created_at,
-  statusColumn: s.status_column, writeBack: !!s.write_back, writeError: s.write_error, lastWrittenAt: s.last_written_at,
 });
 
 /** Google Sheets that feed a doctor's pool on their own: setup, "check now", and the background poller. */
@@ -35,14 +32,12 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
     private readonly source: SheetSource,
-    private readonly writer: SheetWriter,
-    private readonly writeBack: SheetWriteBackService,
   ) {}
 
   onApplicationBootstrap() {
     // Off under test (the suites poll by hand) and wherever SHEETS_POLLER=off.
     if (process.env.NODE_ENV === 'test' || process.env.SHEETS_POLLER === 'off') return;
-    this.timer = setInterval(() => void this.pollDue().then(() => this.writeBack.syncDue()).catch((e) => this.log.error(e?.message ?? e)), POLL_TICK_MS);
+    this.timer = setInterval(() => void this.pollDue().catch((e) => this.log.error(e?.message ?? e)), POLL_TICK_MS);
     this.timer.unref?.();
   }
   onModuleDestroy() {
@@ -107,12 +102,8 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
       repo.create({
         company_id: companyId, doctor_id: doctorId, campaign_id: await this.autoCampaign(companyId, doctor), label: dto.label, sheet_url: dto.sheetUrl.trim(),
         columns_json: JSON.stringify(map), service_id: dto.serviceId ?? null, interval_minutes: dto.intervalMinutes ?? 30, enabled: true, next_poll_at: new Date(),
-        status_column: dto.statusColumn?.trim() || 'حالة النظام', write_back: false,
       }),
     );
-    if (dto.writeBack) {
-      try { await this.turnOnWriteBack(saved); } catch (e) { await repo.delete({ id: saved.id }); throw e; }
-    }
     const firstPoll = await this.poll(await repo.findOneByOrFail({ id: saved.id }), bytes);
     return { ...view(await repo.findOneByOrFail({ id: saved.id })), firstPoll };
   }
@@ -128,14 +119,6 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
       await this.checkColumns(sheet.company_id, JSON.parse(sheet.columns_json), dto.serviceId);
       sheet.service_id = dto.serviceId;
     }
-    if (dto.statusColumn !== undefined) {
-      sheet.status_column = dto.statusColumn.trim() || 'حالة النظام';
-      // the leads' states were written under the old column; they are written again under the new one
-      await this.ds.query('UPDATE leads SET sheet_synced_status = NULL WHERE company_id = ? AND source_sheet_id = ?', [sheet.company_id, sheet.id]);
-    }
-    if (dto.writeBack === true && !sheet.write_back) await this.turnOnWriteBack(sheet);
-    else if (dto.statusColumn !== undefined && dto.writeBack !== false && sheet.write_back) await this.writeBack.prepare(sheet);
-    if (dto.writeBack === false) sheet.write_back = false;
     if (dto.label !== undefined) sheet.label = dto.label;
     if (dto.intervalMinutes !== undefined) sheet.interval_minutes = dto.intervalMinutes;
     if (dto.enabled !== undefined) {
@@ -147,7 +130,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
 
   async remove(user: TenantPrincipal, id: number) {
     const sheet = await this.sheetFor(user, id);
-    await this.ds.query('UPDATE leads SET source_sheet_id = NULL, source_sheet_row = NULL, sheet_synced_status = NULL WHERE company_id = ? AND source_sheet_id = ?', [sheet.company_id, id]);
+    await this.ds.query('UPDATE leads SET source_sheet_id = NULL, source_sheet_row = NULL WHERE company_id = ? AND source_sheet_id = ?', [sheet.company_id, id]);
     await this.ds.getRepository(DoctorSheet).delete({ company_id: sheet.company_id, id });
     return { ok: true };
   }
@@ -157,17 +140,6 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     const sheet = await this.sheetFor(user, id);
     const result = await this.poll(sheet);
     return { ...result, sheet: view(await this.ds.getRepository(DoctorSheet).findOneByOrFail({ id })) };
-  }
-
-  /** What the sheet screen shows about writing back: whether the platform can, and the address to share the sheet with. */
-  writerInfo() { return { configured: this.writer.configured(), email: this.writer.email() }; }
-
-  private async turnOnWriteBack(sheet: DoctorSheet) {
-    if (!this.writer.configured()) throw new BadRequestException('الكتابة في الشيتات مش متفعّلة على المنصة');
-    await this.writeBack.prepare(sheet);
-    sheet.write_back = true;
-    sheet.write_error = null;
-    if (sheet.id) await this.ds.getRepository(DoctorSheet).update({ id: sheet.id }, { write_back: true, write_error: null });
   }
 
   private mapOf(c: Partial<ColumnMap>): ColumnMap {
@@ -188,14 +160,10 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
       const map = JSON.parse(sheet.columns_json) as ColumnMap;
       const missing = [map.phone].filter((c) => !parsed.headers.includes(c));
       if (missing.length) throw new BadRequestException(`عمود الرقم "${missing[0]}" اختفى من الشيت`);
-      // rows the system already marked (taken, duplicate, wrong number) are never looked at again
-      let rows = parsed.rows;
-      let rowNumbers = parsed.rowNumbers;
-      if (sheet.write_back && parsed.headers.includes(sheet.status_column)) {
-        const open = rows.map((r) => !String(r[sheet.status_column] ?? '').trim());
-        rows = rows.filter((_, i) => open[i]);
-        rowNumbers = rowNumbers.filter((_, i) => open[i]);
-      }
+      // Every row is checked against the database by phone: numbers the company already has (in any status, with any rep)
+      // are never inserted again, so they can never reach the call center twice. Unknown numbers enter as 'new' (not called yet).
+      const rows = parsed.rows;
+      const rowNumbers = parsed.rowNumbers;
       const keys = new Set<string>();
       for (const r of rows) for (const c of [map.phone, map.phoneBackup]) { const p = c ? extractPhone(r[c]) : null; if (p) keys.add(p); }
       const known = await knownPhoneKeys(this.ds.manager, sheet.company_id, [...keys]);
@@ -219,10 +187,6 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
           return r;
         });
         added = res.validCount;
-      }
-      if (sheet.write_back) {
-        await this.writeBack.markRows(sheet, parsed, cleaned.rejected.map((r) => ({ row: r.row, value: r.reason === 'مكرر' ? MARK_DUPLICATE : MARK_INVALID })));
-        await this.writeBack.syncSheet(sheet);
       }
     } catch (e: any) {
       status = 'error';

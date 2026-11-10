@@ -19,12 +19,6 @@ export class DoctorSheetsController {
     return this.service.headers(user, dto.sheetUrl);
   }
 
-  /** Whether the platform can write into sheets, and the address a company shares its sheet with. */
-  @Get('sheets/writer')
-  writer() {
-    return this.service.writerInfo();
-  }
-
   @Get('doctors/:doctorId/sheets')
   list(@Param('doctorId', ParseIntPipe) doctorId: number, @Tenant() user: TenantPrincipal) {
     return this.service.list(user, doctorId);
