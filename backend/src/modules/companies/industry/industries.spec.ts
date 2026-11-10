@@ -10,7 +10,7 @@ describe('industry templates', () => {
   });
 
   it('the clinic template is the original dashboard: its words, all clinic features on', () => {
-    expect(PRESETS.clinic.terms).toMatchObject({ unit: 'دكتور', units: 'الدكاترة', clients: 'العملاء', plan: 'الخطة العلاجية', services: 'الخدمات' });
+    expect(PRESETS.clinic.terms).toMatchObject({ unit: 'دكتور', units: 'الأطباء', clients: 'العملاء', plan: 'الخطة العلاجية', services: 'الخدمات' });
     expect(Object.values(PRESETS.clinic.features).every(Boolean)).toBe(true);
   });
 

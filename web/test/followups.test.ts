@@ -22,7 +22,7 @@ describe('follow-ups board', () => {
   });
 
   it('says what a tab is and what a transfer moves', () => {
-    expect(tabNote('scheduled', [item({ overdue: true }), item({ id: 2 })], CLINIC_TERMS)).toContain('2 متابعة في المدة المختارة — 1 فات ميعادها');
+    expect(tabNote('scheduled', [item({ overdue: true }), item({ id: 2 })], CLINIC_TERMS)).toContain('2 متابعة في المدة المختارة — 1 فات موعدها');
     expect(transferNote('bookings', 'Rep Two', CLINIC_TERMS)).toContain('مكالمة التذكير فقط');
     expect(transferNote('untouched', 'Rep Two', CLINIC_TERMS)).toContain('نفسه سيُنقل إلى Rep Two');
   });

@@ -6790,7 +6790,7 @@ const ICONS = {
 const NAV = [
   { id: "overview", label: "نظرة عامة", group: null, scoped: true },
 
-  { id: "leads", label: "العملاء", group: "الشغل اليومي", scoped: true },
+  { id: "leads", label: "العملاء", group: "العمل اليومي", scoped: true },
   { id: "worksheet", label: "متابعة العملاء", group: null, scoped: true },
   { id: "bookings", label: "الحجوزات والتذكيرات", group: null },
   // The rep's own four tabs, for any rep - next to الحجوزات والتذكيرات, which stays as it
@@ -6804,11 +6804,11 @@ const NAV = [
 
   { id: "reps", label: "السيلز والأداء", group: "الفريق", scoped: true },
   { id: "distribution", label: "التوزيع والربط", group: null },
-  { id: "workload", label: "حمل الشغل والتوزيع اليدوي", group: null },
+  { id: "workload", label: "حمل العمل والتوزيع اليدوي", group: null },
   { id: "attendance", label: "الحضور والغياب", group: null },
 
   { id: "upload", label: "رفع الشيتات", group: "البيانات", roles: ["admin", "super_admin"] },
-  { id: "doctors", label: "الدكاترة والكامبينات", group: null, roles: ["admin", "super_admin"] },
+  { id: "doctors", label: "الأطباء والحملات", group: null, roles: ["admin", "super_admin"] },
   // One clinic's period, on one printable page (owner, 2026-09-24).
   { id: "doctor-report", label: "تقرير الدكتور", group: null },
 

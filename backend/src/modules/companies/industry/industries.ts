@@ -46,8 +46,8 @@ export type Features = Record<FeatureKey, boolean>;
 export const TERM_MAX_LENGTH = 40;
 
 const COMMON = {
-  campaign: 'كامبين',
-  campaigns: 'الكامبينات',
+  campaign: 'حملة',
+  campaigns: 'الحملات',
   client: 'عميل',
   clients: 'العملاء',
   rep: 'سيلز',
@@ -61,7 +61,7 @@ export const PRESETS: Record<Industry, { label: string; terms: Terms; features: 
   clinic: {
     label: 'عيادات ومراكز طبية',
     // The original dashboard's own words, so an existing clinic sees no change.
-    terms: { ...COMMON, unit: 'دكتور', units: 'الدكاترة', service: 'خدمة', services: 'الخدمات', booking: 'حجز', bookings: 'الحجوزات', attended: 'اتكشف', plan: 'الخطة العلاجية' },
+    terms: { ...COMMON, unit: 'دكتور', units: 'الأطباء', service: 'خدمة', services: 'الخدمات', booking: 'حجز', bookings: 'الحجوزات', attended: 'اتكشف', plan: 'الخطة العلاجية' },
     features: { plan_followup: true, unit_report: true, unit_portal: true, public_form: true },
   },
   kitchens: {

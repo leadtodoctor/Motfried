@@ -22,7 +22,7 @@ describe('errorMessage: what a failed request tells the user', () => {
 
   it('falls back by status, never showing raw English', () => {
     expect(errorMessage(0, null)).toBe('لا يوجد اتصال بالخادم، حاول مرة أخرى');
-    expect(errorMessage(401, {})).toMatch(/سجّل دخول/);
+    expect(errorMessage(401, {})).toMatch(/سجّل الدخول/);
     expect(errorMessage(403, { message: 'Forbidden resource' })).toBe('غير مسموح لك بتنفيذ هذا الإجراء');
     expect(errorMessage(400, { message: ['name should not be empty'] })).toBe('هذه البيانات غير صحيحة، راجعها وحاول مرة أخرى');
     expect(errorMessage(500, 'oops')).toBe('حدثت مشكلة، حاول مرة أخرى');
