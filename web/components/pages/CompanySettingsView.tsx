@@ -10,22 +10,22 @@ import { useToasts } from '../ui/useToasts';
 
 /** The words a company can rename, as pairs where the screens use both the singular and the plural. */
 const TERM_ROWS: { label: string; hint?: string; one: TermKey; many?: TermKey }[] = [
-  { label: 'الجهة', hint: 'اللي الليدز والكامبينات تابعة لها: دكتور، فرع، مشروع…', one: 'unit', many: 'units' },
-  { label: 'الكامبين', one: 'campaign', many: 'campaigns' },
+  { label: 'الجهة', hint: 'الذي العملاء المحتملين والحملات تابعة لها: دكتور، فرع، مشروع…', one: 'unit', many: 'units' },
+  { label: 'الحملة', one: 'campaign', many: 'campaigns' },
   { label: 'العميل', one: 'client', many: 'clients' },
-  { label: 'الخدمة', hint: 'اللي الشركة بتقدّمه: خدمة، منتج، وحدة…', one: 'service', many: 'services' },
-  { label: 'الحجز', hint: 'الميعاد اللي العميل بيحضر فيه', one: 'booking', many: 'bookings' },
+  { label: 'الخدمة', hint: 'الذي الشركة تقدّمه: خدمة، منتج، وحدة…', one: 'service', many: 'services' },
+  { label: 'الحجز', hint: 'الميعاد الذي العميل يحضر فيه', one: 'booking', many: 'bookings' },
   { label: 'السيلز', one: 'rep', many: 'reps' },
   { label: 'رئيس الفريق', one: 'team_lead' },
-  { label: 'العميل حضر', hint: 'بتظهر لما العميل يحضر: اتكشف، اتعملت المعاينة…', one: 'attended' },
+  { label: 'العميل حضر', hint: 'تظهر عندما يحضر العميل: كُشف عليه، أُجريت المعاينة…', one: 'attended' },
   { label: 'متابعة ما بعد الحجز', hint: 'في العيادات: الخطة العلاجية', one: 'plan' },
 ];
 
 const FEATURE_ROWS: { key: FeatureKey; label: string; hint: (t: Terms) => string }[] = [
   { key: 'plan_followup', label: 'متابعة ما بعد الحجز', hint: (t) => `صفحة "${t.plan}" في القائمة.` },
   { key: 'unit_report', label: 'التقرير المطبوع', hint: (t) => `صفحة "تقرير ${withAl(t.unit)}" في القائمة.` },
-  { key: 'unit_portal', label: 'صفحة خاصة لكل جهة', hint: (t) => `لينك ${withAl(t.unit)} يشوف منه حجوزاته. (الصفحة لسه بتتبني)` },
-  { key: 'public_form', label: 'فورم التسجيل العام', hint: () => 'صفحة عامة العملاء يسجّلوا منها بياناتهم. (الصفحة لسه بتتبني)' },
+  { key: 'unit_portal', label: 'صفحة خاصة لكل جهة', hint: (t) => `رابط ${withAl(t.unit)} يطّلع منه على حجوزاته. (الصفحة قيد الإنشاء)` },
+  { key: 'public_form', label: 'نموذج التسجيل العام', hint: () => 'صفحة عامة يسجّل العملاء منها بياناتهم. (الصفحة قيد الإنشاء)' },
 ];
 
 const MAX_TERM = 40;
@@ -56,19 +56,19 @@ export function CompanySettingsView({ initial, industries, canWrite }: { initial
     e.preventDefault();
     if (!canWrite || busy) return;
     if (!form.name.trim()) return setError('اسم الشركة مطلوب');
-    if (!logoOk) return setError('رابط اللوجو لازم يبدأ بـ https://');
+    if (!logoOk) return setError('يجب أن يبدأ رابط الشعار بـ https://');
     const body = buildChanges(saved, form, template);
-    if (!Object.keys(body).length) return toast('مفيش تغييرات تتحفظ');
+    if (!Object.keys(body).length) return toast('لا توجد تغييرات للحفظ');
     setBusy(true);
     setError('');
     try {
       const next = await apiRequest<CompanyProfileDetails>('/company-profile', { method: 'PATCH', body });
       setSaved(next);
       setForm(fromProfile(next));
-      toast('اتحفظت إعدادات الشركة', 'good');
+      toast('حُفظت إعدادات الشركة', 'good');
       router.refresh(); // the menu, the name in the sidebar and every page's words follow
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'حصلت مشكلة، جرّب تاني');
+      setError(err instanceof ApiError ? err.message : 'حدثت مشكلة، حاول مرة أخرى');
     } finally {
       setBusy(false);
     }
@@ -76,7 +76,7 @@ export function CompanySettingsView({ initial, industries, canWrite }: { initial
 
   return (
     <form onSubmit={save} noValidate>
-      {!canWrite && <p className="hint">الاشتراك منتهي: تقدر تشوف الإعدادات بس، ومش هتقدر تغيّرها لحد ما الاشتراك يتجدّد.</p>}
+      {!canWrite && <p className="hint">الاشتراك منتهٍ: يمكنك الاطلاع على الإعدادات فقط، ولن تتمكن من تغييرها حتى يتجدد الاشتراك.</p>}
       <fieldset disabled={!canWrite || busy} className="settings-fieldset">
         <section>
           <h3>بيانات الشركة</h3>
@@ -95,7 +95,7 @@ export function CompanySettingsView({ initial, industries, canWrite }: { initial
                 )}
               </div>
               <div className="settings-hint" id="company-logo-hint">
-                {logoOk ? 'رابط https لصورة اللوجو. بيظهر في القائمة مكان العلامة. سيبه فاضي عشان تشيله.' : 'الرابط لازم يبدأ بـ https://'}
+                {logoOk ? 'رابط https لصورة الشعار. يظهر في القائمة بدل العلامة. اتركه فارغًا لإزالته.' : 'يجب أن يبدأ الرابط بـ https://'}
               </div>
             </div>
           </div>
@@ -114,7 +114,7 @@ export function CompanySettingsView({ initial, industries, canWrite }: { initial
                 ))}
               </select>
               <div className="settings-hint" id="company-industry-hint">
-                المجال بيحدد الكلمات والمميزات الافتراضية. الكلمات اللي كتبتها بنفسك تحت بتفضل زي ما هي.
+                المجال يحدد الكلمات والمميزات الافتراضية. الكلمات التي كتبتها بنفسك تحت تبقى كما هي.
               </div>
             </div>
           </div>
@@ -122,7 +122,7 @@ export function CompanySettingsView({ initial, industries, canWrite }: { initial
 
         <section>
           <h3>المصطلحات</h3>
-          <p className="hint">اكتب الكلمة اللي شركتك بتستخدمها. الخانة الفاضية معناها الكلمة الافتراضية للمجال (المكتوبة باهتة).</p>
+          <p className="hint">اكتب الكلمة التي شركتك تستخدمها. الخانة الفاضية معناها الكلمة الافتراضية للمجال (المكتوبة باهتة).</p>
           <div className="card terms-table">
             <div className="term-row head" aria-hidden="true">
               <span>المعنى</span>
@@ -153,7 +153,7 @@ export function CompanySettingsView({ initial, industries, canWrite }: { initial
                 <div>
                   <strong>{f.label}</strong>
                   <span>
-                    {f.hint(preview)} الافتراضي لمجالك: {template.features[f.key] ? 'شغّالة' : 'مقفولة'}.
+                    {f.hint(preview)} الافتراضي لمجالك: {template.features[f.key] ? 'فعّالة' : 'مقفولة'}.
                   </span>
                 </div>
               </label>

@@ -42,13 +42,13 @@ export function PlatformPaymentsView({
     await openDialog({
       title: `قبول دفع ${company(r.company_id)}`,
       sub:
-        `اتأكد إن ${formatMoney(r.expected_amount, r.currency)} وصلت فعلًا على InstaPay برقم العملية ${r.reference}.\n` +
-        `بعد القبول هيتفعّل أو يتمد اشتراك الشركة على ${priceNames[r.plan_price_id] ?? 'الباقة'}، وهيتسجل الدفع.`,
+        `تأكد من أن ${formatMoney(r.expected_amount, r.currency)} وصلت فعلًا على InstaPay برقم العملية ${r.reference}.\n` +
+        `بعد القبول سيُفعَّل اشتراك الشركة أو يُمدَّد على ${priceNames[r.plan_price_id] ?? 'الباقة'}، وسيُسجَّل الدفع.`,
       confirmLabel: 'اقبل وفعّل الاشتراك',
       fields: [{ name: 'note', label: 'ملاحظة (اختياري)', type: 'textarea' }],
       submit: async (v) => {
         await apiRequest(`/billing/manual-requests/${r.id}/approve`, { method: 'POST', body: v.note ? { note: v.note } : {} });
-        toast(`اتقبل الدفع واتفعّل اشتراك ${company(r.company_id)}`, 'good');
+        toast(`قُبل الدفع وفُعِّل اشتراك ${company(r.company_id)}`, 'good');
         await reload();
       },
     });
@@ -57,14 +57,14 @@ export function PlatformPaymentsView({
   async function reject(r: PlatformPaymentRequest) {
     await openDialog({
       title: `رفض دفع ${company(r.company_id)}`,
-      sub: 'السبب هيظهر للشركة في صفحة الاشتراك، فاكتبه بوضوح.',
+      sub: 'السبب سيظهر للشركة في صفحة الاشتراك، فاكتبه بوضوح.',
       confirmLabel: 'ارفض',
       danger: true,
-      fields: [{ name: 'note', label: 'السبب', type: 'textarea', required: true, placeholder: 'مثلًا: رقم العملية مش موجود في التحويلات، ابعت صورة الإيصال على واتساب' }],
-      validate: (v) => (v.note.length > 500 ? 'السبب لازم يكون 500 حرف أو أقل' : null),
+      fields: [{ name: 'note', label: 'السبب', type: 'textarea', required: true, placeholder: 'مثلًا: رقم العملية غير موجود في التحويلات، أرسل صورة الإيصال على واتساب' }],
+      validate: (v) => (v.note.length > 500 ? 'السبب يجب ألا يزيد على 500 حرف' : null),
       submit: async (v) => {
         await apiRequest(`/billing/manual-requests/${r.id}/reject`, { method: 'POST', body: { note: v.note } });
-        toast('اترفض الطلب، والشركة هتشوف السبب', 'good');
+        toast('رُفض الطلب، وسترى الشركة السبب', 'good');
         await reload();
       },
     });
@@ -73,9 +73,9 @@ export function PlatformPaymentsView({
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      toast('اتنسخ', 'good');
+      toast('تم النسخ', 'good');
     } catch {
-      toast('مقدرناش ننسخ، انسخه بإيدك', 'bad');
+      toast('تعذّر النسخ، انسخه يدويًا', 'bad');
     }
   }
 
@@ -99,7 +99,7 @@ export function PlatformPaymentsView({
       {tab === 'pending' &&
         (pending.length === 0 ? (
           <div className="empty">
-            <strong>مفيش طلبات مستنية</strong>كل طلبات الدفع اتراجعت.
+            <strong>لا يوجد طلبات مستنية</strong>كل طلبات الدفع رُوجعت.
           </div>
         ) : (
           <div className="review-grid">
@@ -138,7 +138,7 @@ export function PlatformPaymentsView({
                       <dd>{r.note}</dd>
                     </>
                   )}
-                  <dt>اتبعت</dt>
+                  <dt>أُرسل</dt>
                   <dd>{formatDate(r.created_at)}</dd>
                 </dl>
                 <div className="review-actions">
@@ -159,7 +159,7 @@ export function PlatformPaymentsView({
           <table>
             <thead>
               <tr>
-                <th>اتبعت</th>
+                <th>أُرسل</th>
                 <th>الشركة</th>
                 <th>المبلغ</th>
                 <th>رقم العملية</th>
@@ -171,7 +171,7 @@ export function PlatformPaymentsView({
               {requests.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="empty-row">
-                    مفيش طلبات دفع لسه
+                    لا يوجد طلبات دفع بعد
                   </td>
                 </tr>
               ) : (
@@ -214,7 +214,7 @@ export function PlatformPaymentsView({
               {payments.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="empty-row">
-                    مفيش مدفوعات متسجلة لسه
+                    لا يوجد مدفوعات مسجّلة بعد
                   </td>
                 </tr>
               ) : (

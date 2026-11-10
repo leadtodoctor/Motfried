@@ -69,11 +69,11 @@ export function AccountsView({
     try {
       await run();
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
     }
   }
 
-  const passwordCheck = (v: DialogValues) => (v.password.length < MIN_PASSWORD ? `كلمة المرور لازم تكون ${MIN_PASSWORD} حروف أو أكتر` : null);
+  const passwordCheck = (v: DialogValues) => (v.password.length < MIN_PASSWORD ? `كلمة المرور يجب أن تتكون من ${MIN_PASSWORD} أحرف على الأقل` : null);
 
   /** Both forms create the account and its membership in one request (POST /api/users). */
   const create = (v: DialogValues, role: string) =>
@@ -85,14 +85,14 @@ export function AccountsView({
       confirmLabel: 'إنشاء',
       fields: [
         { name: 'name', label: 'الاسم', required: true },
-        { name: 'phone', label: 'رقم التليفون', type: 'tel', required: true, placeholder: '01xxxxxxxxx' },
-        { name: 'email', label: 'الإيميل', type: 'email', required: true, autoComplete: 'off' },
+        { name: 'phone', label: 'رقم الهاتف', type: 'tel', required: true, placeholder: '01xxxxxxxxx' },
+        { name: 'email', label: 'البريد الإلكتروني', type: 'email', required: true, autoComplete: 'off' },
         { name: 'password', label: 'كلمة المرور', type: 'password', required: true, autoComplete: 'new-password' },
       ],
       validate: passwordCheck,
       submit: async (v) => {
         await create(v, 'sales');
-        toast(`اتضاف ${v.name}`, 'good');
+        toast(`أُضيف ${v.name}`, 'good');
         await reload();
       },
     });
@@ -115,30 +115,30 @@ export function AccountsView({
             { value: 'admin', label: 'أدمن' },
           ],
         },
-        { name: 'phone', label: 'رقم التليفون', type: 'tel', required: true, placeholder: '01xxxxxxxxx' },
-        { name: 'email', label: 'الإيميل', type: 'email', required: true, autoComplete: 'off' },
+        { name: 'phone', label: 'رقم الهاتف', type: 'tel', required: true, placeholder: '01xxxxxxxxx' },
+        { name: 'email', label: 'البريد الإلكتروني', type: 'email', required: true, autoComplete: 'off' },
         { name: 'password', label: 'كلمة المرور', type: 'password', required: true, autoComplete: 'new-password' },
       ],
       validate: passwordCheck,
       submit: async (v) => {
         await create(v, v.role);
-        toast(`اتعمل حساب ${v.name} بصلاحية ${roleLabel(v.role)}`, 'good');
+        toast(`أُنشئ حساب ${v.name} بصلاحية ${roleLabel(v.role)}`, 'good');
         await reload();
       },
     });
   }
 
-  /** The original's "مسح": the account stops and cannot sign in, and stays listed so it can come back. */
+  /** The original's "حذف": the account stops and cannot sign in, and stays listed so it can come back. */
   async function deactivate(m: Membership) {
     const name = m.user!.name;
     const ok = await confirmDialog(`حذف ${name} (${roleLabel(m.role)})`, {
-      sub: 'الحساب بيتوقف ومبيقدرش يدخل، وبيفضل ظاهر هنا عشان تقدر تفعّله تاني لو لزم.',
-      confirmLabel: 'امسح',
+      sub: 'يُوقَف الحساب ولا يستطيع صاحبه الدخول، ويبقى ظاهرًا هنا لتتمكّن من إعادة تفعيله عند الحاجة.',
+      confirmLabel: 'احذف',
     });
     if (!ok) return;
     await attempt(async () => {
       await apiRequest(`/users/${m.user_id}/status`, { method: 'PATCH', body: { status: 'inactive' } });
-      toast(`اتمسح ${name}.`, 'good');
+      toast(`حُذف ${name}.`, 'good');
       await reload();
     });
   }
@@ -153,13 +153,13 @@ export function AccountsView({
     ];
     await openDialog({
       title: `دور ${m.user!.name}`,
-      sub: 'الدور بيحدد الموظف يقدر يعمل إيه. التغيير بيتطبق من أول طلب جاي ليه.',
+      sub: 'الدور يحدد ما يستطيع الموظف فعله. يُطبَّق التغيير منذ أول طلب يرسله بعد ذلك.',
       confirmLabel: 'حفظ',
       fields: [{ name: 'role', label: 'الدور', type: 'select', value: m.role, options }],
       submit: async (v) => {
         if (v.role === m.role) return;
         await apiRequest(`/company-memberships/${m.id}`, { method: 'PATCH', body: { role: v.role } });
-        toast(`${m.user!.name} بقى ${roleLabel(v.role)}`, 'good');
+        toast(`${m.user!.name} أصبح ${roleLabel(v.role)}`, 'good');
         await reload();
       },
     });
@@ -167,15 +167,15 @@ export function AccountsView({
 
   async function reactivate(m: Membership) {
     const name = m.user!.name;
-    const ok = await confirmDialog(`تفعيل ${name} تاني`, {
-      sub: 'الحساب هيرجع يقدر يدخل بنفس كلمة السر القديمة. غيّرها بعدها لو كانت اتوزعت.',
+    const ok = await confirmDialog(`تفعيل ${name} مجددًا`, {
+      sub: 'سيتمكّن الحساب من الدخول مجددًا بكلمة السر القديمة نفسها. غيّرها بعد ذلك إذا كانت قد وُزِّعت.',
       confirmLabel: 'فعّل',
       danger: false,
     });
     if (!ok) return;
     await attempt(async () => {
       await apiRequest(`/users/${m.user_id}/status`, { method: 'PATCH', body: { status: 'active' } });
-      toast(`اتفعّل ${name} تاني`, 'good');
+      toast(`فُعِّل ${name} مجددًا`, 'good');
       await reload();
     });
   }
@@ -196,7 +196,7 @@ export function AccountsView({
             <thead>
               <tr>
                 <th>الاسم</th>
-                <th>التليفون</th>
+                <th>الهاتف</th>
                 <th>المجموعة</th>
               </tr>
             </thead>
@@ -204,7 +204,7 @@ export function AccountsView({
               {reps.length === 0 ? (
                 <tr>
                   <td colSpan={3} className="empty-row">
-                    مفيش حسابات {withoutAl(terms.reps)} لسه
+                    لا يوجد حسابات {withoutAl(terms.reps)} بعد
                   </td>
                 </tr>
               ) : (
@@ -229,7 +229,7 @@ export function AccountsView({
               <button type="button" className="primary" id="add-user-btn" onClick={addUser}>
                 + حساب جديد
               </button>
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>سوبر أدمن بس هو اللي يقدر يضيف أو يمسح حسابات</span>
+              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>المشرف العام وحده يستطيع إضافة الحسابات أو حذفها</span>
             </div>
           )}
           <div className="table-wrap">
@@ -237,7 +237,7 @@ export function AccountsView({
               <thead>
                 <tr>
                   <th>الاسم</th>
-                  <th>التليفون</th>
+                  <th>الهاتف</th>
                   <th>الصلاحية</th>
                   <th>المجموعة</th>
                   <th></th>
@@ -261,7 +261,7 @@ export function AccountsView({
                         {m.unrestricted && (
                           <>
                             {' '}
-                            <span className="badge" style={UNRESTRICTED_BADGE} title="بيسحب ليدز في أي وقت ومن غير قيود الفريق">
+                            <span className="badge" style={UNRESTRICTED_BADGE} title="يسحب العملاء المحتملين في أي وقت ودون قيود الفريق">
                               بدون قيود
                             </span>
                           </>
@@ -274,7 +274,7 @@ export function AccountsView({
                         {canWrite &&
                           (!active ? (
                             <button type="button" onClick={() => reactivate(m)}>
-                              تفعيل تاني
+                              إعادة التفعيل
                             </button>
                           ) : (
                             m.user_id !== currentUserId && (
@@ -285,7 +285,7 @@ export function AccountsView({
                                   </button>
                                 )}
                                 <button type="button" style={{ color: 'var(--critical)' }} onClick={() => deactivate(m)}>
-                                  مسح
+                                  حذف
                                 </button>
                               </span>
                             )

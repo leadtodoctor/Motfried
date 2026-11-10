@@ -10,7 +10,7 @@ import { useToasts } from '../ui/useToasts';
 /** The limits a plan can set, as the billing page names them; empty means no limit. */
 const LIMIT_FIELDS: { key: string; label: string }[] = [
   { key: 'max_users', label: 'أقصى عدد مستخدمين' },
-  { key: 'max_lead_sources', label: 'أقصى عدد مصادر ليدز' },
+  { key: 'max_lead_sources', label: 'أقصى عدد مصادر عملاء محتملين' },
   { key: 'max_calls_per_month', label: 'مكالمات في الشهر' },
   { key: 'max_contacts_per_month', label: 'عملاء جداد في الشهر' },
 ];
@@ -32,17 +32,17 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
     try {
       await run();
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
     }
   }
 
   const planFields = (p?: Plan): DialogField[] => [
     { name: 'name', label: 'اسم الباقة', required: true, value: p?.name },
     { name: 'description', label: 'وصف قصير (اختياري)', type: 'textarea', value: p?.description ?? '' },
-    ...LIMIT_FIELDS.map((f) => ({ name: f.key, label: `${f.label} (فاضي = من غير حد)`, value: p?.features?.[f.key] != null ? String(p.features[f.key]) : '' })),
+    ...LIMIT_FIELDS.map((f) => ({ name: f.key, label: `${f.label} (فارغ = دون حد)`, value: p?.features?.[f.key] != null ? String(p.features[f.key]) : '' })),
   ];
 
-  const checkLimits = (v: DialogValues) => (LIMIT_FIELDS.some((f) => !digits.test(v[f.key])) ? 'الحدود لازم تكون أرقام بس' : null);
+  const checkLimits = (v: DialogValues) => (LIMIT_FIELDS.some((f) => !digits.test(v[f.key])) ? 'الحدود يجب أن تكون أرقامًا فقط' : null);
 
   /** Known limits from the form; any other feature keys the plan already had are kept as they are. */
   const featuresFrom = (v: DialogValues, previous: Record<string, unknown> | null = null) => {
@@ -57,7 +57,7 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
   async function addPlan() {
     await openDialog({
       title: 'باقة جديدة',
-      sub: 'بعد ما تعملها ضيف لها سعر شهري أو سنوي عشان الشركات تقدر تشترك فيها.',
+      sub: 'بعد إنشائها أضف لها سعرًا شهريًا أو سنويًا لتتمكن الشركات من الاشتراك فيها.',
       confirmLabel: 'إنشاء',
       fields: planFields(),
       validate: checkLimits,
@@ -66,7 +66,7 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
           method: 'POST',
           body: { name: v.name, slug: slugFor(v.name, plans.map((p) => (p as Plan & { slug?: string }).slug ?? '')), description: v.description || undefined, features: featuresFrom(v), is_active: true },
         });
-        toast(`اتعملت باقة ${v.name}`, 'good');
+        toast(`أُنشئت باقة ${v.name}`, 'good');
         await reload();
       },
     });
@@ -80,7 +80,7 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
       validate: checkLimits,
       submit: async (v) => {
         await apiRequest(`/plans/${p.id}`, { method: 'PATCH', body: { name: v.name, description: v.description, features: featuresFrom(v, p.features) } });
-        toast('اتحفظت الباقة', 'good');
+        toast('حُفظت الباقة', 'good');
         await reload();
       },
     });
@@ -89,14 +89,14 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
   async function togglePlan(p: Plan) {
     const off = p.is_active;
     const ok = await confirmDialog(off ? `إيقاف ${p.name}` : `تفعيل ${p.name}`, {
-      sub: off ? 'الباقة هتختفي من صفحة الاشتراك للشركات الجديدة. الشركات المشتركة فيها بتفضل زي ما هي.' : 'الباقة هترجع تظهر للشركات في صفحة الاشتراك.',
+      sub: off ? 'الباقة ستختفي من صفحة الاشتراك للشركات الجديدة. الشركات المشتركة فيها تبقى كما هي.' : 'الباقة ستعود تظهر للشركات في صفحة الاشتراك.',
       confirmLabel: off ? 'أوقف' : 'فعّل',
       danger: off,
     });
     if (!ok) return;
     await attempt(async () => {
       await apiRequest(`/plans/${p.id}`, { method: 'PATCH', body: { is_active: !off } });
-      toast(off ? `اتوقفت ${p.name}` : `اتفعّلت ${p.name}`, 'good');
+      toast(off ? `أُوقفت ${p.name}` : `فُعِّلت ${p.name}`, 'good');
       await reload();
     });
   }
@@ -113,7 +113,7 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
       validate: (v) => (!/^\d+(\.\d{1,2})?$/.test(v.amount) || Number(v.amount) <= 0 ? 'اكتب المبلغ رقم أكبر من صفر' : null),
       submit: async (v) => {
         await apiRequest('/plan-prices', { method: 'POST', body: { plan_id: p.id, amount: Number(v.amount), currency: v.currency, interval: v.interval, is_active: true } });
-        toast('اتضاف السعر', 'good');
+        toast('أُضيف السعر', 'good');
         await reload();
       },
     });
@@ -122,13 +122,13 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
   async function editPrice(p: Plan, price: PlanPrice) {
     await openDialog({
       title: `تعديل سعر ${p.name}`,
-      sub: 'السعر الجديد هيتطبق على أي دفع جاي للسعر ده، حتى للشركات المشتركة فيه دلوقتي. لو عايز السعر الجديد للجداد بس: أوقف السعر ده وضيف سعر جديد.',
+      sub: 'السعر الجديد سيُطبَّق على أي دفع جاي للسعر هذا، حتى للشركات المشتركة فيه الآن. إذا أردت السعر الجديد للجداد فقط: أوقف هذا السعر وأضف سعر جديد.',
       confirmLabel: 'حفظ',
       fields: [{ name: 'amount', label: `المبلغ (${INTERVAL[price.interval]?.every ?? price.interval})`, required: true, value: String(Number(price.amount)) }],
       validate: (v) => (!/^\d+(\.\d{1,2})?$/.test(v.amount) || Number(v.amount) <= 0 ? 'اكتب المبلغ رقم أكبر من صفر' : null),
       submit: async (v) => {
         await apiRequest(`/plan-prices/${price.id}`, { method: 'PATCH', body: { amount: Number(v.amount) } });
-        toast('اتحفظ السعر', 'good');
+        toast('حُفظ السعر', 'good');
         await reload();
       },
     });
@@ -137,7 +137,7 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
   async function togglePrice(price: PlanPrice) {
     await attempt(async () => {
       await apiRequest(`/plan-prices/${price.id}`, { method: 'PATCH', body: { is_active: !price.is_active } });
-      toast(price.is_active ? 'اتوقف السعر' : 'اتفعّل السعر', 'good');
+      toast(price.is_active ? 'أُوقف السعر' : 'فُعِّل السعر', 'good');
       await reload();
     });
   }
@@ -150,11 +150,11 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
           + باقة جديدة
         </button>
       </div>
-      <p className="hint">الباقات الشغالة بس هي اللي بتظهر للشركات في صفحة الاشتراك. الإيقاف بدل المسح، عشان الشركات المشتركة فيها ماتتأثرش.</p>
+      <p className="hint">الباقات الفعّالة فقط هي التي تظهر للشركات في صفحة الاشتراك. نستخدم الإيقاف بدل الحذف حتى لا تتأثر الشركات المشتركة فيها.</p>
 
       {plans.length === 0 ? (
         <div className="empty">
-          <strong>مفيش باقات لسه</strong>اعمل أول باقة عشان الشركات تقدر تشترك.
+          <strong>لا يوجد باقات بعد</strong>أنشئ أول باقة لتتمكن الشركات من الاشتراك.
         </div>
       ) : (
         <div className="plan-grid">
@@ -172,10 +172,10 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
                   ))}
                 </ul>
               ) : (
-                <p className="billing-muted">من غير حدود</p>
+                <p className="billing-muted">دون حدود</p>
               )}
               <div className="plan-prices">
-                {p.plan_prices.length === 0 && <p className="billing-muted">مالهاش سعر لسه: مش هتظهر للشركات.</p>}
+                {p.plan_prices.length === 0 && <p className="billing-muted">ليس لها سعر بعد: لن تظهر للشركات.</p>}
                 {p.plan_prices.map((price) => (
                   <div key={price.id} className={`plan-price${price.is_active ? '' : ' price-off'}`}>
                     <div>

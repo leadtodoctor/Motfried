@@ -19,12 +19,12 @@ export default async function OverduePage() {
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card" style={{ padding: 16, borderColor: items.length ? 'var(--critical)' : undefined }}>
         <h3 style={{ margin: 0 }}>{items.length} متابعة متأخرة</h3>
-        <p className="hint" style={{ margin: '4px 0 0' }}>{items.length ? `${can.terms.clients} مستنيين اتصال دلوقتي.` : 'كل المتابعات في ميعادها.'}</p>
+        <p className="hint" style={{ margin: '4px 0 0' }}>{items.length ? `${can.terms.clients} بانتظار الاتصال الآن.` : 'جميع المتابعات في موعدها.'}</p>
       </div>
       {items.length > 0 && (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>الميعاد</th><th>{can.terms.client}</th><th>الموبايل</th><th>السبب</th><th>الموظف</th><th /></tr></thead>
+            <thead><tr><th>الميعاد</th><th>{can.terms.client}</th><th>الجوال</th><th>السبب</th><th>الموظف</th><th /></tr></thead>
             <tbody>
               {items.map((i) => {
                 const w = splitWall(i.at);

@@ -27,8 +27,8 @@ export const OWNER_KEY = 'owner';
 
 /** Group titles, in the order the editor shows them. */
 export const GROUPS: { key: string; label: string }[] = [
-  { key: 'leads', label: 'الشغل والعملاء' },
-  { key: 'reports', label: 'الداشبورد والتقارير' },
+  { key: 'leads', label: 'العمل والعملاء' },
+  { key: 'reports', label: 'لوحة المتابعة والتقارير' },
   { key: 'accounts', label: 'الحسابات والفرق' },
   { key: 'settings', label: 'الإعدادات' },
   { key: 'finance', label: 'المالية' },
@@ -39,7 +39,7 @@ export const GROUPS: { key: string; label: string }[] = [
 /** Every permission in plain Arabic; a few use the company's own words. */
 export function permissionLabel(key: string, t: Terms): string {
   const labels: Record<string, string> = {
-    'leads.work': `شغل ${t.reps}: سحب ${t.clients} وتسجيل نتايج المكالمات و${t.bookings} والمتابعات`,
+    'leads.work': `عمل ${t.reps}: سحب ${t.clients} وتسجيل نتائج المكالمات و${t.bookings} والمتابعات`,
     'leads.manage': `إضافة ${t.clients} وتعديلهم ومسحهم، ونقل ${t.bookings}، وإرجاع ${t.clients} للمخزون`,
     'uploads.manage': 'رفع شيتات Excel وربط Google Sheets',
     'doctors.manage': `إدارة ${t.units} و${t.campaigns} وربط ${t.reps} بيهم`,
@@ -51,9 +51,9 @@ export function permissionLabel(key: string, t: Terms): string {
     'accounts.manage': `إنشاء وتعديل حسابات ${t.reps}`,
     'accounts.admin': 'إنشاء أدمن ورؤساء فرق، وإيقاف أي حساب',
     'accounts.unrestrict': 'تشغيل وقفل "بدون قيود" لأي حساب',
-    'scope.all_teams': 'الشغل على كل الفرق مش فريقه بس',
+    'scope.all_teams': 'العمل على كل الفرق غير فريقه فقط',
     'settings.manage': 'تغيير إعدادات الشركة والفرق',
-    'templates.manage': 'تعديل نصوص الرسايل',
+    'templates.manage': 'تعديل نصوص الرسائل',
     'services.manage': `إدارة ${t.services}`,
     'roles.view': 'مشاهدة الأدوار وصلاحياتها',
     'roles.manage': 'إنشاء أدوار وتغيير صلاحياتها',
@@ -73,10 +73,10 @@ export function roleName(role: Pick<RoleView, 'key' | 'name' | 'is_system'>, t: 
 
 export function roleHint(key: string, t: Terms): string | null {
   const hints: Record<string, string> = {
-    owner: 'كل الصلاحيات دايمًا، ومينفعش تتغيّر.',
-    admin: 'كل الشغل اليومي على كل الفرق، من غير الأدوار والاشتراك.',
-    team_lead: `الداشبورد و${t.clients} لفريقه بس.`,
-    sales: `بيشتغل من تطبيق الموبايل على ${t.clients}.`,
+    owner: 'جميع الصلاحيات دائمًا ولا يمكن تغييرها.',
+    admin: 'كل العمل اليومي على كل الفرق، دون الأدوار والاشتراك.',
+    team_lead: `لوحة المتابعة و${t.clients} لفريقه فقط.`,
+    sales: `يعمل من تطبيق الجوال على ${t.clients}.`,
   };
   return hints[key] ?? null;
 }
@@ -85,7 +85,7 @@ export function roleHint(key: string, t: Terms): string | null {
 export function groupPermissions(catalogue: PermissionDef[]): { key: string; label: string; items: PermissionDef[] }[] {
   const known = GROUPS.map((g) => ({ ...g, items: catalogue.filter((p) => p.group === g.key) }));
   const rest = catalogue.filter((p) => !GROUPS.some((g) => g.key === p.group));
-  return [...known, ...(rest.length ? [{ key: 'other', label: 'تانية', items: rest }] : [])].filter((g) => g.items.length);
+  return [...known, ...(rest.length ? [{ key: 'other', label: 'أخرى', items: rest }] : [])].filter((g) => g.items.length);
 }
 
 /**

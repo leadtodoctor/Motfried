@@ -34,7 +34,7 @@ describe('navigation', () => {
   });
 
   it('shows the same group titles in the same order', () => {
-    expect(groupedNav(NAV).map((g) => g.title)).toEqual([null, 'الشغل اليومي', 'الفريق', 'البيانات', 'المالية', 'الإعدادات']);
+    expect(groupedNav(NAV).map((g) => g.title)).toEqual([null, 'العمل اليومي', 'الفريق', 'البيانات', 'المالية', 'الإعدادات']);
   });
 
   it('uses the original\'s icons, path for path', () => {

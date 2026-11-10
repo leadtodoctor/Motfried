@@ -25,33 +25,33 @@ const CODE_MESSAGES: Record<string, string> = {
   SUBSCRIPTION_EXPIRED: 'الاشتراك منتهي: التعديل مقفول لحد ما الاشتراك يتجدّد',
   COMPANY_SUSPENDED: 'حساب الشركة موقوف، كلّم الدعم',
   LIMIT_EXCEEDED: 'وصلت للحد المسموح في باقتك',
-  PASSWORD_CHANGE_REQUIRED: 'لازم تغيّر كلمة السر الأول',
+  PASSWORD_CHANGE_REQUIRED: 'يجب أن تغيّر كلمة السر أولًا',
 };
 
 /** The few English messages the API still sends for things a dashboard user can cause. */
 const ENGLISH_MESSAGES: [RegExp, string][] = [
-  [/email already exists/i, 'الإيميل ده متسجّل لحساب تاني'],
-  [/phone number is already used/i, 'رقم التليفون ده مستخدم لحساب تاني'],
-  [/not allowed|forbidden|cannot/i, 'مش مسموح لك تعمل ده'],
-  [/password must be longer|password.*(short|least)/i, 'كلمة السر لازم تكون 8 حروف أو أكتر'],
-  [/email must be an email/i, 'الإيميل مش مكتوب صح'],
-  [/not found/i, 'العنصر ده مش موجود، يمكن اتمسح'],
+  [/email already exists/i, 'هذا البريد الإلكتروني مسجّل لحساب آخر'],
+  [/phone number is already used/i, 'رقم الهاتف هذا مستخدم لحساب آخر'],
+  [/not allowed|forbidden|cannot/i, 'غير مسموح لك بتنفيذ هذا الإجراء'],
+  [/password must be longer|password.*(short|least)/i, 'كلمة السر يجب أن تتكون من 8 أحرف على الأقل'],
+  [/email must be an email/i, 'البريد الإلكتروني غير صحيح'],
+  [/not found/i, 'هذا العنصر غير موجود، يمكن حُذف'],
 ];
 
 /** The sentence shown for a failed request. Arabic text from the API is the original's wording and is kept. */
 export function errorMessage(status: number, body: unknown): string {
-  if (status === 0) return 'مفيش اتصال بالسيرفر، جرّب تاني';
+  if (status === 0) return 'لا يوجد اتصال بالخادم، حاول مرة أخرى';
   const b = isObject(body) ? body : {};
   if (typeof b.code === 'string' && CODE_MESSAGES[b.code]) return CODE_MESSAGES[b.code];
   const raw: unknown = Array.isArray(b.message) ? b.message.join('، ') : b.message;
   if (typeof raw === 'string' && ARABIC.test(raw)) return raw;
-  if (status === 401) return 'الجلسة انتهت، سجّل دخول تاني';
-  if (status === 429) return 'محاولات كتير، استنى دقيقة وجرّب تاني';
+  if (status === 401) return 'الجلسة انتهت، سجّل الدخول مجددًا';
+  if (status === 429) return 'محاولات كثير، انتظر دقيقة وحاول مرة أخرى';
   if (typeof raw === 'string') for (const [re, msg] of ENGLISH_MESSAGES) if (re.test(raw)) return msg;
-  if (status === 403) return 'مش مسموح لك تعمل ده';
-  if (status === 404) return 'العنصر ده مش موجود، يمكن اتمسح';
-  if (status === 400) return 'البيانات دي مش مظبوطة، راجعها وجرّب تاني';
-  return 'حصلت مشكلة، جرّب تاني';
+  if (status === 403) return 'غير مسموح لك بتنفيذ هذا الإجراء';
+  if (status === 404) return 'هذا العنصر غير موجود، يمكن حُذف';
+  if (status === 400) return 'هذه البيانات غير صحيحة، راجعها وحاول مرة أخرى';
+  return 'حدثت مشكلة، حاول مرة أخرى';
 }
 
 /** One request to the API. Resolves to the parsed body; rejects with ApiError. */

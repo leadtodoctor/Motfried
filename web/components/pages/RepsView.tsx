@@ -10,7 +10,7 @@ interface RepBadge { id: string; name: string; teamId: number | null; badge: Bad
 const STATUS: Record<string, [string, string]> = {
   good: ['حقق الهدف', 'var(--good)'],
   bad: ['مقصّر', 'var(--critical)'],
-  pending: ['لسه في وقته', 'var(--warning)'],
+  pending: ['لم يحن موعده بعد', 'var(--warning)'],
   exempt: ['معفى', 'var(--text-muted)'],
 };
 const pct = (v: number, t: number | null) => (t ? Math.min(100, Math.round((v / t) * 100)) : null);
@@ -38,7 +38,7 @@ export function RepsView() {
   const load = useCallback(async () => {
     setError(null);
     try { setReps((await apiRequest<{ date: string; reps: RepBadge[] }>(`/performance/badges?date=${date}`)).reps); }
-    catch (e) { setReps(null); setError(e instanceof Error ? e.message : 'حصل خطأ'); }
+    catch (e) { setReps(null); setError(e instanceof Error ? e.message : 'حدث خطأ'); }
   }, [date]);
   useEffect(() => { load(); }, [load]);
 
@@ -61,7 +61,7 @@ export function RepsView() {
           <table>
             <thead><tr><th>الموظف</th><th>الحالة</th><th>المكالمات</th><th>الدقائق</th><th>السبب</th></tr></thead>
             <tbody>
-              {reps.length === 0 && <tr><td colSpan={5} className="hint">مفيش موظفين.</td></tr>}
+              {reps.length === 0 && <tr><td colSpan={5} className="hint">لا يوجد موظفين.</td></tr>}
               {reps.map((r) => (
                 <tr key={r.id}>
                   <td>{r.name}</td>

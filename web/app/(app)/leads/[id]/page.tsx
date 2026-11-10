@@ -27,7 +27,7 @@ function describe(e: ActivityEvent, bookingWord: string): string {
   switch (e.kind) {
     case 'created': return `اتسجّل${e.source ? ` (${SOURCE_LABEL[e.source] ?? e.source})` : ''}`;
     case 'call_result': return `نتيجة مكالمة: ${e.outcome ?? ''}`;
-    case 'handover': return `اتحوّل${e.from ? ` من ${e.from}` : ''}${e.to ? ` إلى ${e.to}` : ''}${e.reason ? ` — ${e.reason}` : ''}`;
+    case 'handover': return `حُوِّل${e.from ? ` من ${e.from}` : ''}${e.to ? ` إلى ${e.to}` : ''}${e.reason ? ` — ${e.reason}` : ''}`;
     case 'reminder': return `متابعة لاحقة${e.remind_at ? ` ${formatDate(e.remind_at)}` : ''}${e.reason ? ` — ${e.reason}` : ''}`;
     case 'booking': return `${bookingWord}${e.scheduled_for ? ` ${formatDate(e.scheduled_for)}` : ''}`;
     case 'plan_followup': return `متابعة الخطة: ${e.label ?? e.outcome ?? ''}${e.note ? ` — ${e.note}` : ''}`;
@@ -69,8 +69,8 @@ export default async function LeadProfilePage({ params }: { params: { id: string
         <section className="card" style={{ padding: 16 }}>
           <h3>البيانات</h3>
           <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 16px', margin: 0 }}>
-            <dt className="hint">الموبايل</dt><dd dir="ltr" style={{ margin: 0, textAlign: 'end' }}>{l.phone}</dd>
-            {l.alt_phone && (<><dt className="hint">{l.alt_name || 'رقم تاني'}</dt><dd dir="ltr" style={{ margin: 0, textAlign: 'end' }}>{l.alt_phone}</dd></>)}
+            <dt className="hint">الجوال</dt><dd dir="ltr" style={{ margin: 0, textAlign: 'end' }}>{l.phone}</dd>
+            {l.alt_phone && (<><dt className="hint">{l.alt_name || 'رقم آخر'}</dt><dd dir="ltr" style={{ margin: 0, textAlign: 'end' }}>{l.alt_phone}</dd></>)}
             <dt className="hint">{terms.unit}</dt><dd style={{ margin: 0 }}>{l.doctor_name}</dd>
             <dt className="hint">الحملة</dt><dd style={{ margin: 0 }}>{l.campaign_name}</dd>
             <dt className="hint">المسؤول</dt><dd style={{ margin: 0 }}>{l.owner_name || 'غير موزّع'}</dd>
@@ -84,7 +84,7 @@ export default async function LeadProfilePage({ params }: { params: { id: string
           {ab!.canWrite ? (
             <LeadStatusEditor id={l.id} status={l.status} notes={l.notes ?? ''} terms={terms} />
           ) : (
-            <p className="hint">{l.notes || 'مفيش ملاحظات.'}</p>
+            <p className="hint">{l.notes || 'لا يوجد ملاحظات.'}</p>
           )}
         </section>
       </div>
@@ -94,7 +94,7 @@ export default async function LeadProfilePage({ params }: { params: { id: string
         {!activity.ok ? (
           <p className="hint" role="alert">{activity.message}</p>
         ) : activity.data.length === 0 ? (
-          <p className="hint">لسه مفيش نشاط.</p>
+          <p className="hint">لا يوجد نشاط بعد.</p>
         ) : (
           <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
             {activity.data.map((e, i) => (

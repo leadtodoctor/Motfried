@@ -14,7 +14,7 @@ const LAPSED: PlatformSubscription['status'][] = ['expired', 'past_due', 'unpaid
 const FILTERS: { key: CompanyFilter; label: string }[] = [
   { key: 'all', label: 'الكل' },
   { key: 'lapsed', label: 'اشتراك منتهي أو متأخر' },
-  { key: 'none', label: 'من غير اشتراك' },
+  { key: 'none', label: 'دون اشتراك' },
   { key: 'suspended', label: 'موقوفة' },
 ];
 
@@ -60,8 +60,8 @@ export function PlatformCompaniesView({
     const suspend = status === 'suspended';
     const ok = await confirmDialog(suspend ? `إيقاف ${c.name}` : `تفعيل ${c.name}`, {
       sub: suspend
-        ? 'كل موظفين الشركة هيتقفل عليهم الشغل فورًا، حتى لو الاشتراك مدفوع. بياناتهم بتفضل محفوظة، وتقدر ترجّعها في أي وقت.'
-        : 'الشركة هترجع تشتغل حسب اشتراكها.',
+        ? 'سيتوقف عمل جميع موظفي الشركة فورًا حتى لو كان الاشتراك مدفوعًا. تبقى بياناتهم محفوظة ويمكنك إعادتها في أي وقت.'
+        : 'الشركة ستعود تشتغل حسب اشتراكها.',
       confirmLabel: suspend ? 'أوقف' : 'فعّل',
       danger: suspend,
     });
@@ -69,9 +69,9 @@ export function PlatformCompaniesView({
     try {
       const next = await apiRequest<PlatformCompany>(`/companies/${c.id}`, { method: 'PATCH', body: { status } });
       setCompanies((list) => list.map((x) => (x.id === c.id ? { ...x, status: next.status } : x)));
-      toast(suspend ? `اتوقفت ${c.name}` : `اتفعّلت ${c.name}`, 'good');
+      toast(suspend ? `أُوقفت ${c.name}` : `فُعِّلت ${c.name}`, 'good');
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
     }
   }
 
@@ -87,7 +87,7 @@ export function PlatformCompaniesView({
         <label htmlFor="company-search" className="sr-only">
           ابحث عن شركة
         </label>
-        <input id="company-search" type="search" placeholder="ابحث بالاسم أو التليفون" value={q} onChange={(e) => setQ(e.target.value)} style={{ minWidth: 0, flex: '1 1 220px', maxWidth: 360 }} />
+        <input id="company-search" type="search" placeholder="ابحث بالاسم أو الهاتف" value={q} onChange={(e) => setQ(e.target.value)} style={{ minWidth: 0, flex: '1 1 220px', maxWidth: 360 }} />
         <div className="section-tabs" role="tablist" aria-label="فلتر الشركات" style={{ margin: 0 }}>
           {FILTERS.map((f) => (
             <button key={f.key} type="button" role="tab" aria-selected={filter === f.key} onClick={() => setFilter(f.key)}>
@@ -112,7 +112,7 @@ export function PlatformCompaniesView({
             {shown.length === 0 ? (
               <tr>
                 <td colSpan={5} className="empty-row">
-                  {q ? 'مفيش شركة بالاسم ده' : 'مفيش شركات هنا'}
+                  {q ? 'لا يوجد شركة بهذا الاسم' : 'لا يوجد شركات هنا'}
                 </td>
               </tr>
             ) : (
@@ -132,7 +132,7 @@ export function PlatformCompaniesView({
                       <span className={`badge tone-${st.tone}`}>{st.label}</span>
                     </td>
                     <td>
-                      {ss ? <span className={`badge tone-${ss.tone}`}>{ss.label}</span> : <span className="badge tone-muted">مفيش</span>}
+                      {ss ? <span className={`badge tone-${ss.tone}`}>{ss.label}</span> : <span className="badge tone-muted">لا يوجد</span>}
                       {sub?.current_period_end && <div className="cell-sub">لحد {formatDate(sub.current_period_end)}</div>}
                     </td>
                     <td>{members[c.id] ?? 0}</td>

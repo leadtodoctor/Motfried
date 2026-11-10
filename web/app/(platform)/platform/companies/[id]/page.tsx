@@ -47,7 +47,7 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
               {[c.phone_whatsapp, c.phone_telephone].filter(Boolean).join(' · ')}
             </div>
           )}
-          <div className="cell-sub">اتسجلت {formatDate(c.created_at)}</div>
+          <div className="cell-sub">سُجِّلت {formatDate(c.created_at)}</div>
         </div>
         <div className="company-head-side">
           <span className={`badge tone-${st.tone}`}>{st.label}</span>
@@ -80,7 +80,7 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
               {subscriptions.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="empty-row">
-                    الشركة مالهاش اشتراك
+                    الشركة ليس لها اشتراك
                   </td>
                 </tr>
               ) : (
@@ -108,8 +108,8 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
             <thead>
               <tr>
                 <th>الاسم</th>
-                <th>التليفون</th>
-                <th>الإيميل</th>
+                <th>الهاتف</th>
+                <th>البريد الإلكتروني</th>
                 <th>الدور</th>
               </tr>
             </thead>
@@ -117,7 +117,7 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
               {people.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="empty-row">
-                    مفيش موظفين
+                    لا يوجد موظفين
                   </td>
                 </tr>
               ) : (
@@ -148,7 +148,7 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
           <table>
             <thead>
               <tr>
-                <th>اتبعت</th>
+                <th>أُرسل</th>
                 <th>الباقة</th>
                 <th>رقم العملية</th>
                 <th>الحالة</th>
@@ -159,7 +159,7 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
               {reqs.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="empty-row">
-                    مفيش طلبات دفع
+                    لا يوجد طلبات دفع
                   </td>
                 </tr>
               ) : (

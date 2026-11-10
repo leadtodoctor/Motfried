@@ -25,7 +25,7 @@ export default async function RegisterPage() {
     <AuthShell>
       <div className="login-card register-card">
         <h2>سجّل شركتك</h2>
-        <p>{days > 0 ? `جرّب ${days} يوم ببلاش، من غير كارت ومن غير التزام.` : 'جهّز شركتك في دقايق.'}</p>
+        <p>{days > 0 ? `جرّب ${days} يومًا مجانًا، دون بطاقة ودون التزام.` : 'جهّز شركتك في دقائق.'}</p>
         {industries.ok ? (
           <RegisterForm industries={industries.data} />
         ) : (

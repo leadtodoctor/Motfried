@@ -16,7 +16,7 @@ export default async function DoctorFormPage({ params }: { params: { slug: strin
     <div id="login-view">
       <div className="login-card">
         <h2>{d.name}</h2>
-        <p>{d.city ? `${d.city} — ` : ''}سجّل بياناتك وهنتواصل معاك</p>
+        <p>{d.city ? `${d.city} — ` : ''}سجّل بياناتك وسنتواصل معك</p>
         <PublicLeadForm slug={params.slug} />
       </div>
     </div>

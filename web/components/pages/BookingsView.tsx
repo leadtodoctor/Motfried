@@ -28,7 +28,7 @@ import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 import type { Rep } from './LeadForm';
 
-const failed = (e: unknown) => (e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني');
+const failed = (e: unknown) => (e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى');
 
 /**
  * الحجوزات والتذكيرات (the original's #/bookings) on /api/bookings: every booking with its reminder call, the clinic's
@@ -100,28 +100,28 @@ export function BookingsView({
   const note = isSearch
     ? rows.length
       ? `${data.total} ${t.booking} فيهم «${filters.q.trim()}» — من كل التواريخ، فلاتر الأيام واقفة.`
-      : `مفيش ${t.booking} فيه «${filters.q.trim()}» على السيستم كله.`
+      : `لا يوجد ${t.booking} فيه «${filters.q.trim()}» على السيستم كله.`
     : filters.needs_attendance
       ? rows.length
-        ? `${data.total} ${t.booking} فات ميعاده ولسه محتاج تسجيل نتيجة.${lateResults ? ` ${lateResults} منهم فات عليهم أكتر من ${RESULT_GRACE_DAYS} أيام - اتصل ب${withAl(t.unit)}.` : ''}`
-        : `مفيش ${B} محتاجة تسجيل نتيجة.`
+        ? `${data.total} ${t.booking} فات موعده ولم تُسجَّل نتيجته بعد.${lateResults ? ` ${lateResults} منهم مضى عليهم أكثر من ${RESULT_GRACE_DAYS} أيام - اتصل ب${withAl(t.unit)}.` : ''}`
+        : `لا يوجد ${B} محتاجة تسجيل نتيجة.`
       : rows.length
-        ? `${data.total} ${t.booking} — ${owed} لسه محتاج مكالمة تذكير${late ? ` (${late} اتأخر عن ميعاد التذكير)` : ''}.`
+        ? `${data.total} ${t.booking} — ${owed} لم تُجرَ لهم مكالمة التذكير بعد${late ? ` (${late} تأخّر عن موعد التذكير)` : ''}.`
         : filtered
-          ? `مفيش ${B} في المدة دي.`
-          : `مفيش ${B} لسه. أول ما ${withAl(t.rep)} يحجز من التطبيق هيظهر هنا.`;
+          ? `لا يوجد ${B} في هذه المدة.`
+          : `لا يوجد ${B} بعد. أول ما ${withAl(t.rep)} يحجز من التطبيق سيظهر هنا.`;
 
   // ---- actions --------------------------------------------------------------------------------------------------
   async function record(ids: number[], choice: AttendanceChoice, { force = false, ask = false } = {}) {
     const live = rows.filter((b) => ids.includes(b.id) && b.status !== 'cancelled');
     if (!live.length) {
-      toast(`مفيش ${t.booking} متحدد قابل لتسجيل الحضور`, 'warning');
+      toast(`لا يوجد ${t.booking} متحدد قابل لتسجيل الحضور`, 'warning');
       return false;
     }
     const label = attendanceLabel(choice, t.attended);
     if (ask) {
       const ok = await confirmDialog(`تسجيل "${label}" لـ ${live.length} ${t.booking}`, {
-        sub: `النتيجة دي بتدخل في الحسابات. اللي اتسجل قبل كده مش هيتغيّر، واللي هيتسجل غلط تقدر ترجّعه من عمود الحضور.`,
+        sub: `تدخل هذه النتيجة في الحسابات. لن يتغيّر ما سُجِّل سابقًا، وما سُجِّل بالخطأ يمكنك التراجع عنه من عمود الحضور.`,
         confirmLabel: 'سجّل',
         danger: false,
       });
@@ -132,7 +132,7 @@ export function BookingsView({
         method: 'POST',
         body: { booking_ids: live.map((b) => b.id), attended: attendedValue(choice), ...(force && { force: true }) },
       });
-      toast(`اتسجل ${res.updated} ${t.booking}: ${label}${res.skipped ? ` (${res.skipped} اتسابوا: متسجلين قبل كده أو ميعادهم لسه)` : ''}`, 'good');
+      toast(`سُجِّل ${res.updated} ${t.booking}: ${label}${res.skipped ? ` (${res.skipped} تُركوا: مسجّلون سابقًا أو لم يحن موعدهم بعد)` : ''}`, 'good');
       reload();
       return true;
     } catch (e) {
@@ -142,12 +142,12 @@ export function BookingsView({
   }
 
   async function cancel(b: BookingRow) {
-    const ok = await confirmDialog(`إلغاء ${withAl(t.booking)}`, { sub: `تلغي ${t.booking} ${b.lead_name}؟ ${withAl(t.client)} هيرجع لمتابعة لاحقة.`, confirmLabel: `الغي ${withAl(t.booking)}` });
+    const ok = await confirmDialog(`إلغاء ${withAl(t.booking)}`, { sub: `تلغي ${t.booking} ${b.lead_name}؟ ${withAl(t.client)} سيعود لمتابعة لاحقة.`, confirmLabel: `الغي ${withAl(t.booking)}` });
     if (!ok) return;
     setBusy(b.id);
     try {
       await apiRequest(`/bookings/${b.id}/cancel`, { method: 'POST' });
-      toast(`اتلغى ${t.booking} ${b.lead_name}`, 'good');
+      toast(`أُلغي ${t.booking} ${b.lead_name}`, 'good');
       reload();
     } catch (e) {
       toast(failed(e), 'bad');
@@ -158,17 +158,17 @@ export function BookingsView({
 
   async function cancelSelected() {
     const live = rows.filter((b) => selected.has(b.id) && b.status === 'scheduled');
-    if (!live.length) return toast(`مفيش ${t.booking} متحدد لسه قابل للإلغاء`, 'warning');
-    const ok = await confirmDialog(`إلغاء ${B} المتحددة`, { sub: `${live.length} ${t.booking}. ${t.clients} هيرجعوا لمتابعة لاحقة.`, confirmLabel: 'الغي' });
+    if (!live.length) return toast(`لا يوجد ${t.booking} محدد قابل للإلغاء`, 'warning');
+    const ok = await confirmDialog(`إلغاء ${B} المحددة`, { sub: `${live.length} ${t.booking}. ${t.clients} سيعودون إلى المتابعة لاحقًا.`, confirmLabel: 'إلغاء' });
     if (!ok) return;
     const results = await Promise.allSettled(live.map((b) => apiRequest(`/bookings/${b.id}/cancel`, { method: 'POST' })));
     const done = results.filter((r) => r.status === 'fulfilled').length;
-    toast(`اتلغى ${done} ${t.booking}${done < live.length ? `، ${live.length - done} فشلوا` : ''}`, done ? 'good' : 'bad');
+    toast(`أُلغي ${done} ${t.booking}${done < live.length ? `، ${live.length - done} فشلوا` : ''}`, done ? 'good' : 'bad');
     reload();
   }
 
   async function renameCase(b: BookingRow) {
-    const next = await promptDialog('اسم الحالة', { sub: `لو ${withAl(t.booking)} لحد غير ${b.lead_name} نفسه (ابنه مثلًا). اكتب اسمه هو لو هو نفسه.`, label: 'اسم الحالة', value: b.case_name || b.lead_name });
+    const next = await promptDialog('اسم الحالة', { sub: `إذا ${withAl(t.booking)} لحد غير ${b.lead_name} نفسه (ابنه مثلًا). اكتب اسمه هو إذا هو نفسه.`, label: 'اسم الحالة', value: b.case_name || b.lead_name });
     if (next === null) return;
     try {
       await apiRequest(`/bookings/${b.id}`, { method: 'PATCH', body: { case_name: next } });
@@ -183,7 +183,7 @@ export function BookingsView({
     setBusy(b.id);
     try {
       const res = await apiRequest<{ reminder_owner_name: string | null }>(`/bookings/${b.id}/reminder-owner`, { method: 'POST', body: { user_id: userId } });
-      toast(`اتحوّل تذكير ${b.lead_name} لـ${res.reminder_owner_name ?? t.rep}`, 'good');
+      toast(`حُوِّل تذكير ${b.lead_name} لـ${res.reminder_owner_name ?? t.rep}`, 'good');
       setData((d) => ({ ...d, bookings: d.bookings.map((x) => (x.id === b.id ? { ...x, reminder_owner_id: userId, reminder_owner_name: res.reminder_owner_name } : x)) }));
     } catch (e) {
       toast(failed(e), 'bad');
@@ -226,7 +226,7 @@ export function BookingsView({
           <label htmlFor="bookings-q" className="sr-only">
             بحث في {t.bookings}
           </label>
-          <input type="search" id="bookings-q" placeholder={`دوّر في كل ${B}: اسم / حالة / رقم`} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input type="search" id="bookings-q" placeholder={`ابحث في كل ${B}: اسم / حالة / رقم`} value={search} onChange={(e) => setSearch(e.target.value)} />
           <label className="bk-check" htmlFor="bookings-needs-attendance">
             <input
               type="checkbox"
@@ -235,7 +235,7 @@ export function BookingsView({
               disabled={isSearch}
               onChange={(e) => set('needs_attendance', e.target.checked)}
             />
-            بس اللي محتاج تسجيل نتيجة
+            فقط ما يحتاج إلى تسجيل نتيجة
           </label>
         </div>
       </div>
@@ -254,7 +254,7 @@ export function BookingsView({
           <input type="date" id="bookings-to" value={filters.to} min={filters.from || undefined} onChange={(e) => set('to', e.target.value)} />
         </fieldset>
         <fieldset className="bk-range" disabled={isSearch}>
-          <legend>اتحجز يوم</legend>
+          <legend>تاريخ الحجز</legend>
           <label className="sr-only" htmlFor="bookings-booked-from">
             من
           </label>
@@ -287,7 +287,7 @@ export function BookingsView({
           onClick={() => setFilters((f) => ({ ...f, from: today, to: today, needs_attendance: false }))}
           disabled={isSearch}
         >
-          {withoutAl(t.bookings)} النهارده
+          {withoutAl(t.bookings)} اليوم
         </button>
         {filtered && (
           <button
@@ -298,7 +298,7 @@ export function BookingsView({
               setFilters(EMPTY_BOOKING_FILTERS);
             }}
           >
-            امسح الفلاتر
+            احذف الفلاتر
           </button>
         )}
       </div>
@@ -307,7 +307,7 @@ export function BookingsView({
       {rows.length > 0 && (
         <p className="ws-note" aria-live="polite">
           {note}
-          {data.truncated && ` ظاهر أحدث ${rows.length} بس - ضيّق الفلتر عشان تشوف الباقي.`}
+          {data.truncated && ` يظهر أحدث ${rows.length} فقط - ضيّق التصفية لعرض الباقي.`}
         </p>
       )}
 
@@ -318,7 +318,7 @@ export function BookingsView({
             سجّل: {attendanceLabel('examined', t.attended)}
           </button>
           <button type="button" onClick={() => record([...selected], 'no_show', { ask: true })}>
-            سجّل: محضروش
+            سجّل: لم يحضروا
           </button>
           <button type="button" className="danger" onClick={cancelSelected}>
             إلغاء {B}
@@ -344,13 +344,13 @@ export function BookingsView({
                   t.client
                 )}
               </th>
-              <th>التليفون</th>
+              <th>الهاتف</th>
               <th>{withAl(t.unit)}</th>
               <th>{withAl(t.service)}</th>
               <th>اليوم</th>
               <th>الساعة</th>
               <th>تاريخ التواصل</th>
-              <th>اتحجز يوم</th>
+              <th>تاريخ الحجز</th>
               <th>حجزه</th>
               <th>مسؤول التذكير</th>
               <th>التذكير</th>
@@ -404,7 +404,7 @@ export function BookingsView({
                       <span dir="ltr">{b.lead_phone}</span>
                       {b.alt_phone && (
                         <div className="cell-sub">
-                          {b.alt_name || 'رقم تاني'}: <span dir="ltr">{b.alt_phone}</span>
+                          {b.alt_name || 'رقم آخر'}: <span dir="ltr">{b.alt_phone}</span>
                         </div>
                       )}
                     </td>
@@ -413,7 +413,7 @@ export function BookingsView({
                     <td className="nowrap">
                       {when.weekday}
                       <div className="cell-sub">{when.date}</div>
-                      {overdue && <span className="badge tone-critical">فات عليه {daysSinceVisit(b, today)} يوم</span>}
+                      {overdue && <span className="badge tone-critical">مضى عليه {daysSinceVisit(b, today)} يوم</span>}
                     </td>
                     <td className="nowrap">{when.time}</td>
                     <td className="nowrap">{splitWall(b.contacted_at).date}</td>
@@ -424,12 +424,12 @@ export function BookingsView({
                         aria-label={`مسؤول تذكير ${b.lead_name}`}
                         value={b.reminder_owner_id ?? ''}
                         disabled={ownerLocked || busy === b.id}
-                        title={!canManage ? 'مالكش صلاحية تحويل التذكير' : ownerLocked ? 'مكالمة التذكير اتعملت أو الحجز خلص - مفيش تذكير يتحوّل' : undefined}
+                        title={!canManage ? 'لا تملك صلاحية تحويل التذكير' : ownerLocked ? 'مكالمة التذكير أُنشئت أو انتهى الحجز - لا يوجد تذكير يتحوّل' : undefined}
                         onChange={(e) => changeOwner(b, e.target.value)}
                       >
                         {!ownerChoices.some((r) => r.user_id === b.reminder_owner_id) && (
                           <option value={b.reminder_owner_id ?? ''} disabled>
-                            {b.reminder_owner_name ?? '— مش متوزع —'}
+                            {b.reminder_owner_name ?? '— غير متوزع —'}
                           </option>
                         )}
                         {ownerChoices.map((r) => (
@@ -442,14 +442,14 @@ export function BookingsView({
                     <td>
                       <span className={`bk-reminder ${reminder.tone}`}>{reminder.head}</span>
                       {b.reminder_message_at && (
-                        <span title="رسالة التذكير اتبعتت" aria-label="رسالة التذكير اتبعتت">
+                        <span title="رسالة التذكير أُرسلت" aria-label="رسالة التذكير أُرسلت">
                           {' '}
                           📨
                         </span>
                       )}
                       {reminder.due && (
                         <div className={`cell-sub${reminder.tone === 'late' ? ' bk-late' : ''}`}>
-                          {reminder.tone === 'late' ? '⚠ اتأخر - كان ' : 'التذكير: '}
+                          {reminder.tone === 'late' ? '⚠ تأخّر - كان ' : 'التذكير: '}
                           <span dir="ltr">{reminder.due.date}</span> {reminder.due.time}
                         </div>
                       )}
@@ -474,7 +474,7 @@ export function BookingsView({
                     </td>
                     <td className="bk-actions">
                       <button type="button" onClick={() => copySummary(b)} title={`نسخ بيانات ${withAl(t.booking)}`}>
-                        {copied === b.id ? 'اتنسخ ✓' : 'نسخ'}
+                        {copied === b.id ? 'تم النسخ ✓' : 'نسخ'}
                       </button>
                       {b.status === 'cancelled' && <span className="badge tone-critical">ملغي</span>}
                       {canManage && b.status === 'scheduled' && (
@@ -488,7 +488,7 @@ export function BookingsView({
                         </>
                       )}
                       {canManage && recorded && (
-                        <button type="button" onClick={() => setMoving(b)} title="اليوم اللي الحالة جت فيه فعلاً">
+                        <button type="button" onClick={() => setMoving(b)} title="اليوم الذي الحالة جت فيه فعلاً">
                           صحّح التاريخ
                         </button>
                       )}
@@ -529,7 +529,7 @@ function MoveVisit({ booking: b, today, onClose, onSaved }: { booking: BookingRo
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!day || !time) return setError('اختار اليوم والساعة');
+    if (!day || !time) return setError('اختر اليوم والساعة');
     setSaving(true);
     setError(null);
     try {
@@ -546,8 +546,8 @@ function MoveVisit({ booking: b, today, onClose, onSaved }: { booking: BookingRo
       <form onSubmit={submit} noValidate>
         <p className="hint">
           {recorded
-            ? `اليوم اللي الحالة جت فيه فعلاً - لازم يكون فات.`
-            : `مكالمة التذكير هترجع "لسه" عشان تتعمل للميعاد الجديد.`}
+            ? `اليوم الذي حدثت فيه الحالة فعلًا - ويجب أن يكون قد مضى.`
+            : `ستعود مكالمة التذكير إلى حالة "مطلوبة" ليتم إجراؤها للموعد الجديد.`}
         </p>
         <div className="lead-form-row">
           <div className="field">
@@ -566,7 +566,7 @@ function MoveVisit({ booking: b, today, onClose, onSaved }: { booking: BookingRo
         )}
         <div className="modal-actions">
           <button type="submit" className="primary" disabled={saving}>
-            {saving ? 'بيحفظ…' : 'احفظ'}
+            {saving ? 'جارٍ الحفظ…' : 'احفظ'}
           </button>
           <button type="button" onClick={onClose} disabled={saving}>
             إلغاء

@@ -27,17 +27,17 @@ export function ClinicPortalView({ slug }: { slug: string }) {
       setToken(r.token); setName(r.clinic.name);
       const res = await fetch(`/api/clinic/${encodeURIComponent(slug)}/bookings`, { headers: { authorization: `Bearer ${r.token}` }, cache: 'no-store' });
       const json = await res.json();
-      if (!res.ok) throw new Error(json?.message || 'حصل خطأ');
+      if (!res.ok) throw new Error(json?.message || 'حدث خطأ');
       setRows(json.bookings ?? json);
-    } catch (err) { setError(err instanceof Error ? err.message : 'حصل خطأ'); } finally { setBusy(false); }
+    } catch (err) { setError(err instanceof Error ? err.message : 'حدث خطأ'); } finally { setBusy(false); }
   }
 
   if (!token || !rows) {
     return (
       <form onSubmit={login} style={{ display: 'grid', gap: 12, textAlign: 'start' }}>
-        <label className="hint">الباسورد<input name="password" type="password" required autoComplete="current-password" /></label>
+        <label className="hint">كلمة المرور<input name="password" type="password" required autoComplete="current-password" /></label>
         {error && <p role="alert" style={{ color: 'var(--critical)', margin: 0 }}>{error}</p>}
-        <button type="submit" className="primary" disabled={busy}>{busy ? 'بيدخل…' : 'دخول'}</button>
+        <button type="submit" className="primary" disabled={busy}>{busy ? 'يدخل…' : 'دخول'}</button>
       </form>
     );
   }
@@ -46,9 +46,9 @@ export function ClinicPortalView({ slug }: { slug: string }) {
       <h3 style={{ margin: 0 }}>{name} — الحجوزات</h3>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>الميعاد</th><th>العميل</th><th>الموبايل</th><th>الخدمة</th><th>الحالة</th></tr></thead>
+          <thead><tr><th>الميعاد</th><th>العميل</th><th>الجوال</th><th>الخدمة</th><th>الحالة</th></tr></thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={5} className="hint">مفيش حجوزات.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={5} className="hint">لا يوجد حجوزات.</td></tr>}
             {rows.map((b) => {
               const s = STATE[b.state] ?? [b.state, 'inherit'];
               return (

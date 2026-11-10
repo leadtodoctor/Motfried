@@ -28,7 +28,7 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
   useEffect(() => {
     setR(null); setError(null);
     if (!doctorId) return;
-    apiRequest<Report>(`/doctors/${doctorId}/report?from=${from}&to=${to}`).then(setR).catch((e) => setError(e instanceof Error ? e.message : 'حصل خطأ'));
+    apiRequest<Report>(`/doctors/${doctorId}/report?from=${from}&to=${to}`).then(setR).catch((e) => setError(e instanceof Error ? e.message : 'حدث خطأ'));
   }, [doctorId, from, to]);
 
   const ai = r?.ai ? (typeof r.ai === 'string' ? r.ai : r.ai.summary ?? r.ai.text ?? null) : null;
@@ -36,7 +36,7 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card" style={{ padding: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)} aria-label={terms.unit}>
-          <option value="">اختار {terms.unit}…</option>
+          <option value="">اختر {terms.unit}…</option>
           {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
         <label className="hint">من <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
@@ -50,8 +50,8 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
             <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">العملاء في المدة</div><div className="value">{r.leads.total}</div><div className="pct">من {r.leads.allTime} إجمالي</div></div>
             <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">مهتمين</div><div className="value">{r.leads.interested}</div></div>
             <div className="tile"><span className="bar" style={{ background: 'var(--teal)' }} /><div className="label">حجوزات</div><div className="value">{r.bookings.made}</div><div className="pct">{r.funnel.bookedPct}% من العملاء</div></div>
-            <div className="tile"><span className="bar" style={{ background: 'var(--violet)' }} /><div className="label">اتكشف</div><div className="value">{r.bookings.visits.examined}</div><div className="pct">{r.funnel.examinedPct}% من الزيارات</div></div>
-            <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">بدأ خطة</div><div className="value">{r.cases.started}</div><div className="pct">{r.funnel.startedPct}% من اللي اتكشفوا</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--violet)' }} /><div className="label">تم الكشف</div><div className="value">{r.bookings.visits.examined}</div><div className="pct">{r.funnel.examinedPct}% من الزيارات</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">بدأ خطة</div><div className="value">{r.cases.started}</div><div className="pct">{r.funnel.startedPct}% من الذي تم الكشف عليهم</div></div>
           </div>
           <section className="card" style={{ padding: 16 }}>
             <h3>العملاء حسب الحالة</h3>

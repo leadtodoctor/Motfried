@@ -52,8 +52,8 @@ export function followupTabs(t: Terms): FollowupTab[] {
   return [
     { kind: 'scheduled', label: 'متابعة لاحقة', dated: true },
     { kind: 'bookings', label: t.bookings, dated: true },
-    { kind: 'untouched', label: 'محدش كلمها', dated: false },
-    { kind: 'second_day', label: 'مردّش امبارح', dated: false },
+    { kind: 'untouched', label: 'لم يتصل بها أحد', dated: false },
+    { kind: 'second_day', label: 'لم يرد أمس', dated: false },
   ];
 }
 
@@ -67,7 +67,7 @@ export function followupQuery(kind: FollowupKind, f: { from: string; to: string;
 
 /** Why the system set a call itself (the next-day calls); null for a rep's own promise. */
 export function reasonLabel(reason: string | null | undefined, t: Terms): string {
-  if (reason === 'no_show') return t.attended === 'اتكشف' ? 'مجاش الكشف - كلّمه واحجزله معاد جديد' : `محضرش ${withAl(t.booking)} - كلّمه واحجزله ميعاد جديد`;
+  if (reason === 'no_show') return t.attended === 'اتكشف' ? 'لم يحضر الكشف - تواصل معه واحجز له موعدًا جديدًا' : `لم يحضر ${withAl(t.booking)} - تواصل معه واحجز له موعدًا جديدًا`;
   if (reason === 'unconfirmed') return `حاجز ومأكّدش - كلّمه يأكد الميعاد`;
   return reason ? reason : 'وعد الموظف';
 }
@@ -77,39 +77,39 @@ export function tabNote(kind: FollowupKind, items: FollowupItem[], t: Terms): st
   const n = items.length;
   if (kind === 'scheduled') {
     const late = items.filter((i) => i.overdue).length;
-    return `${n} متابعة في المدة المختارة${late ? ` — ${late} فات ميعادها و${withAl(t.client)} مستني` : ''}. تحويل المتابعة بينقل ${withAl(t.client)} نفسه معاها.`;
+    return `${n} متابعة في المدة المختارة${late ? ` — ${late} فات موعدها و${withAl(t.client)} بانتظار الاتصال` : ''}. تحويل المتابعة ينقل ${withAl(t.client)} نفسه معها.`;
   }
   if (kind === 'bookings') {
     const done = items.filter((i) => i.reminder_call_at && i.reminder_outcome !== 'reminder_no_answer').length;
-    return `${n} ${t.booking} في المدة المختارة${done ? ` — ${done} اتعملت مكالمة التذكير بتاعته خلاص` : ''}. التحويل هنا بينقل مكالمة التذكير بس، ${withAl(t.client)} بيفضل مع صاحبه.`;
+    return `${n} ${t.booking} في المدة المختارة${done ? ` — ${done} أُجريت مكالمة التذكير الخاصة به` : ''}. التحويل هنا ينقل مكالمة التذكير فقط، ${withAl(t.client)} يبقى مع صاحبه.`;
   }
   if (kind === 'untouched') {
-    return `${n} ${t.client} استلمهم ${withAl(t.reps)} قبل النهاردة ولسه محدش كلّمهم. دي حالة مش ميعاد — عشان كده مفيش فلتر تاريخ هنا. التحويل بينقل ${withAl(t.client)} نفسه.`;
+    return `${n} ${t.client} استلمهم ${withAl(t.reps)} قبل اليوم ولم يتصل بهم أحد بعد. هذه حالة وليست موعدًا — لذلك لا يوجد فلتر تاريخ هنا. التحويل ينقل ${withAl(t.client)} نفسه.`;
   }
-  return `${n} ${t.client} اتاخدوا آخر يوم شغل ومردّوش ولسه ليهم مكالمات النهاردة. دي حالة مش ميعاد — عشان كده مفيش فلتر تاريخ هنا. التحويل بينقل ${withAl(t.client)} نفسه.`;
+  return `${n} ${t.client} أُخذوا آخر يوم عمل ولم يردّوا، ولا تزال لهم مكالمات اليوم. هذه حالة وليست موعدًا — لذلك لا يوجد فلتر تاريخ هنا. التحويل ينقل ${withAl(t.client)} نفسه.`;
 }
 
 /** What a transfer of this tab moves, said before it is confirmed. */
 export function transferNote(kind: FollowupKind, to: string, t: Terms): string {
   if (kind === 'scheduled') {
-    return `المتابعة و${withAl(t.client)} نفسه هيتنقلوا لـ${to}: اللي مش ماسك ${withAl(t.client)} مش هيقدر يسجّل نتيجة المكالمة. وأي متابعات تانية على نفس ${withAl(t.client)} هتتنقل كمان.`;
+    return `المتابعة و${withAl(t.client)} نفسه سيُنقلان إلى ${to}: فمن لا يتولى ${withAl(t.client)} لن يتمكن من تسجيل نتيجة المكالمة. وأي متابعات أخرى على نفس ${withAl(t.client)} ستُنقل أيضًا.`;
   }
   if (kind === 'bookings') {
-    return `مكالمة التذكير بس هي اللي هتتنقل لـ${to}. ${withAl(t.client)} هيفضل مع صاحبه — التوزيع الشهري بيتقاس عليه، فمانقلوش عشان غياب يوم. أي ${t.booking} اتعملت مكالمة التذكير بتاعته هيتساب.`;
+    return `مكالمة التذكير فقط هي التي ستُنقل إلى ${to}. ${withAl(t.client)} سيبقى مع صاحبه — التوزيع الشهري يُقاس عليه، فلا يُنقل بسبب غياب يوم واحد. أي ${t.booking} أُنشئت مكالمة التذكير الخاص به سيبقى كما هو.`;
   }
-  return `${withAl(t.client)} نفسه هيتنقل لـ${to}. بعد التحويل هيختفي من "محدش كلمها" و"مردّش امبارح" لمدة يوم، لأن ساعة المتابعة بتبدأ من الأول عند ${withAl(t.rep)} الجديد. ده مش ضياع بيانات.`;
+  return `${withAl(t.client)} نفسه سيُنقل إلى ${to}. بعد التحويل سيختفي من "لم يتصل بها أحد" و"لم يرد أمس" لمدة يوم، لأن ساعة المتابعة تبدأ من الأول عند ${withAl(t.rep)} الجديد. وهذا لا يعني ضياع أي بيانات.`;
 }
 
 export function emptyText(kind: FollowupKind, t: Terms): [string, string] {
   switch (kind) {
     case 'scheduled':
-      return ['مفيش متابعات في المدة دي', `محدش من ${withAl(t.reps)} واعد ${t.client} بمكالمة في التواريخ المختارة. غيّر المدة أو ${withAl(t.rep)} عشان تشوف أيام تانية.`];
+      return ['لا يوجد متابعات في هذه المدة', `لا أحد من ${withAl(t.reps)} وعد ${t.client} بمكالمة في التواريخ المختارة. غيّر المدة أو ${withAl(t.rep)} لعرض أيام أخرى.`];
     case 'bookings':
-      return [`مفيش ${withoutAl(t.bookings)} في المدة دي`, `مفيش مواعيد محجوزة في التواريخ المختارة. غيّر المدة أو ${withAl(t.rep)}.`];
+      return [`لا يوجد ${withoutAl(t.bookings)} في هذه المدة`, `لا يوجد مواعيد محجوزة في التواريخ المختارة. غيّر المدة أو ${withAl(t.rep)}.`];
     case 'untouched':
-      return [`مفيش ${withoutAl(t.clients)} متسابة`, `كل اللي ${withAl(t.reps)} استلموه قبل النهاردة اتكلم معاه. مفيش حاجة مستنية هنا.`];
+      return [`لا يوجد ${withoutAl(t.clients)} متروكًا`, `كل ما استلمه ${withAl(t.reps)} قبل اليوم تم التواصل معه. لا يوجد ما ينتظر هنا.`];
     default:
-      return ['مفيش حد مردّش امبارح', 'كل اللي اتاخد آخر يوم شغل رد أو اتقفل. مفيش حاجة مستنية هنا.'];
+      return ['لا يوجد من لم يرد أمس', 'كل من أُخذ في آخر يوم عمل ردّ أو أُغلق. لا يوجد ما ينتظر هنا.'];
   }
 }
 

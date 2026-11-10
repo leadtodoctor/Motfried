@@ -32,7 +32,7 @@ export default async function PlatformOverviewPage() {
 
   const tiles = [
     { value: s.totalCompanies, label: 'الشركات', bar: 'var(--brand)' },
-    { value: s.activeSubscriptions, label: 'اشتراكات شغّالة', bar: 'var(--good)' },
+    { value: s.activeSubscriptions, label: 'اشتراكات فعّالة', bar: 'var(--good)' },
     { value: s.totalUsers, label: 'المستخدمين', bar: 'var(--violet)' },
     { value: formatMoney(s.totalRevenue, 'EGP'), label: 'إجمالي الإيرادات', bar: 'var(--teal)' },
   ];
@@ -42,7 +42,7 @@ export default async function PlatformOverviewPage() {
       <div className="page-head">
         <div>
           <h1>لوحة إدارة المنصة</h1>
-          <p className="sub">كل الشركات، الاشتراكات والمدفوعات في مكان واحد — ده مش لوحة أي شركة.</p>
+          <p className="sub">كل الشركات، الاشتراكات والمدفوعات في مكان واحد — هذا غير لوحة أي شركة.</p>
         </div>
       </div>
       <section>
@@ -50,7 +50,7 @@ export default async function PlatformOverviewPage() {
         <div className="attention-grid">
           <Link href="/platform/payments" className={`card attention${requests.length ? ' hot' : ''}`}>
             <span className="attention-value">{requests.length}</span>
-            <span className="attention-label">{requests.length ? 'طلب دفع مستني مراجعة' : 'مفيش طلبات دفع مستنية'}</span>
+            <span className="attention-label">{requests.length ? 'طلب دفع مستني مراجعة' : 'لا يوجد طلبات دفع مستنية'}</span>
             <span className="attention-go">{requests.length ? 'راجعها ←' : 'كل الطلبات ←'}</span>
           </Link>
           <Link href="/platform/companies?filter=lapsed" className={`card attention${lapsed ? ' warn' : ''}`}>
@@ -60,7 +60,7 @@ export default async function PlatformOverviewPage() {
           </Link>
           <Link href="/platform/companies?filter=none" className="card attention">
             <span className="attention-value">{noSub}</span>
-            <span className="attention-label">شركة مالهاش اشتراك</span>
+            <span className="attention-label">شركة ليس لها اشتراك</span>
             <span className="attention-go">الشركات ←</span>
           </Link>
           {suspended > 0 && (
@@ -101,7 +101,7 @@ export default async function PlatformOverviewPage() {
                   <th>الشركة</th>
                   <th>المبلغ</th>
                   <th>رقم العملية</th>
-                  <th>اتبعت</th>
+                  <th>أُرسل</th>
                 </tr>
               </thead>
               <tbody>

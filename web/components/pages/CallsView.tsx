@@ -27,7 +27,7 @@ interface CallLog {
 
 const mins = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}س ${Math.round((s % 3600) / 60)}د` : `${Math.round(s / 60)}د`);
 const clock = (ms: number) => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short', timeZone: 'Africa/Cairo' }).format(new Date(ms));
-const KINDS = [['', 'كل المكالمات'], ['answered', 'رد'], ['ring', 'رنّة - مردّش'], ['inbound', 'واردة'], ['missed', 'فايتة']];
+const KINDS = [['', 'كل المكالمات'], ['answered', 'رد'], ['ring', 'رنين - لم يرد'], ['inbound', 'واردة'], ['missed', 'فايتة']];
 
 /** سجل المكالمات on GET /api/call-log: the team's synced phone log with per-rep totals. */
 export function CallsView() {
@@ -46,7 +46,7 @@ export function CallsView() {
       setData(await apiRequest<CallLog>(`/call-log?${p}`));
     } catch (e) {
       setData(null);
-      setError(e instanceof Error ? e.message : 'حصل خطأ');
+      setError(e instanceof Error ? e.message : 'حدث خطأ');
     }
   }, [from, to, type]);
   useEffect(() => { load(); }, [load]);
@@ -66,7 +66,7 @@ export function CallsView() {
         <div className="tiles">
           <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">المكالمات</div><div className="value">{t.calls}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">اتردّ عليها</div><div className="value">{t.answered}</div></div>
-          <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">رنّات مردّش</div><div className="value">{t.rings}</div></div>
+          <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">رنّات دون رد</div><div className="value">{t.rings}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--teal)' }} /><div className="label">واردة</div><div className="value">{t.inbound}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">فايتة</div><div className="value">{t.missed}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--violet)' }} /><div className="label">وقت الكلام</div><div className="value">{mins(t.talkSeconds)}</div></div>
@@ -87,13 +87,13 @@ export function CallsView() {
           <table>
             <thead><tr><th>الوقت</th><th>الموظف</th><th>الرقم</th><th>العميل</th><th>النوع</th><th>المدة</th></tr></thead>
             <tbody>
-              {data.rows.length === 0 && <tr><td colSpan={6} className="hint">مفيش مكالمات في المدة دي.</td></tr>}
+              {data.rows.length === 0 && <tr><td colSpan={6} className="hint">لا يوجد مكالمات في هذه المدة.</td></tr>}
               {data.rows.map((r) => (
                 <tr key={r.id}>
                   <td className="nowrap">{clock(r.occurredAt)}</td>
                   <td>{r.repName}</td>
                   <td dir="ltr" className="nowrap">{r.phoneNumber}</td>
-                  <td>{r.leadId ? <Link href={`/leads/${r.leadId}`}>{r.leadName}</Link> : <span className="hint">{r.cachedName || 'مش متربوط بعميل'}</span>}</td>
+                  <td>{r.leadId ? <Link href={`/leads/${r.leadId}`}>{r.leadName}</Link> : <span className="hint">{r.cachedName || 'غير مرتبط بعميل'}</span>}</td>
                   <td>{r.kindLabel}</td>
                   <td className="nowrap">{r.durationSeconds ? mins(r.durationSeconds) : '—'}</td>
                 </tr>

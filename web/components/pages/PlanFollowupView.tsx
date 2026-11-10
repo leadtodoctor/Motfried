@@ -11,7 +11,7 @@ interface PlanCase {
 }
 interface Resp { cases: PlanCase[]; summary: { examined: number; started: number; startedAfterFollowup: number; pending: number; due: number; unowned: number; closed: number } }
 
-const STATES: [string, string][] = [['pending', 'لسه بنتابع'], ['started', 'بدأ الخطة'], ['closed', 'اتقفل'], ['all', 'الكل']];
+const STATES: [string, string][] = [['pending', 'قيد المتابعة'], ['started', 'بدأ الخطة'], ['closed', 'أُغلق'], ['all', 'الكل']];
 
 /** الخطة العلاجية: the chase after an examination until the plan starts or is closed, on GET /api/plan-followups. */
 export function PlanFollowupView({ planWord }: { planWord: string }) {
@@ -21,7 +21,7 @@ export function PlanFollowupView({ planWord }: { planWord: string }) {
 
   useEffect(() => {
     setError(null);
-    apiRequest<Resp>(`/plan-followups?state=${state}`).then(setData).catch((e) => { setData(null); setError(e instanceof Error ? e.message : 'حصل خطأ'); });
+    apiRequest<Resp>(`/plan-followups?state=${state}`).then(setData).catch((e) => { setData(null); setError(e instanceof Error ? e.message : 'حدث خطأ'); });
   }, [state]);
 
   const s = data?.summary;
@@ -29,11 +29,11 @@ export function PlanFollowupView({ planWord }: { planWord: string }) {
     <div style={{ display: 'grid', gap: 16 }}>
       {s && (
         <div className="tiles">
-          <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">اتكشفوا</div><div className="value">{s.examined}</div></div>
+          <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">تم الكشف عليهم</div><div className="value">{s.examined}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">بدأوا {planWord}</div><div className="value">{s.started}</div><div className="pct">{s.startedAfterFollowup} بعد متابعة</div></div>
-          <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">لسه بنتابع</div><div className="value">{s.pending}</div></div>
-          <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">مستحق دلوقتي</div><div className="value">{s.due}</div></div>
-          <div className="tile"><span className="bar" style={{ background: 'var(--text-muted)' }} /><div className="label">من غير مسؤول</div><div className="value">{s.unowned}</div></div>
+          <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">قيد المتابعة</div><div className="value">{s.pending}</div></div>
+          <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">مستحق الآن</div><div className="value">{s.due}</div></div>
+          <div className="tile"><span className="bar" style={{ background: 'var(--text-muted)' }} /><div className="label">دون مسؤول</div><div className="value">{s.unowned}</div></div>
         </div>
       )}
       <div className="card" style={{ padding: 12, display: 'flex', gap: 8 }}>
@@ -43,9 +43,9 @@ export function PlanFollowupView({ planWord }: { planWord: string }) {
       {data && (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>الحالة</th><th>الموبايل</th><th>الزيارة</th><th>المتابعة الجاية</th><th>المحاولات</th><th>المسؤول</th><th /></tr></thead>
+            <thead><tr><th>الحالة</th><th>الجوال</th><th>الزيارة</th><th>المتابعة الجاية</th><th>المحاولات</th><th>المسؤول</th><th /></tr></thead>
             <tbody>
-              {data.cases.length === 0 && <tr><td colSpan={7} className="hint">مفيش حالات هنا.</td></tr>}
+              {data.cases.length === 0 && <tr><td colSpan={7} className="hint">لا يوجد حالات هنا.</td></tr>}
               {data.cases.map((c) => (
                 <tr key={c.caseId}>
                   <td>{c.leadId ? <Link href={`/leads/${c.leadId}`}>{c.caseName}</Link> : c.caseName}</td>

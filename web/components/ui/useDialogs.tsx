@@ -144,7 +144,7 @@ function Dialog({ title, sub, fields = [], confirmLabel = 'تأكيد', cancelLa
       await submit(values);
       onClose(values);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'حصلت مشكلة، جرّب تاني');
+      setError(err instanceof Error ? err.message : 'حدثت مشكلة، حاول مرة أخرى');
       setBusy(false);
     }
   }

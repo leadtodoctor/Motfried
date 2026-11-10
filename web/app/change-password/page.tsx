@@ -14,7 +14,7 @@ export default async function ChangePasswordPage() {
     <AuthShell>
       <div className="login-card">
         <h2>غيّر كلمة السر</h2>
-        <p>{forced ? 'لازم تختار كلمة سر جديدة قبل ما تكمّل.' : 'اختار كلمة سر جديدة. هتتسجل خروج من باقي الأجهزة.'}</p>
+        <p>{forced ? 'يجب أن تختار كلمة سر جديدة قبل المتابعة.' : 'اختر كلمة سر جديدة. سيتم تسجيل خروجك من باقي الأجهزة.'}</p>
         <ChangePasswordForm forced={forced} />
       </div>
     </AuthShell>

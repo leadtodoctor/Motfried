@@ -31,7 +31,7 @@ describe('billing wording', () => {
 
   it('the period line says what happens next', () => {
     const end = '2026-12-01T10:00:00.000Z';
-    expect(periodLine({ state: 'active', current_period_end: end } as any)).toMatch(/^بيتجدد 1 ديسمبر 2026$/);
+    expect(periodLine({ state: 'active', current_period_end: end } as any)).toMatch(/^يتجدد 1 ديسمبر 2026$/);
     expect(periodLine({ state: 'active', current_period_end: end, cancel_at_period_end: true } as any)).toMatch(/^التجديد ملغي/);
     expect(periodLine({ state: 'past_due', grace_until: end } as any)).toMatch(/فترة السماح/);
     expect(periodLine({ state: 'expired', current_period_end: end } as any)).toMatch(/^انتهى/);

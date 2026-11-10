@@ -78,32 +78,32 @@ export const PROVIDER_LABEL: Record<string, string> = {
 export type Tone = 'good' | 'warning' | 'critical' | 'muted' | 'brand';
 
 export const STATE_INFO: Record<EntitlementState, { label: string; tone: Tone; text: string }> = {
-  trial: { label: 'فترة تجريبية', tone: 'brand', text: 'كل حاجة شغالة خلال الفترة التجريبية.' },
-  active: { label: 'شغّال', tone: 'good', text: 'الاشتراك شغال والفريق يقدر يشتغل عادي.' },
-  past_due: { label: 'متأخر في الدفع', tone: 'warning', text: 'معاد التجديد عدّى. الفريق لسه شغال لحد آخر فترة السماح، ادفع قبلها.' },
-  payment_pending: { label: 'في انتظار تأكيد الدفع', tone: 'warning', text: 'وصلنا طلب الدفع وبنراجعه. الاشتراك هيتفعّل أول ما يتأكد.' },
-  payment_failed: { label: 'الدفع فشل', tone: 'critical', text: 'آخر دفعة ماتمّتش. ادفع تاني عشان الفريق يرجع يشتغل.' },
+  trial: { label: 'فترة تجريبية', tone: 'brand', text: 'جميع المزايا متاحة خلال الفترة التجريبية.' },
+  active: { label: 'فعّال', tone: 'good', text: 'الاشتراك فعّال ويستطيع الفريق العمل بصورة طبيعية.' },
+  past_due: { label: 'متأخر في الدفع', tone: 'warning', text: 'فات موعد التجديد. يستمر عمل الفريق حتى نهاية فترة السماح، فادفع قبل انتهائها.' },
+  payment_pending: { label: 'في انتظار تأكيد الدفع', tone: 'warning', text: 'وصلنا طلب الدفع ونحن نراجعه. سيُفعَّل الاشتراك فور التأكد منه.' },
+  payment_failed: { label: 'الدفع فشل', tone: 'critical', text: 'آخر دفعة لم تتم. ادفع مجددًا ليعود الفريق إلى العمل.' },
   expired: { label: 'منتهي', tone: 'critical', text: 'الاشتراك انتهى. الفريق واقف لحد ما تجدّد، وبياناتكم كلها محفوظة.' },
-  cancelled: { label: 'ملغي', tone: 'critical', text: 'الاشتراك اتلغى. اشترك تاني عشان الفريق يرجع يشتغل، وبياناتكم محفوظة.' },
+  cancelled: { label: 'ملغي', tone: 'critical', text: 'الاشتراك أُلغي. اشترك مجددًا ليعود الفريق إلى العمل، وبياناتكم محفوظة.' },
   suspended: { label: 'موقوف', tone: 'critical', text: 'حساب الشركة موقوف من إدارة المنصة. كلّم الدعم.' },
-  none: { label: 'مفيش اشتراك', tone: 'muted', text: 'الشركة لسه مالهاش اشتراك. اختار باقة تحت وادفع عشان تبدأ.' },
+  none: { label: 'لا يوجد اشتراك', tone: 'muted', text: 'ليس لدى الشركة اشتراك بعد. اختر باقة من الأسفل وادفع للبدء.' },
 };
 
 /** States in which paying is the next step, so the page leads with the plans. */
 export const NEEDS_PAYMENT: EntitlementState[] = ['none', 'expired', 'cancelled', 'payment_failed', 'past_due'];
 
 export const REQUEST_STATUS: Record<ManualPaymentRequest['status'], { label: string; tone: Tone }> = {
-  pending_verification: { label: 'بيتراجع', tone: 'warning' },
-  approved: { label: 'اتقبل', tone: 'good' },
-  rejected: { label: 'اترفض', tone: 'critical' },
+  pending_verification: { label: 'قيد المراجعة', tone: 'warning' },
+  approved: { label: 'مقبول', tone: 'good' },
+  rejected: { label: 'مرفوض', tone: 'critical' },
 };
 
 export const PAYMENT_STATUS: Record<Payment['status'], { label: string; tone: Tone }> = {
   pending: { label: 'معلّق', tone: 'warning' },
   succeeded: { label: 'تم', tone: 'good' },
   failed: { label: 'فشل', tone: 'critical' },
-  refunded: { label: 'اترجع', tone: 'muted' },
-  partially_refunded: { label: 'اترجع جزء منه', tone: 'muted' },
+  refunded: { label: 'مُسترد', tone: 'muted' },
+  partially_refunded: { label: 'مُسترد جزئيًا', tone: 'muted' },
 };
 
 export const INTERVAL: Record<'month' | 'year', { per: string; every: string }> = {
@@ -130,7 +130,7 @@ export function formatDate(iso: string | null | undefined): string {
 
 const LIMITS: Record<string, (n: string) => string> = {
   max_users: (n) => `حتى ${n} مستخدم`,
-  max_lead_sources: (n) => `حتى ${n} مصدر ليدز`,
+  max_lead_sources: (n) => `حتى ${n} مصدر عملاء محتملين`,
   max_calls_per_month: (n) => `${n} مكالمة في الشهر`,
   max_contacts_per_month: (n) => `${n} عميل في الشهر`,
 };
@@ -142,7 +142,7 @@ export function featureLines(features: Record<string, unknown> | null | undefine
     .filter(([, v]) => v !== null && v !== undefined && v !== false)
     .map(([k, v]) => {
       const n = typeof v === 'number' ? v.toLocaleString('en-US') : String(v);
-      if (v === -1 || v === 'unlimited') return `${LIMITS[k]?.('∞') ?? k} (من غير حد)`;
+      if (v === -1 || v === 'unlimited') return `${LIMITS[k]?.('∞') ?? k} (دون حد)`;
       return LIMITS[k]?.(n) ?? (v === true ? k : `${k}: ${n}`);
     });
 }
@@ -153,7 +153,7 @@ export function periodLine(s: SubscriptionStatus): string | null {
   if (s.state === 'past_due' && s.grace_until) return `آخر يوم في فترة السماح ${formatDate(s.grace_until)}`;
   if (!s.current_period_end) return null;
   if (s.state === 'active' || s.state === 'trial') {
-    return s.cancel_at_period_end ? `التجديد ملغي: الاشتراك هيقف ${formatDate(s.current_period_end)}` : `بيتجدد ${formatDate(s.current_period_end)}`;
+    return s.cancel_at_period_end ? `التجديد ملغي: الاشتراك سيتوقف ${formatDate(s.current_period_end)}` : `يتجدد ${formatDate(s.current_period_end)}`;
   }
   if (s.state === 'expired' || s.state === 'cancelled') return `انتهى ${formatDate(s.current_period_end)}`;
   return null;

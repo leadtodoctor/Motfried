@@ -67,7 +67,7 @@ export default async function OverviewPage() {
       {incomplete.length > 0 && (
         <section className="card" style={{ padding: 16 }}>
           <div className="section-head">
-            <h3>تجهيز {t?.units ?? 'الدكاترة'}</h3>
+            <h3>تجهيز {t?.units ?? 'الأطباء'}</h3>
             <Link href="/doctors" className="hint">افتح الصفحة ←</Link>
           </div>
           <div style={{ display: 'grid', gap: 10 }}>
@@ -89,18 +89,18 @@ export default async function OverviewPage() {
         <Kpi label={`إجمالي ${t?.clients ?? 'العملاء'}`} value={num(s.totalLeads)} hint={`${num(s.totalContacts)} جهة اتصال`} />
         <Kpi label="المكالمات" value={num(s.totalCalls)} hint={`${num(s.answeredCalls)} اتردّ عليها`} tone="var(--teal)" />
         <Kpi label="نسبة الرد" value={`${answerRate}%`} hint="من إجمالي المكالمات" tone="var(--good)" />
-        <Kpi label={`${t?.bookings ?? 'الحجوزات'} النهارده`} value={num(todays.length)} tone="var(--violet)" />
-        <Kpi label="متابعات متأخرة" value={num(overdue.length)} hint={overdue.length ? 'محتاجة اتصال دلوقتي' : 'مفيش تأخير'} tone={overdue.length ? 'var(--critical)' : 'var(--good)'} />
+        <Kpi label={`${t?.bookings ?? 'الحجوزات'} اليوم`} value={num(todays.length)} tone="var(--violet)" />
+        <Kpi label="متابعات متأخرة" value={num(overdue.length)} hint={overdue.length ? 'تحتاج إلى اتصال الآن' : 'لا يوجد تأخير'} tone={overdue.length ? 'var(--critical)' : 'var(--good)'} />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
         <section className="card" style={{ padding: 16 }}>
           <div className="section-head">
-            <h3>{`${t?.bookings ?? 'الحجوزات'} النهارده`}</h3>
+            <h3>{`${t?.bookings ?? 'الحجوزات'} اليوم`}</h3>
             <Link href="/bookings" className="hint">كل الحجوزات ←</Link>
           </div>
           {todays.length === 0 ? (
-            <p className="hint">مفيش حجوزات النهارده.</p>
+            <p className="hint">لا يوجد حجوزات اليوم.</p>
           ) : (
             <table>
               <tbody>

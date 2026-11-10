@@ -39,8 +39,8 @@ export function CompanyExtendSubscription({
     await openDialog({
       title: `مد اشتراك ${companyName}`,
       sub: hasSubscription
-        ? 'لو الاشتراك شغال، المدة بتتضاف على آخره. لو منتهي أو ملغي، بيبدأ من النهارده.'
-        : 'الشركة مالهاش اشتراك. اختار الباقة والمدة وهيبدأ من النهارده.',
+        ? 'إذا كان الاشتراك فعّالًا تُضاف المدة إلى نهايته. وإذا كان منتهيًا أو ملغيًا فيبدأ من اليوم.'
+        : 'الشركة ليس لها اشتراك. اختر الباقة والمدة وسيبدأ من اليوم.',
       confirmLabel: 'مد الاشتراك',
       fields: [
         { name: 'amount', label: 'المدة', type: 'tel', required: true, placeholder: 'مثلًا 30', autoComplete: 'off' },
@@ -52,7 +52,7 @@ export function CompanyExtendSubscription({
         const n = Number(v.amount);
         if (!/^\d+$/.test(v.amount) || n < 1) return 'اكتب المدة كرقم صحيح أكبر من صفر';
         if (n > MAX[v.unit]) return `أقصى مدة ${MAX[v.unit]} ${UNITS.find((u) => u.value === v.unit)?.label}`;
-        if (needsPlan && !v.plan_price_id) return 'اختار الباقة';
+        if (needsPlan && !v.plan_price_id) return 'اختر الباقة';
         return null;
       },
       submit: async (v) => {
@@ -62,7 +62,7 @@ export function CompanyExtendSubscription({
             body: { amount: Number(v.amount), unit: v.unit, ...(needsPlan && { plan_price_id: v.plan_price_id }), ...(v.note && { note: v.note }) },
           });
         } catch (e) {
-          throw new Error(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني');
+          throw new Error(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى');
         }
         toast(`اتمد اشتراك ${companyName}`, 'good');
         router.refresh();
@@ -70,7 +70,7 @@ export function CompanyExtendSubscription({
     });
   }
 
-  if (openEnded) return <span className="cell-sub">اشتراكها مفتوح، مفيش داعي للتمديد</span>;
+  if (openEnded) return <span className="cell-sub">اشتراكها مفتوح، لا يوجد داعي للتمديد</span>;
   return (
     <>
       <button type="button" className="primary" onClick={extend}>

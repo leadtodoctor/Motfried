@@ -21,7 +21,7 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
 
   async function mark(employeeId: number, field: 'salaryPaid' | 'bonusPaid', value: boolean) {
     try { await apiRequest('/finance/payroll', { method: 'PUT', body: { month, employeeId, [field]: value } }); setTick((n) => n + 1); }
-    catch (e) { setError(e instanceof Error ? e.message : 'حصل خطأ'); }
+    catch (e) { setError(e instanceof Error ? e.message : 'حدث خطأ'); }
   }
   const [month, setMonth] = useState(thisMonth());
   const [q, setQ] = useState('');
@@ -31,7 +31,7 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
 
   useEffect(() => {
     setError(null);
-    const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'حصل خطأ');
+    const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'حدث خطأ');
     if (tab === 'cases') {
       const p = new URLSearchParams({ month });
       if (q.trim()) p.set('q', q.trim());
@@ -54,7 +54,7 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
         {tab === 'cases' && (
           <>
             <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="الشهر" />
-            <input type="search" placeholder="بحث بالاسم أو الموبايل" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input type="search" placeholder="بحث بالاسم أو الجوال" value={q} onChange={(e) => setQ(e.target.value)} />
           </>
         )}
       </div>
@@ -68,9 +68,9 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
           </div>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>اليوم</th><th>الحالة</th><th>الموبايل</th><th>العيادة</th><th>الموظف</th><th>حضر</th><th>{planWord}</th></tr></thead>
+              <thead><tr><th>اليوم</th><th>الحالة</th><th>الجوال</th><th>العيادة</th><th>الموظف</th><th>حضر</th><th>{planWord}</th></tr></thead>
               <tbody>
-                {cases.length === 0 && <tr><td colSpan={7} className="hint">مفيش حالات في الشهر ده.</td></tr>}
+                {cases.length === 0 && <tr><td colSpan={7} className="hint">لا يوجد حالات في هذا الشهر.</td></tr>}
                 {cases.map((c) => (
                   <tr key={c.id}>
                     <td className="nowrap">{c.day}</td>
@@ -91,12 +91,12 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
       {tab === 'payroll' && pay && (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>الموظف</th><th>أيام الشغل</th><th>المرتب المستحق</th><th>بدأوا {planWord}</th><th>بونص</th><th>الإجمالي</th><th>مرتب مدفوع</th><th>بونص مدفوع</th></tr></thead>
+            <thead><tr><th>الموظف</th><th>أيام العمل</th><th>المرتب المستحق</th><th>بدأوا {planWord}</th><th>بونص</th><th>الإجمالي</th><th>مرتب مدفوع</th><th>بونص مدفوع</th></tr></thead>
             <tbody>
-              {pay.payroll.length === 0 && <tr><td colSpan={8} className="hint">مفيش مرتبات في الشهر ده.</td></tr>}
+              {pay.payroll.length === 0 && <tr><td colSpan={8} className="hint">لا يوجد مرتبات في هذا الشهر.</td></tr>}
               {pay.payroll.map((l) => (
                 <tr key={l.employeeId}>
-                  <td>{l.name}{l.needsData && <span className="hint" style={{ color: 'var(--warning)' }}> · ناقص بيانات</span>}</td>
+                  <td>{l.name}{l.needsData && <span className="hint" style={{ color: 'var(--warning)' }}> · بيانات ناقصة</span>}</td>
                   <td>{l.workDays}/{l.monthDays}</td>
                   <td dir="ltr">{money(l.salaryDue)}</td>
                   <td>{l.planStarted}</td>
@@ -114,12 +114,12 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
       {tab === 'employees' && employees && (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>الموظف</th><th>المجموعة</th><th>الراتب</th><th>انضم</th><th>بونص الحالة</th><th>بدأوا الشهر ده</th></tr></thead>
+            <thead><tr><th>الموظف</th><th>المجموعة</th><th>الراتب</th><th>انضم</th><th>بونص الحالة</th><th>بدأوا هذا الشهر</th></tr></thead>
             <tbody>
-              {employees.length === 0 && <tr><td colSpan={6} className="hint">مفيش موظفين.</td></tr>}
+              {employees.length === 0 && <tr><td colSpan={6} className="hint">لا يوجد موظفين.</td></tr>}
               {employees.map((e) => (
                 <tr key={e.id} style={e.status === 'active' ? undefined : { opacity: 0.55 }}>
-                  <td>{e.name}{e.needsData && <span className="hint" style={{ color: 'var(--warning)' }}> · ناقص بيانات</span>}</td>
+                  <td>{e.name}{e.needsData && <span className="hint" style={{ color: 'var(--warning)' }}> · بيانات ناقصة</span>}</td>
                   <td className="hint">{e.groupName ?? '—'}</td>
                   <td dir="ltr">{money(e.salary)}</td>
                   <td className="nowrap">{e.joinedOn ?? '—'}</td>

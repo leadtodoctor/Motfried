@@ -9,7 +9,7 @@ interface Sheet { id: number; label: string; sheetUrl: string; intervalMinutes: 
 interface Portal { slug: string; url: string; enabled: boolean; lastSeenAt: string | null }
 interface Step { key: string; label: string; required: boolean; done: boolean; detail: string; warn?: string | null }
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : 'حصل خطأ');
+const errText = (e: unknown) => (e instanceof Error ? e.message : 'حدث خطأ');
 
 function Msg({ m }: { m: { text: string; bad?: boolean } | null }) {
   return m ? <span className="hint" role="status" style={{ color: m.bad ? 'var(--critical)' : 'var(--good)' }}>{m.text}</span> : null;
@@ -65,18 +65,18 @@ export function DoctorDetailView({ id, features }: { id: number; features: { uni
       </section>
 
       <section className="card" style={{ padding: 16, display: 'grid', gap: 10 }}>
-        <h3 style={{ margin: 0 }}>الرسايل الجاهزة</h3>
+        <h3 style={{ margin: 0 }}>الرسائل الجاهزة</h3>
         {messages.map((m) => (
           <div key={m.id} style={{ borderBottom: '1px solid var(--gridline)', paddingBottom: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}><b>{m.title}</b>
-              <button type="button" onClick={() => window.confirm('تمسح الرسالة؟') && run(() => apiRequest(`/doctor-messages/${m.id}`, { method: 'DELETE' }), 'اتمسحت')}>مسح</button></div>
+              <button type="button" onClick={() => window.confirm('تحذف الرسالة؟') && run(() => apiRequest(`/doctor-messages/${m.id}`, { method: 'DELETE' }), 'حُذفت')}>حذف</button></div>
             <p className="hint" style={{ whiteSpace: 'pre-wrap', margin: '4px 0 0' }}>{m.body}</p>
           </div>
         ))}
-        {messages.length === 0 && <p className="hint">مفيش رسايل لسه.</p>}
+        {messages.length === 0 && <p className="hint">لا يوجد رسائل بعد.</p>}
         <input placeholder="عنوان الرسالة" value={title} onChange={(e) => setTitle(e.target.value)} />
         <textarea rows={3} placeholder="نص الرسالة" value={body} onChange={(e) => setBody(e.target.value)} />
-        <div><button type="button" className="primary" disabled={!title.trim() || !body.trim()} onClick={() => run(async () => { await apiRequest(`/doctors/${id}/messages`, { method: 'POST', body: { title, body } }); setTitle(''); setBody(''); }, 'اتضافت')}>إضافة رسالة</button></div>
+        <div><button type="button" className="primary" disabled={!title.trim() || !body.trim()} onClick={() => run(async () => { await apiRequest(`/doctors/${id}/messages`, { method: 'POST', body: { title, body } }); setTitle(''); setBody(''); }, 'أُضيفت')}>إضافة رسالة</button></div>
       </section>
 
       <section className="card" style={{ padding: 16, display: 'grid', gap: 10 }}>
@@ -87,15 +87,15 @@ export function DoctorDetailView({ id, features }: { id: number; features: { uni
             <span className="hint">كل {s.intervalMinutes} دقيقة · دخل {s.totalAdded} · آخر فحص {formatDate(s.lastPolledAt)}</span>
             {s.lastStatus === 'error' && <span style={{ color: 'var(--critical)' }}>{s.lastMessage}</span>}
             <span style={{ marginInlineStart: 'auto', display: 'flex', gap: 6 }}>
-              <button type="button" onClick={() => run(() => apiRequest(`/sheets/${s.id}/poll`, { method: 'POST', body: {} }), 'اتفحص')}>افحص دلوقتي</button>
-              <button type="button" onClick={() => run(() => apiRequest(`/sheets/${s.id}`, { method: 'PATCH', body: { enabled: !s.enabled } }), s.enabled ? 'اتوقف' : 'اشتغل')}>{s.enabled ? 'إيقاف' : 'تشغيل'}</button>
-              <button type="button" onClick={() => window.confirm('تفصل الشيت؟') && run(() => apiRequest(`/sheets/${s.id}`, { method: 'DELETE' }), 'اتفصل')}>فصل</button>
+              <button type="button" onClick={() => run(() => apiRequest(`/sheets/${s.id}/poll`, { method: 'POST', body: {} }), 'فُحص')}>افحص الآن</button>
+              <button type="button" onClick={() => run(() => apiRequest(`/sheets/${s.id}`, { method: 'PATCH', body: { enabled: !s.enabled } }), s.enabled ? 'أُوقف' : 'فُعِّل')}>{s.enabled ? 'إيقاف' : 'تشغيل'}</button>
+              <button type="button" onClick={() => window.confirm('فصل الجدول؟') && run(() => apiRequest(`/sheets/${s.id}`, { method: 'DELETE' }), 'تم الفصل')}>فصل</button>
             </span>
           </div>
         ))}
-        {sheets.length === 0 && <p className="hint">مفيش شيت مربوط.</p>}
+        {sheets.length === 0 && <p className="hint">لا يوجد شيت مربوط.</p>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <input style={{ flex: 1, minWidth: 220 }} dir="ltr" placeholder="لينك Google Sheet" value={url} onChange={(e) => { setUrl(e.target.value); setDetected(null); }} />
+          <input style={{ flex: 1, minWidth: 220 }} dir="ltr" placeholder="رابط Google Sheet" value={url} onChange={(e) => { setUrl(e.target.value); setDetected(null); }} />
           <input placeholder="اسم الشيت" value={label} onChange={(e) => setLabel(e.target.value)} />
           {!detected ? (
             <button type="button" disabled={!url.trim()} onClick={async () => { try { setDetected(await apiRequest(`/sheet-headers`, { method: 'POST', body: { sheetUrl: url } })); setNote(null); } catch (e) { setNote({ text: errText(e), bad: true }); } }}>قراءة الأعمدة</button>
@@ -103,7 +103,7 @@ export function DoctorDetailView({ id, features }: { id: number; features: { uni
             <button type="button" className="primary" disabled={!label.trim() || !detected.guess.phone} onClick={() => run(async () => { await apiRequest(`/doctors/${id}/sheets`, { method: 'POST', body: { sheetUrl: url, label, columns: detected.guess, intervalMinutes: 30 } }); setUrl(''); setLabel(''); setDetected(null); }, 'اتربط الشيت')}>ربط الشيت</button>
           )}
         </div>
-        {detected && <p className="hint">عمود الموبايل: <b>{detected.guess.phone || 'مش لاقيه'}</b> · الاسم: <b>{detected.guess.name || '—'}</b></p>}
+        {detected && <p className="hint">عمود الجوال: <b>{detected.guess.phone || 'غير موجود'}</b> · الاسم: <b>{detected.guess.name || '—'}</b></p>}
       </section>
 
       {features.unit_portal && portal !== undefined && (
@@ -112,9 +112,9 @@ export function DoctorDetailView({ id, features }: { id: number; features: { uni
           {portal && <p dir="ltr" style={{ margin: 0, textAlign: 'start' }}><a href={portal.url}>{portal.url}</a> <span className="hint">({portal.enabled ? 'شغالة' : 'موقوفة'} · آخر دخول {formatDate(portal.lastSeenAt)})</span></p>}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <input type="password" autoComplete="new-password" placeholder={portal ? 'باسورد جديد (اختياري)' : 'باسورد العيادة'} value={password} onChange={(e) => setPassword(e.target.value)} />
-            <button type="button" className="primary" disabled={!portal && !password} onClick={() => run(async () => { await apiRequest(`/doctors/${id}/portal`, { method: 'PUT', body: password ? { password } : {} }); setPassword(''); }, portal ? 'اتحدّث' : 'اتعمل اللينك')}>{portal ? 'تحديث' : 'إنشاء اللينك'}</button>
-            {portal && <button type="button" onClick={() => run(() => apiRequest(`/doctors/${id}/portal`, { method: 'PUT', body: { enabled: !portal.enabled } }), portal.enabled ? 'اتوقف' : 'اشتغل')}>{portal.enabled ? 'إيقاف' : 'تشغيل'}</button>}
-            {portal && <button type="button" onClick={() => window.confirm('اللينك القديم هيبطل يشتغل. تكمّل؟') && run(() => apiRequest(`/doctors/${id}/portal/rotate`, { method: 'POST', body: {} }), 'اتغيّر اللينك')}>لينك جديد</button>}
+            <button type="button" className="primary" disabled={!portal && !password} onClick={() => run(async () => { await apiRequest(`/doctors/${id}/portal`, { method: 'PUT', body: password ? { password } : {} }); setPassword(''); }, portal ? 'اتحدّث' : 'أُنشئ الرابط')}>{portal ? 'تحديث' : 'إنشاء الرابط'}</button>
+            {portal && <button type="button" onClick={() => run(() => apiRequest(`/doctors/${id}/portal`, { method: 'PUT', body: { enabled: !portal.enabled } }), portal.enabled ? 'أُوقف' : 'فُعِّل')}>{portal.enabled ? 'إيقاف' : 'تشغيل'}</button>}
+            {portal && <button type="button" onClick={() => window.confirm('سيتوقف الرابط القديم عن العمل. هل تريد المتابعة؟') && run(() => apiRequest(`/doctors/${id}/portal/rotate`, { method: 'POST', body: {} }), 'اتغيّر الرابط')}>رابط جديد</button>}
           </div>
         </section>
       )}

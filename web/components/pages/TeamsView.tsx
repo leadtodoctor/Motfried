@@ -33,8 +33,8 @@ export function TeamsView({
 
   const reload = async () => setTeams(await apiRequest<Team[]>('/teams'));
   const check = (v: DialogValues, except?: number) => {
-    if (v.code.length > MAX_CODE) return `الكود لازم يكون ${MAX_CODE} حرف أو أقل`;
-    if (teams.some((x) => x.id !== except && x.code.trim().toLowerCase() === v.code.trim().toLowerCase())) return `الكود "${v.code}" مستخدم عند فريق تاني`;
+    if (v.code.length > MAX_CODE) return `الكود يجب ألا يزيد على ${MAX_CODE} حرفًا`;
+    if (teams.some((x) => x.id !== except && x.code.trim().toLowerCase() === v.code.trim().toLowerCase())) return `الكود "${v.code}" مستخدم عند فريق آخر`;
     return null;
   };
 
@@ -45,12 +45,12 @@ export function TeamsView({
       confirmLabel: 'إضافة',
       fields: [
         { name: 'name', label: 'اسم الفريق', required: true, placeholder: 'مثلًا: فريق الصبح' },
-        { name: 'code', label: 'الكود', required: true, value: teams.length < 26 ? next : '', hint: `الحرف اللي بيظهر جنب ${t.units} و${t.reps}، زي A وB.` },
+        { name: 'code', label: 'الكود', required: true, value: teams.length < 26 ? next : '', hint: `الحرف الذي يظهر بجانب ${t.units} و${t.reps}، مثل A وB.` },
       ],
       validate: (v) => check(v),
       submit: async (v) => {
         await apiRequest('/teams', { method: 'POST', body: { name: v.name, code: v.code } });
-        toast(`اتضاف ${v.name}`, 'good');
+        toast(`أُضيف ${v.name}`, 'good');
         await reload();
       },
     });
@@ -69,7 +69,7 @@ export function TeamsView({
         const body = { ...(v.name !== team.name && { name: v.name }), ...(v.code !== team.code && { code: v.code }) };
         if (!Object.keys(body).length) return;
         await apiRequest(`/teams/${team.id}`, { method: 'PATCH', body });
-        toast('اتحفظ الفريق', 'good');
+        toast('حُفظ الفريق', 'good');
         await reload();
       },
     });
@@ -86,13 +86,13 @@ export function TeamsView({
         )}
       </div>
       <p className="hint">
-        كل {t.unit} وكل {t.rep} تابع لفريق. {t.clients} بيروحوا لـ{withoutAl(t.reps)} من نفس فريق {withAl(t.unit)} بس، و{t.team_lead} بيشوف فريقه بس.
+        كل {t.unit} وكل {t.rep} تابع لفريق. {t.clients} يذهبون لـ{withoutAl(t.reps)} من نفس فريق {withAl(t.unit)} فقط، و{t.team_lead} يرى فريقه فقط.
       </p>
 
       {teams.length === 0 ? (
         <div className="empty">
-          <strong>مفيش فرق لسه</strong>
-          {canManage ? 'ضيف أول فريق عشان توزّع عليه الشغل.' : 'لما المدير يضيف فرق هتظهر هنا.'}
+          <strong>لا يوجد فرق بعد</strong>
+          {canManage ? 'أضف أول فريق لتوزّع عليه العمل.' : 'ستظهر الفرق هنا عندما يضيفها المدير.'}
         </div>
       ) : (
         <div className="table-wrap">

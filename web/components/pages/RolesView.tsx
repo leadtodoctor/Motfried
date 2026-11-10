@@ -50,7 +50,7 @@ export function RolesView({
 
   async function select(r: RoleView) {
     if (r.key === role?.key) return;
-    if (dirty && !(await confirmDialog('التعديلات مش محفوظة', { sub: `لو فتحت دور تاني، اللي غيّرته في "${roleName(role, terms)}" هيضيع.`, confirmLabel: 'سيبها وافتح' }))) return;
+    if (dirty && !(await confirmDialog('التعديلات غير محفوظة', { sub: `إذا فتحت دورًا آخر فسيضيع ما غيّرته في "${roleName(role, terms)}".`, confirmLabel: 'تجاهل التعديلات وافتح' }))) return;
     load(r);
     // on a phone the editor sits under the list: bring it into view
     if (window.matchMedia('(max-width: 860px)').matches) editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -68,7 +68,7 @@ export function RolesView({
     try {
       await run();
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
     } finally {
       setBusy(false);
     }
@@ -89,46 +89,46 @@ export function RolesView({
         method: 'PUT',
         body: { permissions: [...draft], ...(!role.is_system && { name: draftName.trim() }) },
       });
-      toast(`اتحفظت صلاحيات ${roleName({ ...role, name: draftName.trim() || role.name }, terms)}`, 'good');
+      toast(`حُفظت صلاحيات ${roleName({ ...role, name: draftName.trim() || role.name }, terms)}`, 'good');
       await reload(role.key);
     });
 
   async function resetOrDelete() {
     const name = roleName(role, terms);
-    const ok = await confirmDialog(role.is_system ? `ترجيع ${name} للافتراضي` : `مسح دور ${name}`, {
-      sub: role.is_system ? 'الصلاحيات هترجع زي ما كانت أول ما الشركة اتعملت.' : 'الدور هيتمسح نهائي.',
-      confirmLabel: role.is_system ? 'رجّع' : 'امسح',
+    const ok = await confirmDialog(role.is_system ? `ترجيع ${name} للافتراضي` : `حذف دور ${name}`, {
+      sub: role.is_system ? 'الصلاحيات ستعود كما كانت أول ما الشركة أُنشئت.' : 'الدور سيُحذف نهائي.',
+      confirmLabel: role.is_system ? 'رجّع' : 'احذف',
     });
     if (!ok) return;
     await attempt(async () => {
       await apiRequest(`/roles/${role.key}`, { method: 'DELETE' });
-      toast(role.is_system ? `${name} رجع للافتراضي` : `اتمسح دور ${name}`, 'good');
+      toast(role.is_system ? `${name} رجع للافتراضي` : `حُذف دور ${name}`, 'good');
       await reload(role.is_system ? role.key : undefined);
     });
   }
 
   async function addRole() {
-    const options = [{ value: '', label: 'من غير صلاحيات' }, ...roles.filter((r) => r.key !== OWNER_KEY).map((r) => ({ value: r.key, label: roleName(r, terms) }))];
+    const options = [{ value: '', label: 'دون صلاحيات' }, ...roles.filter((r) => r.key !== OWNER_KEY).map((r) => ({ value: r.key, label: roleName(r, terms) }))];
     await openDialog({
       title: 'دور جديد',
-      sub: 'اعمل دور بصلاحيات مختلفة، وبعدها اختاره للموظفين من صفحة الحسابات.',
+      sub: 'أنشئ دور بصلاحيات مختلفة، وبعدها اختاره للموظفين من صفحة الحسابات.',
       confirmLabel: 'إنشاء',
       fields: [
         { name: 'name', label: 'اسم الدور', required: true, placeholder: 'مثلًا: مشرف الحجوزات' },
-        { name: 'base', label: 'ابدأ بصلاحيات', type: 'select', options, value: 'sales', hint: 'تقدر تعدّلها بعد ما الدور يتعمل.' },
+        { name: 'base', label: 'ابدأ بصلاحيات', type: 'select', options, value: 'sales', hint: 'يمكنك تعديلها بعد إنشاء الدور.' },
       ],
       validate: (v) => (v.name.length > 100 ? 'الاسم طويل، خليه 100 حرف أو أقل' : roles.some((r) => roleName(r, terms) === v.name) ? 'فيه دور بنفس الاسم' : null),
       submit: async (v) => {
         const base = roles.find((r) => r.key === v.base)?.permissions ?? [];
         const key = roleKeyFor(v.name, roles.map((r) => r.key));
         await apiRequest('/roles', { method: 'POST', body: { key, name: v.name, permissions: base.filter((p) => canGrant(p, held)) } });
-        toast(`اتعمل دور ${v.name}`, 'good');
+        toast(`أُنشئ دور ${v.name}`, 'good');
         await reload(key);
       },
     });
   }
 
-  if (!role) return <div className="empty"><strong>مفيش أدوار</strong>حصلت مشكلة في تحميل الأدوار.</div>;
+  if (!role) return <div className="empty"><strong>لا يوجد أدوار</strong>حدثت مشكلة في تحميل الأدوار.</div>;
 
   return (
     <div className="roles">
@@ -140,7 +140,7 @@ export function RolesView({
           </button>
         )}
       </div>
-      <p className="hint">كل موظف ليه دور واحد، والدور بيحدد هو يقدر يعمل إيه. اختار دور عشان تشوف صلاحياته{canManage ? ' أو تعدّلها' : ''}.</p>
+      <p className="hint">لكل موظف دور واحد، ويحدد الدور ما يستطيع فعله. اختر دورًا للاطلاع على صلاحياته{canManage ? ' أو تعديلها' : ''}.</p>
 
       <div className="roles-layout">
         <nav className="card roles-list" aria-label="الأدوار">
@@ -167,11 +167,11 @@ export function RolesView({
               <h4>{roleName(role, terms)}</h4>
             )}
             <p className="hint" style={{ margin: '6px 0 0' }}>
-              {roleHint(role.key, terms) ?? 'دور خاص بشركتك.'} {role.member_count ? `معاه ${role.member_count} موظف.` : 'مفيش حد معاه الدور ده.'}
+              {roleHint(role.key, terms) ?? 'دور خاص بشركتك.'} {role.member_count ? `لديه ${role.member_count} موظف.` : 'لا يوجد موظف لديه هذا الدور.'}
             </p>
           </div>
 
-          {isOwner && <p className="role-notice">صاحب الشركة معاه كل الصلاحيات دايمًا، عشان الشركة ماتتقفلش على نفسها.</p>}
+          {isOwner && <p className="role-notice">صاحب الشركة يملك جميع الصلاحيات دائمًا، حتى لا تُغلق الشركة على نفسها.</p>}
 
           {groups.map((g) => (
             <fieldset key={g.key} className="perm-group" disabled={!editable || busy}>
@@ -184,7 +184,7 @@ export function RolesView({
                     <input type="checkbox" checked={on} disabled={locked} onChange={(e) => toggle(p.key, e.target.checked)} />
                     <span>
                       {permissionLabel(p.key, terms)}
-                      {locked && editable && <small>مش معاك الصلاحية دي، فمتقدرش تديها لحد.</small>}
+                      {locked && editable && <small>ليس لديك هذه الصلاحية، فلا تستطيع منحها لأحد.</small>}
                     </span>
                   </label>
                 );
@@ -207,15 +207,15 @@ export function RolesView({
                 </button>
               )}
               {!role.is_system && (
-                <button type="button" className="danger" disabled={busy || role.member_count > 0} onClick={resetOrDelete} title={role.member_count > 0 ? 'غيّر دور الموظفين اللي معاهم الدور ده الأول' : undefined}>
-                  مسح الدور
+                <button type="button" className="danger" disabled={busy || role.member_count > 0} onClick={resetOrDelete} title={role.member_count > 0 ? 'غيّر دور الموظفين الذين معهم هذا الدور الأول' : undefined}>
+                  حذف الدور
                 </button>
               )}
             </div>
           )}
           {editable && !role.is_system && role.member_count > 0 && (
             <p className="hint" style={{ margin: '8px 0 0' }}>
-              عشان تمسح الدور ده، غيّر دور {role.member_count === 1 ? 'الموظف اللي معاه' : `الـ${role.member_count} موظفين اللي معاهم`} من صفحة الحسابات الأول.
+              لحذف هذا الدور، غيّر دور {role.member_count === 1 ? 'الموظف الذي يحمله' : `الموظفين الـ${role.member_count} الذين يحملونه`} من صفحة الحسابات أولًا.
             </p>
           )}
         </div>

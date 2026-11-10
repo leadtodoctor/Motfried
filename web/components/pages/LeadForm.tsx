@@ -82,8 +82,8 @@ export function LeadForm({
     e.preventDefault();
     if (busy) return;
     if (!form.name.trim()) return setError(`اسم ${withAl(t.client)} مطلوب`);
-    if (!form.phone.trim()) return setError('رقم التليفون مطلوب');
-    if (!form.campaign_id) return setError(`اختار ${withAl(t.unit)} و${withAl(t.campaign)}`);
+    if (!form.phone.trim()) return setError('رقم الهاتف مطلوب');
+    if (!form.campaign_id) return setError(`اختر ${withAl(t.unit)} و${withAl(t.campaign)}`);
     setBusy(true);
     setError('');
     setExisting(null);
@@ -103,16 +103,16 @@ export function LeadForm({
     try {
       if (lead) await apiRequest(`/leads/${lead.id}`, { method: 'PATCH', body });
       else await apiRequest('/leads', { method: 'POST', body });
-      onSaved(lead ? `اتحفظ ${form.name.trim()}` : `اتضاف ${form.name.trim()}`);
+      onSaved(lead ? `حُفظ ${form.name.trim()}` : `أُضيف ${form.name.trim()}`);
     } catch (ex) {
       setBusy(false);
       if (ex instanceof ApiError && ex.code === 'PHONE_TAKEN') {
-        setError('الرقم ده متسجّل لعميل تاني.');
+        setError('هذا الرقم مسجّل لعميل آخر.');
         const id = Number(ex.details.existing_lead_id) || null;
         setExisting(id && id !== lead?.id ? id : null);
         return;
       }
-      setError(ex instanceof ApiError ? ex.message : 'حصلت مشكلة، جرّب تاني');
+      setError(ex instanceof ApiError ? ex.message : 'حدثت مشكلة، حاول مرة أخرى');
     }
   }
 
@@ -125,11 +125,11 @@ export function LeadForm({
         </div>
         <div className="lead-form-row">
           <div className="field">
-            <label htmlFor="lead-phone">التليفون</label>
+            <label htmlFor="lead-phone">الهاتف</label>
             <input id="lead-phone" type="tel" dir="ltr" placeholder="01xxxxxxxxx" maxLength={50} value={form.phone} onChange={(e) => set('phone', e.target.value)} />
           </div>
           <div className="field">
-            <label htmlFor="lead-wa">واتساب (لو مختلف)</label>
+            <label htmlFor="lead-wa">واتساب (إذا مختلف)</label>
             <input id="lead-wa" type="tel" dir="ltr" placeholder="نفس الرقم" maxLength={50} value={form.whatsapp_phone} onChange={(e) => set('whatsapp_phone', e.target.value)} />
           </div>
         </div>
@@ -146,14 +146,14 @@ export function LeadForm({
           </div>
         ) : (
           <button type="button" className="link-btn lead-form-more" onClick={() => setShowAlt(true)}>
-            + رقم تاني (قريب أو حد من البيت)
+            + رقم آخر (قريب أو أحد أفراد الأسرة)
           </button>
         )}
         <div className="lead-form-row">
           <div className="field">
             <label htmlFor="lead-unit">{t.unit}</label>
             <select id="lead-unit" value={doctorId} onChange={(e) => setDoctorId(e.target.value ? Number(e.target.value) : '')}>
-              <option value="">— اختار —</option>
+              <option value="">— اختر —</option>
               {active.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -164,7 +164,7 @@ export function LeadForm({
           <div className="field">
             <label htmlFor="lead-campaign">{t.campaign}</label>
             <select id="lead-campaign" value={form.campaign_id} onChange={(e) => set('campaign_id', e.target.value)} disabled={!doctorId || campaigns === null}>
-              <option value="">{campaigns === null ? 'بيحمّل…' : campaigns.length ? '— اختار —' : `مفيش ${withAl(t.campaigns)}`}</option>
+              <option value="">{campaigns === null ? 'جارٍ التحميل…' : campaigns.length ? '— اختر —' : `لا يوجد ${withAl(t.campaigns)}`}</option>
               {(campaigns ?? []).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -177,7 +177,7 @@ export function LeadForm({
           <div className="field">
             <label htmlFor="lead-owner">{t.rep}</label>
             <select id="lead-owner" value={form.owner_user_id} onChange={(e) => set('owner_user_id', e.target.value)}>
-              <option value="">في المخزون (يسحبه أي حد من الفريق)</option>
+              <option value="">في المخزون (يسحبه أي عضو في الفريق)</option>
               {repOptions.map((r) => (
                 <option key={r.user_id} value={r.user_id}>
                   {r.name}
@@ -221,7 +221,7 @@ export function LeadForm({
           {error}{' '}
           {existing && (
             <button type="button" className="link-btn" onClick={() => onOpenLead(existing)}>
-              افتح {withAl(t.client)} ده
+              افتح {withAl(t.client)} هذا
             </button>
           )}
         </p>

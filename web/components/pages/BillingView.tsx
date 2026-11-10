@@ -91,20 +91,20 @@ export function BillingView({
   async function payInstapay(plan: Plan, price: PlanPrice) {
     const ip = methods.instapay!;
     const amount = formatMoney(price.amount, price.currency);
-    const target = ip.address ? `${ip.address}${ip.account_name ? ` — ${ip.account_name}` : ''}` : ip.account_name ?? 'حساب InstaPay بتاعنا';
+    const target = ip.address ? `${ip.address}${ip.account_name ? ` — ${ip.account_name}` : ''}` : ip.account_name ?? 'حساب InstaPay الخاص بنا';
     await openDialog({
       title: `ادفع ${plan.name}`,
       sub:
         `حوّل ${amount} (${INTERVAL[price.interval].every}) على InstaPay إلى:\n${target}\n\n` +
-        'بعد التحويل اكتب رقم العملية اللي ظهرلك في التطبيق. هنراجعها ونفعّل الاشتراك، وهتلاقي حالة الطلب في نفس الصفحة.',
-      confirmLabel: 'ابعت طلب الدفع',
+        'بعد التحويل اكتب رقم العملية الظاهر لك في التطبيق. سنراجعها ونفعّل الاشتراك، وستجد حالة الطلب في الصفحة نفسها.',
+      confirmLabel: 'أرسل طلب الدفع',
       fields: [
         { name: 'reference', label: 'رقم العملية في InstaPay', required: true, autoComplete: 'off' },
-        { name: 'payer_phone', label: 'رقم الموبايل اللي حوّلت منه (اختياري)', type: 'tel', placeholder: '01xxxxxxxxx' },
-        { name: 'receipt_reference', label: 'لينك صورة الإيصال (اختياري)', hint: 'لو بعتّ الإيصال على واتساب الدعم، اكتب هنا إنك بعته.' },
+        { name: 'payer_phone', label: 'رقم الجوال الذي حوّلت منه (اختياري)', type: 'tel', placeholder: '01xxxxxxxxx' },
+        { name: 'receipt_reference', label: 'رابط صورة الإيصال (اختياري)', hint: 'إذا بعتّ الإيصال على واتساب الدعم، اكتب هنا إنك بعته.' },
         { name: 'note', label: 'ملاحظة (اختياري)', type: 'textarea' },
       ],
-      validate: (v) => (v.reference.length < 3 ? 'رقم العملية لازم يكون 3 حروف أو أكتر' : null),
+      validate: (v) => (v.reference.length < 3 ? 'رقم العملية يجب أن يتكون من 3 أحرف على الأقل' : null),
       submit: async (v) => {
         await apiRequest('/billing/manual-requests', {
           method: 'POST',
@@ -137,7 +137,7 @@ export function BillingView({
       window.location.assign(result.url);
     } catch (e) {
       setStarting(null);
-      toast(e instanceof ApiError ? e.message : 'تعذر بدء الدفع، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'تعذر بدء الدفع، حاول مرة أخرى', 'bad');
     }
   }
 
@@ -171,25 +171,25 @@ export function BillingView({
   async function cancelRenewal() {
     if (!status.subscription_id) return;
     const ok = await confirmDialog('إلغاء تجديد الاشتراك', {
-      sub: `الاشتراك هيفضل شغال لحد ${formatDate(status.current_period_end)}، وبعدها الفريق هيقف. بياناتكم بتفضل محفوظة، وتقدر تشترك تاني في أي وقت.`,
+      sub: `يبقى الاشتراك فعّالًا حتى ${formatDate(status.current_period_end)}، ثم يتوقف الفريق عن العمل. تبقى بياناتكم محفوظة، ويمكنك الاشتراك مجددًا في أي وقت.`,
       confirmLabel: 'ألغِ التجديد',
     });
     if (!ok) return;
     try {
       await apiRequest(`/subscriptions/${status.subscription_id}/cancel`, { method: 'POST', body: { at_period_end: true } });
-      toast('اتلغى التجديد. الاشتراك شغال لحد آخر الفترة.', 'good');
+      toast('أُلغي التجديد. الاشتراك شغال لحد آخر الفترة.', 'good');
       await refresh();
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
     }
   }
 
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      toast('اتنسخ', 'good');
+      toast('تم النسخ', 'good');
     } catch {
-      toast('مقدرناش ننسخ، انسخه بإيدك', 'bad');
+      toast('تعذّر النسخ، انسخه يدويًا', 'bad');
     }
   }
 
@@ -198,7 +198,7 @@ export function BillingView({
 
   return (
     <div className="billing">
-      {loadErrors.length > 0 && <p className="hint">جزء من البيانات ماتحمّلش: {loadErrors[0]}</p>}
+      {loadErrors.length > 0 && <p className="hint">جزء من البيانات لم يُحمَّل: {loadErrors[0]}</p>}
 
       {checkout === 'success' && (
         <p className="billing-notice good" role="status">
@@ -210,7 +210,7 @@ export function BillingView({
       )}
       {checkout === 'cancelled' && (
         <p className="billing-notice" role="status">
-          اتلغى الدفع. تقدر تختار طريقة تانية وتجرّب تاني.
+          أُلغي الدفع. يمكنك اختيار طريقة أخرى والمحاولة مرة أخرى.
         </p>
       )}
 
@@ -219,7 +219,7 @@ export function BillingView({
         <div className={`card billing-status edge-${info.tone}`}>
           <div className="billing-status-head">
             <div>
-              <div className="billing-plan-name">{status.plan?.name ?? 'مفيش باقة'}</div>
+              <div className="billing-plan-name">{status.plan?.name ?? 'لا يوجد باقة'}</div>
               {status.plan && (
                 <div className="billing-muted">
                   {formatMoney(status.plan.amount, status.plan.currency)} / {INTERVAL[status.plan.interval]?.per ?? status.plan.interval}
@@ -232,13 +232,13 @@ export function BillingView({
           {period && <p className="billing-period">{period}</p>}
           {pending.length > 0 && (
             <p className="billing-period">
-              عندك {pending.length === 1 ? 'طلب دفع' : `${pending.length} طلبات دفع`} بيتراجع (رقم العملية <bdi>{pending[0].reference}</bdi>).
+              لديك {pending.length === 1 ? 'طلب دفع' : `${pending.length} طلبات دفع`} قيد المراجعة (رقم العملية <bdi>{pending[0].reference}</bdi>).
             </p>
           )}
           <div className="billing-actions">
             {needsPayment && plans.length > 0 && (
               <button type="button" className="primary" onClick={() => document.getElementById('plans')?.scrollIntoView({ behavior: 'smooth' })}>
-                اختار باقة وادفع ↓
+                اختر باقة وادفع ↓
               </button>
             )}
             {canManage && (status.state === 'active' || status.state === 'trial') && !status.cancel_at_period_end && status.subscription_id && (
@@ -256,7 +256,7 @@ export function BillingView({
           <div className="billing-method-main">
             <div className="billing-muted">طريقة الدفع</div>
             {available.length === 0 ? (
-              <p className="billing-muted">طريقة الدفع لسه بتتجهّز. كلّم الدعم عشان تدفع{whatsapp ? '' : '.'}</p>
+              <p className="billing-muted">طريقة الدفع غير جاهزة بعد. تواصل مع الدعم لإتمام الدفع{whatsapp ? '' : '.'}</p>
             ) : (
               <div className="pay-methods" role="radiogroup" aria-label="طريقة الدفع">
                 {available.map((option) => (
@@ -293,10 +293,10 @@ export function BillingView({
               </div>
             )}
             {selected === 'stripe' && (
-              <p className="billing-muted">هيتم تحويلك لصفحة Stripe الآمنة، والاشتراك هيتجدد تلقائيًا. تقدر تلغي التجديد من نفس الصفحة.</p>
+              <p className="billing-muted">سيتم تحويلك إلى صفحة Stripe الآمنة، وسيتجدد الاشتراك تلقائيًا. يمكنك إلغاء التجديد من الصفحة نفسها.</p>
             )}
             {selected === 'paymob' && (
-              <p className="billing-muted">هيتم تحويلك لصفحة Paymob الآمنة. الدفعة بتغطي فترة واحدة، وبعدها تقدر تجدّد.</p>
+              <p className="billing-muted">سيتم تحويلك إلى صفحة Paymob الآمنة. تغطي الدفعة فترة واحدة، وبعدها يمكنك التجديد.</p>
             )}
           </div>
           <div className="billing-method-actions">
@@ -315,7 +315,7 @@ export function BillingView({
 
         {plans.length === 0 ? (
           <div className="empty">
-            <strong>مفيش باقات متاحة دلوقتي</strong>كلّم الدعم عشان نجهّزلك اشتراك.
+            <strong>لا يوجد باقات متاحة الآن</strong>تواصل مع الدعم لنجهّز لك اشتراكًا.
           </div>
         ) : (
           <div className="plan-grid">
@@ -361,7 +361,7 @@ export function BillingView({
             })}
           </div>
         )}
-        {!canManage && <p className="hint">الدفع وإلغاء التجديد لصاحب الشركة بس.</p>}
+        {!canManage && <p className="hint">الدفع وإلغاء التجديد لصاحب الشركة فقط.</p>}
       </section>
 
       <section>
@@ -382,7 +382,7 @@ export function BillingView({
               {requests.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="empty-row">
-                    مفيش طلبات دفع لسه
+                    لا يوجد طلبات دفع بعد
                   </td>
                 </tr>
               ) : (
@@ -421,7 +421,7 @@ export function BillingView({
               {payments.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="empty-row">
-                    مفيش مدفوعات متسجلة لسه
+                    لا يوجد مدفوعات مسجّلة بعد
                   </td>
                 </tr>
               ) : (

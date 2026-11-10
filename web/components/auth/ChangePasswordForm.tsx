@@ -16,8 +16,8 @@ export function ChangePasswordForm({ forced }: { forced: boolean }) {
     const currentPassword = String(f.get('current') ?? '');
     const newPassword = String(f.get('next') ?? '');
     if (!currentPassword) return setError('اكتب كلمة السر الحالية');
-    if (newPassword.length < MIN) return setError(`كلمة السر الجديدة لازم تكون ${MIN} حروف أو أكتر`);
-    if (newPassword !== String(f.get('again') ?? '')) return setError('كلمتين السر مش زي بعض');
+    if (newPassword.length < MIN) return setError(`كلمة السر الجديدة يجب أن تتكون من ${MIN} أحرف على الأقل`);
+    if (newPassword !== String(f.get('again') ?? '')) return setError('كلمتا السر غير متطابقتين');
     setBusy(true);
     setError('');
     try {
@@ -26,16 +26,16 @@ export function ChangePasswordForm({ forced }: { forced: boolean }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ currentPassword, newPassword }),
       });
-      if (res.status === 401) return setError('كلمة السر الحالية غلط');
+      if (res.status === 401) return setError('كلمة السر الحالية غير صحيحة');
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         const msg = Array.isArray(body?.message) ? body.message.join(' ') : body?.message;
-        return setError(typeof msg === 'string' && /differ|phone|short|least/i.test(msg) ? 'اختار كلمة سر مختلفة عن القديمة، وماتكونش رقم تليفونك' : 'حصلت مشكلة، جرّب تاني');
+        return setError(typeof msg === 'string' && /differ|phone|short|least/i.test(msg) ? 'اختر كلمة سر مختلفة عن القديمة وألا تكون رقم هاتفك' : 'حدثت مشكلة، حاول مرة أخرى');
       }
       router.replace('/');
       router.refresh();
     } catch {
-      setError('مفيش اتصال بالسيرفر، جرّب تاني');
+      setError('لا يوجد اتصال بالخادم، حاول مرة أخرى');
     } finally {
       setBusy(false);
     }
@@ -52,7 +52,7 @@ export function ChangePasswordForm({ forced }: { forced: boolean }) {
         <input id="pw-next" name="next" type="password" autoComplete="new-password" />
       </div>
       <div className="field">
-        <label htmlFor="pw-again">كلمة السر الجديدة تاني</label>
+        <label htmlFor="pw-again">تأكيد كلمة السر الجديدة</label>
         <input id="pw-again" name="again" type="password" autoComplete="new-password" />
       </div>
       <button type="submit" className="primary" style={{ width: '100%', justifyContent: 'center' }} disabled={busy}>

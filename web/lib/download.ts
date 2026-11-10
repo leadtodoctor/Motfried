@@ -9,11 +9,11 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
   try {
     res = await fetch(`/api${path}`, { cache: 'no-store' });
   } catch {
-    throw new ApiError(0, 'مفيش اتصال بالسيرفر، جرّب تاني');
+    throw new ApiError(0, 'لا يوجد اتصال بالخادم، حاول مرة أخرى');
   }
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    throw new ApiError(res.status, typeof body?.message === 'string' && /[؀-ۿ]/.test(body.message) ? body.message : res.status === 429 ? 'تصدير كتير في وقت قصير، استنى دقيقة وجرّب تاني' : 'التصدير ماتمّش، جرّب تاني');
+    throw new ApiError(res.status, typeof body?.message === 'string' && /[؀-ۿ]/.test(body.message) ? body.message : res.status === 429 ? 'تصدير كثير في وقت قصير، انتظر دقيقة وحاول مرة أخرى' : 'التصدير ماتمّش، حاول مرة أخرى');
   }
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement('a');

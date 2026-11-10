@@ -39,7 +39,7 @@ export function LoginForm({ next }: { next?: string }) {
   return (
     <form onSubmit={submit} noValidate>
       <div className="field">
-        <label htmlFor="login-phone">رقم التليفون أو الإيميل</label>
+        <label htmlFor="login-phone">رقم الهاتف أو البريد الإلكتروني</label>
         <input id="login-phone" name="phone" type="text" autoComplete="username" autoCapitalize="off" spellCheck={false} dir="ltr" />
       </div>
       <div className="field">

@@ -3,7 +3,7 @@ export function PagePlaceholder({ title }: { title: string }) {
   return (
     <div className="empty">
       <strong>{title}</strong>
-      الصفحة دي لسه مش جاهزة.
+      هذه الصفحة غير جاهزة بعد.
     </div>
   );
 }

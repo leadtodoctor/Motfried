@@ -29,7 +29,7 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
   const load = useCallback(async () => {
     setError(null);
     try { setData(await apiRequest<Day>(`/performance/attendance?date=${date}`)); }
-    catch (e) { setData(null); setError(e instanceof Error ? e.message : 'حصل خطأ'); }
+    catch (e) { setData(null); setError(e instanceof Error ? e.message : 'حدث خطأ'); }
   }, [date]);
   useEffect(() => { load(); }, [load]);
 
@@ -38,7 +38,7 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
       if (kind === '') await apiRequest(`/performance/attendance?userId=${userId}&date=${date}`, { method: 'DELETE' });
       else await apiRequest('/performance/attendance', { method: 'POST', body: { userId, date, kind } });
       await load();
-    } catch (e) { setError(e instanceof Error ? e.message : 'حصل خطأ'); }
+    } catch (e) { setError(e instanceof Error ? e.message : 'حدث خطأ'); }
   }
 
   return (
@@ -51,12 +51,12 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
       {data && (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>الموظف</th><th>الحالة</th><th>أول نشاط</th><th>آخر نشاط</th><th>وقت الشغل</th><th>تسجيل</th></tr></thead>
+            <thead><tr><th>الموظف</th><th>الحالة</th><th>أول نشاط</th><th>آخر نشاط</th><th>وقت العمل</th><th>تسجيل</th></tr></thead>
             <tbody>
               {data.reps.map((r) => (
                 <tr key={r.id}>
                   <td>{r.name}</td>
-                  <td>{r.record ? <span style={{ color: 'var(--warning)' }}>{KIND[r.record.kind] ?? r.record.kind}</span> : r.present ? <span style={{ color: 'var(--good)' }}>حاضر</span> : <span style={{ color: 'var(--critical)' }}>مفيش نشاط</span>}</td>
+                  <td>{r.record ? <span style={{ color: 'var(--warning)' }}>{KIND[r.record.kind] ?? r.record.kind}</span> : r.present ? <span style={{ color: 'var(--good)' }}>حاضر</span> : <span style={{ color: 'var(--critical)' }}>لا يوجد نشاط</span>}</td>
                   <td className="nowrap" dir="ltr">{hm(r.firstAt)}</td>
                   <td className="nowrap" dir="ltr">{hm(r.lastAt)}</td>
                   <td className="nowrap">{hrs(r.activeWorkSeconds)}</td>
@@ -71,7 +71,7 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
                   </td>
                 </tr>
               ))}
-              {data.reps.length === 0 && <tr><td colSpan={6} className="hint">مفيش موظفين.</td></tr>}
+              {data.reps.length === 0 && <tr><td colSpan={6} className="hint">لا يوجد موظفين.</td></tr>}
             </tbody>
           </table>
         </div>

@@ -9,7 +9,7 @@ import { useToasts } from '../ui/useToasts';
 
 /** The original's services page (loadServices / addService / renameService in app.js) on /api/services. */
 export function ServicesView({ terms, initial, canManage }: { terms: Terms; initial: Service[]; canManage: boolean }) {
-  // The company's word for a service, and the endings that agree with it (خدمة شغّالة، منتج شغّال).
+  // The company's word for a service, and the endings that agree with it (خدمة فعّالة، منتج فعّال).
   const w = terms.service;
   const fem = (m: string, f: string) => g(w, m, f);
   const [services, setServices] = useState(initial);
@@ -25,7 +25,7 @@ export function ServicesView({ terms, initial, canManage }: { terms: Terms; init
     try {
       await run();
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
     }
   }
 
@@ -38,7 +38,7 @@ export function ServicesView({ terms, initial, canManage }: { terms: Terms; init
     await attempt(async () => {
       await apiRequest('/services', { method: 'POST', body: { name } });
       form.reset();
-      toast(`${fem('اتضاف', 'اتضافت')} ${w} ${name}`, 'good');
+      toast(`${fem('أُضيف', 'أُضيفت')} ${w} ${name}`, 'good');
       await reload();
     });
     setAdding(false);
@@ -48,7 +48,7 @@ export function ServicesView({ terms, initial, canManage }: { terms: Terms; init
     setBusyId(svc.id);
     await attempt(async () => {
       await apiRequest(`/services/${svc.id}`, { method: 'PATCH', body: { active: !svc.active } });
-      toast(svc.active ? `${fem('اتوقف', 'اتوقفت')} ${w} ${svc.name}` : `${fem('اتفعّل', 'اتفعّلت')} ${w} ${svc.name}`, 'good');
+      toast(svc.active ? `${fem('أُوقف', 'أُوقفت')} ${w} ${svc.name}` : `${fem('فُعِّل', 'فُعِّلت')} ${w} ${svc.name}`, 'good');
       await reload();
     });
     setBusyId(null);
@@ -86,7 +86,7 @@ export function ServicesView({ terms, initial, canManage }: { terms: Terms; init
             <div className="svc-name">
               <span title={svc.name}>{svc.name}</span>
             </div>
-            <span className="badge svc-state">{svc.active ? fem('شغّال', 'شغّالة') : fem('موقوف', 'موقوفة')}</span>
+            <span className="badge svc-state">{svc.active ? fem('فعّال', 'فعّالة') : fem('موقوف', 'موقوفة')}</span>
             {canManage && (
               <div className="svc-actions">
                 <button type="button" onClick={() => rename(svc)}>

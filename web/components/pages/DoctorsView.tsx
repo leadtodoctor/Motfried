@@ -45,7 +45,7 @@ export function DoctorsView({
     try {
       await run();
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
     }
   }
 
@@ -59,7 +59,7 @@ export function DoctorsView({
       ],
       submit: async (v) => {
         await apiRequest('/doctors', { method: 'POST', body: { name: v.name, ...(v.team && { team_id: Number(v.team) }) } });
-        toast(`${gu('اتضاف', 'اتضافت')} ${v.name}`, 'good');
+        toast(`${gu('أُضيف', 'أُضيفت')} ${v.name}`, 'good');
         await reload();
       },
     });
@@ -67,34 +67,34 @@ export function DoctorsView({
 
   async function editTeam(d: Doctor) {
     const teamId = await promptDialog('تغيير المجموعة', {
-      sub: `${d.name}\nالليدز بتوصل ل${withoutAl(t.reps)} المجموعة بس.`,
+      sub: `${d.name}\nالعملاء المحتملين تصل ل${withoutAl(t.reps)} المجموعة فقط.`,
       label: 'المجموعة',
       options: teamOptions,
       value: d.team_id != null ? String(d.team_id) : '',
       confirmLabel: 'انقل',
     });
     if (teamId === null) return;
-    if (String(d.team_id ?? '') === teamId) return toast(`${withAl(t.unit)} في المجموعة دي أصلاً`);
+    if (String(d.team_id ?? '') === teamId) return toast(`${withAl(t.unit)} في هذه المجموعة أصلاً`);
     const code = teams.find((t) => String(t.id) === teamId)?.code ?? teamId;
     await attempt(async () => {
       await apiRequest(`/doctors/${d.id}`, { method: 'PATCH', body: { team_id: Number(teamId) } });
-      toast(`${d.name} ${gu('بقى', 'بقت')} في مجموعة ${code}`, 'good');
+      toast(`${d.name} ${gu('أصبح', 'أصبحت')} في مجموعة ${code}`, 'good');
       await reload();
     });
   }
 
   async function setActive(d: Doctor, active: boolean) {
-    const ok = await confirmDialog(active ? `تفعيل ${d.name} تاني` : `إيقاف ${d.name}`, {
+    const ok = await confirmDialog(active ? `تفعيل ${d.name} مجددًا` : `إيقاف ${d.name}`, {
       sub: active
-        ? 'هيرجع يظهر في الفلاتر والرفع والربط، وليدزه اللي في المخزون تتسحب تاني.'
-        : 'هيختفي من الفلاتر والرفع والربط، ومخزونه مش هيتسحب. ليدزه وحجوزاته وتاريخه بيفضلوا زي ما هما.',
+        ? 'سيعود يظهر في الفلاتر والرفع والربط، وعملاءه المحتملين الذين في المخزون تتسحب مجددًا.'
+        : 'سيختفي من الفلاتر والرفع والربط، ومخزونه لن يُسحب. عملاءه المحتملين وحجوزاته وتاريخه يبقون كما هم.',
       confirmLabel: active ? 'فعّل' : 'أوقف',
       danger: !active,
     });
     if (!ok) return;
     await attempt(async () => {
       await apiRequest(`/doctors/${d.id}`, { method: 'PATCH', body: { active } });
-      toast(active ? `رجع ${d.name}` : `اتوقف ${d.name}`, 'good');
+      toast(active ? `عاد ${d.name}` : `أُوقف ${d.name}`, 'good');
       if (!active && openCampaigns === d.id) setOpenCampaigns(null);
       await reload();
     });
@@ -112,7 +112,7 @@ export function DoctorsView({
     if (!name) return;
     await attempt(async () => {
       await apiRequest(`/doctors/${d.id}/campaigns`, { method: 'POST', body: { name } });
-      toast(`${g(t.campaign, 'اتضاف', 'اتضافت')} ${t.campaign} ${name}`, 'good');
+      toast(`${g(t.campaign, 'أُضيف', 'أُضيفت')} ${t.campaign} ${name}`, 'good');
       setCampaigns(await apiRequest<Campaign[]>(`/doctors/${d.id}/campaigns`));
       await reload();
     });
@@ -137,19 +137,19 @@ export function DoctorsView({
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {canManage && (
             <button type="button" id="add-doctor-btn2" onClick={addDoctor}>
-              + {t.unit} {gu('جديد', 'جديدة')} (الاسم بس)
+              + {t.unit} {gu('جديد', 'جديدة')} (الاسم فقط)
             </button>
           )}
         </div>
       </div>
       <p className="hint">
-        كل {t.unit} بينتمي لمجموعة، وبياخد ليدز من {withoutAl(t.reps)} المجموعة دي بس.
+        كل {t.unit} ينتمي لمجموعة، ويأخذ عملاء محتملين من {withoutAl(t.reps)} هذه المجموعة فقط.
       </p>
 
       <div id="doctors-list">
         {doctors.length === 0 ? (
           <div className="empty">
-            <strong>مفيش {withoutAl(t.units)} لسه</strong>ضيف أول {t.unit} عشان تقدر ترفع ليدزه.
+            <strong>لا يوجد {withoutAl(t.units)} بعد</strong>أضف أول {t.unit} لتتمكن من رفع عملائه المحتملين.
           </div>
         ) : (
           <div className="table-wrap">
@@ -158,7 +158,7 @@ export function DoctorsView({
                 <tr>
                   <th style={{ minWidth: 160 }}>{withAl(t.unit)}</th>
                   <th>المجموعة</th>
-                  <th>الشغل</th>
+                  <th>العمل</th>
                   <th style={{ minWidth: 260 }}>الإجراءات</th>
                 </tr>
               </thead>
@@ -197,7 +197,7 @@ export function DoctorsView({
                             {off ? (
                               canManage && (
                                 <button type="button" onClick={() => setActive(d, true)}>
-                                  فعّل تاني
+                                  أعد التفعيل
                                 </button>
                               )
                             ) : (
@@ -255,10 +255,10 @@ function CampaignList({
   return (
     <div className="actions" style={{ flexDirection: 'column', alignItems: 'stretch' }} aria-label={`${withoutAl(t.campaigns)} ${doctor.name}`}>
       {campaigns === null ? (
-        <span className="sub">بيحمّل…</span>
+        <span className="sub">جارٍ التحميل…</span>
       ) : campaigns.length === 0 ? (
         <span className="sub">
-          مفيش {withoutAl(t.campaigns)} {lil(t.unit)} ده لسه.
+          لا يوجد {withoutAl(t.campaigns)} {lil(t.unit)} هذا بعد.
         </span>
       ) : (
         campaigns.map((c) => (

@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_FILTERS, eventText, LEAD_STATUSES, leadQuery, statusLabel, STATUS_COLOR } from '../lib/leads';
 import { CLINIC_TERMS } from '../lib/terms';
 
-const kitchens = { ...CLINIC_TERMS, unit: 'فرع', booking: 'معاينة', bookings: 'المعاينات', attended: 'اتعملت المعاينة' };
+const kitchens = { ...CLINIC_TERMS, unit: 'فرع', booking: 'معاينة', bookings: 'المعاينات', attended: 'أُنشئت المعاينة' };
 
 describe('leads page wording', () => {
   it('a clinic reads the original\'s status labels; another industry its own words', () => {
     expect(statusLabel('booked', CLINIC_TERMS)).toBe('تم الحجز');
     expect(statusLabel('examined', CLINIC_TERMS)).toBe('تم الكشف');
     expect(statusLabel('booked', kitchens)).toBe('تم المعاينة');
-    expect(statusLabel('examined', kitchens)).toBe('اتعملت المعاينة');
+    expect(statusLabel('examined', kitchens)).toBe('أُنشئت المعاينة');
     for (const s of LEAD_STATUSES) expect(STATUS_COLOR[s], s).toMatch(/^var\(--/);
   });
 
@@ -21,8 +21,8 @@ describe('leads page wording', () => {
   });
 
   it('the timeline in plain Arabic', () => {
-    expect(eventText({ at: '', kind: 'created', source: 'manual_admin' }, CLINIC_TERMS)).toBe('اتسجل (اتضاف بالإيد)');
-    expect(eventText({ at: '', kind: 'handover', from: null, to: 'منى' }, CLINIC_TERMS)).toBe('اتنقل لـمنى');
+    expect(eventText({ at: '', kind: 'created', source: 'manual_admin' }, CLINIC_TERMS)).toBe('سُجِّل (أُضيف يدويًا)');
+    expect(eventText({ at: '', kind: 'handover', from: null, to: 'منى' }, CLINIC_TERMS)).toBe('نُقل لـمنى');
     expect(eventText({ at: '', kind: 'handover', from: 'منى', to: null }, CLINIC_TERMS)).toBe('رجع للمخزون من منى');
     expect(eventText({ at: '', kind: 'call_result', outcome: 'interested', by: 'منى' }, CLINIC_TERMS)).toBe('نتيجة مكالمة: مهتم — منى');
   });

@@ -34,7 +34,7 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
     e.preventDefault();
     const err: typeof errors = {};
     if (values.company_name.trim().length < 2) err.company_name = 'اكتب اسم الشركة';
-    if (!values.industry) err.industry = 'اختار مجال شركتك';
+    if (!values.industry) err.industry = 'اختر مجال شركتك';
     setErrors(err);
     if (Object.keys(err).length) return;
     setStep(2);
@@ -46,11 +46,11 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
     if (busy) return;
     const err: typeof errors = {};
     if (values.owner_name.trim().length < 2) err.owner_name = 'اكتب اسمك';
-    if (digitsOf(values.phone).length < 10) err.phone = 'اكتب رقم الموبايل كامل، زي 01xxxxxxxxx';
-    if (!/^\S+@\S+\.\S+$/.test(values.email.trim())) err.email = 'الإيميل مش مكتوب صح';
-    if (values.password.length < MIN_PASSWORD) err.password = `كلمة السر لازم تكون ${MIN_PASSWORD} حروف أو أكتر`;
-    else if (digitsOf(values.password) === digitsOf(values.phone) && digitsOf(values.phone)) err.password = 'كلمة السر ماينفعش تكون رقم تليفونك';
-    if (values.confirm !== values.password) err.confirm = 'كلمتين السر مش زي بعض';
+    if (digitsOf(values.phone).length < 10) err.phone = 'اكتب رقم الجوال كاملًا، مثل 01xxxxxxxxx';
+    if (!/^\S+@\S+\.\S+$/.test(values.email.trim())) err.email = 'البريد الإلكتروني غير صحيح';
+    if (values.password.length < MIN_PASSWORD) err.password = `كلمة السر يجب أن تتكون من ${MIN_PASSWORD} أحرف على الأقل`;
+    else if (digitsOf(values.password) === digitsOf(values.phone) && digitsOf(values.phone)) err.password = 'لا يجوز أن تكون كلمة السر رقم هاتفك';
+    if (values.confirm !== values.password) err.confirm = 'كلمتا السر غير متطابقتين';
     setErrors(err);
     if (Object.keys(err).length) return;
 
@@ -75,7 +75,7 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
       if (ex instanceof ApiError && ex.code === 'EMAIL_TAKEN') return setErrors({ email: ex.message });
       if (ex instanceof ApiError && (ex.code === 'PHONE_TAKEN' || ex.code === 'INVALID_PHONE')) return setErrors({ phone: ex.message });
       if (ex instanceof ApiError && ex.code === 'WEAK_PASSWORD') return setErrors({ password: ex.message });
-      setFormError(ex instanceof ApiError ? ex.message : 'حصلت مشكلة، جرّب تاني');
+      setFormError(ex instanceof ApiError ? ex.message : 'حدثت مشكلة، حاول مرة أخرى');
     }
   }
 
@@ -118,7 +118,7 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
                 </label>
               ))}
             </div>
-            <p className="register-note">الكلمات دي بتظهر في الداشبورد، وتقدر تغيّرها بعدين من إعدادات الشركة.</p>
+            <p className="register-note">هذه الكلمات تظهر في لوحة المتابعة، ويمكنك تغييرها لاحقًا من إعدادات الشركة.</p>
             {fieldError('industry')}
           </fieldset>
           <button type="submit" className="primary register-main">
@@ -133,7 +133,7 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
             {fieldError('owner_name')}
           </div>
           <div className="field">
-            <label htmlFor="reg-phone">رقم الموبايل</label>
+            <label htmlFor="reg-phone">رقم الجوال</label>
             <input id="reg-phone" type="tel" inputMode="tel" dir="ltr" placeholder="01xxxxxxxxx" autoComplete="tel" maxLength={30} value={values.phone} onChange={(e) => set('phone', e.target.value)} aria-invalid={!!errors.phone} aria-describedby={describedBy('phone') ?? 'reg-phone-hint'} />
             {fieldError('phone') ?? (
               <p className="register-note" id="reg-phone-hint">
@@ -142,7 +142,7 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
             )}
           </div>
           <div className="field">
-            <label htmlFor="reg-email">الإيميل</label>
+            <label htmlFor="reg-email">البريد الإلكتروني</label>
             <input id="reg-email" type="text" inputMode="email" dir="ltr" autoCapitalize="off" spellCheck={false} autoComplete="email" maxLength={255} value={values.email} onChange={(e) => set('email', e.target.value)} aria-invalid={!!errors.email} aria-describedby={describedBy('email')} />
             {fieldError('email')}
           </div>
@@ -152,7 +152,7 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
             {fieldError('password')}
           </div>
           <div className="field">
-            <label htmlFor="reg-confirm">كلمة السر تاني</label>
+            <label htmlFor="reg-confirm">تأكيد كلمة السر</label>
             <input id="reg-confirm" type="password" autoComplete="new-password" maxLength={128} value={values.confirm} onChange={(e) => set('confirm', e.target.value)} aria-invalid={!!errors.confirm} aria-describedby={describedBy('confirm')} />
             {fieldError('confirm')}
           </div>
@@ -173,7 +173,7 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
       )}
 
       <p className="register-switch">
-        عندك حساب؟ <Link href="/login">سجّل دخول</Link>
+        لديك حساب؟ <Link href="/login">سجّل الدخول</Link>
       </p>
     </div>
   );

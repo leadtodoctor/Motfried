@@ -17,7 +17,7 @@ export type Features = Record<FeatureKey, boolean>;
 
 /** The clinic template (backend industry/industries.ts): the original's words, used when the API sends none. */
 export const CLINIC_TERMS: Terms = {
-  unit: 'دكتور', units: 'الدكاترة', campaign: 'كامبين', campaigns: 'الكامبينات', client: 'عميل', clients: 'العملاء',
+  unit: 'دكتور', units: 'الأطباء', campaign: 'حملة', campaigns: 'الحملات', client: 'عميل', clients: 'العملاء',
   service: 'خدمة', services: 'الخدمات', booking: 'حجز', bookings: 'الحجوزات', attended: 'اتكشف',
   rep: 'سيلز', reps: 'السيلز', team_lead: 'رئيس فريق', plan: 'الخطة العلاجية',
 };
@@ -28,7 +28,7 @@ const AL = 'ال';
 /** "دكتور" → "الدكتور"; a word that already has the article, or several words, is left as it is. */
 export const withAl = (w: string) => (w.startsWith(AL) || /\s/.test(w) ? w : AL + w);
 
-/** "الدكاترة" → "دكاترة" (for "مفيش دكاترة لسه"). */
+/** "الأطباء" → "أطباء" (for "لا يوجد أطباء بعد"). */
 export const withoutAl = (w: string) => (w.startsWith(AL) && w.length > AL.length + 1 ? w.slice(AL.length) : w);
 
 /** "دكتور" → "للدكتور": the preposition ل joined to the word with its article. */

@@ -8,4 +8,4 @@ export function EmptyState({ title, message }: { title: string; message: string 
   );
 }
 
-export const NO_ACCESS = 'مش مسموح لحسابك يفتح الصفحة دي.';
+export const NO_ACCESS = 'غير مسموح لحسابك يفتح هذه الصفحة.';

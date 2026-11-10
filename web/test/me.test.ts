@@ -55,7 +55,7 @@ describe('accessFor: what the dashboard shows this user', () => {
 
 describe('loginErrorMessage', () => {
   it('asks for both fields (the original\'s wording)', () => {
-    expect(loginErrorMessage({ status: 0, empty: true })).toBe('من فضلك ادخل رقم التليفون وكلمة السر');
+    expect(loginErrorMessage({ status: 0, empty: true })).toBe('من فضلك أدخل رقم الهاتف وكلمة السر');
   });
   it('wrong credentials, too many tries and everything else each have their own plain message', () => {
     const m = [401, 429, 500, 0].map((status) => loginErrorMessage({ status }));

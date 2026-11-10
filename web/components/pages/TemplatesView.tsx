@@ -16,12 +16,12 @@ export function TemplatesView({ canEdit }: { canEdit: boolean }) {
   useEffect(() => { load(); }, []);
 
   async function save(t: Tpl) {
-    try { await apiRequest(`/templates/${t.key}`, { method: 'PUT', body: { body: drafts[t.key] } }); setMsg({ key: t.key, text: 'اتحفظ' }); await load(); }
-    catch (e) { setMsg({ key: t.key, text: e instanceof Error ? e.message : 'حصل خطأ', bad: true }); }
+    try { await apiRequest(`/templates/${t.key}`, { method: 'PUT', body: { body: drafts[t.key] } }); setMsg({ key: t.key, text: 'حُفظ' }); await load(); }
+    catch (e) { setMsg({ key: t.key, text: e instanceof Error ? e.message : 'حدث خطأ', bad: true }); }
   }
   async function reset(t: Tpl) {
     try { await apiRequest(`/templates/${t.key}`, { method: 'DELETE' }); setMsg({ key: t.key, text: 'رجع للنص الأصلي' }); await load(); }
-    catch (e) { setMsg({ key: t.key, text: e instanceof Error ? e.message : 'حصل خطأ', bad: true }); }
+    catch (e) { setMsg({ key: t.key, text: e instanceof Error ? e.message : 'حدث خطأ', bad: true }); }
   }
 
   return (

@@ -65,7 +65,7 @@ export interface PlatformMember {
 }
 
 export const COMPANY_STATUS: Record<CompanyStatus, { label: string; tone: Tone }> = {
-  active: { label: 'شغّالة', tone: 'good' },
+  active: { label: 'فعّالة', tone: 'good' },
   pending: { label: 'جديدة', tone: 'brand' },
   inactive: { label: 'متوقفة', tone: 'muted' },
   suspended: { label: 'موقوفة', tone: 'critical' },
@@ -73,9 +73,9 @@ export const COMPANY_STATUS: Record<CompanyStatus, { label: string; tone: Tone }
 
 export const SUBSCRIPTION_STATUS: Record<PlatformSubscription['status'], { label: string; tone: Tone }> = {
   trialing: { label: 'تجريبي', tone: 'brand' },
-  active: { label: 'شغّال', tone: 'good' },
+  active: { label: 'فعّال', tone: 'good' },
   past_due: { label: 'متأخر', tone: 'warning' },
-  unpaid: { label: 'مش مدفوع', tone: 'critical' },
+  unpaid: { label: 'غير مدفوع', tone: 'critical' },
   incomplete: { label: 'مستني الدفع', tone: 'warning' },
   canceled: { label: 'ملغي', tone: 'muted' },
   expired: { label: 'منتهي', tone: 'critical' },

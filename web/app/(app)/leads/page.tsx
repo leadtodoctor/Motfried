@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 export default async function LeadsPage() {
   const can = await abilities();
   if (!can) return null;
-  const TITLE = `قايمة ${can.terms.clients}`;
+  const TITLE = `قائمة ${can.terms.clients}`;
   if (!can.has('dashboard.view')) return <EmptyState title={TITLE} message={NO_ACCESS} />;
 
   const [page, counts, doctors, members, services] = await Promise.all([

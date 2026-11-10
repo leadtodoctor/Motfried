@@ -14,8 +14,8 @@ const roleLabel = (r: string | null) => (r ? ROLE_LABEL[r] ?? r : undefined);
 
 export const dynamic = 'force-dynamic'; // the menu depends on who is looking
 
-const READ_ONLY_NOTICE = 'الاشتراك منتهي: تقدر تشوف بيانات الشركة بس. جدّد الاشتراك عشان الفريق يكمّل الشغل.';
-const BLOCKED_NOTICE = 'الاشتراك مش شغال، فالشغل واقف دلوقتي وبياناتكم كلها محفوظة. ادفع من هنا عشان الفريق يرجع.';
+const READ_ONLY_NOTICE = 'الاشتراك منتهٍ: يمكنك الاطلاع على بيانات الشركة فقط. جدّد الاشتراك ليتمكّن الفريق من متابعة العمل.';
+const BLOCKED_NOTICE = 'الاشتراك غير فعّال، والعمل متوقف حاليًا وبياناتكم كلها محفوظة. ادفع من هنا ليعود الفريق إلى العمل.';
 const RENEW = (
   <Link href="/billing" style={{ fontWeight: 650, color: 'inherit' }}>
     جدّد الاشتراك ←
@@ -72,8 +72,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {open ? children : (
         <div className="forbidden">
           <span className="material-symbols-outlined" aria-hidden="true">lock</span>
-          <h1>الصفحة دي مش ضمن صلاحياتك</h1>
-          <p>لو محتاجها كلّم مالك الشركة عشان يديك الصلاحية.</p>
+          <h1>هذه الصفحة غير ضمن صلاحياتك</h1>
+          <p>إذا كنت بحاجة إليها فتواصل مع مالك الشركة ليمنحك الصلاحية.</p>
           <Link href="/" className="btn">رجوع للوحة</Link>
         </div>
       )}

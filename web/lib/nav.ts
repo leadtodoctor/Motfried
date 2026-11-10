@@ -32,7 +32,7 @@ const item = (id: string, label: string, group: string | null, extra: Partial<Na
 export const NAV: NavItem[] = [
   item('overview', 'نظرة عامة', null, { permission: 'dashboard.view' }),
 
-  item('leads', 'العملاء', 'الشغل اليومي'),
+  item('leads', 'العملاء', 'العمل اليومي'),
   item('worksheet', 'متابعة العملاء', null),
   item('bookings', 'الحجوزات والتذكيرات', null),
   item('reminders', 'المتابعات', null),
@@ -42,11 +42,11 @@ export const NAV: NavItem[] = [
 
   item('reps', 'السيلز والأداء', 'الفريق'),
   item('distribution', 'التوزيع والربط', null, { permission: 'leads.manage' }),
-  item('workload', 'حمل الشغل والتوزيع اليدوي', null, { permission: 'leads.manage' }),
+  item('workload', 'حمل العمل والتوزيع اليدوي', null, { permission: 'leads.manage' }),
   item('attendance', 'الحضور والغياب', null, { permission: 'accounts.view' }),
 
   item('upload', 'رفع الشيتات', 'البيانات', { permission: 'uploads.manage' }),
-  item('doctors', 'الدكاترة والكامبينات', null, { permission: 'doctors.manage' }),
+  item('doctors', 'الأطباء والحملات', null, { permission: 'doctors.manage' }),
   item('doctor-report', 'تقرير الدكتور', null),
 
   item('finance', 'حسابات الموظفين', 'المالية', { permission: 'finance.view' }),

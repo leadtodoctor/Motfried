@@ -10,8 +10,8 @@ interface Preview { batchToken: string; totalRows: number; validCount: number; d
 interface UploadRow { id: number; filename: string | null; totalRows: number; validCount: number; duplicateCount: number; invalidCount: number; createdAt: string; uploadedByName: string | null; remainingLeadCount: number; contactedCount: number }
 
 const FIELDS: [string, string, boolean][] = [
-  ['phone', 'الموبايل', true], ['name', 'الاسم', false], ['phoneBackup', 'موبايل تاني', false],
-  ['nameBackup', 'اسم تاني', false], ['whatsapp', 'واتساب', false],
+  ['phone', 'الجوال', true], ['name', 'الاسم', false], ['phoneBackup', 'جوال آخر', false],
+  ['nameBackup', 'اسم آخر', false], ['whatsapp', 'واتساب', false],
 ];
 
 /** رفع الشيتات: a file or Google Sheet link in three steps (upload, map the columns, confirm) on /api/campaigns/:id/upload. */
@@ -27,7 +27,7 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
 
-  const fail = (e: unknown) => setMsg({ text: e instanceof Error ? e.message : 'حصل خطأ', bad: true });
+  const fail = (e: unknown) => setMsg({ text: e instanceof Error ? e.message : 'حدث خطأ', bad: true });
 
   useEffect(() => {
     setCampaigns([]); setCampaignId('');
@@ -57,7 +57,7 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
 
   async function applyMap() {
     if (!raw) return;
-    if (!map.phone) { setMsg({ text: 'اختار عمود الموبايل', bad: true }); return; }
+    if (!map.phone) { setMsg({ text: 'اختر عمود الجوال', bad: true }); return; }
     setBusy(true); setMsg(null);
     try {
       const body = Object.fromEntries(Object.entries(map).filter(([, v]) => v));
@@ -70,13 +70,13 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
     setBusy(true); setMsg(null);
     try {
       const r = await apiRequest<{ validCount: number }>(`/campaigns/${campaignId}/upload/${preview.batchToken}/confirm`, { method: 'POST', body: {} });
-      setMsg({ text: `اتضاف ${r.validCount} عميل` });
+      setMsg({ text: `أُضيف ${r.validCount} عميل` });
       setRaw(null); setPreview(null); await loadHistory();
     } catch (e) { fail(e); } finally { setBusy(false); }
   }
 
   async function undo(id: number) {
-    if (!window.confirm('تمسح الرفعة دي؟ العملاء اللي محدش اتعامل معاهم هيتمسحوا.')) return;
+    if (!window.confirm('تحذف هذه الرفعة؟ العملاء الذين لم يتم التعامل معهم سيُحذفون.')) return;
     try { await apiRequest(`/campaigns/${campaignId}/uploads/${id}`, { method: 'DELETE' }); await loadHistory(); } catch (e) { fail(e); }
   }
 
@@ -84,11 +84,11 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
     <div style={{ display: 'grid', gap: 16 }}>
       <section className="card" style={{ padding: 16, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
         <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)} aria-label="الدكتور">
-          <option value="">اختار الدكتور…</option>
+          <option value="">اختر الدكتور…</option>
           {doctors.filter((d) => d.active).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
-        <select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} disabled={!campaigns.length} aria-label="الكامبين">
-          <option value="">{doctorId && !campaigns.length ? 'مفيش كامبينات' : 'اختار الكامبين…'}</option>
+        <select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} disabled={!campaigns.length} aria-label="الحملة">
+          <option value="">{doctorId && !campaigns.length ? 'لا يوجد حملات' : 'اختر الحملة…'}</option>
           {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </section>
@@ -100,7 +100,7 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
           <h3 style={{ margin: 0 }}>1. ارفع الشيت</h3>
           <input type="file" accept=".xlsx,.xls,.csv" disabled={busy} onChange={(e) => e.target.files?.[0] && start(e.target.files[0])} />
           <div style={{ display: 'flex', gap: 8 }}>
-            <input style={{ flex: 1 }} dir="ltr" placeholder="أو لينك Google Sheet" value={sheetUrl} onChange={(e) => setSheetUrl(e.target.value)} />
+            <input style={{ flex: 1 }} dir="ltr" placeholder="أو رابط Google Sheet" value={sheetUrl} onChange={(e) => setSheetUrl(e.target.value)} />
             <button type="button" className="primary" disabled={busy || !sheetUrl.trim()} onClick={() => start(null)}>استيراد</button>
           </div>
         </section>
@@ -131,9 +131,9 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
         <section className="card" style={{ padding: 16, display: 'grid', gap: 12 }}>
           <h3 style={{ margin: 0 }}>3. راجع وأكّد</h3>
           <div className="tiles">
-            <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">هيتضاف</div><div className="value">{preview.validCount}</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">سيُضاف</div><div className="value">{preview.validCount}</div></div>
             <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">مكرر</div><div className="value">{preview.duplicateCount}</div></div>
-            <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">رقم غلط</div><div className="value">{preview.invalidCount}</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">رقم غير صحيح</div><div className="value">{preview.invalidCount}</div></div>
           </div>
           {preview.warning && <p className="hint" style={{ color: 'var(--warning)' }}>{preview.warning}</p>}
           <div><button type="button" className="primary" disabled={busy || preview.validCount === 0} onClick={confirm}>تأكيد الرفع</button></div>
@@ -143,9 +143,9 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
       {campaignId && (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>الملف</th><th>التاريخ</th><th>الصفوف</th><th>اتضاف</th><th>مكرر</th><th>غلط</th><th>لسه موزعتش</th><th /></tr></thead>
+            <thead><tr><th>الملف</th><th>التاريخ</th><th>الصفوف</th><th>أُضيف</th><th>مكرر</th><th>غير صحيح</th><th>لم تُوزَّع بعد</th><th /></tr></thead>
             <tbody>
-              {history.length === 0 && <tr><td colSpan={8} className="hint">مفيش رفعات لسه.</td></tr>}
+              {history.length === 0 && <tr><td colSpan={8} className="hint">لا يوجد رفعات بعد.</td></tr>}
               {history.map((u) => (
                 <tr key={u.id}>
                   <td dir="ltr" style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>{u.filename ?? '—'}</td>

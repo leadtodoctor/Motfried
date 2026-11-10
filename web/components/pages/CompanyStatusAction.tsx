@@ -16,18 +16,18 @@ export function CompanyStatusAction({ id, name, status }: { id: string; name: st
   async function run() {
     const ok = await confirmDialog(suspend ? `إيقاف ${name}` : `تفعيل ${name}`, {
       sub: suspend
-        ? 'كل موظفين الشركة هيتقفل عليهم الشغل فورًا، حتى لو الاشتراك مدفوع. بياناتهم بتفضل محفوظة، وتقدر ترجّعها في أي وقت.'
-        : 'الشركة هترجع تشتغل حسب اشتراكها.',
+        ? 'سيتوقف عمل جميع موظفي الشركة فورًا حتى لو كان الاشتراك مدفوعًا. تبقى بياناتهم محفوظة ويمكنك إعادتها في أي وقت.'
+        : 'الشركة ستعود تشتغل حسب اشتراكها.',
       confirmLabel: suspend ? 'أوقف' : 'فعّل',
       danger: suspend,
     });
     if (!ok) return;
     try {
       await apiRequest(`/companies/${id}`, { method: 'PATCH', body: { status: suspend ? 'suspended' : 'active' } });
-      toast(suspend ? `اتوقفت ${name}` : `اتفعّلت ${name}`, 'good');
+      toast(suspend ? `أُوقفت ${name}` : `فُعِّلت ${name}`, 'good');
       router.refresh();
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
     }
   }
 

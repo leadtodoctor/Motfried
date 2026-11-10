@@ -26,11 +26,11 @@ describe('bookings page', () => {
   });
 
   it('tells the reminder call\'s story', () => {
-    expect(reminderState(row())).toMatchObject({ head: 'لسه', tone: 'owed', due: { date: '2026-11-04', time: '4:30 م' } });
+    expect(reminderState(row())).toMatchObject({ head: 'لم تُجرَ بعد', tone: 'owed', due: { date: '2026-11-04', time: '4:30 م' } });
     expect(reminderState(row({ reminder_late: true })).tone).toBe('late');
     expect(reminderState(row({ reminder_call_at: '2026-11-04 10:00', reminder_outcome: 'reminder_confirmed' }))).toMatchObject({ head: 'أكّد الحضور', tone: 'done' });
-    expect(reminderState(row({ reminder_call_at: 'x', reminder_outcome: 'reminder_no_answer', no_answer_count: 1 })).head).toBe('مردّش - فاضل محاولة تانية');
-    expect(reminderState(row({ reminder_call_at: 'x', reminder_outcome: 'reminder_no_answer', no_answer_count: 2 })).head).toBe('مردّش مرتين');
+    expect(reminderState(row({ reminder_call_at: 'x', reminder_outcome: 'reminder_no_answer', no_answer_count: 1 })).head).toBe('لم يرد - تبقّت محاولة أخرى');
+    expect(reminderState(row({ reminder_call_at: 'x', reminder_outcome: 'reminder_no_answer', no_answer_count: 2 })).head).toBe('لم يرد مرتين');
     expect(reminderState(row({ status: 'cancelled' }))).toMatchObject({ head: 'ملغي', tone: 'muted' });
   });
 
@@ -43,8 +43,8 @@ describe('bookings page', () => {
 
   it('speaks attendance in the company\'s word and maps it to the API', () => {
     expect(attendanceLabel('examined', 'اتكشف')).toBe('حضر وكشف');
-    expect(attendanceLabel('examined', 'اتعملت المعاينة')).toBe('حضر (اتعملت المعاينة)');
-    expect(attendanceLabel('', 'اتكشف', true)).toBe('لسه (رجّع للمحتاج تسجيل)');
+    expect(attendanceLabel('examined', 'أُنشئت المعاينة')).toBe('حضر (أُنشئت المعاينة)');
+    expect(attendanceLabel('', 'اتكشف', true)).toBe('لم تُسجَّل (أعده إلى حالة «يحتاج تسجيل»)');
     expect([attendedValue(''), attendedValue('examined'), attendedValue('no_show')]).toEqual([null, true, false]);
   });
 });

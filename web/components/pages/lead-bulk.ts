@@ -22,7 +22,7 @@ export async function runLeadBulk(kind: LeadBulkKind, ids: number[], { terms: t,
   let userId: string | null = null;
   if (kind === 'assign') {
     userId = await promptDialog(`نقل لـ${t.rep}`, {
-      sub: `${ids.length} متحدد. ${t.clients} بتروح لـ${withoutAl(t.reps)} من نفس الفريق بس، والمتابعات بتروح معاهم.`,
+      sub: `${ids.length} متحدد. ${t.clients} بتروح لـ${withoutAl(t.reps)} من نفس الفريق فقط، والمتابعات بتروح معهم.`,
       label: t.rep,
       options: reps.map((r) => ({ value: r.user_id, label: r.name })),
       confirmLabel: 'التالي',
@@ -36,25 +36,25 @@ export async function runLeadBulk(kind: LeadBulkKind, ids: number[], { terms: t,
     const rest = preview.skipped - (preview.skipped_booked ?? 0) - (preview.skipped_worked?.length ?? 0);
     const why = [
       preview.skipped_booked ? `${preview.skipped_booked} عندهم ${t.booking} جاي` : '',
-      preview.skipped_worked?.length ? `${preview.skipped_worked.length} ليهم تاريخ (مكالمات أو ${withoutAl(t.bookings)})` : '',
-      rest > 0 ? `${rest} مش هيتأثروا (متقفلين أصلًا، أو مع نفس ${withAl(t.rep)}، أو من فريق تاني)` : '',
+      preview.skipped_worked?.length ? `${preview.skipped_worked.length} لهم تاريخ (مكالمات أو ${withoutAl(t.bookings)})` : '',
+      rest > 0 ? `${rest} لن يتأثروا (متقفلين أصلًا، أو مع نفس ${withAl(t.rep)}، أو من فريق آخر)` : '',
     ].filter(Boolean);
     if (!preview.affected) {
-      toast(`مفيش حاجة تتعمل: ${why.join('، ') || 'كل المتحدد اتعمل قبل كده'}`, 'warning');
+      toast(`لا يوجد ما يمكن تنفيذه: ${why.join('، ') || 'جميع المحدد نُفِّذ عليه ذلك سابقًا'}`, 'warning');
       return false;
     }
-    const verb = kind === 'close' ? 'هيتقفلوا (مقفول - مبيردش)' : kind === 'delete' ? 'هيتمسحوا نهائي' : `هيروحوا لـ${preview.rep_name ?? t.rep}`;
-    const ok = await confirmDialog(kind === 'close' ? 'قفل المتحدد' : kind === 'delete' ? 'مسح المتحدد' : `نقل لـ${preview.rep_name ?? t.rep}`, {
-      sub: `${preview.affected} من ${ids.length} ${verb}.${why.length ? `\nومش هيتلمسوا: ${why.join('، ')}.` : ''}`,
-      confirmLabel: kind === 'close' ? 'اقفل' : kind === 'delete' ? 'امسح' : 'انقل',
+    const verb = kind === 'close' ? 'سيُغلقون (مغلق - لا يرد)' : kind === 'delete' ? 'سيُحذفون نهائي' : `سيذهبون لـ${preview.rep_name ?? t.rep}`;
+    const ok = await confirmDialog(kind === 'close' ? 'قفل المتحدد' : kind === 'delete' ? 'حذف المتحدد' : `نقل لـ${preview.rep_name ?? t.rep}`, {
+      sub: `${preview.affected} من ${ids.length} ${verb}.${why.length ? `\nولن يتأثروا: ${why.join('، ')}.` : ''}`,
+      confirmLabel: kind === 'close' ? 'أغلق' : kind === 'delete' ? 'احذف' : 'انقل',
       danger: kind !== 'assign',
     });
     if (!ok) return false;
     const done = await apiRequest<{ affected: number }>(path, { method: 'POST', body });
-    toast(`${kind === 'close' ? 'اتقفل' : kind === 'delete' ? 'اتمسح' : 'اتنقل'} ${done.affected}`, 'good');
+    toast(`${kind === 'close' ? 'أُغلق' : kind === 'delete' ? 'حُذف' : 'نُقل'} ${done.affected}`, 'good');
     return true;
   } catch (e) {
-    toast(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني', 'bad');
+    toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
     return false;
   }
 }

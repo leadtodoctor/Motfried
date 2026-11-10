@@ -7,6 +7,6 @@ export const dynamic = 'force-dynamic';
 export default async function Page() {
   const can = await abilities();
   if (!can) return null;
-  if (!can.has('leads.manage')) return <EmptyState title="حمل الشغل" message={NO_ACCESS} />;
+  if (!can.has('leads.manage')) return <EmptyState title="حمل العمل" message={NO_ACCESS} />;
   return <WorkloadView />;
 }

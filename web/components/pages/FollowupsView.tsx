@@ -80,7 +80,7 @@ export function FollowupsView({
         setLists(Object.fromEntries(tabs.map((tab, i) => [tab.kind, answers[i].items])) as FollowupLists);
         setFailed(null);
       } catch (e) {
-        setFailed(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني');
+        setFailed(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى');
       } finally {
         setSelected(new Set());
         setLoading(false);
@@ -135,11 +135,11 @@ export function FollowupsView({
         body: { kind, ids, user_id: rep.user_id },
       });
       const reasons = [...new Set(res.skipped.map((x) => x.message))];
-      if (res.moved_count) toast(`اتحوّل ${res.moved_count} لـ${res.to_name ?? rep.name}${res.skipped.length ? `، و${res.skipped.length} اتسابوا (${reasons.join('، ')})` : ''}`, 'good');
-      else toast(`محدش اتحوّل: ${reasons.join('، ')}`, 'warning');
+      if (res.moved_count) toast(`حُوِّل ${res.moved_count} لـ${res.to_name ?? rep.name}${res.skipped.length ? `، و${res.skipped.length} تُركوا (${reasons.join('، ')})` : ''}`, 'good');
+      else toast(`لم يُحوَّل أحد: ${reasons.join('، ')}`, 'warning');
       load(filters);
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
     } finally {
       setMoving(false);
     }
@@ -148,8 +148,8 @@ export function FollowupsView({
   const extraHeads: Record<FollowupKind, string[]> = {
     scheduled: ['ميعاد المتابعة', 'السبب', `${withAl(t.booking)} باسم`, `حالة ${withAl(t.client)}`],
     bookings: [`ميعاد ${withAl(t.booking)}`, 'مكالمة التذكير'],
-    untouched: ['استلمه من', `حالة ${withAl(t.client)}`, 'المطلوب دلوقتي'],
-    second_day: ['استلمه من', `حالة ${withAl(t.client)}`, 'المطلوب دلوقتي'],
+    untouched: ['استلمه من', `حالة ${withAl(t.client)}`, 'المطلوب الآن'],
+    second_day: ['استلمه من', `حالة ${withAl(t.client)}`, 'المطلوب الآن'],
   };
 
   function extraCells(it: FollowupItem) {
@@ -176,10 +176,10 @@ export function FollowupsView({
           </td>
           <td>
             <span className={`bk-reminder ${it.visit_passed ? 'muted' : r.tone}`}>{r.head}</span>
-            {it.reminder_message_at && <span title="رسالة التذكير اتبعتت"> 📨</span>}
+            {it.reminder_message_at && <span title="رسالة التذكير أُرسلت"> 📨</span>}
             {r.due && !it.visit_passed && (
               <div className={`cell-sub${r.tone === 'late' ? ' bk-late' : ''}`}>
-                {r.tone === 'late' ? '⚠ اتأخر - كان ' : 'التذكير: '}
+                {r.tone === 'late' ? '⚠ تأخّر - كان ' : 'التذكير: '}
                 <span dir="ltr">{r.due.date}</span> {r.due.time}
               </div>
             )}
@@ -204,12 +204,12 @@ export function FollowupsView({
         <h3 style={{ margin: 0 }}>المتابعات</h3>
         <div className="toolbar leads-tools">
           <label htmlFor="followups-q" className="sr-only">
-            بحث في القايمة
+            بحث في القائمة
           </label>
           <input
             type="search"
             id="followups-q"
-            placeholder="دوّر في القايمة كلها: اسم / حالة / رقم"
+            placeholder="ابحث في القائمة كلها: اسم / حالة / رقم"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -256,7 +256,7 @@ export function FollowupsView({
             </label>
             <input type="date" id="followups-to" value={filters.to} min={filters.from || undefined} onChange={(e) => setFilters((f) => ({ ...f, to: e.target.value }))} />
             {(filters.from || filters.to) && (
-              <button type="button" className="link-btn" onClick={() => setFilters((f) => ({ ...f, from: '', to: '' }))} title="امسح التاريخين واعرض كل الأيام">
+              <button type="button" className="link-btn" onClick={() => setFilters((f) => ({ ...f, from: '', to: '' }))} title="احذف التاريخين واعرض كل الأيام">
                 كل الأيام
               </button>
             )}
@@ -269,29 +269,29 @@ export function FollowupsView({
           <strong>{failed}</strong>
           <div>
             <button type="button" className="link-btn" onClick={() => load(filters)}>
-              حاول تاني
+              حاول مرة أخرى
             </button>
           </div>
         </div>
       ) : items.length === 0 ? (
         <div className="empty">
-          <strong>{search.trim() ? `مفيش حاجة في القايمة دي فيها «${search.trim()}»` : emptyHead}</strong>
-          <div>{search.trim() ? `القايمة فيها ${whole.length} صف — امسح البحث عشان تشوفهم.` : emptySub}</div>
+          <strong>{search.trim() ? `لا يوجد في هذه القائمة ما يتضمن «${search.trim()}»` : emptyHead}</strong>
+          <div>{search.trim() ? `تضم القائمة ${whole.length} صفًا — امسح البحث لعرضها.` : emptySub}</div>
         </div>
       ) : (
         <>
           <p className="ws-note" aria-live="polite">
-            {search.trim() ? `${items.length} من ${whole.length} في القايمة فيهم «${search.trim()}».` : tabNote(kind, items, t)}
+            {search.trim() ? `${items.length} من ${whole.length} في القائمة فيهم «${search.trim()}».` : tabNote(kind, items, t)}
           </p>
 
           {canManage && selected.size > 0 && (
             <div className="bulk-bar" role="region" aria-label="تحويل المتحدد">
               <span className="count">المحدد: {selected.size}</span>
               <label className="sr-only" htmlFor="followups-target">
-                {t.rep} اللي هيستلم
+                {t.rep} الذي سيستلم
               </label>
               <select id="followups-target" value={target} onChange={(e) => setTarget(e.target.value)}>
-                <option value="">اختار {t.rep}</option>
+                <option value="">اختر {t.rep}</option>
                 {reps.map((r) => (
                   <option key={r.user_id} value={r.user_id}>
                     {r.name}
@@ -333,7 +333,7 @@ export function FollowupsView({
                       t.client
                     )}
                   </th>
-                  <th>التليفون</th>
+                  <th>الهاتف</th>
                   <th>{withAl(t.unit)}</th>
                   <th>{withAl(t.service)}</th>
                   <th>ملاحظات</th>
@@ -360,7 +360,7 @@ export function FollowupsView({
                       <span dir="ltr">{it.lead_phone}</span>
                       {it.alt_phone && (
                         <div className="cell-sub">
-                          {it.alt_name || 'رقم تاني'}: <span dir="ltr">{it.alt_phone}</span>
+                          {it.alt_name || 'رقم آخر'}: <span dir="ltr">{it.alt_phone}</span>
                         </div>
                       )}
                     </td>

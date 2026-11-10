@@ -11,16 +11,16 @@ export type LeadStatus = (typeof LEAD_STATUSES)[number];
 /** The original's STATUS_LABELS; "تم الكشف" follows the company's word for attending. */
 export function statusLabel(s: string, t: Terms): string {
   const labels: Record<string, string> = {
-    new: 'لسه ما اتكلّمش',
+    new: 'لم يُتصل به بعد',
     no_answer: 'لم يرد',
     very_interested: 'مهتم جداً',
     interested: 'مهتم',
     not_interested: 'غير مهتم',
     booked: `تم ${withAl(t.booking)}`,
     examined: t.attended === 'اتكشف' ? 'تم الكشف' : t.attended,
-    no_show: 'محضرش',
+    no_show: 'لم يحضر',
     follow_up: 'متابعة لاحقة',
-    unreachable: 'مقفول - مبيردش',
+    unreachable: 'مغلق - لا يرد',
   };
   return labels[s] ?? s;
 }
@@ -40,12 +40,12 @@ export const STATUS_COLOR: Record<string, string> = {
 };
 
 export const SOURCE_LABEL: Record<string, string> = {
-  manual_admin: 'اتضاف بالإيد',
+  manual_admin: 'أُضيف يدويًا',
   manual_rep: 'ضافه موظف',
   upload: 'من شيت',
   sheet: 'من Google Sheet',
-  public_form: 'من اللينك',
-  unknown: 'مش معروف',
+  public_form: 'من الرابط',
+  unknown: 'غير معروف',
 };
 
 /** GET /api/leads row. */
@@ -130,11 +130,11 @@ export interface LeadEvent {
 export function eventText(e: LeadEvent, t: Terms): string {
   switch (e.kind) {
     case 'created':
-      return `اتسجل${e.source ? ` (${SOURCE_LABEL[e.source] ?? e.source})` : ''}`;
+      return `سُجِّل${e.source ? ` (${SOURCE_LABEL[e.source] ?? e.source})` : ''}`;
     case 'call_result':
       return `نتيجة مكالمة: ${statusLabel(e.outcome ?? '', t)}${e.by ? ` — ${e.by}` : ''}`;
     case 'handover':
-      return e.to ? `اتنقل ${e.from ? `من ${e.from} ` : ''}لـ${e.to}` : `رجع للمخزون${e.from ? ` من ${e.from}` : ''}`;
+      return e.to ? `نُقل ${e.from ? `من ${e.from} ` : ''}لـ${e.to}` : `رجع للمخزون${e.from ? ` من ${e.from}` : ''}`;
     case 'reminder':
       return `متابعة يوم ${formatDate(e.remind_at)}${e.reason ? `: ${e.reason}` : ''}${e.by ? ` — ${e.by}` : ''}`;
     case 'booking':

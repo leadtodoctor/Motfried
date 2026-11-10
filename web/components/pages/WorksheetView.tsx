@@ -66,7 +66,7 @@ export function WorksheetView({
     } catch (e) {
       // too big for one sheet, or the connection: the table says so where the rows would be
       setRows([]);
-      setError(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني');
+      setError(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى');
     } finally {
       setSelected(new Set());
       setLoading(false);
@@ -125,7 +125,7 @@ export function WorksheetView({
     const text = picked.map((r) => r.phone).join('\n');
     try {
       await navigator.clipboard.writeText(text);
-      toast(`اتنسخ ${picked.length} رقم`, 'good');
+      toast(`نُسخ ${picked.length} رقمًا`, 'good');
     } catch {
       // no clipboard (an http page, or a refused permission): show them to copy by hand
       await openDialog({ title: 'انسخ الأرقام', fields: [{ name: 'text', label: `${picked.length} رقم`, type: 'textarea', value: text }], confirmLabel: 'تمام', cancelLabel: 'إغلاق' });
@@ -141,7 +141,7 @@ export function WorksheetView({
     try {
       await downloadFile(`/worksheet/export${worksheetQuery(filters)}`, 'worksheet.xlsx');
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'مفيش اتصال بالسيرفر، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'لا يوجد اتصال بالخادم، حاول مرة أخرى', 'bad');
     } finally {
       setExporting(false);
     }
@@ -173,7 +173,7 @@ export function WorksheetView({
         </div>
       </div>
       <p className="hint">
-        كل عمود هنا بيتحسب لوحده من مكالمات التطبيق و{withoutAl(t.bookings)} — محدش بيكتب فيه حاجة. التصدير بيطلّع كل اللي تحت الفلاتر دي.
+        كل عمود هنا يُحتسب لوحده من مكالمات التطبيق و{withoutAl(t.bookings)} — لا أحد يكتب فيه شيئًا. التصدير يُخرِج كل الذي تحت هذه الفلاتر.
       </p>
 
       <div className="toolbar leads-filters">
@@ -210,7 +210,7 @@ export function WorksheetView({
             </label>
             <select id="ws-owner" value={filters.owner} onChange={(e) => setFilter('owner', e.target.value)}>
               <option value="">كل {t.reps}</option>
-              <option value="none">في المخزون (مع حد)</option>
+              <option value="none">في المخزون (مع أحد الموظفين)</option>
               {reps.map((r) => (
                 <option key={r.user_id} value={r.user_id}>
                   {r.name}
@@ -230,7 +230,7 @@ export function WorksheetView({
               setFilters(EMPTY_WORKSHEET_FILTERS);
             }}
           >
-            امسح الفلاتر
+            احذف الفلاتر
           </button>
         )}
       </div>
@@ -250,7 +250,7 @@ export function WorksheetView({
 
       {!error && (
         <p className="ws-note" aria-live="polite">
-          {narrowed ? `${shown.length} من ${rows.length} ${t.client}` : `${shown.length} ${t.client}`} — {booked} {booked === 1 ? 'عنده' : 'عندهم'} {t.booking}، {uncalled} لسه محدش اتصل بيهم.
+          {narrowed ? `${shown.length} من ${rows.length} ${t.client}` : `${shown.length} ${t.client}`} — {booked} {booked === 1 ? 'لديه' : 'لديهم'} {t.booking}، {uncalled} لم يتصل بهم أحد بعد.
         </p>
       )}
 
@@ -258,18 +258,18 @@ export function WorksheetView({
         <div className="bulk-bar" role="region" aria-label="إجراءات على المتحدد">
           <span className="count">{selected.size} متحدد</span>
           <button type="button" onClick={copyPhones}>
-            نسخ أرقام التليفونات
+            نسخ أرقام الهاتفات
           </button>
           {canManage && (
             <>
               <button type="button" onClick={() => bulk('close')}>
-                قفل (مبيردش)
+                إغلاق (لا يرد)
               </button>
               <button type="button" onClick={() => bulk('assign')} disabled={!reps.length}>
                 نقل لـ{t.rep}…
               </button>
               <button type="button" className="danger" onClick={() => bulk('delete')}>
-                مسح
+                حذف
               </button>
             </>
           )}
@@ -303,10 +303,10 @@ export function WorksheetView({
                 </label>
               </th>
               <th>واتساب</th>
-              <th>التليفون</th>
+              <th>الهاتف</th>
               <th>المصدر</th>
               <th>{withAl(t.service)}</th>
-              <th>اتصلنا؟</th>
+              <th>هل تم الاتصال؟</th>
               <th>رد؟</th>
               <th>محاولة ١</th>
               <th>محاولة ٢</th>
@@ -333,10 +333,10 @@ export function WorksheetView({
                 <td colSpan={24} className="empty-row">
                   {error ??
                     (narrowed
-                      ? `مفيش ${t.client} بيطابق البحث ده في النطاق المختار`
+                      ? `لا يوجد ${t.client} يطابق هذا البحث في النطاق المختار`
                       : filtered
-                        ? `مفيش ${withoutAl(t.clients)} بالفلاتر دي`
-                        : `مفيش ${withoutAl(t.clients)} لسه. أول ما يتضافوا أو يترفعوا من شيت هيظهروا هنا.`)}
+                        ? `لا يوجد ${withoutAl(t.clients)} بهذه الفلاتر`
+                        : `لا يوجد ${withoutAl(t.clients)} بعد. سيظهرون هنا فور إضافتهم أو رفعهم من جدول.`)}
                 </td>
               </tr>
             ) : (

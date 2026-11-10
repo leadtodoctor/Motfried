@@ -82,7 +82,7 @@ export function worksheetQuery(f: WorksheetFilters): string {
 }
 
 /**
- * Whether a row matches the search box. Every text column takes part, so "تقويم" finds the service and "مردش"
+ * Whether a row matches the search box. Every text column takes part, so "تقويم" finds the service and "لم يرد"
  * finds the note as readily as a name does; four or more digits are matched against the phones, so a number pasted
  * with spaces or +20 still finds its row.
  */

@@ -24,15 +24,15 @@ describe('Arabic helpers', () => {
     expect(withAl('دكتور')).toBe('الدكتور');
     expect(withAl('الدكتور')).toBe('الدكتور');
     expect(withAl('نوع مطبخ')).toBe('نوع مطبخ');
-    expect(withoutAl('الدكاترة')).toBe('دكاترة');
-    expect(withoutAl('دكاترة')).toBe('دكاترة');
+    expect(withoutAl('الأطباء')).toBe('أطباء');
+    expect(withoutAl('أطباء')).toBe('أطباء');
     expect(lil('دكتور')).toBe('للدكتور');
     expect(lil('فرع')).toBe('للفرع');
   });
   it('agrees with a feminine word (ending in ة)', () => {
     expect(g('خدمة', 'جديد', 'جديدة')).toBe('جديدة');
     expect(g('منتج', 'جديد', 'جديدة')).toBe('جديد');
-    expect(g('معاينة', 'شغّال', 'شغّالة')).toBe('شغّالة');
+    expect(g('معاينة', 'فعّال', 'فعّالة')).toBe('فعّالة');
   });
 });
 
@@ -45,14 +45,14 @@ describe('localizeNav: the menu in the company\'s words', () => {
   it('a kitchen company sees its own words and no clinic-only pages', () => {
     const nav = localizeNav(NAV, company('kitchens'));
     const label = (id: string) => nav.find((n) => n.id === id)?.label;
-    expect(label('doctors')).toBe('الفروع والكامبينات');
+    expect(label('doctors')).toBe('الفروع والحملات');
     expect(label('bookings')).toBe('المعاينات والتذكيرات');
     expect(label('services')).toBe('المنتجات');
     expect(nav.map((n) => n.id)).not.toContain('plan-start');
     expect(nav.map((n) => n.id)).not.toContain('doctor-report');
-    expect(JSON.stringify(nav)).not.toMatch(/دكتور|دكاترة|علاج/);
+    expect(JSON.stringify(nav)).not.toMatch(/دكتور|أطباء|علاج/);
     // the groups survive the hidden pages
-    expect(groupedNav(nav).map((g) => g.title)).toEqual([null, 'الشغل اليومي', 'الفريق', 'البيانات', 'المالية', 'الإعدادات']);
+    expect(groupedNav(nav).map((g) => g.title)).toEqual([null, 'العمل اليومي', 'الفريق', 'البيانات', 'المالية', 'الإعدادات']);
   });
 
   it('a feature the owner switches back on brings its page back, in the company\'s words', () => {
@@ -72,7 +72,7 @@ describe('readCompany: the company block of /auth/me', () => {
     const c = readCompany({ id: 'c1', name: 'مطابخ النور', logo_url: 'http://x/logo.png', terms: { unit: 'فرع', units: 5, client: '  ' }, features: { public_form: 'yes', unit_report: false } })!;
     expect(c.logo_url).toBeNull();
     expect(c.terms.unit).toBe('فرع');
-    expect(c.terms.units).toBe('الدكاترة');
+    expect(c.terms.units).toBe('الأطباء');
     expect(c.terms.client).toBe('عميل');
     expect(c.features).toEqual({ ...ALL_FEATURES, unit_report: false });
     expect(readCompany({ id: 'c1', logo_url: 'https://cdn.x/l.png' })!.logo_url).toBe('https://cdn.x/l.png');

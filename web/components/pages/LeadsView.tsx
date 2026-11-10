@@ -29,7 +29,7 @@ import { runLeadBulk, type LeadBulkKind } from './lead-bulk';
 import { LeadForm, type Rep } from './LeadForm';
 
 /**
- * قايمة العملاء (the original's #/leads) on /api/leads: search by name or number, filters, status counts, a page of
+ * قائمة العملاء (the original's #/leads) on /api/leads: search by name or number, filters, status counts, a page of
  * 50, and per lead its history, a correction and deletion. Filtering and paging happen in the API, so the page
  * stays fast with any number of leads.
  */
@@ -75,7 +75,7 @@ export function LeadsView({
       setCounts(c);
       setSelected(new Set()); // a selection belongs to the rows it was made on
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
     } finally {
       setLoading(false);
     }
@@ -109,7 +109,7 @@ export function LeadsView({
       setHistory({ lead, events: await apiRequest<LeadEvent[]>(`/leads/${lead.id}/activity`) });
     } catch (e) {
       setHistory(null);
-      toast(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
     }
   }
 
@@ -118,22 +118,22 @@ export function LeadsView({
       const lead = await apiRequest<LeadRow>(`/leads/${id}`);
       setEditing(lead);
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
     }
   }
 
   async function remove(lead: LeadRow) {
-    const ok = await confirmDialog(`مسح ${lead.name}`, {
-      sub: `${withAl(t.client)} هيتمسح نهائي. لو ليه مكالمات أو ${withoutAl(t.bookings)} أو متابعات، المسح هيترفض وتقدر تغيّر حالته بدل كده.`,
-      confirmLabel: 'امسح',
+    const ok = await confirmDialog(`حذف ${lead.name}`, {
+      sub: `${withAl(t.client)} سيُحذف نهائيًا. وإذا كانت له مكالمات أو ${withoutAl(t.bookings)} أو متابعات، فسيُرفض الحذف، ويمكنك تغيير حالته بدلًا من ذلك.`,
+      confirmLabel: 'احذف',
     });
     if (!ok) return;
     try {
       await apiRequest(`/leads/${lead.id}`, { method: 'DELETE' });
-      toast(`اتمسح ${lead.name}`, 'good');
+      toast(`حُذف ${lead.name}`, 'good');
       reload();
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'حصلت مشكلة، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
     }
   }
 
@@ -147,7 +147,7 @@ export function LeadsView({
     try {
       await downloadFile(`/leads/export${leadQuery(filters, { paged: false })}`, 'leads.xlsx');
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'مفيش اتصال بالسيرفر، جرّب تاني', 'bad');
+      toast(e instanceof ApiError ? e.message : 'لا يوجد اتصال بالخادم، حاول مرة أخرى', 'bad');
     } finally {
       setExporting(false);
     }
@@ -169,7 +169,7 @@ export function LeadsView({
   return (
     <section className="leads">
       <div className="toolbar leads-head">
-        <h3 style={{ margin: 0 }}>قايمة {t.clients}</h3>
+        <h3 style={{ margin: 0 }}>قائمة {t.clients}</h3>
         <div className="toolbar leads-tools">
           <label htmlFor="leads-search" className="sr-only">
             بحث في {t.clients}
@@ -218,7 +218,7 @@ export function LeadsView({
         </label>
         <select id="leads-owner" value={filters.owner} onChange={(e) => setFilter('owner', e.target.value)}>
           <option value="">كل {t.reps}</option>
-          <option value="none">في المخزون (مع حد)</option>
+          <option value="none">في المخزون (مع أحد الموظفين)</option>
           {reps.map((r) => (
             <option key={r.user_id} value={r.user_id}>
               {r.name}
@@ -228,7 +228,7 @@ export function LeadsView({
         <label className="sr-only" htmlFor="leads-source">
           المصدر
         </label>
-        <select id="leads-source" value={filters.source} onChange={(e) => setFilter('source', e.target.value)} title={`من فين جه ${withAl(t.client)}`}>
+        <select id="leads-source" value={filters.source} onChange={(e) => setFilter('source', e.target.value)} title={`من أين جه ${withAl(t.client)}`}>
           <option value="">كل المصادر</option>
           {Object.entries(SOURCE_LABEL).map(([k, v]) => (
             <option key={k} value={k}>
@@ -245,7 +245,7 @@ export function LeadsView({
               setFilters(EMPTY_FILTERS);
             }}
           >
-            امسح الفلاتر
+            احذف الفلاتر
           </button>
         )}
       </div>
@@ -262,7 +262,7 @@ export function LeadsView({
       </div>
       {counts.unassigned_live > 0 && (
         <p className="hint">
-          {counts.unassigned_live} {t.client} جديد أو لم يرد لسه في المخزون مستني حد يسحبه.
+          {counts.unassigned_live} {t.client} جديد أو لم يرد بعد، وهو في المخزون بانتظار من يسحبه.
         </p>
       )}
 
@@ -270,13 +270,13 @@ export function LeadsView({
         <div className="bulk-bar" role="region" aria-label="إجراءات على المتحدد">
           <span className="count">{selected.size} متحدد</span>
           <button type="button" onClick={() => bulk('close')}>
-            قفل (مبيردش)
+            إغلاق (لا يرد)
           </button>
           <button type="button" onClick={() => bulk('assign')} disabled={!reps.length}>
             نقل لـ{t.rep}…
           </button>
           <button type="button" className="danger" onClick={() => bulk('delete')}>
-            مسح
+            حذف
           </button>
           <span className="spacer" />
           <button type="button" className="link-btn" onClick={() => setSelected(new Set())}>
@@ -300,7 +300,7 @@ export function LeadsView({
                 </th>
               )}
               <th>الاسم</th>
-              <th>التليفون</th>
+              <th>الهاتف</th>
               <th>واتساب</th>
               <th>الحالة</th>
               <th>{t.rep}</th>
@@ -313,7 +313,7 @@ export function LeadsView({
             {data.leads.length === 0 ? (
               <tr>
                 <td colSpan={canManage ? 9 : 8} className="empty-row">
-                  {filtered ? `مفيش ${withoutAl(t.clients)} بالفلاتر دي` : `مفيش ${withoutAl(t.clients)} لسه${canManage ? `. ضيف أول ${t.client} بالزرار اللي فوق.` : ''}`}
+                  {filtered ? `لا يوجد ${withoutAl(t.clients)} بهذه الفلاتر` : `لا يوجد ${withoutAl(t.clients)} بعد${canManage ? `. أضف أول ${t.client} بالزر الموجود بالأعلى.` : ''}`}
                 </td>
               </tr>
             ) : (
@@ -329,8 +329,8 @@ export function LeadsView({
                     {lead.source === 'public_form' && (
                       <>
                         {' '}
-                        <span className="badge tone-brand" title={`سجّل نفسه من لينك ${withAl(t.unit)}`}>
-                          🔗 من اللينك
+                        <span className="badge tone-brand" title={`سجّل نفسه من رابط ${withAl(t.unit)}`}>
+                          🔗 من الرابط
                         </span>
                       </>
                     )}
@@ -344,7 +344,7 @@ export function LeadsView({
                     <span dir="ltr">{lead.phone}</span>
                     {lead.alt_phone && (
                       <div className="cell-sub">
-                        {lead.alt_name || 'رقم تاني'}: <span dir="ltr">{lead.alt_phone}</span>
+                        {lead.alt_name || 'رقم آخر'}: <span dir="ltr">{lead.alt_phone}</span>
                       </div>
                     )}
                   </td>
@@ -366,7 +366,7 @@ export function LeadsView({
                         <button type="button" title="تعديل" aria-label={`تعديل ${lead.name}`} onClick={() => setEditing(lead)}>
                           ✎
                         </button>{' '}
-                        <button type="button" title="مسح" aria-label={`مسح ${lead.name}`} onClick={() => remove(lead)}>
+                        <button type="button" title="حذف" aria-label={`حذف ${lead.name}`} onClick={() => remove(lead)}>
                           🗑
                         </button>
                       </>
@@ -419,7 +419,7 @@ export function LeadsView({
       {history && (
         <ModalShell title={`سجل ${history.lead.name}`} onClose={() => setHistory(null)} wide>
           {history.events === null ? (
-            <p className="hint">بيحمّل…</p>
+            <p className="hint">جارٍ التحميل…</p>
           ) : (
             <ol className="lead-timeline">
               {history.events.map((e, i) => (

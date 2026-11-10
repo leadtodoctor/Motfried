@@ -19,10 +19,10 @@ export function LeadStatusEditor({ id, status, notes, terms }: { id: number; sta
     setMsg(null);
     try {
       await apiRequest(`/leads/${id}`, { method: 'PATCH', body: { status: st, notes: note } });
-      setMsg('اتحفظ');
+      setMsg('حُفظ');
       router.refresh();
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'حصل خطأ');
+      setMsg(e instanceof Error ? e.message : 'حدث خطأ');
     } finally {
       setBusy(false);
     }
@@ -39,7 +39,7 @@ export function LeadStatusEditor({ id, status, notes, terms }: { id: number; sta
       <label className="hint" htmlFor="lead-notes">ملاحظات</label>
       <textarea id="lead-notes" rows={4} value={note} onChange={(e) => setNote(e.target.value)} />
       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-        <button type="button" className="primary" disabled={busy} onClick={save}>{busy ? 'بيحفظ…' : 'حفظ'}</button>
+        <button type="button" className="primary" disabled={busy} onClick={save}>{busy ? 'جارٍ الحفظ…' : 'حفظ'}</button>
         {msg && <span className="hint" role="status">{msg}</span>}
       </div>
     </div>
