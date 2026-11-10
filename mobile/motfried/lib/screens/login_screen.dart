@@ -110,12 +110,12 @@ class _LoginScreenState extends State<LoginScreen> {
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
+                // the full logo already carries the name, so it replaces the separate title
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: Image.asset('assets/logo.png', width: 84, height: 84),
+                  borderRadius: BorderRadius.circular(24),
+                  child: Image.asset('assets/logo.png', width: 220, height: 220),
                 ),
-                const SizedBox(height: 16),
-                const Text('متفرّد', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 8),
                 const Text('تطبيق فريق المبيعات', style: TextStyle(color: Pal.muted)),
                 const SizedBox(height: 28),
                 Card(
