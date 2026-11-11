@@ -17,8 +17,21 @@ export interface ImportOptions {
   ownerEmail?: string;
   dryRun?: boolean;
   log?: (m: string) => void;
+  /** Rows per multi-row INSERT (default 500, 1-5000). Larger batches mean fewer round trips; each is also capped by size. */
+  batchSize?: number;
 }
-export interface ImportReport { counts: Record<string, number>; skipped: Record<string, number>; warnings: string[] }
+export interface ImportReport {
+  counts: Record<string, number>;
+  skipped: Record<string, number>;
+  warnings: string[];
+  /** SQL statements sent to the database, and wall-clock time of the whole import (including validation). */
+  statements: number;
+  elapsedMs: number;
+  /** Per target table: rows written and how many INSERT statements it took. */
+  perTable: Record<string, { rows: number; batches: number }>;
+  /** What the post-import checks verified (the import is rolled back if any of them fails). */
+  validation: string[];
+}
 
 const ROLE_MAP: Record<string, string> = { sales: 'sales', team_lead: 'team_lead', admin: 'admin', super_admin: 'owner' };
 const LEAD_STATUS = new Set(['new', 'no_answer', 'interested', 'very_interested', 'follow_up', 'booked', 'examined', 'no_show', 'not_interested', 'unreachable']);
@@ -44,8 +57,154 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
   const skipped: Record<string, number> = {};
   const warnings: string[] = [];
   const bump = (m: Record<string, number>, k: string, n = 1) => (m[k] = (m[k] ?? 0) + n);
-  const q = async (sql: string, p: any[] = []) => (await c.query(sql, p))[0];
+  const t0 = Date.now();
+  let statements = 0;
+  const q = async (sql: string, p: any[] = []) => { statements++; return (await c.query(sql, p))[0]; };
   const insert = async (sql: string, p: any[]) => Number((await q(sql, p)).insertId);
+
+  // ── batching ──────────────────────────────────────────────────────────────────────────────────
+  // The old importer sent one INSERT per row, and each one waits for the database's answer: ~150,000 round trips, which over
+  // Railway's public proxy cost tens of milliseconds each. Rows are now sent several hundred at a time. A batch is also cut
+  // by size, so it stays far below MySQL's max_allowed_packet whatever the data looks like.
+  const batchSize = Math.max(1, Math.min(5000, Math.floor(o.batchSize ?? 500)));
+  const MAX_BATCH_BYTES = 1_000_000;
+  const approx = (p: any[]) => { let n = 0; for (const v of p) n += v == null ? 4 : typeof v === 'string' ? v.length + 2 : 8; return n; };
+  const split = (sql: string) => {
+    const m = /^(INSERT\s+(?:IGNORE\s+)?INTO\s+`?(\w+)`?\s*\([^)]*\)\s*VALUES\s*)(\([^)]*\))\s*$/i.exec(sql.trim());
+    if (!m) throw new Error(`Cannot batch this INSERT: ${sql.slice(0, 60)}`);
+    return { head: m[1], table: m[2], tuple: m[3] };
+  };
+  const SOURCE_OF: Record<string, string> = { spec_message_templates: 'message_templates' };
+  const prog = new Map<string, { rows: number; batches: number; first: number; lastLog: number }>();
+  const tick = (table: string, n: number) => {
+    const now = Date.now();
+    const t = prog.get(table) ?? { rows: 0, batches: 0, first: now, lastLog: 0 };
+    t.rows += n; t.batches++; prog.set(table, t);
+    const total = table === 'lead_phones' ? 0 : T(SOURCE_OF[table] ?? table).length;
+    if (now - t.lastLog < 1500 && t.rows < total) return;
+    t.lastLog = now;
+    const secs = (now - t.first) / 1000;
+    const eta = total && t.rows < total && secs > 0 ? `, about ${Math.ceil((secs / t.rows) * (total - t.rows))}s left` : '';
+    log(`  ${table.padEnd(22)} ${String(t.rows).padStart(6)}${total ? ` / ${total} (${Math.min(100, Math.round((t.rows / total) * 100))}%)` : ''}  batch ${t.batches}  ${secs.toFixed(1)}s${eta}`);
+  };
+  type Buf = { head: string; tuple: string; table: string; rows: number; params: any[]; bytes: number };
+  const bufs = new Map<string, Buf>();
+  const flushBuf = async (b: Buf) => {
+    if (!b.rows) return;
+    const n = b.rows; const params = b.params;
+    b.rows = 0; b.params = []; b.bytes = 0;
+    await q(`${b.head}${Array(n).fill(b.tuple).join(',')}`, params);
+    tick(b.table, n);
+  };
+  /** A row nobody reads back (call results, events, ...): queued, and sent when a batch is full or at the end. */
+  const bq = async (sql: string, p: any[]) => {
+    let b = bufs.get(sql);
+    if (!b) { b = { ...split(sql), rows: 0, params: [], bytes: 0 }; bufs.set(sql, b); }
+    b.rows++; b.params.push(...p); b.bytes += approx(p);
+    if (b.rows >= batchSize || b.bytes >= MAX_BATCH_BYTES) await flushBuf(b);
+  };
+  const flushAll = async () => { for (const b of bufs.values()) await flushBuf(b); };
+
+  // Rows whose new id later rows need (leads, uploads, bookings, cases): one multi-row INSERT hands out consecutive ids, so the
+  // first id answers for the whole batch. That is verified, never assumed; if the server does not hand out ids one by one
+  // (auto_increment_increment other than 1), every row goes in on its own as before.
+  let consecutive: boolean | undefined;
+  const idInsert = async (sql: string, rows: any[][], retry?: (k: number) => Promise<number>): Promise<number[]> => {
+    if (consecutive === undefined) consecutive = Number((await q('SELECT @@auto_increment_increment AS step'))[0]?.step) === 1;
+    const { head, table, tuple } = split(sql);
+    const ids: number[] = [];
+    for (let i = 0; i < rows.length; ) {
+      let j = i; let bytes = 0;
+      while (j < rows.length && j - i < batchSize && bytes < MAX_BATCH_BYTES) bytes += approx(rows[j++]);
+      const chunk = rows.slice(i, j);
+      if (!consecutive) {
+        for (let k = 0; k < chunk.length; k++) ids.push(retry ? await retry(i + k) : await insert(sql, chunk[k]));
+      } else {
+        try {
+          const res = await q(`${head}${Array(chunk.length).fill(tuple).join(',')}`, chunk.flat());
+          const first = Number(res.insertId);
+          const last = first + chunk.length - 1;
+          const [chk] = await q(`SELECT COUNT(*) AS n, MIN(id) AS lo, MAX(id) AS hi FROM ${table} WHERE company_id = ? AND id BETWEEN ? AND ?`, [o.companyId, first, last]);
+          if (Number(res.affectedRows) !== chunk.length || Number(chk.n) !== chunk.length || Number(chk.lo) !== first || Number(chk.hi) !== last) {
+            throw new Error(`${table}: the database did not number a batch consecutively. Nothing was saved; run again with --batch-size 1.`);
+          }
+          for (let k = 0; k < chunk.length; k++) ids.push(first + k);
+        } catch (e: any) {
+          if (e?.code !== 'ER_DUP_ENTRY' || !retry) throw e;
+          for (let k = 0; k < chunk.length; k++) ids.push(await retry(i + k));
+        }
+      }
+      tick(table, chunk.length);
+      i = j;
+    }
+    return ids;
+  };
+
+  // ── checks after the import, still inside the transaction: if one fails the whole import is rolled back ──
+  const validate = async (): Promise<string[]> => {
+    const ok: string[] = []; const bad: string[] = [];
+    const verdict = (good: boolean, okText: string, badText: string) => (good ? ok : bad).push(good ? okText : badText);
+    // 1. every source row is accounted for: imported, or skipped with a reason
+    const accounting: [string, string, string?][] = [
+      ['doctors', 'doctors'], ['services', 'services'], ['campaigns', 'campaigns', 'campaigns'], ['uploads', 'uploads', 'uploads'], ['bookings', 'bookings', 'bookings'],
+      ['booking_events', 'booking_events', 'booking_events'], ['call_results', 'call_results', 'call_results'], ['reminders', 'reminders', 'reminders'],
+      ['lead_handovers', 'lead_handovers', 'lead_handovers'], ['call_log_entries', 'call_log_entries', 'call_log_entries'], ['doctor_messages', 'doctor_messages', 'doctor_messages'],
+      ['claim_attempts', 'claim_attempts', 'claim_attempts'], ['daily_stats', 'daily_stats', 'daily_stats'], ['rep_targets', 'rep_targets', 'rep_targets'],
+      ['rep_target_history', 'rep_target_history', 'rep_target_history'], ['attendance_records', 'attendance_records', 'attendance_records'], ['badge_overrides', 'badge_overrides', 'badge_overrides'],
+      ['message_templates', 'message_templates'], ['fin_employees', 'fin_employees'], ['fin_cases', 'fin_cases'], ['fin_case_followups', 'fin_case_followups', 'fin_case_followups'],
+      ['fin_payroll', 'fin_payroll', 'fin_payroll'], ['clinic_portals', 'clinic_portals', 'clinic_portals'], ['doctor_sheets', 'doctor_sheets', 'doctor_sheets'], ['users', 'users'],
+    ];
+    const unaccounted = accounting.filter(([src, key, skip]) => T(src).length !== (counts[key] ?? 0) + (skip ? skipped[skip] ?? 0 : 0)).map(([src]) => src);
+    const leadsIn = T('leads').length === (counts.leads ?? 0) + (skipped.leads_without_campaign ?? 0);
+    verdict(!unaccounted.length && leadsIn, 'every source row was imported or skipped with a reason', `source rows not accounted for: ${[...unaccounted, ...(leadsIn ? [] : ['leads'])].join(', ')}`);
+    // 2. what is in the database for this company matches what was imported (>= where the company may already hold its own rows)
+    const inDb = async (table: string) => Number((await q(`SELECT COUNT(*) AS n FROM ${table} WHERE company_id = ?`, [o.companyId]))[0].n);
+    const dbCounts: [string, string, boolean][] = [
+      ['users', 'users', true], ['users', 'company_memberships', true], ['teams', 'teams', true], ['services', 'services', true], ['doctors', 'doctors', false], ['user_doctors', 'user_doctors', false],
+      ['campaigns', 'campaigns', false], ['uploads', 'uploads', false], ['leads', 'leads', false], ['bookings', 'bookings', false], ['booking_events', 'booking_events', false],
+      ['call_results', 'call_results', false], ['reminders', 'reminders', false], ['lead_handovers', 'lead_handovers', false], ['call_log_entries', 'call_log_entries', false],
+      ['doctor_messages', 'doctor_messages', false], ['claim_attempts', 'claim_attempts', false], ['daily_stats', 'daily_stats', false], ['rep_targets', 'rep_targets', false],
+      ['rep_target_history', 'rep_target_history', false], ['attendance_records', 'attendance_records', false], ['badge_overrides', 'badge_overrides', false],
+      ['message_templates', 'spec_message_templates', false], ['fin_employees', 'fin_employees', false], ['fin_cases', 'fin_cases', false], ['fin_case_followups', 'fin_case_followups', false],
+      ['fin_payroll', 'fin_payroll', false], ['clinic_portals', 'clinic_portals', false], ['doctor_sheets', 'doctor_sheets', false],
+    ];
+    const wrong: string[] = [];
+    for (const [key, table, atLeast] of dbCounts) {
+      const want = counts[key] ?? 0; const have = await inDb(table);
+      if (atLeast ? have < want : have !== want) wrong.push(`${table} (imported ${want}, found ${have})`);
+    }
+    verdict(!wrong.length, 'row counts in the database match what was imported', `row counts differ: ${wrong.join('; ')}`);
+    // 3. links and company ownership: nothing points at a missing row or at another company's row
+    const link = async (label: string, child: string, col: string, parent: string, parentCol = 'id') => {
+      const n = Number((await q(`SELECT COUNT(*) AS n FROM ${child} x LEFT JOIN ${parent} p ON p.${parentCol} = x.${col} AND p.company_id = x.company_id WHERE x.company_id = ? AND x.${col} IS NOT NULL AND p.${parentCol} IS NULL`, [o.companyId]))[0].n);
+      verdict(n === 0, `${label} all point at rows of the same company`, `${label}: ${n} point at a missing row or another company's row`);
+    };
+    await link('leads → campaigns', 'leads', 'campaign_id', 'campaigns');
+    await link('leads → owners', 'leads', 'owner_user_id', 'users');
+    await link('leads → uploads', 'leads', 'upload_id', 'uploads');
+    await link('leads → services', 'leads', 'service_id', 'services');
+    await link('campaigns → doctors', 'campaigns', 'doctor_id', 'doctors');
+    await link('uploads → campaigns', 'uploads', 'campaign_id', 'campaigns');
+    await link('bookings → leads', 'bookings', 'lead_id', 'leads');
+    await link('bookings → staff', 'bookings', 'booked_by_user_id', 'users');
+    await link('booking events → bookings', 'booking_events', 'booking_id', 'bookings');
+    await link('call results → leads', 'call_results', 'lead_id', 'leads');
+    await link('call results → staff', 'call_results', 'user_id', 'users');
+    await link('handovers → leads', 'lead_handovers', 'lead_id', 'leads');
+    await link('phone keys → leads', 'lead_phones', 'lead_id', 'leads');
+    await link('accounts cases → bookings', 'fin_cases', 'booking_id', 'bookings');
+    await link('case follow-ups → cases', 'fin_case_followups', 'case_id', 'fin_cases');
+    await link('payroll → employees', 'fin_payroll', 'employee_id', 'fin_employees');
+    // 4. duplicates
+    const live = Number((await q("SELECT COUNT(*) AS n FROM (SELECT lead_id FROM bookings WHERE company_id = ? AND status = 'scheduled' GROUP BY lead_id HAVING COUNT(*) > 1) d", [o.companyId]))[0].n);
+    verdict(live === 0, 'no lead has two live bookings', `${live} leads have two live bookings`);
+    const dupPhones = Number((await q('SELECT COUNT(*) AS n FROM (SELECT phone_key FROM lead_phones WHERE company_id = ? GROUP BY phone_key HAVING COUNT(*) > 1) d', [o.companyId]))[0].n);
+    verdict(dupPhones === 0, 'no phone number is registered twice', `${dupPhones} phone numbers are registered twice`);
+    const owners = Number((await q("SELECT COUNT(*) AS n FROM company_memberships WHERE company_id = ? AND role = 'owner'", [o.companyId]))[0].n);
+    if (T('users').length && owners === 0) warnings.push('The company has no member with the owner role after the import.');
+    if (bad.length) throw new Error(`Validation failed, nothing was saved:\n  - ${bad.join('\n  - ')}`);
+    return ok;
+  };
 
   const [company] = await q('SELECT id FROM companies WHERE id = ?', [o.companyId]);
   if (!company) throw new Error(`Company ${o.companyId} does not exist. Create it first (platform admin), then import into it.`);
@@ -54,6 +213,7 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
   // system roles exist as code defaults (a company only has rows for its own custom roles / overrides)
   const roles = [...SYSTEM_ROLE_KEYS, ...(await q('SELECT `key` FROM roles WHERE company_id = ?', [o.companyId])).map((r: any) => r.key)];
 
+  let validation: string[] = [];
   await c.beginTransaction();
   try {
     // ── teams from the old group ids ────────────────────────────────────────────────────────────
@@ -127,7 +287,7 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
         const did = old != null ? doctorOf.get(Number(old)) : undefined;
         if (!uid || !did || seen.has(did)) continue;
         seen.add(did);
-        await q('INSERT INTO user_doctors (company_id, user_id, doctor_id, `rank`) VALUES (?,?,?,?)', [o.companyId, uid, did, rank]);
+        await bq('INSERT INTO user_doctors (company_id, user_id, doctor_id, `rank`) VALUES (?,?,?,?)', [o.companyId, uid, did, rank]);
         bump(counts, 'user_doctors');
       }
     }
@@ -147,58 +307,77 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
       bump(counts, 'campaigns');
     }
     const uploadOf = new Map<number, number>();
-    for (const up of T('uploads')) {
-      const cid = campaignOf.get(Number(up.campaign_id));
-      if (!cid) { bump(skipped, 'uploads'); continue; }
-      uploadOf.set(Number(up.id), await insert('INSERT INTO uploads (company_id, campaign_id, uploaded_by, filename, total_rows, valid_count, duplicate_count, invalid_count, created_at) VALUES (?,?,?,?,?,?,?,?,?)', [o.companyId, cid, U(up.uploaded_by), nz(up.filename), num(up.total_rows), num(up.valid_count), num(up.duplicate_count), num(up.invalid_count), stamp(up.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' ')]));
-      bump(counts, 'uploads');
+    {
+      const sql = 'INSERT INTO uploads (company_id, campaign_id, uploaded_by, filename, total_rows, valid_count, duplicate_count, invalid_count, created_at) VALUES (?,?,?,?,?,?,?,?,?)';
+      const rows: any[][] = []; const olds: number[] = [];
+      for (const up of T('uploads')) {
+        const cid = campaignOf.get(Number(up.campaign_id));
+        if (!cid) { bump(skipped, 'uploads'); continue; }
+        rows.push([o.companyId, cid, U(up.uploaded_by), nz(up.filename), num(up.total_rows), num(up.valid_count), num(up.duplicate_count), num(up.invalid_count), stamp(up.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' ')]);
+        olds.push(Number(up.id));
+      }
+      (await idInsert(sql, rows)).forEach((id, k) => { uploadOf.set(olds[k], id); bump(counts, 'uploads'); });
     }
 
     // ── leads (+ their phone keys) ──────────────────────────────────────────────────────────────
     const leadOf = new Map<number, number>();
-    for (const l of T('leads')) {
-      const cid = l.campaign_id != null ? campaignOf.get(Number(l.campaign_id)) : undefined;
-      if (!cid) { bump(skipped, 'leads_without_campaign'); continue; }
-      const status = LEAD_STATUS.has(l.status) ? l.status : 'new';
-      const source = LEAD_SOURCE.has(l.source) ? l.source : null;
-      const id = await insert(
-        'INSERT INTO leads (company_id, name, phone, whatsapp_phone, alt_name, alt_phone, status, owner_user_id, claimed_at, first_claimed_at, campaign_id, upload_id, service_id, source, notes, whatsapp_count, whatsapp_sent_at, client_contact_at, client_contact_via, client_contact_note, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        [o.companyId, l.name, l.phone, nz(l.whatsapp_phone), nz(l.alt_name), nz(l.alt_phone), status, U(l.assigned_user_id), stamp(l.claimed_at), stamp(l.first_claimed_at), cid, l.upload_id != null ? uploadOf.get(Number(l.upload_id)) ?? null : null, l.service_id != null ? serviceOf.get(Number(l.service_id)) ?? null : null, source, nz(l.notes), num(l.whatsapp_count), stamp(l.whatsapp_sent_at), stamp(l.client_contact_at), nz(l.client_contact_via), nz(l.client_contact_note), stamp(l.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' ')],
-      );
-      leadOf.set(Number(l.id), id);
-      bump(counts, 'leads');
-      for (const [kind, raw] of [['phone', l.phone], ['whatsapp', l.whatsapp_phone], ['alt', l.alt_phone]] as const) {
-        const key = raw ? toCanonicalPhone(raw) : null;
-        if (key && key.length <= 20) await q('INSERT IGNORE INTO lead_phones (company_id, lead_id, kind, phone_key) VALUES (?,?,?,?)', [o.companyId, id, kind, key]);
+    {
+      const sql = 'INSERT INTO leads (company_id, name, phone, whatsapp_phone, alt_name, alt_phone, status, owner_user_id, claimed_at, first_claimed_at, campaign_id, upload_id, service_id, source, notes, whatsapp_count, whatsapp_sent_at, client_contact_at, client_contact_via, client_contact_note, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
+      const rows: any[][] = []; const src: any[] = [];
+      for (const l of T('leads')) {
+        const cid = l.campaign_id != null ? campaignOf.get(Number(l.campaign_id)) : undefined;
+        if (!cid) { bump(skipped, 'leads_without_campaign'); continue; }
+        const status = LEAD_STATUS.has(l.status) ? l.status : 'new';
+        const source = LEAD_SOURCE.has(l.source) ? l.source : null;
+        rows.push([o.companyId, l.name, l.phone, nz(l.whatsapp_phone), nz(l.alt_name), nz(l.alt_phone), status, U(l.assigned_user_id), stamp(l.claimed_at), stamp(l.first_claimed_at), cid, l.upload_id != null ? uploadOf.get(Number(l.upload_id)) ?? null : null, l.service_id != null ? serviceOf.get(Number(l.service_id)) ?? null : null, source, nz(l.notes), num(l.whatsapp_count), stamp(l.whatsapp_sent_at), stamp(l.client_contact_at), nz(l.client_contact_via), nz(l.client_contact_note), stamp(l.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' ')]);
+        src.push(l);
+      }
+      const ids = await idInsert(sql, rows);
+      // the phone keys go in the same order as before, so when two leads share a number the earlier one keeps it (INSERT IGNORE)
+      for (let k = 0; k < src.length; k++) {
+        const l = src[k]; const id = ids[k];
+        leadOf.set(Number(l.id), id);
+        bump(counts, 'leads');
+        for (const [kind, raw] of [['phone', l.phone], ['whatsapp', l.whatsapp_phone], ['alt', l.alt_phone]] as const) {
+          const key = raw ? toCanonicalPhone(raw) : null;
+          if (key && key.length <= 20) await bq('INSERT IGNORE INTO lead_phones (company_id, lead_id, kind, phone_key) VALUES (?,?,?,?)', [o.companyId, id, kind, key]);
+        }
       }
     }
     const L = (id: any) => (id == null ? null : leadOf.get(Number(id)) ?? null);
 
     // ── bookings and their events ──────────────────────────────────────────────────────────────
     const bookingOf = new Map<number, number>();
-    for (const b of T('bookings')) {
-      const lead = L(b.lead_id); const booker = U(b.booked_by_user_id);
-      if (!lead || !booker) { bump(skipped, 'bookings'); continue; }
-      let status = BOOKING_STATUS.has(b.status) ? b.status : 'cancelled';
-      const params = (st: string) => [o.companyId, lead, booker, b.service_id != null ? serviceOf.get(Number(b.service_id)) ?? null : null, stamp(b.contacted_at) ?? stamp(b.created_at), stamp(b.scheduled_for), U(b.reminder_owner_user_id) ?? booker, stamp(b.reminder_call_at), nz(b.reminder_outcome), st, nz(b.notes), stamp(b.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' '), nz(b.case_name), stamp(b.reminder_message_at), num(b.reminder_no_answer_count), stamp(b.reminder_first_no_answer_at)];
+    {
       const sql = 'INSERT INTO bookings (company_id, lead_id, booked_by_user_id, service_id, contacted_at, scheduled_for, reminder_owner_user_id, reminder_call_at, reminder_outcome, status, notes, created_at, case_name, reminder_message_at, reminder_no_answer_count, reminder_first_no_answer_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
-      if (!stamp(b.scheduled_for)) { bump(skipped, 'bookings'); continue; }
-      let id: number;
-      try {
-        id = await insert(sql, params(status));
-      } catch (e: any) {
-        // the database allows one live ("scheduled") booking per lead; older data may hold two
-        if (e?.code !== 'ER_DUP_ENTRY' || status !== 'scheduled') throw e;
-        id = await insert(sql, params('cancelled'));
-        bump(skipped, 'duplicate_live_bookings_cancelled');
+      const rows: any[][] = []; const keep: { b: any; params: (st: string) => any[]; status: string }[] = [];
+      const liveLeads = new Set<number>(); // the database allows one "scheduled" booking per lead
+      for (const b of T('bookings')) {
+        const lead = L(b.lead_id); const booker = U(b.booked_by_user_id);
+        if (!lead || !booker) { bump(skipped, 'bookings'); continue; }
+        let status = BOOKING_STATUS.has(b.status) ? b.status : 'cancelled';
+        const params = (st: string) => [o.companyId, lead, booker, b.service_id != null ? serviceOf.get(Number(b.service_id)) ?? null : null, stamp(b.contacted_at) ?? stamp(b.created_at), stamp(b.scheduled_for), U(b.reminder_owner_user_id) ?? booker, stamp(b.reminder_call_at), nz(b.reminder_outcome), st, nz(b.notes), stamp(b.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' '), nz(b.case_name), stamp(b.reminder_message_at), num(b.reminder_no_answer_count), stamp(b.reminder_first_no_answer_at)];
+        if (!stamp(b.scheduled_for)) { bump(skipped, 'bookings'); continue; }
+        if (status === 'scheduled') {
+          if (liveLeads.has(lead)) { status = 'cancelled'; bump(skipped, 'duplicate_live_bookings_cancelled'); } else liveLeads.add(lead);
+        }
+        rows.push(params(status)); keep.push({ b, params, status });
       }
-      bookingOf.set(Number(b.id), id);
-      bump(counts, 'bookings');
+      const retry = async (k: number) => {
+        // a batch the database refused is redone one row at a time, exactly as the row-by-row importer did
+        const { params, status } = keep[k];
+        try { return await insert(sql, params(status)); } catch (e: any) {
+          if (e?.code !== 'ER_DUP_ENTRY' || status !== 'scheduled') throw e;
+          bump(skipped, 'duplicate_live_bookings_cancelled');
+          return insert(sql, params('cancelled'));
+        }
+      };
+      (await idInsert(sql, rows, retry)).forEach((id, k) => { bookingOf.set(Number(keep[k].b.id), id); bump(counts, 'bookings'); });
     }
     for (const ev of T('booking_events')) {
       const bid = bookingOf.get(Number(ev.booking_id));
       if (!bid) { bump(skipped, 'booking_events'); continue; }
-      await q('INSERT INTO booking_events (company_id, booking_id, kind, detail, by_user_id, at) VALUES (?,?,?,?,?,?)', [o.companyId, bid, ev.kind, nz(ev.detail), U(ev.by_user_id), stamp(ev.at) ?? new Date().toISOString().slice(0, 19).replace('T', ' ')]);
+      await bq('INSERT INTO booking_events (company_id, booking_id, kind, detail, by_user_id, at) VALUES (?,?,?,?,?,?)', [o.companyId, bid, ev.kind, nz(ev.detail), U(ev.by_user_id), stamp(ev.at) ?? new Date().toISOString().slice(0, 19).replace('T', ' ')]);
       bump(counts, 'booking_events');
     }
 
@@ -206,31 +385,31 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
     for (const r of T('call_results')) {
       const lead = L(r.lead_id); const user = U(r.user_id);
       if (!lead || !user) { bump(skipped, 'call_results'); continue; }
-      await q('INSERT INTO call_results (company_id, lead_id, user_id, outcome, created_at, kind, direction, duration_seconds, booking_id) VALUES (?,?,?,?,?,?,?,?,?)', [o.companyId, lead, user, r.outcome, stamp(r.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' '), ['lead', 'manual', 'reminder'].includes(r.kind) ? r.kind : 'lead', nz(r.direction), r.duration_seconds == null ? null : num(r.duration_seconds), r.booking_id != null ? bookingOf.get(Number(r.booking_id)) ?? null : null]);
+      await bq('INSERT INTO call_results (company_id, lead_id, user_id, outcome, created_at, kind, direction, duration_seconds, booking_id) VALUES (?,?,?,?,?,?,?,?,?)', [o.companyId, lead, user, r.outcome, stamp(r.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' '), ['lead', 'manual', 'reminder'].includes(r.kind) ? r.kind : 'lead', nz(r.direction), r.duration_seconds == null ? null : num(r.duration_seconds), r.booking_id != null ? bookingOf.get(Number(r.booking_id)) ?? null : null]);
       bump(counts, 'call_results');
     }
     for (const r of T('reminders')) {
       const lead = L(r.lead_id); const user = U(r.user_id);
       if (!lead || !user || !stamp(r.remind_at)) { bump(skipped, 'reminders'); continue; }
-      await q('INSERT INTO reminders (company_id, lead_id, user_id, remind_at, created_at, reason) VALUES (?,?,?,?,?,?)', [o.companyId, lead, user, stamp(r.remind_at), stamp(r.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' '), nz(r.reason)]);
+      await bq('INSERT INTO reminders (company_id, lead_id, user_id, remind_at, created_at, reason) VALUES (?,?,?,?,?,?)', [o.companyId, lead, user, stamp(r.remind_at), stamp(r.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' '), nz(r.reason)]);
       bump(counts, 'reminders');
     }
     for (const h of T('lead_handovers')) {
       const lead = L(h.lead_id);
       if (!lead) { bump(skipped, 'lead_handovers'); continue; }
-      await q('INSERT INTO lead_handovers (company_id, lead_id, from_user_id, to_user_id, reason, attempts, created_at) VALUES (?,?,?,?,?,?,?)', [o.companyId, lead, U(h.from_user_id), U(h.to_user_id), h.reason, num(h.attempts), stamp(h.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' ')]);
+      await bq('INSERT INTO lead_handovers (company_id, lead_id, from_user_id, to_user_id, reason, attempts, created_at) VALUES (?,?,?,?,?,?,?)', [o.companyId, lead, U(h.from_user_id), U(h.to_user_id), h.reason, num(h.attempts), stamp(h.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' ')]);
       bump(counts, 'lead_handovers');
     }
     for (const e of T('call_log_entries')) {
       const user = U(e.user_id);
       if (!user) { bump(skipped, 'call_log_entries'); continue; }
-      await q('INSERT INTO call_log_entries (company_id, user_id, phone_number, lead_id, direction, duration_seconds, occurred_at, device_call_id, cached_name, phone_account_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)', [o.companyId, user, String(e.phone_number).slice(0, 30), L(e.lead_id), e.direction, num(e.duration_seconds), num(e.occurred_at), e.device_call_id == null ? null : num(e.device_call_id), nz(e.cached_name), nz(e.phone_account_id), stamp(e.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' ')]);
+      await bq('INSERT INTO call_log_entries (company_id, user_id, phone_number, lead_id, direction, duration_seconds, occurred_at, device_call_id, cached_name, phone_account_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)', [o.companyId, user, String(e.phone_number).slice(0, 30), L(e.lead_id), e.direction, num(e.duration_seconds), num(e.occurred_at), e.device_call_id == null ? null : num(e.device_call_id), nz(e.cached_name), nz(e.phone_account_id), stamp(e.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' ')]);
       bump(counts, 'call_log_entries');
     }
     for (const m of T('doctor_messages')) {
       const did = doctorOf.get(Number(m.doctor_id));
       if (!did) { bump(skipped, 'doctor_messages'); continue; }
-      await q('INSERT INTO doctor_messages (company_id, doctor_id, title, body, sort_order, created_at) VALUES (?,?,?,?,?,?)', [o.companyId, did, m.title, m.body, num(m.sort_order), stamp(m.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' ')]);
+      await bq('INSERT INTO doctor_messages (company_id, doctor_id, title, body, sort_order, created_at) VALUES (?,?,?,?,?,?)', [o.companyId, did, m.title, m.body, num(m.sort_order), stamp(m.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' ')]);
       bump(counts, 'doctor_messages');
     }
 
@@ -239,13 +418,13 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
     for (const r of T('claim_attempts')) {
       const user = U(r.user_id);
       if (!user) { bump(skipped, 'claim_attempts'); continue; }
-      await q('INSERT INTO claim_attempts (company_id, user_id, result, requested, claimed, created_at) VALUES (?,?,?,?,?,?)', [o.companyId, user, r.result, r.requested == null ? null : num(r.requested), r.claimed == null ? null : num(r.claimed), stamp(r.created_at) ?? NOW()]);
+      await bq('INSERT INTO claim_attempts (company_id, user_id, result, requested, claimed, created_at) VALUES (?,?,?,?,?,?)', [o.companyId, user, r.result, r.requested == null ? null : num(r.requested), r.claimed == null ? null : num(r.claimed), stamp(r.created_at) ?? NOW()]);
       bump(counts, 'claim_attempts');
     }
     for (const r of T('daily_stats')) {
       const user = U(r.user_id);
       if (!user || !r.stat_date) { bump(skipped, 'daily_stats'); continue; }
-      await q(
+      await bq(
         'INSERT INTO daily_stats (company_id, user_id, stat_date, answered_count, no_answer_count, talk_seconds, active_work_seconds, work_start_at, work_end_at, incoming_count, outgoing_count, missed_count, incoming_talk_seconds, ring_seconds_total, ring_sample_count, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         [o.companyId, user, String(r.stat_date).slice(0, 10), num(r.answered_count), num(r.no_answer_count), num(r.talk_seconds), num(r.active_work_seconds), nz(r.work_start_at), nz(r.work_end_at), num(r.incoming_count), num(r.outgoing_count), num(r.missed_count), num(r.incoming_talk_seconds), num(r.ring_seconds_total), num(r.ring_sample_count), stamp(r.updated_at) ?? NOW()],
       );
@@ -254,29 +433,29 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
     for (const r of T('rep_targets')) {
       const user = U(r.user_id);
       if (!user) { bump(skipped, 'rep_targets'); continue; }
-      await q('INSERT INTO rep_targets (company_id, user_id, calls_target, minutes_target, updated_at, updated_by) VALUES (?,?,?,?,?,?)', [o.companyId, user, r.calls_target == null ? null : num(r.calls_target), r.minutes_target == null ? null : num(r.minutes_target), stamp(r.updated_at) ?? NOW(), U(r.updated_by)]);
+      await bq('INSERT INTO rep_targets (company_id, user_id, calls_target, minutes_target, updated_at, updated_by) VALUES (?,?,?,?,?,?)', [o.companyId, user, r.calls_target == null ? null : num(r.calls_target), r.minutes_target == null ? null : num(r.minutes_target), stamp(r.updated_at) ?? NOW(), U(r.updated_by)]);
       bump(counts, 'rep_targets');
     }
     for (const r of T('rep_target_history')) {
       const user = U(r.user_id);
       if (!user || !r.effective_from) { bump(skipped, 'rep_target_history'); continue; }
-      await q('INSERT INTO rep_target_history (company_id, user_id, calls_target, minutes_target, effective_from, set_by, created_at) VALUES (?,?,?,?,?,?,?)', [o.companyId, user, r.calls_target == null ? null : num(r.calls_target), r.minutes_target == null ? null : num(r.minutes_target), String(r.effective_from).slice(0, 10), U(r.set_by), stamp(r.created_at) ?? NOW()]);
+      await bq('INSERT INTO rep_target_history (company_id, user_id, calls_target, minutes_target, effective_from, set_by, created_at) VALUES (?,?,?,?,?,?,?)', [o.companyId, user, r.calls_target == null ? null : num(r.calls_target), r.minutes_target == null ? null : num(r.minutes_target), String(r.effective_from).slice(0, 10), U(r.set_by), stamp(r.created_at) ?? NOW()]);
       bump(counts, 'rep_target_history');
     }
     for (const r of T('attendance_records')) {
       const user = U(r.user_id);
       if (!user) { bump(skipped, 'attendance_records'); continue; }
-      await q('INSERT INTO attendance_records (company_id, user_id, on_date, kind, from_time, to_time, approved, note, recorded_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)', [o.companyId, user, String(r.on_date).slice(0, 10), r.kind, nz(r.from_time), nz(r.to_time), Number(r.approved ?? 1) ? 1 : 0, nz(r.note), U(r.recorded_by), stamp(r.created_at) ?? NOW()]);
+      await bq('INSERT INTO attendance_records (company_id, user_id, on_date, kind, from_time, to_time, approved, note, recorded_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)', [o.companyId, user, String(r.on_date).slice(0, 10), r.kind, nz(r.from_time), nz(r.to_time), Number(r.approved ?? 1) ? 1 : 0, nz(r.note), U(r.recorded_by), stamp(r.created_at) ?? NOW()]);
       bump(counts, 'attendance_records');
     }
     for (const r of T('badge_overrides')) {
       const user = U(r.user_id);
       if (!user) { bump(skipped, 'badge_overrides'); continue; }
-      await q('INSERT INTO badge_overrides (company_id, user_id, on_date, reason, status, recorded_by, created_at) VALUES (?,?,?,?,?,?,?)', [o.companyId, user, String(r.on_date).slice(0, 10), r.reason, nz(r.status) ?? 'exempt', U(r.recorded_by), stamp(r.created_at) ?? NOW()]);
+      await bq('INSERT INTO badge_overrides (company_id, user_id, on_date, reason, status, recorded_by, created_at) VALUES (?,?,?,?,?,?,?)', [o.companyId, user, String(r.on_date).slice(0, 10), r.reason, nz(r.status) ?? 'exempt', U(r.recorded_by), stamp(r.created_at) ?? NOW()]);
       bump(counts, 'badge_overrides');
     }
     for (const r of T('message_templates')) {
-      await q('INSERT INTO spec_message_templates (id, company_id, `key`, label, body, updated_by, updated_at) VALUES (?,?,?,?,?,?,?)', [randomUUID(), o.companyId, r.key, r.label, r.body, U(r.updated_by), stamp(r.updated_at) ?? NOW()]);
+      await bq('INSERT INTO spec_message_templates (id, company_id, `key`, label, body, updated_by, updated_at) VALUES (?,?,?,?,?,?,?)', [randomUUID(), o.companyId, r.key, r.label, r.body, U(r.updated_by), stamp(r.updated_at) ?? NOW()]);
       bump(counts, 'message_templates');
     }
 
@@ -290,29 +469,38 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
       bump(counts, 'fin_employees');
     }
     const caseOf = new Map<number, number>();
-    for (const c of T('fin_cases')) {
-      let booking = c.booking_id != null ? bookingOf.get(Number(c.booking_id)) ?? null : null;
-      const row = (b: number | null) => [o.companyId, String(c.day).slice(0, 10), c.doctor_id != null ? doctorOf.get(Number(c.doctor_id)) ?? null : null, nz(c.clinic_name), nz(c.case_name), nz(c.phone), c.employee_id != null ? employeeOf.get(Number(c.employee_id)) ?? null : null, nz(c.employee_name), Number(c.arrived ?? 1) ? 1 : 0, Number(c.plan_started ?? 0) ? 1 : 0, nz(c.plan_started_on), nz(c.notes), b, nz(c.source) ?? 'manual', nz(c.flags), U(c.created_by), stamp(c.bonus_paid_at), U(c.followup_user_id), nz(c.followup_next_on), stamp(c.followup_closed_at), nz(c.followup_closed_reason), stamp(c.followup_reopened_at), U(c.plan_reported_by), stamp(c.created_at) ?? NOW(), stamp(c.updated_at) ?? NOW()];
+    {
       const sql = 'INSERT INTO fin_cases (company_id, day, doctor_id, clinic_name, case_name, phone, employee_id, employee_name, arrived, plan_started, plan_started_on, notes, booking_id, source, flags, created_by, bonus_paid_at, followup_user_id, followup_next_on, followup_closed_at, followup_closed_reason, followup_reopened_at, plan_reported_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
-      try {
-        caseOf.set(Number(c.id), await insert(sql, row(booking)));
-      } catch (e: any) {
-        if (e?.code !== 'ER_DUP_ENTRY' || booking == null) throw e;
-        caseOf.set(Number(c.id), await insert(sql, row(null)));
-        bump(skipped, 'fin_cases_booking_link_dropped');
+      const rows: any[][] = []; const keep: { c: any; row: (b: number | null) => any[]; booking: number | null }[] = [];
+      const usedBookings = new Set<number>(); // a booking can be linked to one accounts case only
+      for (const c of T('fin_cases')) {
+        let booking = c.booking_id != null ? bookingOf.get(Number(c.booking_id)) ?? null : null;
+        const row = (b: number | null) => [o.companyId, String(c.day).slice(0, 10), c.doctor_id != null ? doctorOf.get(Number(c.doctor_id)) ?? null : null, nz(c.clinic_name), nz(c.case_name), nz(c.phone), c.employee_id != null ? employeeOf.get(Number(c.employee_id)) ?? null : null, nz(c.employee_name), Number(c.arrived ?? 1) ? 1 : 0, Number(c.plan_started ?? 0) ? 1 : 0, nz(c.plan_started_on), nz(c.notes), b, nz(c.source) ?? 'manual', nz(c.flags), U(c.created_by), stamp(c.bonus_paid_at), U(c.followup_user_id), nz(c.followup_next_on), stamp(c.followup_closed_at), nz(c.followup_closed_reason), stamp(c.followup_reopened_at), U(c.plan_reported_by), stamp(c.created_at) ?? NOW(), stamp(c.updated_at) ?? NOW()];
+        if (booking != null) {
+          if (usedBookings.has(booking)) { booking = null; bump(skipped, 'fin_cases_booking_link_dropped'); } else usedBookings.add(booking);
+        }
+        rows.push(row(booking)); keep.push({ c, row, booking });
       }
-      bump(counts, 'fin_cases');
+      const retry = async (k: number) => {
+        const { row, booking } = keep[k];
+        try { return await insert(sql, row(booking)); } catch (e: any) {
+          if (e?.code !== 'ER_DUP_ENTRY' || booking == null) throw e;
+          bump(skipped, 'fin_cases_booking_link_dropped');
+          return insert(sql, row(null));
+        }
+      };
+      (await idInsert(sql, rows, retry)).forEach((id, k) => { caseOf.set(Number(keep[k].c.id), id); bump(counts, 'fin_cases'); });
     }
     for (const f of T('fin_case_followups')) {
       const cid = caseOf.get(Number(f.case_id)); const user = U(f.user_id);
       if (!cid || !user) { bump(skipped, 'fin_case_followups'); continue; }
-      await q('INSERT INTO fin_case_followups (company_id, case_id, user_id, outcome, note, next_on, evidence, created_at) VALUES (?,?,?,?,?,?,?,?)', [o.companyId, cid, user, f.outcome, nz(f.note), nz(f.next_on), nz(f.evidence) ?? 'manual', stamp(f.created_at) ?? NOW()]);
+      await bq('INSERT INTO fin_case_followups (company_id, case_id, user_id, outcome, note, next_on, evidence, created_at) VALUES (?,?,?,?,?,?,?,?)', [o.companyId, cid, user, f.outcome, nz(f.note), nz(f.next_on), nz(f.evidence) ?? 'manual', stamp(f.created_at) ?? NOW()]);
       bump(counts, 'fin_case_followups');
     }
     for (const p of T('fin_payroll')) {
       const eid = employeeOf.get(Number(p.employee_id));
       if (!eid) { bump(skipped, 'fin_payroll'); continue; }
-      await q('INSERT INTO fin_payroll (company_id, month, employee_id, extra_bonus, extra_note, salary_paid_at, bonus_paid_at, note, updated_at) VALUES (?,?,?,?,?,?,?,?,?)', [o.companyId, p.month, eid, num(p.extra_bonus), nz(p.extra_note), stamp(p.salary_paid_at), stamp(p.bonus_paid_at), nz(p.note), stamp(p.updated_at) ?? NOW()]);
+      await bq('INSERT INTO fin_payroll (company_id, month, employee_id, extra_bonus, extra_note, salary_paid_at, bonus_paid_at, note, updated_at) VALUES (?,?,?,?,?,?,?,?,?)', [o.companyId, p.month, eid, num(p.extra_bonus), nz(p.extra_note), stamp(p.salary_paid_at), stamp(p.bonus_paid_at), nz(p.note), stamp(p.updated_at) ?? NOW()]);
       bump(counts, 'fin_payroll');
     }
 
@@ -320,7 +508,7 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
     for (const r of T('clinic_portals')) {
       const did = doctorOf.get(Number(r.doctor_id));
       if (!did) { bump(skipped, 'clinic_portals'); continue; }
-      await q('INSERT INTO clinic_portals (company_id, doctor_id, slug, password_hash, enabled, token_version, last_seen_at, updated_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)', [o.companyId, did, r.slug, r.password_hash, Number(r.enabled ?? 1) ? 1 : 0, num(r.token_version), stamp(r.last_seen_at), U(r.updated_by), stamp(r.created_at) ?? NOW(), stamp(r.updated_at) ?? NOW()]);
+      await bq('INSERT INTO clinic_portals (company_id, doctor_id, slug, password_hash, enabled, token_version, last_seen_at, updated_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)', [o.companyId, did, r.slug, r.password_hash, Number(r.enabled ?? 1) ? 1 : 0, num(r.token_version), stamp(r.last_seen_at), U(r.updated_by), stamp(r.created_at) ?? NOW(), stamp(r.updated_at) ?? NOW()]);
       bump(counts, 'clinic_portals');
     }
     // Google Sheet pollers are imported SWITCHED OFF: while the old app still polls the same sheets, two pollers would
@@ -329,7 +517,7 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
     for (const r of T('doctor_sheets')) {
       const did = doctorOf.get(Number(r.doctor_id)); const cid = campaignOf.get(Number(r.campaign_id));
       if (!did || !cid) { bump(skipped, 'doctor_sheets'); continue; }
-      await q(
+      await bq(
         'INSERT INTO doctor_sheets (company_id, doctor_id, campaign_id, label, sheet_url, columns_json, service_id, interval_minutes, enabled, next_poll_at, last_polled_at, last_status, last_message, last_added, total_added, created_at) VALUES (?,?,?,?,?,?,?,?,0,NULL,?,?,?,?,?,?)',
         [o.companyId, did, cid, nz(r.label) ?? doctorNames.get(Number(r.doctor_id)) ?? 'شيت', r.sheet_url, r.columns_json, r.service_id != null ? serviceOf.get(Number(r.service_id)) ?? null : null, num(r.interval_minutes, 30), stamp(r.last_polled_at), nz(r.last_status), nz(r.last_error), num(r.last_new_count), num(r.total_imported), stamp(r.updated_at) ?? NOW()],
       );
@@ -340,10 +528,14 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
     const noHome = ['fin_payments', 'fin_expenses', 'fin_clinic_terms', 'fin_clinic_collections', 'lead_notes', 'settings'].filter((t) => T(t).length);
     if (noHome.length) warnings.push(`No table for these in the new system yet, left in the old file only: ${noHome.map((t) => `${t}(${T(t).length})`).join(', ')}`);
 
+    await flushAll();
+    validation = await validate();
     if (o.dryRun) { await c.rollback(); log('Dry run: everything was rolled back.'); } else await c.commit();
   } catch (e) {
     await c.rollback().catch(() => undefined);
     throw e;
   }
-  return { counts, skipped, warnings };
+  const perTable: Record<string, { rows: number; batches: number }> = {};
+  for (const [t, v] of prog) perTable[t] = { rows: v.rows, batches: v.batches };
+  return { counts, skipped, warnings, statements, elapsedMs: Date.now() - t0, perTable, validation };
 }
