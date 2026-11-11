@@ -6,7 +6,7 @@ export function AuthShell({ children, headline }: { children: ReactNode; headlin
     <div className="auth-shell">
       <aside className="auth-hero">
         <div className="auth-brand">
-          <span className="mark"><span className="material-symbols-outlined">local_hospital</span></span>
+          <img className="mark" src="/brand/logo-mark.svg" alt="" width={40} height={40} />
           متفرّد
         </div>
         <div>

@@ -55,7 +55,7 @@ export function AppShell({
     <div className="shell">
       <aside className="rail" aria-label="الأقسام">
         <div className="stack">
-          <div className="logo" aria-hidden="true"><span className="material-symbols-outlined">local_hospital</span></div>
+          <div className="logo" aria-hidden="true"><img src="/brand/logo-mark.svg" alt="" width={36} height={36} /></div>
           <div className="sep" />
           {railItems.map((n) => (
             <Link key={n.id} href={n.href} title={group(n)?.title ?? n.label} aria-current={(groups.length > 1 ? group(n) === activeGroup : n === current) ? 'page' : undefined}>
