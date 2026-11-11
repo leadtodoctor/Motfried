@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import { toCanonicalPhone } from '../common/phone/phone';
 import { SYSTEM_ROLE_KEYS } from '../modules/rbac/permissions.catalogue';
 
@@ -505,10 +505,24 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
     }
 
     // clinic portals keep their link, password and on/off state
+    // The slug is unique across ALL companies: a link already taken elsewhere gets a fresh random one (reported below).
+    const portalSlugs = T('clinic_portals').map((r: any) => String(r.slug));
+    const takenSlugs = new Set<string>();
+    if (portalSlugs.length) {
+      for (const row of await q(`SELECT slug FROM clinic_portals WHERE slug IN (${portalSlugs.map(() => '?').join(',')})`, portalSlugs)) takenSlugs.add(String(row.slug));
+    }
+    const usedSlugs = new Set<string>();
     for (const r of T('clinic_portals')) {
       const did = doctorOf.get(Number(r.doctor_id));
       if (!did) { bump(skipped, 'clinic_portals'); continue; }
-      await bq('INSERT INTO clinic_portals (company_id, doctor_id, slug, password_hash, enabled, token_version, last_seen_at, updated_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)', [o.companyId, did, r.slug, r.password_hash, Number(r.enabled ?? 1) ? 1 : 0, num(r.token_version), stamp(r.last_seen_at), U(r.updated_by), stamp(r.created_at) ?? NOW(), stamp(r.updated_at) ?? NOW()]);
+      let slug = String(r.slug);
+      if (takenSlugs.has(slug) || usedSlugs.has(slug)) {
+        const fresh = randomBytes(8).toString('hex');
+        warnings.push(`Clinic page of doctor #${r.doctor_id}: the link "${slug}" is already used on the platform, so a new link was issued (${fresh}). Send the clinic the new link from the doctor's page.`);
+        slug = fresh;
+      }
+      usedSlugs.add(slug);
+      await bq('INSERT INTO clinic_portals (company_id, doctor_id, slug, password_hash, enabled, token_version, last_seen_at, updated_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)', [o.companyId, did, slug, r.password_hash, Number(r.enabled ?? 1) ? 1 : 0, num(r.token_version), stamp(r.last_seen_at), U(r.updated_by), stamp(r.created_at) ?? NOW(), stamp(r.updated_at) ?? NOW()]);
       bump(counts, 'clinic_portals');
     }
     // Google Sheet pollers are imported SWITCHED OFF: while the old app still polls the same sheets, two pollers would
