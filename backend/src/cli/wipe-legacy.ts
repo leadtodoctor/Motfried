@@ -2,6 +2,7 @@
  * Empties the DATA a legacy import put into ONE company, so the import can be run again. Nothing else is touched:
  * the company row, its owner account and membership, plans, subscriptions, billing and every table definition stay.
  *
+ *   npm run legacy:wipe -- --all [--confirm WIPE-ALL]   (every table emptied, structure kept; see KEEP)
  *   npm run legacy:wipe -- --company <company-id>                      (shows what would be deleted, deletes nothing)
  *   npm run legacy:wipe -- --company <company-id> --confirm <company-id>  (deletes, in one transaction)
  *
@@ -17,7 +18,44 @@ const DATA = ['clinic_portals', 'doctor_sheets', 'fin_payroll', 'fin_case_follow
   'badge_overrides', 'attendance_records', 'rep_target_history', 'rep_targets', 'daily_stats', 'claim_attempts', 'doctor_messages', 'call_log_entries',
   'lead_handovers', 'reminders', 'call_results', 'booking_events', 'bookings', 'lead_phones', 'leads', 'uploads', 'user_doctors', 'doctors', 'campaigns'];
 
+// --all: every table EXCEPT these keeps its structure but loses all rows. Kept: the migration history and the plan/permission catalogues.
+const KEEP = new Set(['migrations', 'typeorm_metadata', 'plans', 'plan_prices', 'permissions']);
+
+async function wipeAll(confirm?: string) {
+  const cfg = databaseConnection();
+  const c = await mysql.createConnection({ host: cfg.host, port: cfg.port, user: cfg.username, password: cfg.password, database: cfg.database, timezone: 'Z' });
+  try {
+    const [rows]: any = await c.query("SELECT TABLE_NAME t FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'");
+    const tables: string[] = rows.map((r: any) => r.t).filter((t: string) => !KEEP.has(t));
+    const [fks]: any = await c.query('SELECT TABLE_NAME child, REFERENCED_TABLE_NAME parent FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL');
+    const kids = new Map<string, Set<string>>(tables.map((t) => [t, new Set()]));
+    for (const f of fks) if (kids.has(f.parent) && kids.has(f.child) && f.parent !== f.child) kids.get(f.parent)!.add(f.child);
+    const order: string[] = []; const left = new Set(tables);
+    while (left.size) {
+      const next = [...left].filter((t) => [...kids.get(t)!].every((k) => !left.has(k) || (t === 'companies' && k === 'users') || (t === 'users' && k === 'companies')));
+      const pick = next.filter((t) => t !== 'companies' && t !== 'users').concat(next.filter((t) => t === 'users'), next.filter((t) => t === 'companies'));
+      if (!pick.length) throw new Error(`foreign-key cycle among: ${[...left].join(', ')}`);
+      pick.forEach((t) => { order.push(t); left.delete(t); });
+    }
+    const counts: [string, number][] = [];
+    for (const t of order) counts.push([t, Number((await c.query(`SELECT COUNT(*) n FROM \`${t}\``) as any)[0][0].n)]);
+    console.log('Would empty (structure stays):'); counts.forEach(([t, n]) => console.log(`  ${t.padEnd(30)} ${n}`));
+    console.log(`Kept as is: ${[...KEEP].join(', ')}`);
+    if (confirm !== 'WIPE-ALL') { console.log('\nNothing deleted. To delete EVERYTHING listed above, repeat with:  --all --confirm WIPE-ALL'); return; }
+    await c.beginTransaction();
+    try {
+      await c.query('UPDATE companies SET owner_user_id = NULL').catch(() => undefined);
+      await c.query('UPDATE users SET company_id = company_id WHERE 1 = 0');
+      for (const [t] of counts) await c.query(`DELETE FROM \`${t}\``);
+      for (const [t] of counts) if (Number((await c.query(`SELECT COUNT(*) n FROM \`${t}\``) as any)[0][0].n)) throw new Error(`${t} still has rows`);
+      await c.commit();
+    } catch (e) { await c.rollback(); throw e; }
+    console.log('\nDone: the database is empty (tables kept). Register the owner account again, then run the import against the new company id.');
+  } finally { await c.end(); }
+}
+
 async function main() {
+  if (process.argv.includes('--all')) return wipeAll(arg('confirm'));
   const companyId = arg('company'); const confirm = arg('confirm');
   if (!companyId) { console.error('usage: legacy:wipe --company <company-id> [--confirm <company-id>]'); process.exit(1); }
   const cfg = databaseConnection();
