@@ -11,7 +11,8 @@ import { CallResult } from '../../../domain/history/call-result.entity';
 import { REMINDER_OUTCOMES } from '../../../domain/vocabulary';
 import { MessageTemplate } from '../../message-templates/entities/message-template.entity';
 import { EvidenceService } from '../evidence/evidence.service';
-import { FOLLOW_UP_WINDOW_DAYS, LIFECYCLE_STATUSES } from '../lifecycle/lifecycle';
+import { LIFECYCLE_STATUSES } from '../lifecycle/lifecycle';
+import { loadCallPolicy } from '../lifecycle/call-policy';
 import { RepTodoService } from '../claim/rep-todo.service';
 import { stamp, wallTime } from '../leads/mobile-lead.wire';
 import { str } from '../leads/mobile-lead-writes.service';
@@ -219,7 +220,7 @@ export class MobileBookingsService {
       .andWhere('b.scheduled_for >= :start AND b.scheduled_for < :end', { start, end })
       .getCount();
     // The dashboard's definition of overdue, written once: claimed before the start of the follow-up window, still in a lifecycle status.
-    const overdueBefore = cairoDayRange(addDays(cairoDay(), -(FOLLOW_UP_WINDOW_DAYS - 1))).start;
+    const overdueBefore = cairoDayRange(addDays(cairoDay(), -((await loadCallPolicy(this.dataSource, companyId)).windowDays - 1))).start;
     const overdue = await this.dataSource
       .getRepository(Lead)
       .createQueryBuilder('l')

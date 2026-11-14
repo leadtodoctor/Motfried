@@ -47,3 +47,24 @@ export class SetLinksDto {
 export class ApplyLinksDto {
   @IsOptional() @IsInt() @Min(1) teamId?: number;
 }
+
+/** A company's chase rules and its claim hours (Cairo): what the call-policy settings page saves in one go. */
+export class CallPolicyDto {
+  @IsInt({ message: 'عدد المكالمات في اليوم لازم يكون رقم' }) @Min(1, { message: 'مكالمة واحدة على الأقل في اليوم' }) @Max(10, { message: 'أقصى عدد 10 مكالمات في اليوم' })
+  callsPerDay: number;
+
+  @IsInt({ message: 'عدد أيام المتابعة لازم يكون رقم' }) @Min(1, { message: 'يوم واحد على الأقل' }) @Max(14, { message: 'أقصى عدد 14 يوم' })
+  windowDays: number;
+
+  @IsIn(['unreachable', 'release'], { message: 'اختار الحالة النهائية للّيد' })
+  finalAction: 'unreachable' | 'release';
+
+  @IsInt() @Min(1) @Max(90)
+  releaseAfterDays: number;
+
+  @IsInt({ message: 'ساعة بداية العمل لازم تكون رقم' }) @Min(0) @Max(23)
+  openHour: number;
+
+  @IsInt({ message: 'ساعة نهاية العمل لازم تكون رقم' }) @Min(1) @Max(24)
+  closeHour: number;
+}

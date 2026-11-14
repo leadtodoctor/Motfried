@@ -6,8 +6,9 @@ import { CallLogEntry } from '../../../domain/history/call-log-entry.entity';
 import { Lead } from '../../../domain/core/lead.entity';
 import { Reminder } from '../../../domain/history/reminder.entity';
 import { CompanySetting } from '../../company-settings/entities/company-setting.entity';
-import { CALLS_PER_DAY, LIFECYCLE_STATUSES, parseWeeklyOffDays, previousWorkingDay, WEEKLY_OFF_KEY } from '../lifecycle/lifecycle';
+import { LIFECYCLE_STATUSES, parseWeeklyOffDays, previousWorkingDay, WEEKLY_OFF_KEY } from '../lifecycle/lifecycle';
 import { REMINDER_HORIZON_MS, VISIT_GRACE_MS, WORKED_SINCE_CLAIM_SQL } from './claim.constants';
+import { loadCallPolicy } from '../lifecycle/call-policy';
 
 export interface RepTodo {
   scheduled: number;
@@ -53,6 +54,7 @@ export class RepTodoService {
     const passedBefore = new Date(now.getTime() - VISIT_GRACE_MS);
     const horizon = new Date(now.getTime() + REMINDER_HORIZON_MS);
     const leads = this.dataSource.getRepository(Lead);
+    const policy = await loadCallPolicy(this.dataSource, companyId);
 
     const scheduled = await this.dataSource
       .getRepository(Reminder)
@@ -77,7 +79,7 @@ export class RepTodoService {
       .andWhere(WORKED_SINCE_CLAIM_SQL)
       .andWhere(
         "(SELECT COUNT(*) FROM call_results ct WHERE ct.company_id = l.company_id AND ct.lead_id = l.id AND ct.kind = 'lead' AND ct.created_at >= :dayStart AND ct.created_at < :dayEnd) < :perDay",
-        { dayStart, dayEnd, perDay: CALLS_PER_DAY },
+        { dayStart, dayEnd, perDay: policy.callsPerDay },
       )
       .getCount();
 

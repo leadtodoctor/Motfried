@@ -1,4 +1,5 @@
 import { Stamp, addDays, cairoDay, cairoDayOfStamp, toInstant } from '../../../common/clock/cairo-clock';
+import { CallPolicy, DEFAULT_CALL_POLICY } from './call-policy';
 
 /**
  * Lead follow-up lifecycle, ported from the legacy backend's lifecycle.js and kept as pure functions
@@ -32,6 +33,7 @@ export const NEXT_ACTION_LABELS = {
   wait_tomorrow: 'خلّصت مكالمات النهاردة — كمّل بكرة',
   whatsapp: 'مردّش — ابعتله واتساب',
   close: 'اقفل الليد',
+  release: 'خلّصت المحاولات — الليد هيرجع للمخزون لوحده',
 } as const;
 
 export type NextActionName = keyof typeof NEXT_ACTION_LABELS;
@@ -110,6 +112,8 @@ export interface NextActionInput {
   attemptsToday: number;
   attemptDays?: number;
   now?: Date;
+  /** The company's rules; the original's (2 calls a day, 2 days, then close) when absent. */
+  policy?: CallPolicy;
 }
 
 /**
@@ -118,23 +122,25 @@ export interface NextActionInput {
  * the distinct days this lead has been rung on by anyone, so a day nobody called is not a day of the
  * chase spent. `dayIndex` is the number of those days before today.
  */
-export function nextAction({ createdAt, status, whatsappSentAt, attemptsToday, attemptDays = 0 }: NextActionInput): NextAction | null {
+export function nextAction({ createdAt, status, whatsappSentAt, attemptsToday, attemptDays = 0, policy = DEFAULT_CALL_POLICY }: NextActionInput): NextAction | null {
   if (!LIFECYCLE_STATUSES.includes(status)) return null;
   if (!createdAt) return null;
 
   const daysWithCalls = Math.max(0, attemptDays || 0);
   // Today is one of the counted days only once something was dialled on it.
   const dayIndex = attemptsToday > 0 ? Math.max(0, daysWithCalls - 1) : daysWithCalls;
-  const callsLeftToday = Math.max(0, CALLS_PER_DAY - (attemptsToday || 0));
+  const callsLeftToday = Math.max(0, policy.callsPerDay - (attemptsToday || 0));
   // Two full days of calls are behind the lead: either two earlier days, or one earlier day plus
   // today's quota spent.
-  const windowElapsed = dayIndex >= FOLLOW_UP_WINDOW_DAYS || (dayIndex === FOLLOW_UP_WINDOW_DAYS - 1 && callsLeftToday === 0);
+  const windowElapsed = dayIndex >= policy.windowDays || (dayIndex === policy.windowDays - 1 && callsLeftToday === 0);
 
   // The WhatsApp message is the last step of the chase, so it closes the lead, but only once the
   // calling window has actually elapsed: a message sent on day one is recorded and does not stand in
   // for the remaining calls.
   if (whatsappSentAt && windowElapsed) {
-    return { action: 'close', label: NEXT_ACTION_LABELS.close, dayIndex, callsLeftToday: 0 };
+    // A company that lets finished leads come back does not ask the rep to close anything: the sweep releases it.
+    const last = policy.finalAction === 'release' ? 'release' : 'close';
+    return { action: last, label: NEXT_ACTION_LABELS[last], dayIndex, callsLeftToday: 0 };
   }
   if (windowElapsed) {
     return { action: 'whatsapp', label: NEXT_ACTION_LABELS.whatsapp, dayIndex, callsLeftToday: 0 };
@@ -155,13 +161,15 @@ export const CLOSE_MIN_DAYS = 2;
  * different days, the message sent, and the client never having answered. One function so the
  * server's refusal and the reason the app shows are the same words, decided the same way.
  */
-export function closeReason(input: { status: string; attemptsTotal?: number; attemptDays?: number; whatsappSentAt?: Stamp }): string | null {
-  const { status, attemptsTotal, attemptDays, whatsappSentAt } = input;
+export function closeReason(input: { status: string; attemptsTotal?: number; attemptDays?: number; whatsappSentAt?: Stamp; policy?: CallPolicy }): string | null {
+  const { status, attemptsTotal, attemptDays, whatsappSentAt, policy = DEFAULT_CALL_POLICY } = input;
+  const minAttempts = policy.callsPerDay * policy.windowDays;
+  const minDays = policy.windowDays;
   if (status === UNREACHABLE) return 'الليد ده متقفل خلاص';
   if (!LIFECYCLE_STATUSES.includes(status)) return 'الليد ده رد عليك - مش تعذّر وصول';
   const attempts = attemptsTotal || 0;
-  if (attempts < CLOSE_MIN_ATTEMPTS) return `لسه ${attempts} من ${CLOSE_MIN_ATTEMPTS} مكالمات - كمّل المحاولات الأول`;
-  if ((attemptDays || 0) < CLOSE_MIN_DAYS) return 'المكالمات كلها في يوم واحد - يتقفل بعد مكالمات تاني يوم';
+  if (attempts < minAttempts) return `لسه ${attempts} من ${minAttempts} مكالمات - كمّل المحاولات الأول`;
+  if ((attemptDays || 0) < minDays) return minDays === 2 ? 'المكالمات كلها في يوم واحد - يتقفل بعد مكالمات تاني يوم' : `المكالمات لازم تتوزع على ${minDays} أيام - لسه ${attemptDays || 0}`;
   if (!whatsappSentAt) return 'ابعتله واتساب الأول وبعدين اقفله';
   return null;
 }
@@ -231,7 +239,7 @@ export interface LeadLike {
  * Decorates lead rows with their attempts, next action and close reason. `historyById` carries each
  * lead's call history (loaded in one batched query by the caller); a lead without an entry has none.
  */
-export function decorateLeads<T extends LeadLike>(leads: T[], historyById: Map<T['id'], AttemptHistory>, now: Date = new Date()) {
+export function decorateLeads<T extends LeadLike>(leads: T[], historyById: Map<T['id'], AttemptHistory>, now: Date = new Date(), policy: CallPolicy = DEFAULT_CALL_POLICY) {
   return leads.map((lead) => {
     const a = summarizeAttempts(historyById.get(lead.id) ?? { results: [], dials: [] }, now);
     return {
@@ -252,6 +260,7 @@ export function decorateLeads<T extends LeadLike>(leads: T[], historyById: Map<T
         attemptsToday: a.today,
         attemptDays: a.days,
         now,
+        policy,
       }),
       // Null means "may be closed now"; otherwise the words the app shows in place of the button.
       closeReason: closeReason({
@@ -259,6 +268,7 @@ export function decorateLeads<T extends LeadLike>(leads: T[], historyById: Map<T
         attemptsTotal: a.total,
         attemptDays: a.days,
         whatsappSentAt: lead.whatsapp_sent_at,
+        policy,
       }),
     };
   });

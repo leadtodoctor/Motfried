@@ -3,13 +3,14 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { addDays, cairoDay, cairoDayRange, toInstant } from '../../common/clock/cairo-clock';
 import { CompanySetting } from '../../modules/company-settings/entities/company-setting.entity';
-import { CALLS_PER_DAY, summarizeAttempts } from '../../modules/mobile/lifecycle/lifecycle';
+import { summarizeAttempts } from '../../modules/mobile/lifecycle/lifecycle';
+import { loadCallPolicy, maxAttempts } from '../../modules/mobile/lifecycle/call-policy';
 
 export const POOL_RETURN_LAST_DAY_KEY = 'pool_return_last_day';
 const marks = (a: unknown[]) => a.map(() => '?').join(',');
 const chunks = <T>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
-export interface PoolReturnResult { day: string | null; returned: number; idle: number; skipped?: boolean }
+export interface PoolReturnResult { day: string | null; returned: number; idle: number; released?: number; skipped?: boolean }
 
 /**
  * The end-of-day sweep. Once per Cairo day, for the day that just ended, a lead a rep held and chased (or never
@@ -36,6 +37,8 @@ export class PoolReturnService {
     const marker = await settings.findOne({ where: { company_id: companyId, key: POOL_RETURN_LAST_DAY_KEY } });
     if (!force && marker?.value === today) return { day: null, returned: 0, idle: 0, skipped: true };
 
+    const policy = await loadCallPolicy(this.ds, companyId);
+    const CALLS_PER_DAY = policy.callsPerDay;
     const day = addDays(today, -1);
     const y = cairoDayRange(day);
     const t = cairoDayRange(today);
@@ -76,7 +79,7 @@ export class PoolReturnService {
       return [{ id: Number(c.id), rep: c.rep as string, why, attempts }];
     });
 
-    return this.ds.transaction(async (em) => {
+    const result = await this.ds.transaction(async (em) => {
       let returned = 0;
       let idle = 0;
       for (const r of sweep) {
@@ -92,6 +95,58 @@ export class PoolReturnService {
       await repo.save(row ? Object.assign(row, { value: today }) : repo.create({ company_id: companyId, key: POOL_RETURN_LAST_DAY_KEY, value: today }));
       if (returned) this.log.log(`${companyId} ${day}: ${returned} lead(s) back in the pool (${idle} untouched all day)`);
       return { day, returned, idle };
+    });
+    return { ...result, released: await this.release(companyId, now) };
+  }
+
+  /**
+   * For a company whose last step is `release`: a lead whose whole chase is behind it (every call of the policy made and
+   * the WhatsApp message sent) and that nobody has rung for `releaseAfterDays` days goes back to the pool with a fresh
+   * chase, so it can be drawn and called again. A company that closes finished leads as unreachable is untouched.
+   */
+  async release(companyId: string, now = new Date()): Promise<number> {
+    const policy = await loadCallPolicy(this.ds, companyId);
+    if (policy.finalAction !== 'release') return 0;
+    const cutoff = addDays(cairoDay(now), -policy.releaseAfterDays);
+    const candidates: any[] = await this.ds.query(
+      `SELECT id, owner_user_id AS rep, first_claimed_at AS firstClaimedAt FROM leads
+       WHERE company_id = ? AND status IN ('new','no_answer') AND first_claimed_at IS NOT NULL AND whatsapp_sent_at IS NOT NULL`,
+      [companyId],
+    );
+    const ids = candidates.map((c) => Number(c.id));
+    const results = new Map<number, number[]>();
+    const dials = new Map<number, number[]>();
+    for (const part of chunks(ids, 500)) {
+      for (const r of await this.ds.query(`SELECT lead_id, created_at FROM call_results WHERE company_id = ? AND kind = 'lead' AND lead_id IN (${marks(part)})`, [companyId, ...part])) {
+        results.set(Number(r.lead_id), [...(results.get(Number(r.lead_id)) ?? []), new Date(r.created_at).getTime()]);
+      }
+      for (const d of await this.ds.query(`SELECT lead_id, occurred_at FROM call_log_entries WHERE company_id = ? AND direction = 'outbound' AND lead_id IN (${marks(part)})`, [companyId, ...part])) {
+        dials.set(Number(d.lead_id), [...(dials.get(Number(d.lead_id)) ?? []), Number(d.occurred_at)]);
+      }
+    }
+    const due = candidates.filter((c) => {
+      const rs = results.get(Number(c.id)) ?? [];
+      const ds = dials.get(Number(c.id)) ?? [];
+      const floor = c.firstClaimedAt ? toInstant(c.firstClaimedAt) : null;
+      const tries = summarizeAttempts({ results: rs.map((x) => ({ at: new Date(x) })), dials: ds.map((x) => new Date(x)), firstClaimedAt: floor ?? undefined }, now);
+      if (tries.total < maxAttempts(policy)) return false;
+      const last = Math.max(0, ...rs, ...ds);
+      return last > 0 && cairoDay(new Date(last)) <= cutoff;
+    });
+    if (!due.length) return 0;
+    return this.ds.transaction(async (em) => {
+      let released = 0;
+      for (const c of due) {
+        const res: any = await em.query(
+          'UPDATE leads SET owner_user_id = NULL, claimed_at = NULL, first_claimed_at = NULL, whatsapp_sent_at = NULL WHERE company_id = ? AND id = ? AND status IN (\'new\',\'no_answer\')',
+          [companyId, c.id],
+        );
+        if (!(res.affectedRows ?? res.changedRows)) continue;
+        await em.query('INSERT INTO lead_handovers (company_id, lead_id, from_user_id, to_user_id, reason, attempts) VALUES (?,?,?,NULL,?,?)', [companyId, c.id, c.rep ?? null, 'recycled', maxAttempts(policy)]);
+        released += 1;
+      }
+      if (released) this.log.log(`${companyId}: ${released} finished lead(s) released back to the pool`);
+      return released;
     });
   }
 }

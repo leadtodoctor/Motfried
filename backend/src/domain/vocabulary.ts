@@ -13,5 +13,5 @@ export const REMINDER_OUTCOMES = ['reminder_confirmed', 'reminder_no_answer', 'r
 
 export const CALL_DIRECTIONS = ['outbound', 'inbound', 'missed'] as const;
 export const BOOKING_EVENT_KINDS = ['booked', 'rescheduled', 'reminder_message', 'examined', 'no_show', 'attendance_cleared', 'cancelled', 'case_renamed'] as const;
-export const HANDOVER_REASONS = ['claimed', 'returned', 'redistributed', 'day_done', 'idle_day', 'two_calls', 'promise_back', 'no_show'] as const;
+export const HANDOVER_REASONS = ['claimed', 'returned', 'redistributed', 'day_done', 'idle_day', 'two_calls', 'promise_back', 'no_show', 'recycled'] as const;
 export const CLAIM_RESULTS = ['claimed', 'empty', 'blocked_window', 'blocked_hold', 'blocked_nolink', 'no_work'] as const;

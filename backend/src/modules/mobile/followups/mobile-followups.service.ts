@@ -8,9 +8,10 @@ import { Reminder } from '../../../domain/history/reminder.entity';
 import { PlanFollowupService } from '../../../features/plan-followup/plan-followup.service';
 import { RepTodoService } from '../claim/rep-todo.service';
 import { VISIT_GRACE_MS, WORKED_SINCE_CLAIM_SQL } from '../claim/claim.constants';
-import { CALLS_PER_DAY, LIFECYCLE_STATUSES, previousWorkingDay } from '../lifecycle/lifecycle';
+import { LIFECYCLE_STATUSES, previousWorkingDay } from '../lifecycle/lifecycle';
 import { stamp, wallTime } from '../leads/mobile-lead.wire';
 import { MobileLeadsService } from '../leads/mobile-leads.service';
+import { loadCallPolicy } from '../lifecycle/call-policy';
 
 export const FOLLOWUP_KINDS = ['scheduled', 'bookings', 'untouched', 'second_day', 'examined', 'attendance'] as const;
 export type FollowupKind = (typeof FOLLOWUP_KINDS)[number];
@@ -143,7 +144,7 @@ export class MobileFollowupsService {
       .andWhere(WORKED_SINCE_CLAIM_SQL)
       .andWhere(
         "(SELECT COUNT(*) FROM call_results ct WHERE ct.company_id = l.company_id AND ct.lead_id = l.id AND ct.kind = 'lead' AND ct.created_at >= :dayStart AND ct.created_at < :dayEnd) < :perDay",
-        { dayStart: todayRange.start, dayEnd: todayRange.end, perDay: CALLS_PER_DAY },
+        { dayStart: todayRange.start, dayEnd: todayRange.end, perDay: (await loadCallPolicy(this.dataSource, companyId)).callsPerDay },
       )
       .orderBy('l.claimed_at', 'ASC')
       .addOrderBy('l.id', 'ASC');

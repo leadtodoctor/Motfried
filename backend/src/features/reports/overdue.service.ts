@@ -3,7 +3,8 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { addDays, cairoDay, cairoDayRange, sqlStamp } from '../../common/clock/cairo-clock';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
-import { AttemptHistory, decorateLeads, FOLLOW_UP_WINDOW_DAYS } from '../../modules/mobile/lifecycle/lifecycle';
+import { AttemptHistory, decorateLeads } from '../../modules/mobile/lifecycle/lifecycle';
+import { loadCallPolicy } from '../../modules/mobile/lifecycle/call-policy';
 import { idOrNull, isoDateOrNull, reportScope, teamClause } from './scope';
 
 export const OVERDUE_LIMIT = 2000;
@@ -21,7 +22,8 @@ export class OverdueService {
   async list(user: TenantPrincipal, q: OverdueQuery) {
     const s = reportScope(user);
     const now = new Date();
-    const before = cairoDayRange(addDays(cairoDay(now), -(FOLLOW_UP_WINDOW_DAYS - 1))).start;
+    const policy = await loadCallPolicy(this.ds, s.companyId);
+    const before = cairoDayRange(addDays(cairoDay(now), -(policy.windowDays - 1))).start;
     const where = ['l.company_id = ?', "l.status IN ('new','no_answer')", 'l.claimed_at < ?'];
     const params: any[] = [s.companyId, before];
     const campaignId = idOrNull(q.campaignId);
@@ -61,8 +63,8 @@ export class OverdueService {
     }
     const decorated = decorateLeads(
       leads.map((l) => ({ ...l, claimed_at: l.claimed_at ? sqlStamp(new Date(l.claimed_at)) : undefined, whatsapp_sent_at: l.whatsapp_sent_at ? sqlStamp(new Date(l.whatsapp_sent_at)) : undefined })),
-      history, now,
+      history, now, policy,
     );
-    return { leads: decorated, windowDays: FOLLOW_UP_WINDOW_DAYS, truncated };
+    return { leads: decorated, windowDays: policy.windowDays, truncated };
   }
 }

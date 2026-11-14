@@ -10,6 +10,7 @@ import { CallResult } from '../../../domain/history/call-result.entity';
 import { UserStatus } from '../../users/entities/user.entity';
 import { MobileCallLogService } from '../call-log/mobile-call-log.service';
 import { AttemptHistory, decorateLeads } from '../lifecycle/lifecycle';
+import { loadCallPolicy } from '../lifecycle/call-policy';
 import {
   HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LEAD_LIST_RECENT_DAYS, LiveBooking, TERMINAL_LEAD_STATUSES,
   orderForCalling, stamp, toWireLead, toWirePhoneCall,
@@ -77,7 +78,7 @@ export class MobileLeadsService {
     const history = await this.historyFor(companyId, rows);
     const bookings = await this.liveBookings(companyId, rows.map((l) => Number(l.id)));
     const wire = rows.map((l) => toWireLead(l, history.get(Number(l.id))!.outcomes, bookings.get(Number(l.id)) ?? null));
-    return decorateLeads(wire, history, new Date());
+    return decorateLeads(wire, history, new Date(), await loadCallPolicy(this.dataSource, companyId));
   }
 
   /** The rep's claimed leads that are still worth showing: anything open, plus anything finished in the last week. */

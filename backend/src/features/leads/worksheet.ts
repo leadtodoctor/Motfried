@@ -1,5 +1,6 @@
 import { cairoDay, cairoWallStamp, Stamp, toInstant } from '../../common/clock/cairo-clock';
 import { nextAction, NextAction, summarizeAttempts } from '../../modules/mobile/lifecycle/lifecycle';
+import { CallPolicy, DEFAULT_CALL_POLICY } from '../../modules/mobile/lifecycle/call-policy';
 import { Terms } from '../../modules/companies/industry/industries';
 
 /**
@@ -187,6 +188,7 @@ export function buildWorksheet(
   dials: Map<number, number[]>,
   terms: Terms,
   now: Date = new Date(),
+  policy: CallPolicy = DEFAULT_CALL_POLICY,
 ): WorksheetRow[] {
   const labels = statusLabels(terms);
   const callsByLead = new Map<number, WorksheetCall[]>();
@@ -235,6 +237,7 @@ export function buildWorksheet(
       attemptsToday: tries.today,
       attemptDays: tries.days,
       now,
+      policy,
     });
     const scheduled = booking ? splitCairo(booking.scheduled_for) : { date: '', time: '' };
     const callers = [...new Set(leadCalls.map((c) => c.caller_name).filter((n): n is string => !!n))];

@@ -10,6 +10,7 @@ import { Company } from '../../modules/companies/entities/company.entity';
 import { effectiveProfile, Terms } from '../../modules/companies/industry/industries';
 import { LeadListQuery } from './dto/leads.dto';
 import { LeadsService } from './leads.service';
+import { loadCallPolicy } from '../../modules/mobile/lifecycle/call-policy';
 import { buildWorksheet, exportColumns, MAX_WORKSHEET_ROWS, WorksheetBooking, WorksheetCall, WorksheetLead, WorksheetRow } from './worksheet';
 
 /** Lead ids per IN (...) list: a twenty-thousand-row sheet is read in slices, never one query per lead. */
@@ -100,7 +101,7 @@ export class WorksheetService {
       for (const d of dialRows) dials.set(Number(d.lead_id), [...(dials.get(Number(d.lead_id)) ?? []), Number(d.occurred_at)]);
     }
 
-    return { rows: buildWorksheet(leads, calls, bookings, dials, terms), terms };
+    return { rows: buildWorksheet(leads, calls, bookings, dials, terms, new Date(), await loadCallPolicy(this.dataSource, companyId)), terms };
   }
 
   /** The same sheet as .xlsx, right-to-left, in the column order of the sheet it replaces. */

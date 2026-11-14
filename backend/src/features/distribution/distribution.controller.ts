@@ -3,7 +3,7 @@ import { Tenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
-import { ApplyLinksDto, RedistributeDto, ReturnToPoolDto, SetLinksDto, WeeklyOffDto } from './dto/distribution.dto';
+import { ApplyLinksDto, CallPolicyDto, RedistributeDto, ReturnToPoolDto, SetLinksDto, WeeklyOffDto } from './dto/distribution.dto';
 import { LinksService } from './links.service';
 import { DistributionService } from './distribution.service';
 import { PoolReturnService } from './pool-return.service';
@@ -35,6 +35,12 @@ export class DistributionController {
   @Put('settings/weekly-off') @RequirePermission('settings.manage')
   setWeeklyOff(@Body() dto: WeeklyOffDto, @Tenant() user: TenantPrincipal) { return this.service.setWeeklyOff(user, dto.days); }
 
+  @Get('settings/call-policy') @RequirePermission('leads.manage')
+  callPolicy(@Tenant() user: TenantPrincipal) { return this.service.callPolicy(user); }
+
+  @Put('settings/call-policy') @RequirePermission('settings.manage')
+  setCallPolicy(@Body() dto: CallPolicyDto, @Tenant() user: TenantPrincipal) { return this.service.setCallPolicy(user, dto); }
+
   @Get('distribution/assignments') @RequirePermission('leads.manage')
   assignments(@Tenant() user: TenantPrincipal) { return this.links.assignments(user); }
 
@@ -51,6 +57,6 @@ export class DistributionController {
   @Post('distribution/pool-return/run') @HttpCode(200) @RequirePermission('settings.manage')
   async runPoolReturn(@Tenant() user: TenantPrincipal) {
     const r = await this.poolReturn.sweep(tenantScope(user) as string, new Date(), true);
-    return { ok: true, day: r.day, returned: r.returned, idle: r.idle };
+    return { ok: true, day: r.day, returned: r.returned, idle: r.idle, released: r.released ?? 0 };
   }
 }

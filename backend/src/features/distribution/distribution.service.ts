@@ -6,7 +6,9 @@ import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant
 import { CompanySetting } from '../../modules/company-settings/entities/company-setting.entity';
 import { DEFAULT_WEEKLY_OFF, parseWeeklyOffDays, WEEKLY_OFF_KEY } from '../../modules/mobile/lifecycle/lifecycle';
 import { WORKED_SINCE_CLAIM_SQL } from '../../modules/mobile/claim/claim.constants';
-import { RedistributeDto, ReturnToPoolDto, WORKLOAD_KINDS, WorkloadKind } from './dto/distribution.dto';
+import { CallPolicyDto, RedistributeDto, ReturnToPoolDto, WORKLOAD_KINDS, WorkloadKind } from './dto/distribution.dto';
+import { CALL_POLICY_KEY, CALL_POLICY_LIMITS, callPolicyError, DEFAULT_CALL_POLICY, loadCallPolicy } from '../../modules/mobile/lifecycle/call-policy';
+import { CLAIM_CLOSE_KEY, CLAIM_OPEN_KEY, DEFAULT_CLAIM_CLOSE_HOUR, DEFAULT_CLAIM_OPEN_HOUR } from '../../modules/mobile/claim/claim.constants';
 
 /** Everything a rep may still be working: the statuses that are not a final answer. */
 export const OPEN_LEAD_STATUSES = ['new', 'no_answer', 'interested', 'very_interested', 'follow_up', 'booked'];
@@ -196,6 +198,38 @@ export class DistributionService {
       [s.companyId, ...t.params, start, end],
     );
     return { date: day, reps: reps.map((r) => ({ id: r.id, name: r.name, teamId: r.teamId === null ? null : Number(r.teamId), uncalled: Number(r.uncalled), oldestClaimedAt: r.oldestClaimedAt })) };
+  }
+
+  private async upsertSetting(companyId: string, key: string, value: string) {
+    const repo = this.ds.getRepository(CompanySetting);
+    const row = await repo.findOne({ where: { company_id: companyId, key } });
+    await repo.save(row ? Object.assign(row, { value }) : repo.create({ company_id: companyId, key, value }));
+  }
+
+  private async hour(companyId: string, key: string, fallback: number) {
+    const row = await this.ds.getRepository(CompanySetting).findOne({ where: { company_id: companyId, key } });
+    const n = row?.value == null || String(row.value).trim() === '' ? NaN : Number(String(row.value).trim());
+    return Number.isInteger(n) && n >= 0 && n <= 24 ? n : fallback;
+  }
+
+  /** The company's chase rules and the hours its reps may draw leads, as one object (the settings page's view of it). */
+  async callPolicy(user: TenantPrincipal) {
+    const companyId = tenantScope(user) as string;
+    let openHour = await this.hour(companyId, CLAIM_OPEN_KEY, DEFAULT_CLAIM_OPEN_HOUR);
+    let closeHour = await this.hour(companyId, CLAIM_CLOSE_KEY, DEFAULT_CLAIM_CLOSE_HOUR);
+    if (openHour >= closeHour) { openHour = DEFAULT_CLAIM_OPEN_HOUR; closeHour = DEFAULT_CLAIM_CLOSE_HOUR; }
+    return { ...(await loadCallPolicy(this.ds, companyId)), openHour, closeHour, limits: CALL_POLICY_LIMITS, defaults: DEFAULT_CALL_POLICY };
+  }
+
+  async setCallPolicy(user: TenantPrincipal, dto: CallPolicyDto) {
+    const companyId = tenantScope(user) as string;
+    const bad = callPolicyError(dto);
+    if (bad) throw new BadRequestException(bad);
+    if (dto.openHour >= dto.closeHour) throw new BadRequestException('ساعة نهاية العمل لازم تكون بعد ساعة البداية');
+    await this.upsertSetting(companyId, CALL_POLICY_KEY, JSON.stringify({ callsPerDay: dto.callsPerDay, windowDays: dto.windowDays, finalAction: dto.finalAction, releaseAfterDays: dto.releaseAfterDays }));
+    await this.upsertSetting(companyId, CLAIM_OPEN_KEY, String(dto.openHour));
+    await this.upsertSetting(companyId, CLAIM_CLOSE_KEY, String(dto.closeHour));
+    return this.callPolicy(user);
   }
 
   async weeklyOff(user: TenantPrincipal) {

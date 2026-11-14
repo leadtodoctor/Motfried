@@ -14,9 +14,10 @@ import { Reminder } from '../../domain/history/reminder.entity';
 import { CompanySetting } from '../../modules/company-settings/entities/company-setting.entity';
 import { CompanyMembership, MembershipStatus } from '../../modules/company-memberships/entities/company-membership.entity';
 import {
-  CALLS_PER_DAY, LIFECYCLE_STATUSES, nextAction, parseWeeklyOffDays, previousWorkingDay, summarizeAttempts, WEEKLY_OFF_KEY,
+  LIFECYCLE_STATUSES, nextAction, parseWeeklyOffDays, previousWorkingDay, summarizeAttempts, WEEKLY_OFF_KEY,
 } from '../../modules/mobile/lifecycle/lifecycle';
 import { FollowupKind, FollowupQuery, TransferDto } from './dto/followups.dto';
+import { loadCallPolicy } from '../../modules/mobile/lifecycle/call-policy';
 
 /** Rows one tab answers at most. */
 export const FOLLOWUP_LIMIT = 500;
@@ -179,7 +180,7 @@ export class FollowupsService {
         .andWhere(WORKED_SINCE_CLAIM)
         .andWhere(
           "(SELECT COUNT(*) FROM call_results ct WHERE ct.company_id = l.company_id AND ct.lead_id = l.id AND ct.kind = 'lead' AND ct.created_at >= :todayStart AND ct.created_at < :tomorrowStart) < :perDay",
-          { todayStart: cairoDateTime(today), tomorrowStart: cairoDateTime(addDays(today, 1)), perDay: CALLS_PER_DAY },
+          { todayStart: cairoDateTime(today), tomorrowStart: cairoDateTime(addDays(today, 1)), perDay: (await loadCallPolicy(this.dataSource, s.companyId)).callsPerDay },
         );
     }
     if (f.owner) qb.andWhere('l.owner_user_id = :owner', { owner: f.owner });
@@ -243,6 +244,7 @@ export class FollowupsService {
     const ids = rows.map((r) => Number(r.lead_id));
     const results = await this.dataSource.getRepository(CallResult).find({ where: { company_id: s.companyId, lead_id: In(ids), kind: 'lead' }, select: { lead_id: true, created_at: true } });
     const dials = await this.dataSource.getRepository(CallLogEntry).find({ where: { company_id: s.companyId, lead_id: In(ids), direction: 'outbound' }, select: { lead_id: true, occurred_at: true } });
+    const policy = await loadCallPolicy(this.dataSource, s.companyId);
     for (const r of rows) {
       const id = Number(r.lead_id);
       const tries = summarizeAttempts(
@@ -253,7 +255,7 @@ export class FollowupsService {
         },
         now,
       );
-      out.set(id, nextAction({ createdAt: r.claimed_at, status: r.status, whatsappSentAt: r.whatsapp_sent_at, attemptsToday: tries.today, attemptDays: tries.days, now })?.label ?? null);
+      out.set(id, nextAction({ createdAt: r.claimed_at, status: r.status, whatsappSentAt: r.whatsapp_sent_at, attemptsToday: tries.today, attemptDays: tries.days, now, policy })?.label ?? null);
     }
     return out;
   }
