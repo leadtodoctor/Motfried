@@ -23,6 +23,11 @@ describe('safeNext: where to go after signing in (never off this site)', () => {
 });
 
 describe('isPublicPath', () => {
+  it('lets a visitor reach the forgot-password and reset pages without a session', () => {
+    for (const p of ['/forgot-password', '/reset-password']) expect(isPublicPath(p)).toBe(true);
+  });
+
+
   it('lets the sign-in page, the public lead form, the clinic page and static files through', () => {
     for (const p of ['/login', '/dr/dr-ahmed', '/clinic/abc', '/_next/static/x.js', '/fonts/IBMPlexSansArabic-Regular.woff2', '/favicon.ico', '/api/auth/login']) {
       expect([p, isPublicPath(p)]).toEqual([p, true]);

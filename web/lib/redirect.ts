@@ -1,7 +1,7 @@
 /** Where a visitor may be sent after signing in, and which paths need a session at all. */
 
 const CONTROL_OR_BACKSLASH = /[\u0000-\u001f\u007f\\]/;
-const SELF_PAGES = new Set(['/login', '/register', '/change-password']);
+const SELF_PAGES = new Set(['/login', '/register', '/change-password', '/forgot-password', '/reset-password']);
 
 /**
  * The destination remembered across the sign-in page. Only a path on this site is accepted: anything that a
@@ -29,7 +29,7 @@ export function loginUrl(destination: string): string {
 
 /** Reachable without a session: sign-in and sign-up, the public lead form and clinic page, static files, the API proxy. */
 export function isPublicPath(pathname: string): boolean {
-  if (pathname === '/login' || pathname === '/register' || pathname === '/favicon.ico') return true;
+  if (['/login', '/register', '/forgot-password', '/reset-password', '/favicon.ico'].includes(pathname)) return true;
   return ['/dr/', '/clinic/', '/_next/', '/fonts/', '/api/'].some((prefix) => pathname.startsWith(prefix) && pathname.length > prefix.length);
 }
 

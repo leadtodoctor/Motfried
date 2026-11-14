@@ -45,6 +45,7 @@ input:disabled, select:disabled, textarea:disabled { opacity: 0.55; cursor: not-
 .field label { display: block; font-size: 13px; color: var(--text-secondary); margin-bottom: 6px; }
 .field input, .field select, .field textarea { width: 100%; padding: 8px 10px; font-size: 13px; }
 .error { color: var(--critical); font-size: 13px; margin: 8px 0 0; min-height: 16px; }
+.notice { color: var(--good); font-size: 13px; margin: 8px 0 12px; line-height: 1.7; }
 
 /* ---------------------------------------------------------------- Blocks */
 section { margin-top: 22px; }
