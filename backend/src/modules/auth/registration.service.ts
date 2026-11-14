@@ -5,9 +5,11 @@ import * as argon2 from 'argon2';
 import { assertAcceptablePassword } from '../../common/auth/password-policy';
 import { toCanonicalPhone } from '../../common/phone/phone';
 import { assertPhoneFree, rethrowPhoneConflict } from '../../common/phone/user-phone';
+import { Service } from '../../domain/core/service.entity';
 import { Team } from '../../domain/core/team.entity';
 import { CompanyMembership } from '../company-memberships/entities/company-membership.entity';
 import { Company, CompanyStatus } from '../companies/entities/company.entity';
+import { CLINIC_SERVICES } from '../companies/industry/clinic-services';
 import { PlanPrice, PriceInterval } from '../plan-prices/entities/plan-price.entity';
 import { OWNER_KEY } from '../rbac/permissions.catalogue';
 import { Subscription, SubscriptionStatus } from '../subscriptions/entities/subscription.entity';
@@ -82,6 +84,9 @@ export class RegistrationService {
         })) as User;
       await em.getRepository(Company).update({ id: company.id }, { owner_user_id: owner.id });
       await em.getRepository(CompanyMembership).save(em.getRepository(CompanyMembership).create({ company_id: company.id, user_id: owner.id, role: OWNER_KEY }));
+      // A clinic starts with the services usual for its type; the owner edits the list from the services page.
+      const starter = specialty ? CLINIC_SERVICES[specialty] ?? [] : [];
+      if (starter.length) await em.getRepository(Service).insert(starter.map((name) => ({ company_id: company.id, name })));
       await em.getRepository(Team).save(em.getRepository(Team).create({ company_id: company.id, name: 'الفريق الأساسي', code: 'A' }));
 
       if (days > 0) {

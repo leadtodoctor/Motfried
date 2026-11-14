@@ -142,6 +142,7 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
                 ))}
               </select>
               {fieldError('specialty')}
+              <p className="register-note">هنضيف لشركتك خدمات جاهزة لهذا النوع من العيادات، وتقدر تعدّلها من صفحة الخدمات.</p>
             </div>
           )}
           {values.industry === 'general' && (

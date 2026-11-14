@@ -4,7 +4,7 @@
  */
 export const CLINIC_SPECIALTIES = [
   { key: 'dentistry', label: 'عيادة الأسنان' },
-  { key: 'internal_medicine', label: 'عيادة الباطنة العامة' },
+  { key: 'internal_medicine', label: 'عيادة الباطنة العامة والجهاز الهضمي' },
   { key: 'pediatrics', label: 'عيادة الأطفال وحديثي الولادة' },
   { key: 'obgyn', label: 'عيادة النساء والتوليد' },
   { key: 'dermatology', label: 'عيادة الجلدية والتجميل والليزر' },
@@ -21,7 +21,7 @@ export const CLINIC_SPECIALTIES = [
   { key: 'plastic_surgery', label: 'عيادة جراحة التجميل والحروق' },
   { key: 'vascular_surgery', label: 'عيادة جراحة الأوعية الدموية' },
   { key: 'psychiatry', label: 'عيادة الطب النفسي وعلاج الإدمان' },
-  { key: 'nutrition', label: 'عيادة التغذية العلاجية والسمنة' },
+  { key: 'nutrition', label: 'عيادة التغذية العلاجية والنحافة' },
   { key: 'rheumatology', label: 'عيادة الروماتيزم والمناعة' },
   { key: 'oncology', label: 'عيادة الأورام' },
   { key: 'hematology', label: 'عيادة أمراض الدم' },
