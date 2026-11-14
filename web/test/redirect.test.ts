@@ -29,12 +29,12 @@ describe('isPublicPath', () => {
 
 
   it('lets the sign-in page, the public lead form, the clinic page and static files through', () => {
-    for (const p of ['/login', '/dr/dr-ahmed', '/clinic/abc', '/_next/static/x.js', '/fonts/IBMPlexSansArabic-Regular.woff2', '/favicon.ico', '/api/auth/login']) {
+    for (const p of ['/login', '/dr/dr-ahmed', '/clinic/abc', '/_next/static/x.js', '/fonts/IBMPlexSansArabic-Regular.woff2', '/favicon.ico', '/api/auth/login', '/brand/logo-mark.svg', '/icon.png', '/apple-icon.png']) {
       expect([p, isPublicPath(p)]).toEqual([p, true]);
     }
   });
   it('treats everything else as private, including look-alikes', () => {
-    for (const p of ['/', '/leads', '/doctors', '/loginx', '/login/../leads', '/drx/y', '/clinics', '/dr', '/change-password']) {
+    for (const p of ['/', '/leads', '/doctors', '/loginx', '/login/../leads', '/drx/y', '/clinics', '/dr', '/change-password', '/brand', '/brandx/logo.svg', '/icon.png/x']) {
       expect([p, isPublicPath(p)]).toEqual([p, false]);
     }
   });

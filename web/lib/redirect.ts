@@ -27,10 +27,10 @@ export function loginUrl(destination: string): string {
   return next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`;
 }
 
-/** Reachable without a session: sign-in and sign-up, the public lead form and clinic page, static files, the API proxy. */
+/** Reachable without a session: sign-in and sign-up, the public lead form and clinic page, static files and the brand images (the sign-in page shows the logo before anyone is signed in), the API proxy. */
 export function isPublicPath(pathname: string): boolean {
-  if (['/login', '/register', '/forgot-password', '/reset-password', '/favicon.ico'].includes(pathname)) return true;
-  return ['/dr/', '/clinic/', '/_next/', '/fonts/', '/api/'].some((prefix) => pathname.startsWith(prefix) && pathname.length > prefix.length);
+  if (['/login', '/register', '/forgot-password', '/reset-password', '/favicon.ico', '/icon.png', '/apple-icon.png'].includes(pathname)) return true;
+  return ['/dr/', '/clinic/', '/_next/', '/fonts/', '/brand/', '/api/'].some((prefix) => pathname.startsWith(prefix) && pathname.length > prefix.length);
 }
 
 /**
