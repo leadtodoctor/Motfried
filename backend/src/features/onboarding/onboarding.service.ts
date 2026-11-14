@@ -43,7 +43,7 @@ export class OnboardingService {
         detail: sheets.length ? `${sheets.length} لينك · ${added} ليد دخل` : 'مفيش شيت مربوط',
       },
       { key: 'messages', label: 'الرسايل الجاهزة', required: false, done: Number(messages) > 0, detail: Number(messages) ? `${Number(messages)} رسالة` : 'مفيش رسايل' },
-      { key: 'reps', label: 'تعيين السيلز', required: true, done: reps.length > 0, detail: reps.length ? reps.map((r) => r.name).join('، ') : 'مفيش سيلز مربوط' },
+      { key: 'reps', label: 'تعيين callcenter', required: true, done: reps.length > 0, detail: reps.length ? reps.map((r) => r.name).join('، ') : 'مفيش callcenter مربوط' },
     ];
     if (links) {
       steps.push({

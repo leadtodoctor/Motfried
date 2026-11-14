@@ -29,7 +29,7 @@ function Meter({ value, target, label }: { value: number; target: number | null;
   );
 }
 
-/** السيلز والأداء on GET /api/performance/badges: each rep's day against the target, with the reason for the badge. */
+/** callcenter والأداء on GET /api/performance/badges: each rep's day against the target, with the reason for the badge. */
 export function RepsView() {
   const [date, setDate] = useState(cairoToday());
   const [reps, setReps] = useState<RepBadge[] | null>(null);
