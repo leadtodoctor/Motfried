@@ -16,6 +16,7 @@ import { CallLogEntry } from './modules/call-log/entities/call-log-entry.entity'
 import { Permission } from './modules/rbac/entities/permission.entity';
 import { Role } from './modules/rbac/entities/role.entity';
 import { RolePermission } from './modules/rbac/entities/role-permission.entity';
+import { PasswordResetToken } from './modules/auth/entities/password-reset-token.entity';
 import { RbacModule } from './modules/rbac/rbac.module';
 import { DOMAIN_ENTITIES } from './domain/entities';
 import { ClinicsModule } from './features/clinics/clinics.module';
@@ -126,6 +127,7 @@ import { SensitiveDataInterceptor } from './common/interceptors/sensitive-data.i
           Permission,
           Role,
           RolePermission,
+          PasswordResetToken,
           ...DOMAIN_ENTITIES,
         ],
         // Schema is managed by migrations in production; auto-sync is a dev/test convenience only.
