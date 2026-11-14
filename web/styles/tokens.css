@@ -1,59 +1,77 @@
-/* tokens.css: the Stitch "Dark CRM" palette, tonal surfaces (no outlines), IBM Plex Sans Arabic, compact 13px density.
-   Surface ladder: lowest #0e0e10 < page #131315 < low #1c1b1d < container #201f21 < high #2a2a2c < highest #353437. */
+/* tokens.css: the light "Manzuma" look - white and lavender surfaces, deep-indigo text and primary buttons, violet accent,
+   IBM Plex Sans Arabic, rounded 12-16px corners and soft indigo shadows.
+   Surface ladder (light): lowest #fff > page #f8f6ff > low #fff (cards) > container #f5f3ff > high #ede9fe > highest #ddd6fe. */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  --lowest: #0e0e10;
-  --page: #131315;
-  --surface-1: #1c1b1d;
-  --surface-2: #201f21;
-  --surface-3: #2a2a2c;
-  --surface-4: #353437;
-  --sidebar: #1c1b1d;
+  --lowest: #ffffff;
+  --page: #f8f6ff;
+  --surface-1: #ffffff;
+  --surface-2: #f5f3ff;
+  --surface-3: #ede9fe;
+  --surface-4: #ddd6fe;
+  --sidebar: #ffffff;
 
-  --text-primary: #e5e1e4;
-  --text-secondary: #c2c6d4;
-  --text-muted: #8c919d;
+  --text-primary: #1a1433;
+  --text-secondary: #4b4673;
+  --text-muted: #6f6a8f;
+  --heading: #2d1b69;
 
-  --gridline: rgba(66, 71, 82, 0.45);
-  --border: rgba(66, 71, 82, 0.55);
-  --border-strong: #424752;
+  --gridline: rgba(45, 27, 105, 0.09);
+  --border: rgba(45, 27, 105, 0.14);
+  --border-strong: #c4b5fd;
 
-  --brand: #aac7ff;
-  --brand-container: #5590ee;
-  --brand-hover: #c4d8ff;
-  --brand-on: #002f65;
-  --brand-soft: rgba(85, 144, 238, 0.2);
-  --brand-ink: #aac7ff;
+  /* Deep indigo carries the primary buttons and active text; violet is the accent (rings, links, highlights). */
+  --brand: #2d1b69;
+  --brand-container: #ede9fe;
+  --brand-hover: #3d2a85;
+  --brand-on: #ffffff;
+  --brand-soft: rgba(124, 58, 237, 0.12);
+  --brand-ink: #5b21b6;
+  --accent: #7c3aed;
 
-  --teal: #75d8bc;
-  --teal-soft: rgba(1, 129, 106, 0.22);
-  --violet: #cdbdff;
-  --violet-soft: rgba(160, 135, 240, 0.18);
+  --teal: #059669;
+  --teal-soft: rgba(5, 150, 105, 0.12);
+  --violet: #7c3aed;
+  --violet-soft: rgba(124, 58, 237, 0.12);
 
-  --good: #75d8bc;
-  --good-soft: rgba(1, 129, 106, 0.22);
-  --warning: #ffb77b;
-  --warning-soft: rgba(211, 123, 32, 0.2);
-  --critical: #ffb4ab;
-  --critical-soft: rgba(147, 0, 10, 0.4);
+  --good: #047857;
+  --good-soft: rgba(5, 150, 105, 0.13);
+  --warning: #b45309;
+  --warning-soft: rgba(217, 119, 6, 0.15);
+  --critical: #b91c1c;
+  --critical-soft: rgba(220, 38, 38, 0.1);
 
-  --blue: var(--brand);
+  --blue: var(--accent);
   --aqua: var(--teal);
-  --text-secondary-soft: #2a2a2c;
+  --text-secondary-soft: #ede9fe;
 
-  --shadow-sm: 0 1px 8px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 1px 8px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6);
+  /* Rail and other dark panels, like the reference's slate sections. */
+  --ink-panel: #2d1b69;
+  --ink-panel-text: rgba(255, 255, 255, 0.72);
+  --ink-panel-hover: rgba(255, 255, 255, 0.12);
+  --scrim: rgba(26, 20, 51, 0.45);
+  --frost: rgba(255, 255, 255, 0.82);
+  --hero-gradient: linear-gradient(170deg, #faf5ff 0%, #f3f0ff 30%, #ede9fe 50%, #f0f0ff 70%, #faf5ff 100%);
 
-  --radius-sm: 4px;
-  --radius: 8px;
-  --radius-lg: 8px;
-  --radius-badge: 12px;
+  --shadow-sm: 0 1px 3px rgba(45, 27, 105, 0.08), 0 1px 2px -1px rgba(45, 27, 105, 0.06);
+  --shadow-md: 0 4px 6px -1px rgba(45, 27, 105, 0.08), 0 2px 4px -2px rgba(45, 27, 105, 0.06);
+  --shadow-lg: 0 12px 40px rgba(45, 27, 105, 0.15);
+  --shadow-glow: 0 25px 50px -12px rgba(124, 58, 237, 0.25);
+
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --radius-badge: 999px;
 
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --rail-w: 56px;
   --sidebar-w: 240px;
   --topbar-h: 56px;
+
+  /* Motion: one set of curves for the whole app (enter/exit, move, drawer). */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }

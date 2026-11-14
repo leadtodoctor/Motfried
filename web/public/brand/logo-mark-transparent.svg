@@ -2,13 +2,13 @@
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
       
-      <stop offset="1" stop-color="#0c0c0e"/>
+      <stop offset="1" stop-color="#1f1250"/>
     </linearGradient>
     <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#c4d8ff"/>
-      <stop offset="1" stop-color="#5590ee"/>
+      <stop offset="0" stop-color="#ede9fe"/>
+      <stop offset="1" stop-color="#8b5cf6"/>
     </linearGradient>
   </defs>
   <path d="M236 640 L512 384 L788 640" fill="none" stroke="url(#ink)" stroke-width="112" stroke-linecap="round" stroke-linejoin="round"/>
-  <polygon points="512,196 574,258 512,320 450,258" fill="#aac7ff"/>
+  <polygon points="512,196 574,258 512,320 450,258" fill="#c4b5fd"/>
 </svg>

@@ -31,8 +31,8 @@ body {
   overflow-x: hidden;
   background: var(--page);
   color: var(--text-primary);
-  font-family: "Cairo", "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
-  font-size: 13px;
+  font-family: "IBM Plex Sans Arabic", "Cairo", "Segoe UI", Tahoma, system-ui, sans-serif;
+  font-size: 14px;
   line-height: 1.5;
   min-height: 100vh;
   caret-color: var(--brand);
@@ -50,12 +50,12 @@ body {
 *::-webkit-scrollbar-thumb:hover { background: var(--text-muted); background-clip: padding-box; }
 
 :focus-visible {
-  outline: 1px solid var(--brand);
-  outline-offset: 1px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
 
-h1, h2, h3, h4 { text-wrap: balance; letter-spacing: -0.011em; }
+h1, h2, h3, h4 { text-wrap: balance; letter-spacing: -0.011em; color: var(--heading); }
 
 /* Icon buttons carry a visible label for screen readers and touch users. */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
