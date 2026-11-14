@@ -45,6 +45,11 @@ export class RegistrationService {
     } catch {
       throw new BadRequestException({ message: 'كلمة السر ماينفعش تكون رقم تليفونك', code: 'WEAK_PASSWORD' });
     }
+    // The clinic type is asked of clinics, the field's own name of "مجال تاني"; the other templates keep neither.
+    const specialty = dto.industry === 'clinic' ? dto.specialty ?? null : null;
+    const industryLabel = dto.industry === 'general' ? dto.industry_label?.trim() || null : null;
+    if (dto.industry === 'clinic' && !specialty) throw new BadRequestException({ message: 'اختر نوع العيادة', code: 'SPECIALTY_REQUIRED' });
+    if (dto.industry === 'general' && !industryLabel) throw new BadRequestException({ message: 'اكتب اسم المجال', code: 'INDUSTRY_LABEL_REQUIRED' });
     const password_hash = await argon2.hash(dto.password);
     const days = this.trialDays();
 
@@ -60,7 +65,7 @@ export class RegistrationService {
       }
 
       const company = await em.getRepository(Company).save(
-        em.getRepository(Company).create({ name: dto.company_name, industry: dto.industry, status: CompanyStatus.ACTIVE, phone_whatsapp: dto.phone }),
+        em.getRepository(Company).create({ name: dto.company_name, industry: dto.industry, specialty, industry_label: industryLabel, status: CompanyStatus.ACTIVE, phone_whatsapp: dto.phone }),
       );
       const owner = (await users
         .save(users.create({ name: dto.owner_name, email: dto.email, phone: dto.phone, phone_key: phoneKey, password_hash, status: UserStatus.ACTIVE, company_id: company.id }) as any)

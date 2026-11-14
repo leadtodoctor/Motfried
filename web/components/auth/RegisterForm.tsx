@@ -4,12 +4,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
+import { CLINIC_SPECIALTIES, INDUSTRY_LABEL_MAX_LENGTH } from '../../lib/specialties';
 import type { IndustryTemplate } from '../../lib/types';
 
 const MIN_PASSWORD = 8;
 const digitsOf = (s: string) => s.replace(/\D/g, '');
 
-type Field = 'company_name' | 'industry' | 'owner_name' | 'phone' | 'email' | 'password' | 'confirm';
+type Field = 'company_name' | 'industry' | 'specialty' | 'industry_label' | 'owner_name' | 'phone' | 'email' | 'password' | 'confirm';
 
 /**
  * Company sign-up in two short steps: the company and its field, then the owner's account. Errors sit under the
@@ -19,7 +20,7 @@ type Field = 'company_name' | 'industry' | 'owner_name' | 'phone' | 'email' | 'p
 export function RegisterForm({ industries }: { industries: IndustryTemplate[] }) {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
-  const [values, setValues] = useState({ company_name: '', industry: '', owner_name: '', phone: '', email: '', password: '', confirm: '' });
+  const [values, setValues] = useState({ company_name: '', industry: '', specialty: '', industry_label: '', owner_name: '', phone: '', email: '', password: '', confirm: '' });
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -35,6 +36,8 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
     const err: typeof errors = {};
     if (values.company_name.trim().length < 2) err.company_name = 'اكتب اسم الشركة';
     if (!values.industry) err.industry = 'اختر مجال شركتك';
+    if (values.industry === 'clinic' && !values.specialty) err.specialty = 'اختر نوع العيادة';
+    if (values.industry === 'general' && values.industry_label.trim().length < 2) err.industry_label = 'اكتب اسم المجال';
     setErrors(err);
     if (Object.keys(err).length) return;
     setStep(2);
@@ -62,6 +65,8 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
         body: {
           company_name: values.company_name.trim(),
           industry: values.industry,
+          ...(values.industry === 'clinic' ? { specialty: values.specialty } : {}),
+          ...(values.industry === 'general' ? { industry_label: values.industry_label.trim() } : {}),
           owner_name: values.owner_name.trim(),
           phone: values.phone.trim(),
           email: values.email.trim(),
@@ -74,6 +79,10 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
       setBusy(false);
       if (ex instanceof ApiError && ex.code === 'EMAIL_TAKEN') return setErrors({ email: ex.message });
       if (ex instanceof ApiError && (ex.code === 'PHONE_TAKEN' || ex.code === 'INVALID_PHONE')) return setErrors({ phone: ex.message });
+      if (ex instanceof ApiError && (ex.code === 'SPECIALTY_REQUIRED' || ex.code === 'INDUSTRY_LABEL_REQUIRED')) {
+        setStep(1);
+        return setErrors(ex.code === 'SPECIALTY_REQUIRED' ? { specialty: ex.message } : { industry_label: ex.message });
+      }
       if (ex instanceof ApiError && ex.code === 'WEAK_PASSWORD') return setErrors({ password: ex.message });
       setFormError(ex instanceof ApiError ? ex.message : 'حدثت مشكلة، حاول مرة أخرى');
     }
@@ -121,6 +130,27 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
             <p className="register-note">هذه الكلمات تظهر في لوحة المتابعة، ويمكنك تغييرها لاحقًا من إعدادات الشركة.</p>
             {fieldError('industry')}
           </fieldset>
+          {values.industry === 'clinic' && (
+            <div className="field">
+              <label htmlFor="reg-specialty">نوع العيادة</label>
+              <select id="reg-specialty" value={values.specialty} onChange={(e) => set('specialty', e.target.value)} aria-invalid={!!errors.specialty} aria-describedby={describedBy('specialty')}>
+                <option value="">اختر نوع العيادة</option>
+                {CLINIC_SPECIALTIES.map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+              {fieldError('specialty')}
+            </div>
+          )}
+          {values.industry === 'general' && (
+            <div className="field">
+              <label htmlFor="reg-industry-label">اسم المجال</label>
+              <input id="reg-industry-label" type="text" maxLength={INDUSTRY_LABEL_MAX_LENGTH} value={values.industry_label} onChange={(e) => set('industry_label', e.target.value)} aria-invalid={!!errors.industry_label} aria-describedby={describedBy('industry_label')} />
+              {fieldError('industry_label')}
+            </div>
+          )}
           <button type="submit" className="primary register-main">
             التالي
           </button>

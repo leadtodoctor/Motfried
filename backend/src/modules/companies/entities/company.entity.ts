@@ -68,6 +68,14 @@ export class Company {
   @Column({ length: 30, default: 'clinic' })
   industry: string;
 
+  /** The clinic type (a key of industry/clinic-specialties.ts), asked at sign-up from clinic companies; NULL otherwise. */
+  @Column({ type: 'varchar', length: 40, nullable: true })
+  specialty: string | null;
+
+  /** The field's name as the owner typed it at sign-up when they chose "مجال تاني"; NULL otherwise. */
+  @Column({ name: 'industry_label', type: 'varchar', length: 100, nullable: true })
+  industry_label: string | null;
+
   /** The owner's own words, on top of the template. Only overrides are stored; NULL = none. */
   @Column({ type: 'json', nullable: true })
   terms: Record<string, string> | null;
