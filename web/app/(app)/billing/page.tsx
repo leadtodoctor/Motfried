@@ -1,5 +1,6 @@
 import '../../../components/pages/saas.css';
 import '../../../components/pages/billing.css';
+import '../../../components/pages/pricing.css';
 import { BillingView } from '../../../components/pages/BillingView';
 import { EmptyState, NO_ACCESS } from '../../../components/ui/EmptyState';
 import type { ManualPaymentRequest, Payment, PaymentMethods, Plan, SubscriptionStatus } from '../../../lib/billing';

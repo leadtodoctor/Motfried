@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { featureLines, formatMoney, INTERVAL, type Plan, type PlanPrice } from '../../lib/billing';
+import { displayToFeatures, featureLines, formatMoney, INTERVAL, planDisplay, type Plan, type PlanPrice } from '../../lib/billing';
 import { ApiError, apiRequest } from '../../lib/http';
 import { slugFor } from '../../lib/platform';
 import { useDialogs, type DialogField, type DialogValues } from '../ui/useDialogs';
@@ -39,6 +39,9 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
   const planFields = (p?: Plan): DialogField[] => [
     { name: 'name', label: 'اسم الباقة', required: true, value: p?.name },
     { name: 'description', label: 'وصف قصير (اختياري)', type: 'textarea', value: p?.description ?? '' },
+    { name: 'tagline', label: 'سطر تحت اسم الباقة (اختياري)', placeholder: 'مثال: للفرق الصغيرة التي تبدأ', value: planDisplay(p?.features).tagline },
+    { name: 'popular', label: 'تمييز الباقة', type: 'select', value: planDisplay(p?.features).popular ? 'yes' : 'no', options: [{ value: 'no', label: 'عادية' }, { value: 'yes', label: 'الأكثر اختيارًا' }] },
+    { name: 'bullets', label: 'مزايا تظهر في البطاقة (كل ميزة في سطر)', type: 'textarea', value: planDisplay(p?.features).bullets.join('\n') },
     ...LIMIT_FIELDS.map((f) => ({ name: f.key, label: `${f.label} (فارغ = دون حد)`, value: p?.features?.[f.key] != null ? String(p.features[f.key]) : '' })),
   ];
 
@@ -51,6 +54,9 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
       if (v[f.key]) out[f.key] = Number(v[f.key]);
       else delete out[f.key];
     }
+    const display = displayToFeatures({ tagline: v.tagline, popular: v.popular === 'yes', bullets: (v.bullets ?? '').split('\n') });
+    if (display) out._display = display;
+    else delete out._display;
     return out;
   };
 
@@ -162,7 +168,10 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
             <div key={p.id} className={`card plan-card${p.is_active ? '' : ' plan-off'}`}>
               <div className="plan-card-head">
                 <strong>{p.name}</strong>
-                <span className={`badge tone-${p.is_active ? 'good' : 'muted'}`}>{p.is_active ? 'ظاهرة' : 'متوقفة'}</span>
+                <span className="row-actions">
+                  {planDisplay(p.features).popular && <span className="badge tone-brand">الأكثر اختيارًا</span>}
+                  <span className={`badge tone-${p.is_active ? 'good' : 'muted'}`}>{p.is_active ? 'ظاهرة' : 'متوقفة'}</span>
+                </span>
               </div>
               {p.description && <p className="billing-muted">{p.description}</p>}
               {featureLines(p.features).length > 0 ? (

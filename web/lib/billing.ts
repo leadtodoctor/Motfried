@@ -139,7 +139,7 @@ const LIMITS: Record<string, (n: string) => string> = {
 export function featureLines(features: Record<string, unknown> | null | undefined): string[] {
   if (!features) return [];
   return Object.entries(features)
-    .filter(([, v]) => v !== null && v !== undefined && v !== false)
+    .filter(([k, v]) => !k.startsWith('_') && v !== null && v !== undefined && v !== false)
     .map(([k, v]) => {
       const n = typeof v === 'number' ? v.toLocaleString('en-US') : String(v);
       if (v === -1 || v === 'unlimited') return `${LIMITS[k]?.('∞') ?? k} (دون حد)`;
@@ -163,3 +163,86 @@ export function periodLine(s: SubscriptionStatus): string | null {
 export function payablePrices(plan: Plan): PlanPrice[] {
   return (plan.plan_prices ?? []).filter((p) => p.is_active).sort((a, b) => (a.interval === b.interval ? Number(a.amount) - Number(b.amount) : a.interval === 'month' ? -1 : 1));
 }
+
+/** How the platform admin dresses a plan on the pricing cards. Lives under `features._display`, so it needs no migration. */
+export interface PlanDisplay {
+  /** One line under the plan name. */
+  tagline: string;
+  /** Marks the card "الأكثر اختيارًا". */
+  popular: boolean;
+  /** Marketing bullets, shown before the numeric limits. */
+  bullets: string[];
+}
+
+export function planDisplay(features: Record<string, unknown> | null | undefined): PlanDisplay {
+  const d = (features?._display ?? {}) as Partial<Record<keyof PlanDisplay, unknown>>;
+  return {
+    tagline: typeof d.tagline === 'string' ? d.tagline.trim() : '',
+    popular: d.popular === true,
+    bullets: Array.isArray(d.bullets) ? d.bullets.filter((b): b is string => typeof b === 'string' && b.trim() !== '').map((b) => b.trim()) : [],
+  };
+}
+
+/** The `_display` block to save, or nothing when the admin left it all empty. */
+export function displayToFeatures(d: Partial<PlanDisplay>): PlanDisplay | undefined {
+  const out: PlanDisplay = { tagline: (d.tagline ?? '').trim(), popular: d.popular === true, bullets: (d.bullets ?? []).map((b) => b.trim()).filter(Boolean) };
+  return out.tagline || out.popular || out.bullets.length ? out : undefined;
+}
+
+/** The active price of a plan for one billing interval (the cheapest, if several). */
+export function priceFor(plan: Plan, interval: 'month' | 'year'): PlanPrice | undefined {
+  return payablePrices(plan).find((p) => p.interval === interval);
+}
+
+/** Intervals at least one visible plan can be bought for, monthly first. */
+export function availableIntervals(plans: Plan[]): ('month' | 'year')[] {
+  return (['month', 'year'] as const).filter((i) => plans.some((p) => priceFor(p, i)));
+}
+
+/** Whole-percent saving of paying yearly instead of twelve months, or 0 when there is none to claim. */
+export function yearlySavingPercent(plan: Plan): number {
+  const m = priceFor(plan, 'month');
+  const y = priceFor(plan, 'year');
+  if (!m || !y || m.currency !== y.currency) return 0;
+  const full = Number(m.amount) * 12;
+  if (!(full > 0)) return 0;
+  const pct = Math.round((1 - Number(y.amount) / full) * 100);
+  return pct > 0 ? pct : 0;
+}
+
+/** The biggest yearly saving across plans, for the toggle's badge. */
+export function bestYearlySaving(plans: Plan[]): number {
+  return plans.reduce((best, p) => Math.max(best, yearlySavingPercent(p)), 0);
+}
+
+/** Cheapest plan first, so the cards read as a ladder whatever order the admin created them in. Plans without a price go last. */
+export function orderPlans(plans: Plan[]): Plan[] {
+  const monthly = (p: Plan) => {
+    const prices = payablePrices(p);
+    if (prices.length === 0) return Infinity;
+    const first = prices[0];
+    return first.interval === 'year' ? Number(first.amount) / 12 : Number(first.amount);
+  };
+  return [...plans].sort((a, b) => monthly(a) - monthly(b));
+}
+
+/** Limits as table rows: only the keys some plan sets, each plan's value as a short cell ("دون حد" when unset). */
+export function comparisonRows(plans: Plan[]): { key: string; label: string; cells: string[] }[] {
+  const keys = Object.keys(LIMITS).filter((k) => plans.some((p) => p.features?.[k] != null && p.features[k] !== false));
+  return keys.map((key) => ({
+    key,
+    label: LIMIT_LABELS[key],
+    cells: plans.map((p) => {
+      const v = p.features?.[key];
+      if (v == null || v === false || v === -1 || v === 'unlimited') return 'دون حد';
+      return typeof v === 'number' ? v.toLocaleString('en-US') : String(v);
+    }),
+  }));
+}
+
+const LIMIT_LABELS: Record<string, string> = {
+  max_users: 'عدد المستخدمين',
+  max_lead_sources: 'مصادر العملاء المحتملين',
+  max_calls_per_month: 'المكالمات في الشهر',
+  max_contacts_per_month: 'العملاء الجدد في الشهر',
+};

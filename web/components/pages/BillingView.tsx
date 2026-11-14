@@ -3,13 +3,11 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
-  featureLines,
   formatDate,
   formatMoney,
   INTERVAL,
   NEEDS_PAYMENT,
   PAYMENT_STATUS,
-  payablePrices,
   periodLine,
   PROVIDER_LABEL,
   REQUEST_STATUS,
@@ -24,6 +22,7 @@ import {
 } from '../../lib/billing';
 import { ApiError, apiRequest } from '../../lib/http';
 import { useDialogs } from '../ui/useDialogs';
+import { PricingPlans } from './PricingPlans';
 import { useToasts } from '../ui/useToasts';
 
 const Badge = ({ tone, children }: { tone: Tone; children: React.ReactNode }) => <span className={`badge tone-${tone}`}>{children}</span>;
@@ -127,8 +126,7 @@ export function BillingView({
     if (!selected) return;
     if (selected === 'instapay') return payInstapay(plan, price);
 
-    const key = `${price.id}:${selected}`;
-    setStarting(key);
+    setStarting(price.id);
     try {
       const result = await apiRequest<{ url: string }>('/billing/checkout', {
         method: 'POST',
@@ -318,48 +316,7 @@ export function BillingView({
             <strong>لا يوجد باقات متاحة الآن</strong>تواصل مع الدعم لنجهّز لك اشتراكًا.
           </div>
         ) : (
-          <div className="plan-grid">
-            {plans.map((plan) => {
-              const prices = payablePrices(plan);
-              const current = prices.some((p) => p.id === status.plan?.plan_price_id);
-              return (
-                <div key={plan.id} className={`card plan-card${current ? ' current' : ''}`}>
-                  <div className="plan-card-head">
-                    <strong>{plan.name}</strong>
-                    {current && <Badge tone="brand">باقتك الحالية</Badge>}
-                  </div>
-                  {plan.description && <p className="billing-muted">{plan.description}</p>}
-                  {featureLines(plan.features).length > 0 && (
-                    <ul className="plan-features">
-                      {featureLines(plan.features).map((f) => (
-                        <li key={f}>{f}</li>
-                      ))}
-                    </ul>
-                  )}
-                  <div className="plan-prices">
-                    {prices.map((price) => (
-                      <div key={price.id} className="plan-price">
-                        <div>
-                          <span className="plan-amount">{formatMoney(price.amount, price.currency)}</span>
-                          <span className="billing-muted"> / {INTERVAL[price.interval]?.per ?? price.interval}</span>
-                        </div>
-                        {canPay && (
-                          <button
-                            type="button"
-                            className={current ? undefined : 'primary'}
-                            disabled={starting !== null}
-                            onClick={() => pay(plan, price)}
-                          >
-                            {starting === `${price.id}:${selected}` ? 'جاري التحويل…' : current ? 'جدّد' : 'اشترك'}
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <PricingPlans plans={plans} currentPriceId={status.plan?.plan_price_id} canPay={canPay} busyKey={starting} onPay={pay} />
         )}
         {!canManage && <p className="hint">الدفع وإلغاء التجديد لصاحب الشركة فقط.</p>}
       </section>
