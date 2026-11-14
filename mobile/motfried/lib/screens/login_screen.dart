@@ -3,6 +3,7 @@ import '../core/api.dart';
 import '../core/helpers.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
+import '../widgets/motion.dart';
 import 'shell.dart';
 import 'subscription_screen.dart';
 import 'work_line_screen.dart';
@@ -103,22 +104,36 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
-          gradient: RadialGradient(center: Alignment(0.9, -0.9), radius: 1.0, colors: [Color(0x335590EE), Pal.bg]),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFFAF5FF), Color(0xFFF3F0FF), Color(0xFFEDE9FE), Color(0xFFF8F6FF)],
+            stops: [0, 0.35, 0.7, 1],
+          ),
         ),
-        child: SafeArea(
+        child: Stack(children: [
+          const Positioned.fill(child: DriftingGlow(colors: [Color(0x2E7C3AED), Color(0x59C4B5FD)])),
+          SafeArea(
           child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                // the full logo already carries the name, so it replaces the separate title
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(24),
-                  child: Image.asset('assets/logo.png', width: 220, height: 220),
+                Reveal(
+                  dy: 28,
+                  duration: const Duration(milliseconds: 900),
+                  child: Container(
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), boxShadow: const [BoxShadow(color: Color(0x40342080), blurRadius: 40, offset: Offset(0, 18))]),
+                    child: ClipRRect(borderRadius: BorderRadius.circular(28), child: Image.asset('assets/logo.png', width: 112, height: 112)),
+                  ),
                 ),
-                const SizedBox(height: 8),
-                const Text('تطبيق فريق المبيعات', style: TextStyle(color: Pal.muted)),
+                const SizedBox(height: 16),
+                const Reveal(delay: Duration(milliseconds: 120), child: Text('متفرّد', style: TextStyle(color: Pal.heading, fontSize: 30, fontWeight: FontWeight.w800))),
+                const SizedBox(height: 4),
+                const Reveal(delay: Duration(milliseconds: 200), child: Text('تطبيق فريق المبيعات', style: TextStyle(color: Pal.muted))),
                 const SizedBox(height: 28),
-                Card(
+                Reveal(
+                  delay: const Duration(milliseconds: 300),
+                  child: Card(
                   child: Padding(
                     padding: const EdgeInsets.all(20),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -152,16 +167,18 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       const SizedBox(height: 18),
-                      FilledButton(onPressed: _busy ? null : _login, child: Text(_busy ? 'جاري الدخول...' : 'دخول')),
+                      PressScale(child: FilledButton(onPressed: _busy ? null : _login, child: Text(_busy ? 'جاري الدخول...' : 'دخول'))),
                     ]),
+                  ),
                   ),
                 ),
                 const SizedBox(height: 20),
-                const Text('نسخة $appVersionName', style: TextStyle(color: Pal.muted, fontSize: 12)),
+                const Reveal(delay: Duration(milliseconds: 420), child: Text('نسخة $appVersionName', style: TextStyle(color: Pal.muted, fontSize: 12))),
               ]),
             ),
           ),
-        ),
+          ),
+        ]),
       ),
     );
   }

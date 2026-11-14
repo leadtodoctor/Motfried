@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/api.dart';
 import 'core/session.dart';
@@ -6,11 +7,18 @@ import 'core/theme.dart';
 import 'screens/login_screen.dart';
 import 'screens/shell.dart';
 import 'screens/work_line_screen.dart';
+import 'widgets/loading_curtain.dart';
 
 final navKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+    systemNavigationBarColor: Pal.card,
+    systemNavigationBarIconBrightness: Brightness.dark,
+  ));
   await Session.init();
   Api.onExpired = () async {
     await Session.clear();
@@ -36,7 +44,7 @@ class MotfriedApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      builder: (context, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
+      builder: (context, child) => Directionality(textDirection: TextDirection.rtl, child: LoadingCurtain(child: child!)),
       home: !Session.signedIn
           ? const LoginScreen()
           : (Session.workLineChosen ? const Shell() : const WorkLineScreen()),

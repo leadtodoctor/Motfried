@@ -5,6 +5,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'lead_work_screen.dart';
 
 /// The rep's own leads: claim a batch, search, filter by status, open one to work it.
@@ -154,7 +155,8 @@ class _LeadsScreenState extends State<LeadsScreen> {
             if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
             if (_error != null) ErrorBox(_error!, _load),
             if (!_loading && _error == null && list.isEmpty) const EmptyBox('لا توجد ليدز هنا'),
-            for (final l in list) Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(l, onTap: () => _open(l))),
+            for (final l in list)
+              Reveal(delay: staggerDelay(list.indexOf(l)), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(l, onTap: () => _open(l)))),
           ]),
         ),
       ),

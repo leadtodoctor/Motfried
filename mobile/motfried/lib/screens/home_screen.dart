@@ -6,6 +6,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'daily_report_screen.dart';
 import 'login_screen.dart';
 
@@ -118,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return SafeArea(
       child: RefreshIndicator(
         onRefresh: _load,
-        child: ListView(padding: const EdgeInsets.all(16), children: [
+        child: ListView(padding: const EdgeInsets.all(16), children: staggered([
           Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -152,7 +153,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   const SizedBox(height: 10),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(99),
-                    child: LinearProgressIndicator(value: progress, minHeight: 8, backgroundColor: Pal.high, color: progress >= 1 ? Pal.teal : Pal.primaryFill),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(begin: 0, end: progress),
+                      duration: const Duration(milliseconds: 900),
+                      curve: kEaseOut,
+                      builder: (context, v, _) => LinearProgressIndicator(value: v, minHeight: 8, backgroundColor: Pal.high, color: progress >= 1 ? Pal.teal : Pal.primaryFill),
+                    ),
                   ),
                 ],
                 if (t?.minutesTarget != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('مدة المكالمات: $minutes / ${t!.minutesTarget} دقيقة', style: const TextStyle(color: Pal.muted))),
@@ -188,7 +194,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
                         Text('${_week[i]}', style: const TextStyle(fontSize: 10, color: Pal.muted)),
                         const SizedBox(height: 2),
-                        Container(
+                        AnimatedContainer(
+                          duration: Duration(milliseconds: 650 + i * 60),
+                          curve: kEaseOut,
                           margin: const EdgeInsets.symmetric(horizontal: 5),
                           height: 6 + 56 * (_week[i] / maxWeek),
                           decoration: BoxDecoration(color: i == 6 ? Pal.primaryFill : Pal.high, borderRadius: BorderRadius.circular(4)),
@@ -207,7 +215,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 16),
           Center(child: Text('متفرّد $appVersionName', style: const TextStyle(color: Pal.muted, fontSize: 12))),
-        ]),
+        ])),
       ),
     );
   }

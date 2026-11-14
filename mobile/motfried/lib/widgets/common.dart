@@ -1,6 +1,8 @@
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import 'motion.dart';
 
 class Chip2 extends StatelessWidget {
   const Chip2(this.label, {super.key, this.color = Pal.primary});
@@ -85,11 +87,13 @@ class GreenButton extends StatelessWidget {
   final Color color;
   final Color fg;
   @override
-  Widget build(BuildContext context) => FilledButton.icon(
-        onPressed: onTap,
-        icon: Icon(icon, size: 20),
-        label: Text(label),
-        style: FilledButton.styleFrom(backgroundColor: color, foregroundColor: fg, minimumSize: const Size.fromHeight(52)),
+  Widget build(BuildContext context) => PressScale(
+        child: FilledButton.icon(
+          onPressed: onTap,
+          icon: Icon(icon, size: 20),
+          label: Text(label),
+          style: FilledButton.styleFrom(backgroundColor: color, foregroundColor: fg, minimumSize: const Size.fromHeight(52)),
+        ),
       );
 }
 
@@ -105,7 +109,7 @@ class StatTile extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(label, style: const TextStyle(color: Pal.muted, fontSize: 12)),
             const SizedBox(height: 6),
-            Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, fontFamily: 'monospace')),
+            Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
             if (sub != null) Text(sub!, style: const TextStyle(color: Pal.muted, fontSize: 11)),
           ]),
         ),

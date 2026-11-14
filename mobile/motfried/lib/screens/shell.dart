@@ -3,6 +3,7 @@ import '../core/api.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
+import '../widgets/nav_bar.dart';
 import '../widgets/subscription_banner.dart';
 import 'followups_screen.dart';
 import 'home_screen.dart';
@@ -59,22 +60,18 @@ class ShellState extends State<Shell> {
           ]),
         ),
       ]),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: AnimatedNavBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) {
+        onSelected: (i) {
           goTo(i);
           _loadBadge();
           _refreshEntitlement();
           if (i == 2) _followKey.currentState?.reload();
         },
-        destinations: [
-          const NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'الرئيسية'),
-          const NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: 'الليدز'),
-          NavigationDestination(
-            icon: Badge(isLabelVisible: _badge > 0, label: Text('$_badge'), child: const Icon(Icons.event_note_outlined)),
-            selectedIcon: Badge(isLabelVisible: _badge > 0, label: Text('$_badge'), child: const Icon(Icons.event_note)),
-            label: 'المتابعات',
-          ),
+        items: [
+          const NavItem(Icons.dashboard_outlined, Icons.dashboard, 'الرئيسية'),
+          const NavItem(Icons.groups_outlined, Icons.groups, 'الليدز'),
+          NavItem(Icons.event_note_outlined, Icons.event_note, 'المتابعات', badge: _badge),
         ],
       ),
     );

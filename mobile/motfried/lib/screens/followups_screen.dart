@@ -5,6 +5,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import 'lead_work_screen.dart';
 
 const _tabs = <(String, String)>[
@@ -209,7 +210,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
           if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
           if (_error != null) ErrorBox(_error!, reload),
           if (!_loading && _error == null && _rows.isEmpty) const EmptyBox('لا يوجد شيء هنا'),
-          for (final r in _rows) Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r)),
+          for (final r in _rows) Reveal(delay: staggerDelay(_rows.indexOf(r)), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
         ]),
       ),
     );
