@@ -1,0 +1,8 @@
+{
+  "name": "motfried-landing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lead to Doctor landing page, served as a static site",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
