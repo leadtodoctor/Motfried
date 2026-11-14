@@ -19,7 +19,7 @@ export type Features = Record<FeatureKey, boolean>;
 export const CLINIC_TERMS: Terms = {
   unit: 'دكتور', units: 'الأطباء', campaign: 'حملة', campaigns: 'الحملات', client: 'عميل', clients: 'العملاء',
   service: 'خدمة', services: 'الخدمات', booking: 'حجز', bookings: 'الحجوزات', attended: 'اتكشف',
-  rep: 'سيلز', reps: 'السيلز', team_lead: 'رئيس فريق', plan: 'الخطة العلاجية',
+  rep: 'callcenter', reps: 'callcenter', team_lead: 'رئيس فريق', plan: 'الخطة العلاجية',
 };
 export const ALL_FEATURES: Features = { plan_followup: true, unit_report: true, unit_portal: true, public_form: true };
 

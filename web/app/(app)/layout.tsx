@@ -9,7 +9,7 @@ import { headers } from 'next/headers';
 import { NAV, SAAS_NAV, canOpen, groupedNav, localizeNav, navFor } from '../../lib/nav';
 import { billingOnly } from '../../lib/me';
 
-const ROLE_LABEL: Record<string, string> = { owner: 'مالك الشركة', admin: 'مدير CRM', team_lead: 'قائد فريق', sales: 'سيلز' };
+const ROLE_LABEL: Record<string, string> = { owner: 'مالك الشركة', admin: 'مدير CRM', team_lead: 'قائد فريق', sales: 'callcenter' };
 const roleLabel = (r: string | null) => (r ? ROLE_LABEL[r] ?? r : undefined);
 
 export const dynamic = 'force-dynamic'; // the menu depends on who is looking

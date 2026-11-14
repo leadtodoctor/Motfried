@@ -15,7 +15,7 @@ const TERM_ROWS: { label: string; hint?: string; one: TermKey; many?: TermKey }[
   { label: 'العميل', one: 'client', many: 'clients' },
   { label: 'الخدمة', hint: 'الذي الشركة تقدّمه: خدمة، منتج، وحدة…', one: 'service', many: 'services' },
   { label: 'الحجز', hint: 'الميعاد الذي العميل يحضر فيه', one: 'booking', many: 'bookings' },
-  { label: 'السيلز', one: 'rep', many: 'reps' },
+  { label: 'callcenter', one: 'rep', many: 'reps' },
   { label: 'رئيس الفريق', one: 'team_lead' },
   { label: 'العميل حضر', hint: 'تظهر عندما يحضر العميل: كُشف عليه، أُجريت المعاينة…', one: 'attended' },
   { label: 'متابعة ما بعد الحجز', hint: 'في العيادات: الخطة العلاجية', one: 'plan' },
