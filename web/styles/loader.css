@@ -1,0 +1,50 @@
+/* loader.css: the first-load curtain (components/shell/LoadingScreen.tsx). Dark panel, hairline progress, rising words.
+   While it plays the page's own entrance animations are paused (html.is-loading); the inline script in app/layout.tsx sets
+   html[data-loader="skip"] for repeat visits and for reduced motion, and the curtain is then never painted. */
+
+:root { --loader-bg: #150d33; }
+
+.loader {
+  position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; justify-content: center; gap: 24px;
+  padding: 24px; overflow: hidden; background: var(--loader-bg); color: #fff; font-size: 14px; line-height: 1.5;
+  will-change: transform;
+}
+html[data-loader="skip"] .loader, html[data-loader="done"] .loader { display: none; }
+html.is-loading { overflow: hidden; }
+
+.ld-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; opacity: 0; transition: opacity 400ms ease; }
+.loader.ld-on .ld-row { opacity: 1; }
+.ld-row-title { height: max(20svw, 220px); align-items: end; }
+.ld-title { grid-column: 1 / span 6; margin: 0; font-size: 15px; font-weight: 600; }
+
+.ld-mask { display: inline-block; overflow: hidden; vertical-align: top; padding-block: 0.2em; margin-block: -0.2em; }
+.ld-word { display: inline-block; transform: translateY(160%); will-change: transform; }
+
+.ld-bar { grid-column: 1 / -1; position: relative; height: 1px; background: rgba(255, 255, 255, 0.3); }
+.ld-track { position: absolute; inset: 0; background: #fff; transform: scaleX(0); transform-origin: 100% 50%; }
+[dir="ltr"] .ld-track { transform-origin: 0% 50%; }
+.ld-cursor {
+  --p: 0; position: absolute; top: 50%; translate: 0 -50%; width: 3.4em; padding-block: 0.15em; text-align: center;
+  inset-inline-start: calc(var(--p) * (100% - 3.4em)); background: #fff; color: var(--loader-bg);
+  font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.ld-pct { display: inline-block; direction: ltr; unicode-bidi: isolate; }
+
+.ld-row-foot { align-items: start; }
+.ld-list { grid-column: 1 / span 4; position: relative; height: 1.7em; overflow: hidden; color: rgba(255, 255, 255, 0.45); }
+.ld-item { position: absolute; inset-inline: 0; top: 0; display: block; transform: translateY(160%); }
+.ld-info { grid-column: 7 / span 6; margin: 0; max-width: 36ch; color: rgba(255, 255, 255, 0.45); }
+
+@media (max-width: 900px) {
+  .ld-title { grid-column: 1 / -1; }
+  .ld-list { grid-column: 1 / -1; }
+  .ld-info { grid-column: 1 / -1; }
+  .ld-row-title { height: 34svh; }
+  .ld-row-foot { row-gap: 12px; }
+}
+
+/* Under the curtain the page waits: its entrance animations hold their first frame until the curtain starts to lift. */
+html.is-loading body > :not(.loader), html.is-loading body > :not(.loader) *,
+html.is-loading body > :not(.loader) *::before, html.is-loading body > :not(.loader) *::after { animation-play-state: paused !important; }
+
+@media (prefers-reduced-motion: reduce) { .loader { display: none; } }
