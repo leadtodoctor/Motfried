@@ -30,7 +30,7 @@
 .sidebar .brand .chip { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); background: var(--surface-3); padding: 2px 6px; border-radius: var(--radius-sm); }
 @keyframes pulse { 50% { opacity: 0.4; } }
 
-.nav { padding: 8px 12px 16px; display: flex; flex-direction: column; gap: 2px; flex: 1 0 auto; }
+.nav { position: relative; padding: 8px 12px 16px; display: flex; flex-direction: column; gap: 2px; flex: 1 0 auto; }
 .sidebar .brand, .sidebar .foot, .nav > *, .nav-item { flex-shrink: 0; }
 .sidebar .foot { position: sticky; bottom: 0; }
 .nav-group { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--text-muted); padding: 14px 8px 4px; }
@@ -38,7 +38,8 @@
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 7px 10px; border-radius: var(--radius); color: var(--text-secondary); font-size: 13px; font-weight: 400;
   text-decoration: none; background: none; border: none; width: 100%; text-align: start; cursor: pointer; line-height: 18px;
-  transition: background 120ms, color 120ms;
+  transition: background-color 140ms ease, color 140ms ease, transform 200ms var(--ease-out);
+  position: relative; z-index: 1;
 }
 .nav-item:hover { background: var(--surface-3); color: var(--text-primary); }
 .nav-item svg { display: none; }
@@ -76,7 +77,7 @@
 }
 
 .content { padding: 24px; max-width: 1560px; width: 100%; }
-.page-enter { animation: view-in 260ms var(--ease-out); }
+.page-enter { animation: none; } /* the blocks inside rise on their own (motion.css) */
 @keyframes view-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .page-enter { animation: none; } * { transition-duration: 1ms !important; } }
 

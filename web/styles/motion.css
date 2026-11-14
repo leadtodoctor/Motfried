@@ -1,0 +1,110 @@
+/* motion.css: every entrance, hover and press effect in one place. Curves come from tokens.css (--ease-*).
+   Rules: transform and opacity only; entrances use `backwards` fill so a hover transform is never frozen out afterwards;
+   hover motion is gated to real pointers; reduced motion keeps a plain fade and drops movement and loops. */
+
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes rise-sm { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.94) translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes modal-in { from { opacity: 0; transform: translateY(10px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes slide-in-start { from { opacity: 0; transform: translateX(var(--slide-from, 10px)); } to { opacity: 1; transform: none; } }
+[dir="rtl"] { --slide-from: 10px; }
+[dir="ltr"] { --slide-from: -10px; }
+
+/* ------------------------------------------------------------ Pages: blocks rise in a short stagger, tiles pop, rows follow */
+.content > *:not(.modal-backdrop):not(.toast-stack) { animation: rise 420ms var(--ease-out) backwards; }
+.content > :nth-child(2) { animation-delay: 60ms; }
+.content > :nth-child(3) { animation-delay: 120ms; }
+.content > :nth-child(4) { animation-delay: 180ms; }
+.content > :nth-child(5) { animation-delay: 240ms; }
+.content > :nth-child(n+6) { animation-delay: 300ms; }
+
+.tiles > .tile { animation: pop-in 380ms var(--ease-out) backwards; }
+.tiles > .tile:nth-child(1) { animation-delay: 80ms; }
+.tiles > .tile:nth-child(2) { animation-delay: 130ms; }
+.tiles > .tile:nth-child(3) { animation-delay: 180ms; }
+.tiles > .tile:nth-child(4) { animation-delay: 230ms; }
+.tiles > .tile:nth-child(5) { animation-delay: 280ms; }
+.tiles > .tile:nth-child(6) { animation-delay: 330ms; }
+.tiles > .tile:nth-child(n+7) { animation-delay: 380ms; }
+.tile .bar { transform-origin: left center; animation: bar-grow 600ms var(--ease-out) 200ms backwards; }
+[dir="rtl"] .tile .bar { transform-origin: right center; }
+@keyframes bar-grow { from { transform: scaleX(0); } to { transform: none; } }
+
+.table-wrap tbody tr:nth-child(-n+10) { animation: rise-sm 300ms var(--ease-out) backwards; }
+.table-wrap tbody tr:nth-child(1) { animation-delay: 100ms; }
+.table-wrap tbody tr:nth-child(2) { animation-delay: 125ms; }
+.table-wrap tbody tr:nth-child(3) { animation-delay: 150ms; }
+.table-wrap tbody tr:nth-child(4) { animation-delay: 175ms; }
+.table-wrap tbody tr:nth-child(5) { animation-delay: 200ms; }
+.table-wrap tbody tr:nth-child(6) { animation-delay: 225ms; }
+.table-wrap tbody tr:nth-child(7) { animation-delay: 250ms; }
+.table-wrap tbody tr:nth-child(8) { animation-delay: 275ms; }
+.table-wrap tbody tr:nth-child(9) { animation-delay: 300ms; }
+.table-wrap tbody tr:nth-child(10) { animation-delay: 325ms; }
+
+.page-head .actions > * { animation: rise-sm 360ms var(--ease-out) 140ms backwards; }
+.bulk-bar, .empty, .card { animation: rise-sm 320ms var(--ease-out) backwards; }
+.badge, .role-chip { animation: pop-in 300ms var(--ease-out) backwards; }
+
+/* ------------------------------------------------------------ Shell: rail, sidebar (and its drawer), top bar */
+.rail .logo { animation: pop-in 420ms var(--ease-out) backwards; }
+.rail .stack > a, .rail .stack > button { animation: rise-sm 340ms var(--ease-out) backwards; }
+.rail .stack > :nth-child(3) { animation-delay: 80ms; }
+.rail .stack > :nth-child(4) { animation-delay: 120ms; }
+.rail .stack > :nth-child(5) { animation-delay: 160ms; }
+.rail .stack > :nth-child(6) { animation-delay: 200ms; }
+.rail .stack > :nth-child(n+7) { animation-delay: 240ms; }
+
+.sidebar .brand { animation: slide-in-start 360ms var(--ease-out) backwards; }
+.nav-group { animation: slide-in-start 340ms var(--ease-out) 80ms backwards; }
+.nav-item { animation: slide-in-start 340ms var(--ease-out) backwards; }
+.nav-item:nth-child(2) { animation-delay: 100ms; }
+.nav-item:nth-child(3) { animation-delay: 135ms; }
+.nav-item:nth-child(4) { animation-delay: 170ms; }
+.nav-item:nth-child(5) { animation-delay: 205ms; }
+.nav-item:nth-child(6) { animation-delay: 240ms; }
+.nav-item:nth-child(n+7) { animation-delay: 275ms; }
+.sidebar .foot { animation: rise-sm 360ms var(--ease-out) 260ms backwards; }
+/* The mobile drawer plays its items in again each time it opens. */
+@media (max-width: 860px) {
+  .sidebar:not(.open) .nav-item, .sidebar:not(.open) .nav-group, .sidebar:not(.open) .foot { animation: none; }
+}
+.topbar { animation: rise-sm 360ms var(--ease-out) backwards; }
+.topbar .avatar { animation: pop-in 420ms var(--ease-out) 120ms backwards; }
+
+/* The sliding highlight behind the current menu item (moved by AppShell.tsx with the Web Animations API). */
+.nav-indicator {
+  position: absolute; inset-inline: 12px; top: 0; height: 0; z-index: 0; pointer-events: none; opacity: 0;
+  border-radius: var(--radius); background: var(--brand-container); box-shadow: inset 0 0 0 1px var(--border-strong);
+  transition: opacity 200ms ease;
+}
+.nav.has-indicator .nav-item[aria-current="page"] { background: transparent; }
+
+/* ------------------------------------------------------------ Overlays and sign-in cards */
+.modal { animation: modal-in 240ms var(--ease-out); }
+.login-card { animation: rise 460ms var(--ease-out) backwards; }
+.industry-card { transition: border-color 140ms ease, background-color 140ms ease, transform 200ms var(--ease-out); }
+
+/* ------------------------------------------------------------ Hover and press (real pointers only) */
+@media (hover: hover) and (pointer: fine) {
+  button.primary:hover, .btn.primary:hover { transform: translateY(-1px); box-shadow: var(--shadow-lg); }
+  [dir="rtl"] .nav-item:hover { transform: translateX(-3px); }
+  [dir="ltr"] .nav-item:hover { transform: translateX(3px); }
+  .rail a:hover, .rail button:hover { transform: translateY(-1px); }
+  .industry-card:hover { transform: translateY(-1px); }
+  .tile.clickable:hover { box-shadow: var(--shadow-lg); }
+}
+button.primary:active, .btn.primary:active, .nav-item:active, .rail a:active { transform: scale(0.97); }
+.rail a { transition: background-color 140ms ease, color 140ms ease, transform 200ms var(--ease-out); }
+
+/* ------------------------------------------------------------ Reduced motion: a plain fade, nothing travels or loops */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes rise { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes rise-sm { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pop-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes modal-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slide-in-start { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes bar-grow { from { opacity: 0; } to { opacity: 1; } }
+  .sidebar .brand .name::before, .live::before { animation: none; }
+  .nav-item:hover, .rail a:hover, .industry-card:hover, button.primary:hover { transform: none; }
+}

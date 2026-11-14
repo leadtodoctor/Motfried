@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NAV_ICON, currentItem, type NavGroup } from '../../lib/nav';
 import { ShellFooter } from './ShellFooter';
 
@@ -34,11 +34,38 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const indicator = useRef<HTMLSpanElement>(null);
   const all = groups.flatMap((g) => g.items);
   const current = currentItem(all, pathname);
   const title = current?.label ?? '';
 
   useEffect(() => setOpen(false), [pathname]); // a navigation closes the drawer
+
+  // The highlight behind the current menu item slides to the new one (transform only; it jumps when motion is reduced).
+  useEffect(() => {
+    const ind = indicator.current;
+    const nav = document.getElementById('nav');
+    if (!ind || !nav) return;
+    const place = (animate: boolean) => {
+      const item = nav.querySelector<HTMLElement>('.nav-item[aria-current="page"]');
+      if (!item) { ind.style.opacity = '0'; nav.classList.remove('has-indicator'); return; }
+      const to = `translateY(${item.offsetTop}px)`;
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (animate && !reduce && ind.dataset.ready && ind.style.transform) {
+        ind.animate([{ transform: ind.style.transform }, { transform: to }], { duration: 320, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+      }
+      ind.style.height = `${item.offsetHeight}px`;
+      ind.style.transform = to;
+      ind.style.opacity = '1';
+      ind.dataset.ready = '1';
+      nav.classList.add('has-indicator');
+    };
+    place(true);
+    const again = () => place(false);
+    window.addEventListener('resize', again);
+    document.fonts?.ready.then(again).catch(() => undefined); // the font changes the row heights once it lands
+    return () => window.removeEventListener('resize', again);
+  }, [pathname, groups]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
@@ -79,6 +106,7 @@ export function AppShell({
         </div>
 
         <nav className="nav" id="nav" aria-label="القائمة الرئيسية">
+          <span className="nav-indicator" ref={indicator} aria-hidden="true" />
           {groups.map((g, i) => (
             <div key={g.title ?? `g${i}`} style={{ display: 'contents' }}>
               {g.title && <div className="nav-group">{g.title}</div>}
