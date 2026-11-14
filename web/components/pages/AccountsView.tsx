@@ -20,7 +20,7 @@ export const roleLabels = (t: Terms): Record<string, string> => ({
 
 const MIN_PASSWORD = 8;
 const STOPPED_BADGE = { background: 'var(--surface-3)', color: 'var(--text-secondary)' };
-const UNRESTRICTED_BADGE = { background: 'var(--warning)', color: '#000' };
+const UNRESTRICTED_BADGE = { background: 'var(--warning-soft)', color: 'var(--warning)' };
 
 /** An account that can sign in: the user and their place in the company are both live. */
 export const isActive = (m: Membership) => m.status === 'active' && (m.user?.status === 'active' || m.user?.status === 'pending');
