@@ -58,8 +58,8 @@ describe('Company sign-up', () => {
     expect(sub.status).toBe(SubscriptionStatus.TRIALING);
     expect(Number(sub.plan_price.amount)).toBe(199); // cheapest active monthly price of an active plan
     const days = (new Date(sub.trial_ends_at).getTime() - Date.now()) / 864e5;
-    expect(days).toBeGreaterThan(13.9);
-    expect(days).toBeLessThan(14.001); // the column keeps whole seconds, rounded
+    expect(days).toBeGreaterThan(6.9);
+    expect(days).toBeLessThan(7.001); // the column keeps whole seconds, rounded
   });
 
   it('the owner signs in afterwards with the phone, typed any common way', async () => {

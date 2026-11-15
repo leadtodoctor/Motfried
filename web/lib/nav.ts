@@ -39,7 +39,6 @@ export const NAV: NavItem[] = [
   item('plan-start', 'الخطة العلاجية', null),
   item('overdue', 'المتابعات المتأخرة', null, { badge: 'overdue' }),
   item('calls', 'سجل المكالمات', null),
-  item('recordings', 'تسجيلات المكالمات', null, { permission: 'recordings.manage' }),
 
   item('reps', 'callcenter والأداء', 'الفريق'),
   item('distribution', 'التوزيع والربط', null, { permission: 'leads.manage' }),
@@ -67,6 +66,7 @@ export const SAAS_NAV: NavItem[] = [
   item('roles', 'الأدوار والصلاحيات', null, { href: '/settings/roles', permission: 'roles.view' }),
   item('teams', 'الفرق', null, { href: '/settings/teams', permission: 'settings.manage' }),
   item('billing', 'الاشتراك والدفع', null, { permission: 'billing.view' }),
+  item('recordings', 'تسجيلات المكالمات', null, { permission: 'recordings.manage' }),
 ];
 
 /** The platform administrator's own menu (/platform/*): they belong to no company, so none of NAV applies. */

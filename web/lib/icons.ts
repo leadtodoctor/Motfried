@@ -11,6 +11,7 @@ export const ICONS: Record<string, string> = {
   'platform-app-release': '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
   roles: '<circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M14.5 8.5l2 2"/>',
   teams: '<circle cx="12" cy="7" r="3"/><circle cx="5" cy="10" r="2.5"/><circle cx="19" cy="10" r="2.5"/><path d="M7 21v-2a5 5 0 0 1 10 0v2M1.5 20v-1a3.5 3.5 0 0 1 4-3.5M22.5 20v-1a3.5 3.5 0 0 0-4-3.5"/>',
+  recordings: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/>',
   billing: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
   'company-settings': '<path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><circle cx="12" cy="12.5" r="2.5"/><path d="M12 8.5v1.5M12 15v1.5M8 12.5h1.5M14.5 12.5H16"/>',
   overview: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',

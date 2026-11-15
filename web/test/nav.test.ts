@@ -29,7 +29,8 @@ describe('navigation', () => {
     const original = legacyNav().filter((n) => n.id !== 'app');
     expect(original.length).toBe(19);
     expect(NAV.map((n) => ({ id: n.id, label: n.label, group: n.group, badge: n.badge }))).toEqual(
-      original.map((n) => ({ id: n.id, label: n.label, group: n.group, badge: n.badge })),
+      // The one deliberate change to the original's titles: "sales" is called callcenter on screen.
+      original.map((n) => ({ id: n.id, label: n.label === 'السيلز والأداء' ? 'callcenter والأداء' : n.label, group: n.group, badge: n.badge })),
     );
   });
 
