@@ -23,6 +23,8 @@ export interface TenantPrincipal {
   team_id: number | null;
   /** True while a temporary password is in place; JwtAuthGuard then allows only the password-change routes. */
   must_change_password: boolean;
+  /** True while a platform admin looks at a company through the "company view": read-only, as that company's owner. */
+  view_as?: boolean;
 }
 
 /** What the helpers read: complete principals, or the few fields a unit test cares about. */

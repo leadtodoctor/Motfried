@@ -33,6 +33,7 @@ export class SubscriptionGuard implements CanActivate {
     res.setHeader('X-Subscription-State', ent.state);
     if (ent.grace_until) res.setHeader('X-Subscription-Grace-Until', ent.grace_until.toISOString());
 
+    if (user.view_as) return true; // a platform admin looking at a lapsed company still sees it (writes are refused by JwtAuthGuard)
     const allowed = allowedFor(ent.state, user.role);
     // The owner of a lapsed company reads read-only: tell the client so it can show a "renew" banner.
     if (allowed.read && !allowed.write) res.setHeader('X-Subscription-Read-Only', 'true');

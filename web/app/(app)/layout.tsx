@@ -38,7 +38,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { me } = session;
   const access = accessFor(me);
   // A lapsed or unpaid company: whoever can pay gets a shell with the billing page only, instead of a dead end.
-  if (billingOnly(me)) {
+  if (billingOnly(me) && !me.view_as) {
     return (
       <AppShell
         groups={groupedNav(navFor(SAAS_NAV.filter((n) => n.id === 'billing'), me.permissions))}
@@ -67,7 +67,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       userName={me.name}
       brandName={me.company?.name || undefined}
       logoUrl={me.company?.logo_url}
-      banner={me.entitlement?.read_only ? <>{READ_ONLY_NOTICE} {me.permissions.includes('billing.view') && RENEW}</> : undefined}
+      banner={
+        me.view_as ? (
+          <>
+            منظور الشركة: أنت بتشوف لوحة {me.company?.name} للعرض فقط، ومفيش أي تعديل.{' '}
+            <a href={`/platform/view-as/exit?back=${me.company_id ?? ''}`} style={{ fontWeight: 650, color: 'inherit' }}>
+              خروج من المنظور ←
+            </a>
+          </>
+        ) : me.entitlement?.read_only ? (
+          <>{READ_ONLY_NOTICE} {me.permissions.includes('billing.view') && RENEW}</>
+        ) : undefined
+      }
     >
       {open ? children : (
         <div className="forbidden">

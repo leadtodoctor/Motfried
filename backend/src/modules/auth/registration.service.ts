@@ -16,7 +16,7 @@ import { Subscription, SubscriptionStatus } from '../subscriptions/entities/subs
 import { User, UserStatus } from '../users/entities/user.entity';
 import { RegisterCompanyDto } from './dto/register-company.dto';
 
-export const DEFAULT_TRIAL_DAYS = 14;
+export const DEFAULT_TRIAL_DAYS = 7;
 const MAX_TRIAL_DAYS = 90;
 
 /**

@@ -4,7 +4,7 @@ import { NAV, SAAS_NAV, navFor } from '../lib/nav';
 
 const owner = (state: { read: boolean; billing: boolean }, over: Partial<Me> = {}): Me => ({
   id: 'u1', name: 'Owner', email: 'o@x.t', company_id: 'c1', role: 'owner', platform_role: null, team_id: null,
-  permissions: ['dashboard.view', 'billing.view', 'billing.manage'], must_change_password: false, company: null,
+  permissions: ['dashboard.view', 'billing.view', 'billing.manage'], must_change_password: false, view_as: false, company: null,
   entitlement: { state: 'expired', allowed: { read: state.read, write: false, billing: state.billing, work: false }, read_only: false },
   ...over,
 });

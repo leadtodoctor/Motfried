@@ -1,24 +1,26 @@
 import Link from 'next/link';
 import { CompanyExtendSubscription } from '../../../../../components/pages/CompanyExtendSubscription';
+import { CompanyServicesEditor, DeleteCompanyButton, DeleteMemberButton, DeleteSubscriptionButton, EditCompanyButton, ViewAsLink } from '../../../../../components/pages/CompanyAdminActions';
 import { CompanyStatusAction } from '../../../../../components/pages/CompanyStatusAction';
 import { EmptyState } from '../../../../../components/ui/EmptyState';
 import { formatDate, formatMoney, REQUEST_STATUS, type Plan } from '../../../../../lib/billing';
 import { COMPANY_STATUS, ROLE_NAMES, SUBSCRIPTION_STATUS, type PlatformCompany, type PlatformMember, type PlatformPaymentRequest, type PlatformSubscription } from '../../../../../lib/platform';
 import { serverGet } from '../../../../../lib/server-api';
-import type { IndustryTemplate } from '../../../../../lib/types';
+import type { IndustryTemplate, Service } from '../../../../../lib/types';
 
 export const dynamic = 'force-dynamic';
 
 /** One company as the platform sees it: who works there, what it pays for, and its payment requests. */
 export default async function PlatformCompanyPage({ params }: { params: { id: string } }) {
   const id = encodeURIComponent(params.id);
-  const [company, members, subs, requests, plans, industries] = await Promise.all([
+  const [company, members, subs, requests, plans, industries, services] = await Promise.all([
     serverGet<PlatformCompany>(`/companies/${id}`),
     serverGet<PlatformMember[]>(`/company-memberships?company_id=${id}`),
     serverGet<PlatformSubscription[]>(`/subscriptions?company_id=${id}`),
     serverGet<PlatformPaymentRequest[]>(`/billing/manual-requests?company_id=${id}`),
     serverGet<Plan[]>('/plans'),
     serverGet<IndustryTemplate[]>('/industries'),
+    serverGet<Service[]>(`/services?company_id=${id}`),
   ]);
   if (!company.ok) return <EmptyState title="الشركة" message={company.message} />;
 
@@ -52,6 +54,9 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
         <div className="company-head-side">
           <span className={`badge tone-${st.tone}`}>{st.label}</span>
           <CompanyStatusAction id={c.id} name={c.name} status={c.status} />
+          <ViewAsLink id={c.id} />
+          <EditCompanyButton id={c.id} name={c.name} address={c.address ?? null} phone_whatsapp={c.phone_whatsapp ?? null} phone_telephone={c.phone_telephone ?? null} />
+          <DeleteCompanyButton id={c.id} name={c.name} />
         </div>
       </div>
 
@@ -74,12 +79,13 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
                 <th>الحالة</th>
                 <th>لحد</th>
                 <th>بدأ</th>
+                <th />
               </tr>
             </thead>
             <tbody>
               {subscriptions.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="empty-row">
+                  <td colSpan={5} className="empty-row">
                     الشركة ليس لها اشتراك
                   </td>
                 </tr>
@@ -92,6 +98,7 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
                       <td>{ss ? <span className={`badge tone-${ss.tone}`}>{ss.label}</span> : s.status}</td>
                       <td>{formatDate(s.current_period_end)}{s.cancel_at_period_end ? ' (التجديد ملغي)' : ''}</td>
                       <td>{formatDate(s.created_at)}</td>
+                      <td><DeleteSubscriptionButton id={s.id} /></td>
                     </tr>
                   );
                 })
@@ -100,6 +107,8 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
           </table>
         </div>
       </section>
+
+      <CompanyServicesEditor companyId={c.id} initial={services.ok ? services.data : []} />
 
       <section>
         <h3>الموظفين ({people.length})</h3>
@@ -111,12 +120,13 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
                 <th>الهاتف</th>
                 <th>البريد الإلكتروني</th>
                 <th>الدور</th>
+                <th />
               </tr>
             </thead>
             <tbody>
               {people.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="empty-row">
+                  <td colSpan={5} className="empty-row">
                     لا يوجد موظفين
                   </td>
                 </tr>
@@ -129,6 +139,7 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
                       {m.user!.email}
                     </td>
                     <td>{ROLE_NAMES[m.role] ?? m.role}</td>
+                    <td><DeleteMemberButton userId={m.user!.id} name={m.user!.name} /></td>
                   </tr>
                 ))
               )}

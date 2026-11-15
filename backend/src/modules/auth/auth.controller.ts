@@ -113,6 +113,10 @@ export class AuthController {
     // Also additive: the company's name, logo, industry words and optional features, so every screen can speak
     // the company's language without a second request.
     const company = user.company_id ? await this.profiles.profile(user.company_id) : null;
+    // In company view nothing may be changed: tell the dashboard so it hides every write control.
+    if (user.view_as && entitlement) {
+      return { ...user, entitlement: { ...entitlement, allowed: { ...entitlement.allowed, write: false, work: false }, read_only: true }, company };
+    }
     return { ...user, entitlement, company };
   }
 

@@ -7,9 +7,15 @@ import { Request } from 'express';
 import { Repository } from 'typeorm';
 import { resolveJwtSecret } from '../../../common/config/jwt-secret';
 import { PLATFORM_ADMIN, TenantPrincipal } from '../../../common/tenant/tenant-scope';
+import { Company } from '../../companies/entities/company.entity';
+import { OWNER_KEY } from '../../rbac/permissions.catalogue';
 import { User, UserStatus } from '../../users/entities/user.entity';
 import { RbacService } from '../../rbac/rbac.service';
 import { CompanyMembership, MembershipStatus } from '../../company-memberships/entities/company-membership.entity';
+
+/** The cookie the web sets when a platform admin opens a company's dashboard ("company view"). */
+export const VIEW_AS_COOKIE = 'view_as_company';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -30,6 +36,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       ]),
       ignoreExpiration: false,
       secretOrKey: resolveJwtSecret(config.get<string>('JWT_SECRET')),
+      passReqToCallback: true,
     });
   }
 
@@ -39,7 +46,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
    * their role takes effect immediately and nothing authorisation-related is taken
    * from the token or the client.
    */
-  async validate(payload: any): Promise<TenantPrincipal> {
+  async validate(req: Request, payload: any): Promise<TenantPrincipal> {
     if (!payload?.sub) {
       throw new UnauthorizedException('Invalid token payload');
     }
@@ -51,6 +58,27 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // Logout and password changes bump the user's token_version, which kills every older token.
     if ((payload.tv ?? 0) !== (user.token_version ?? 0)) {
       throw new UnauthorizedException('Session is no longer valid');
+    }
+
+    // Company view: only a platform admin can use it, and only to read. The company, the owner's role and
+    // permissions are resolved here from the database, never taken from the cookie beyond the company id.
+    const viewAs = req?.cookies?.[VIEW_AS_COOKIE];
+    if (user.platform_role === PLATFORM_ADMIN && typeof viewAs === 'string' && UUID.test(viewAs)) {
+      const company = await this.users.manager.getRepository(Company).findOne({ where: { id: viewAs }, select: { id: true } });
+      if (company) {
+        return {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          company_id: company.id,
+          role: OWNER_KEY,
+          permissions: await this.rbac.permissionsFor(company.id, OWNER_KEY),
+          platform_role: null,
+          team_id: null,
+          must_change_password: !!user.must_change_password,
+          view_as: true,
+        };
+      }
     }
 
     let role: string | undefined;
