@@ -3,6 +3,7 @@ import '../core/api.dart';
 import '../core/device_calls.dart';
 import '../core/helpers.dart';
 import '../core/models.dart';
+import '../core/recording_uploader.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
@@ -152,6 +153,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
       if (delays[i] > 0) await Future.delayed(Duration(seconds: delays[i]));
       try {
         await Api.post('/call-results', body);
+        RecordingUploader.run().catchError((_) => 0);
         return;
       } on ApiException catch (e) {
         if (e.code != 'NEEDS_REAL_CALL' || i == delays.length - 1) rethrow;

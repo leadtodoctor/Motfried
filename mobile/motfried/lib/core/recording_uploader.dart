@@ -1,0 +1,118 @@
+import 'dart:io';
+import 'package:call_log/call_log.dart';
+import 'package:http/http.dart' as http;
+import 'package:permission_handler/permission_handler.dart';
+import 'api.dart';
+import 'device_calls.dart';
+
+/// Uploads the audio of finished calls.
+///
+/// Android (10+) does not let an app record the other side of a phone call, so the app does not record: it takes the
+/// recordings the phone's own dialer makes (turn "record calls automatically" on in the dialer's settings) from the
+/// folders those dialers save to, pairs each file with the call it belongs to, and sends it to the server once.
+/// The server keeps one recording per call, so a file sent twice is stored once.
+class RecordingUploader {
+  static const _dirs = [
+    '/storage/emulated/0/Recordings/Call',
+    '/storage/emulated/0/Recordings/Voice Recorder',
+    '/storage/emulated/0/Call',
+    '/storage/emulated/0/Music/Recordings/Call Recordings',
+    '/storage/emulated/0/MIUI/sound_recorder/call_rec',
+    '/storage/emulated/0/Sounds/CallRecordings',
+    '/storage/emulated/0/CallRecordings',
+  ];
+  static const _exts = {'mp3', 'm4a', 'aac', 'amr', 'wav', 'ogg', '3gp'};
+  static const _maxBytes = 60 * 1024 * 1024;
+  static bool _running = false;
+  static final _done = <String>{};
+
+  static Future<bool> _allowed() async {
+    if ((await Permission.audio.status).isGranted || (await Permission.storage.status).isGranted) return true;
+    return (await Permission.audio.request()).isGranted || (await Permission.storage.request()).isGranted;
+  }
+
+  /// Sends every recording from the last two days that matches a call and has not been sent yet. Returns how many were sent.
+  static Future<int> run() async {
+    if (_running || !Platform.isAndroid || !await DeviceCalls.hasPermission() || !await _allowed()) return 0;
+    _running = true;
+    try {
+      final from = DateTime.now().subtract(const Duration(days: 2));
+      final calls = await DeviceCalls.since(from, onlyWorkLine: false);
+      if (calls.isEmpty) return 0;
+      var sent = 0;
+      for (final f in await _files(from)) {
+        if (_done.contains(f.path)) continue;
+        final call = _match(f, calls);
+        if (call == null) continue;
+        if (await _upload(f, call)) {
+          _done.add(f.path);
+          sent++;
+        }
+      }
+      return sent;
+    } catch (_) {
+      return 0;
+    } finally {
+      _running = false;
+    }
+  }
+
+  static Future<List<File>> _files(DateTime from) async {
+    final out = <File>[];
+    for (final d in _dirs) {
+      final dir = Directory(d);
+      try {
+        if (!await dir.exists()) continue;
+        await for (final e in dir.list(followLinks: false)) {
+          if (e is! File) continue;
+          final ext = e.path.split('.').last.toLowerCase();
+          if (!_exts.contains(ext)) continue;
+          final stat = await e.stat();
+          if (stat.modified.isBefore(from) || stat.size < 2048 || stat.size > _maxBytes) continue;
+          out.add(e);
+        }
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  static String _digits(String s) => s.replaceAll(RegExp(r'\D'), '');
+
+  /// The call whose end is closest to the file's last change (within 2 minutes); a number in the file's name settles ties.
+  static CallLogEntry? _match(File f, List<CallLogEntry> calls) {
+    final modified = f.statSync().modified.millisecondsSinceEpoch;
+    final name = _digits(f.path.split(Platform.pathSeparator).last);
+    CallLogEntry? best;
+    var bestGap = 120000;
+    for (final c in calls) {
+      final start = c.timestamp ?? 0;
+      if (start == 0 || (c.duration ?? 0) == 0) continue;
+      var gap = (start + (c.duration ?? 0) * 1000 - modified).abs();
+      final n = _digits(c.number ?? '');
+      if (n.length >= 7 && name.contains(n.substring(n.length - 7))) gap = gap ~/ 4;
+      if (gap < bestGap) {
+        bestGap = gap;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  static Future<bool> _upload(File f, CallLogEntry c) async {
+    final req = http.MultipartRequest('POST', Uri.parse('$apiBase/recordings'))
+      ..headers['X-App-Version'] = '$appVersionCode'
+      ..fields['deviceCallId'] = '${c.timestamp ?? 0}'
+      ..fields['phoneNumber'] = c.number ?? ''
+      ..fields['direction'] = DeviceCalls.direction(c.callType)
+      ..fields['durationSeconds'] = '${c.duration ?? 0}'
+      ..fields['occurredAt'] = '${c.timestamp ?? 0}';
+    if (Api.token != null) req.headers['Authorization'] = 'Bearer ${Api.token}';
+    req.files.add(await http.MultipartFile.fromPath('file', f.path));
+    try {
+      final res = await req.send().timeout(const Duration(minutes: 3));
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+}

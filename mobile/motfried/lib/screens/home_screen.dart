@@ -7,6 +7,7 @@ import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
+import '../core/recording_uploader.dart';
 import 'daily_report_screen.dart';
 import 'login_screen.dart';
 
@@ -69,6 +70,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (perm) {
         DeviceCalls.pushDailyStats().catchError((_) {});
         DeviceCalls.sync().catchError((_) => 0);
+        RecordingUploader.run().catchError((_) => 0);
       }
       if (!mounted) return;
       setState(() {
