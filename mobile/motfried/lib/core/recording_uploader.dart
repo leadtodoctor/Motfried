@@ -11,6 +11,7 @@ import 'device_calls.dart';
 /// recordings the phone's own dialer makes (turn "record calls automatically" on in the dialer's settings) from the
 /// folders those dialers save to, pairs each file with the call it belongs to, and sends it to the server once.
 /// The server keeps one recording per call, so a file sent twice is stored once.
+/// The file goes straight to the company's private bucket (a short-lived signed link), not through the API server.
 class RecordingUploader {
   static const _dirs = [
     '/storage/emulated/0/Recordings/Call',
@@ -98,19 +99,28 @@ class RecordingUploader {
     return best;
   }
 
+  /// Two steps, the audio never touches our server: ask for a signed link, PUT the file straight to the bucket with it,
+  /// then confirm so the server checks the file and records the call.
   static Future<bool> _upload(File f, CallLogEntry c) async {
-    final req = http.MultipartRequest('POST', Uri.parse('$apiBase/recordings'))
-      ..headers['X-App-Version'] = '$appVersionCode'
-      ..fields['deviceCallId'] = '${c.timestamp ?? 0}'
-      ..fields['phoneNumber'] = c.number ?? ''
-      ..fields['direction'] = DeviceCalls.direction(c.callType)
-      ..fields['durationSeconds'] = '${c.duration ?? 0}'
-      ..fields['occurredAt'] = '${c.timestamp ?? 0}';
-    if (Api.token != null) req.headers['Authorization'] = 'Bearer ${Api.token}';
-    req.files.add(await http.MultipartFile.fromPath('file', f.path));
     try {
-      final res = await req.send().timeout(const Duration(minutes: 3));
-      return res.statusCode >= 200 && res.statusCode < 300;
+      final id = c.timestamp ?? 0;
+      final size = await f.length();
+      final pre = await Api.post('/recordings/presign', {'deviceCallId': id, 'ext': f.path.split('.').last.toLowerCase(), 'size': size});
+      if (pre['duplicate'] == true) return true;
+      final url = pre['uploadUrl'];
+      final key = pre['key'];
+      if (url is! String || key is! String) return false;
+      final put = await http.put(Uri.parse(url), body: await f.readAsBytes()).timeout(const Duration(minutes: 5));
+      if (put.statusCode < 200 || put.statusCode > 299) return false;
+      await Api.post('/recordings/confirm', {
+        'key': key,
+        'deviceCallId': id,
+        'phoneNumber': c.number ?? '',
+        'direction': DeviceCalls.direction(c.callType),
+        'durationSeconds': c.duration ?? 0,
+        'occurredAt': id,
+      });
+      return true;
     } catch (_) {
       return false;
     }

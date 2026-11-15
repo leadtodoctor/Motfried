@@ -23,12 +23,13 @@ const mb = (b: number) => `${(b / 1048576).toFixed(1)} MB`;
 
 /**
  * تسجيلات المكالمات: only for roles holding recordings.manage. Recordings are grouped by callcenter (rep) and the audio is
- * streamed from the API with the session cookie, so a link copied out of the page plays for nobody else.
+ * played from the private bucket through a signed link that the API hands out per click (valid 10 minutes), so a copied link soon stops working.
  */
 export function RecordingsView({ initial, total, companyId }: { initial: RecordingRow[]; total: number; companyId?: string }) {
   const [rows, setRows] = useState(initial);
   const [rep, setRep] = useState('');
   const [playing, setPlaying] = useState<number | null>(null);
+  const [src, setSrc] = useState('');
   const { toast, toasts } = useToasts();
   const { confirmDialog, dialog } = useDialogs();
 
@@ -45,16 +46,26 @@ export function RecordingsView({ initial, total, companyId }: { initial: Recordi
   }, [shown]);
   const q = companyId ? `?company_id=${encodeURIComponent(companyId)}` : '';
 
+  async function play(r: RecordingRow) {
+    try {
+      const res = await apiRequest<{ url: string }>(`/recordings/${r.id}/audio-url${q}`);
+      setSrc(res.url);
+      setPlaying(r.id);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'تعذّر تشغيل التسجيل', 'bad');
+    }
+  }
+
   async function remove(r: RecordingRow) {
     const ok = await confirmDialog(`حذف تسجيل ${r.rep_name} (${r.phone_number})`, {
-      sub: 'هيتمسح ملف الصوت من السيرفر نهائيًا ومش هينفع يرجع.',
+      sub: 'هيتمسح ملف الصوت نهائيًا ومش هينفع يرجع.',
       confirmLabel: 'احذف',
     });
     if (!ok) return;
     try {
       await apiRequest(`/recordings/${r.id}${q}`, { method: 'DELETE' });
       setRows((x) => x.filter((y) => y.id !== r.id));
-      if (playing === r.id) setPlaying(null);
+      if (playing === r.id) { setPlaying(null); setSrc(''); }
       toast('اتمسح التسجيل', 'good');
     } catch (e) {
       toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
@@ -92,9 +103,9 @@ export function RecordingsView({ initial, total, companyId }: { initial: Recordi
                     <td className="nowrap">{mb(r.size_bytes)}</td>
                     <td>
                       {playing === r.id ? (
-                        <audio controls autoPlay preload="none" src={`/api/recordings/${r.id}/audio${q}`} />
+                        <audio controls autoPlay preload="none" src={src} />
                       ) : (
-                        <button type="button" className="btn" onClick={() => setPlaying(r.id)}>تشغيل</button>
+                        <button type="button" className="btn" onClick={() => play(r)}>تشغيل</button>
                       )}
                     </td>
                     <td><button type="button" className="btn danger" onClick={() => remove(r)}>حذف</button></td>

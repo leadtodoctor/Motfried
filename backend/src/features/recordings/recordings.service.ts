@@ -1,13 +1,13 @@
-import { BadRequestException, Injectable, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, PayloadTooLargeException, ServiceUnavailableException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { randomBytes } from 'crypto';
-import { mkdir, rename, rm, writeFile } from 'fs/promises';
-import { dirname } from 'path';
 import { DataSource } from 'typeorm';
 import { detectAudio } from './audio-type';
-import { recordingPath, repDir } from './recordings-storage';
+import { BucketConfig, bucketConfig, deleteObject, headObject, presign, readHead } from './bucket';
+import { AUDIO_EXTS, isOwnKey, newKey } from './recordings-storage';
 
 export const MAX_RECORDING_BYTES = 60 * 1024 * 1024;
+const UPLOAD_LINK_SECONDS = 900;
+const LISTEN_LINK_SECONDS = 600;
 const FK_DUP = 1062; // ER_DUP_ENTRY
 const errno = (e: any) => e?.errno ?? e?.driverError?.errno;
 
@@ -19,18 +19,28 @@ export interface RecordingMeta {
   occurredAt: number;
 }
 
-/** Reads the multipart text fields the app sends; anything unusable is refused with the field's name. */
+const int = (body: Record<string, unknown>, k: string, min = 0) => {
+  const n = Number(body?.[k]);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < min) throw new BadRequestException(`الحقل ${k} مش مظبوط`);
+  return n;
+};
+
+/** Reads the call details the app sends with the confirmation; anything unusable is refused with the field's name. */
 export function parseMeta(body: Record<string, unknown>): RecordingMeta {
-  const int = (k: string, min = 0) => {
-    const n = Number(body?.[k]);
-    if (!Number.isFinite(n) || !Number.isInteger(n) || n < min) throw new BadRequestException(`الحقل ${k} مش مظبوط`);
-    return n;
-  };
   const phone = String(body?.phoneNumber ?? '').trim();
   if (!phone || phone.length > 30) throw new BadRequestException('الحقل phoneNumber مش مظبوط');
   const dir = String(body?.direction ?? '');
   if (!['outbound', 'inbound', 'missed'].includes(dir)) throw new BadRequestException('الحقل direction مش مظبوط');
-  return { deviceCallId: int('deviceCallId', 1), phoneNumber: phone, direction: dir, durationSeconds: int('durationSeconds'), occurredAt: int('occurredAt', 1) };
+  return { deviceCallId: int(body, 'deviceCallId', 1), phoneNumber: phone, direction: dir, durationSeconds: int(body, 'durationSeconds'), occurredAt: int(body, 'occurredAt', 1) };
+}
+
+/** What the app says before uploading: which call, what kind of file, how big. */
+export function parseUploadRequest(body: Record<string, unknown>) {
+  const ext = String(body?.ext ?? '').toLowerCase().replace(/^\./, '');
+  if (!AUDIO_EXTS.includes(ext)) throw new BadRequestException('نوع الملف مش مدعوم');
+  const size = int(body, 'size', 1);
+  if (size > MAX_RECORDING_BYTES) throw new PayloadTooLargeException('ملف التسجيل أكبر من الحد المسموح');
+  return { deviceCallId: int(body, 'deviceCallId', 1), ext, size };
 }
 
 export interface ListFilters {
@@ -42,39 +52,71 @@ export interface ListFilters {
   offset?: number;
 }
 
-/** Call recordings: stored per company and per rep on disk, one row each, seen only through the admin endpoints. */
+/**
+ * Call recordings. The audio never passes through this server: the app uploads straight to a private Railway Bucket
+ * with a short-lived signed link, the row here keeps the object key and the call's details, and the admin's player
+ * gets a short-lived signed link to listen. Everything is kept per company and per rep (the key's folders).
+ */
 @Injectable()
 export class RecordingsService {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
 
-  /** Saves one upload. The same call uploaded twice is answered with the first copy's id and stores nothing new. */
-  async store(companyId: string, userId: string, file: { buffer: Buffer; size: number } | undefined, meta: RecordingMeta) {
-    if (!file?.buffer?.length) throw new BadRequestException('مفيش ملف صوت في الطلب');
-    if (file.size > MAX_RECORDING_BYTES) throw new PayloadTooLargeException('ملف التسجيل أكبر من الحد المسموح');
-    const kind = detectAudio(file.buffer);
-    if (!kind) throw new BadRequestException('الملف مش ملف صوت معروف');
+  private bucket(): BucketConfig {
+    const cfg = bucketConfig();
+    if (!cfg) throw new ServiceUnavailableException('تخزين التسجيلات مش متظبط على السيرفر');
+    return cfg;
+  }
 
-    const [dup] = await this.ds.query('SELECT id FROM call_recordings WHERE company_id = ? AND user_id = ? AND device_call_id = ?', [companyId, userId, meta.deviceCallId]);
-    if (dup) return { id: Number(dup.id), duplicate: true };
+  private async existing(companyId: string, userId: string, deviceCallId: number): Promise<number | null> {
+    const [dup] = await this.ds.query('SELECT id FROM call_recordings WHERE company_id = ? AND user_id = ? AND device_call_id = ?', [companyId, userId, deviceCallId]);
+    return dup ? Number(dup.id) : null;
+  }
 
-    const key = `${randomBytes(16).toString('hex')}.${kind.ext}`;
-    const path = recordingPath(companyId, userId, key);
-    await mkdir(repDir(companyId, userId), { recursive: true });
-    const tmp = `${path}.part`;
-    await writeFile(tmp, file.buffer, { mode: 0o640 });
-    await rename(tmp, path);
+  /** Step 1: a call already uploaded is answered with its id; otherwise the app gets a one-time upload link and the key to confirm with. */
+  async prepare(companyId: string, userId: string, body: Record<string, unknown>) {
+    const req = parseUploadRequest(body ?? {});
+    const cfg = this.bucket();
+    const id = await this.existing(companyId, userId, req.deviceCallId);
+    if (id) return { duplicate: true, id };
+    const key = newKey(companyId, userId, req.ext);
+    return { duplicate: false, key, uploadUrl: presign(cfg, 'PUT', key, { expires: UPLOAD_LINK_SECONDS }), expiresIn: UPLOAD_LINK_SECONDS };
+  }
+
+  /** Step 2: after the app's upload, the file is checked in the bucket (exists, size, really audio) and only then recorded. */
+  async confirm(companyId: string, userId: string, body: Record<string, unknown>) {
+    const meta = parseMeta(body ?? {});
+    const key = String(body?.key ?? '');
+    if (!isOwnKey(companyId, userId, key)) throw new BadRequestException('مفتاح الملف مش مظبوط');
+    const cfg = this.bucket();
+
+    const id = await this.existing(companyId, userId, meta.deviceCallId);
+    if (id) {
+      await deleteObject(cfg, key).catch(() => undefined);
+      return { id, duplicate: true };
+    }
+    const head = await headObject(cfg, key);
+    if (!head) throw new BadRequestException('الملف لسه ماترفعش');
+    const reject = async (e: Error) => {
+      await deleteObject(cfg, key).catch(() => undefined);
+      throw e;
+    };
+    if (head.size <= 0) return reject(new BadRequestException('مفيش ملف صوت في الطلب'));
+    if (head.size > MAX_RECORDING_BYTES) return reject(new PayloadTooLargeException('ملف التسجيل أكبر من الحد المسموح'));
+    const kind = detectAudio(await readHead(cfg, key));
+    if (!kind) return reject(new BadRequestException('الملف مش ملف صوت معروف'));
+
     try {
       const res: any = await this.ds.query(
         `INSERT INTO call_recordings (company_id, user_id, device_call_id, phone_number, direction, duration_seconds, occurred_at, file_key, mime, size_bytes)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [companyId, userId, meta.deviceCallId, meta.phoneNumber, meta.direction, meta.durationSeconds, meta.occurredAt, key, kind.mime, file.size],
+        [companyId, userId, meta.deviceCallId, meta.phoneNumber, meta.direction, meta.durationSeconds, meta.occurredAt, key, kind.mime, head.size],
       );
       return { id: Number(res.insertId), duplicate: false };
     } catch (e) {
-      await rm(path, { force: true });
+      await deleteObject(cfg, key).catch(() => undefined);
       if (errno(e) === FK_DUP) {
-        const [again] = await this.ds.query('SELECT id FROM call_recordings WHERE company_id = ? AND user_id = ? AND device_call_id = ?', [companyId, userId, meta.deviceCallId]);
-        if (again) return { id: Number(again.id), duplicate: true };
+        const again = await this.existing(companyId, userId, meta.deviceCallId);
+        if (again) return { id: again, duplicate: true };
       }
       throw e;
     }
@@ -109,15 +151,16 @@ export class RecordingsService {
     return row as { id: string; company_id: string; user_id: string; file_key: string; mime: string };
   }
 
-  /** Where the file is, for streaming. The row is looked up inside the caller's company first. */
-  async fileFor(id: number, companyId: string | undefined) {
+  /** A signed link to listen, valid for ten minutes. The row is looked up inside the caller's company first. */
+  async listenLink(id: number, companyId: string | undefined) {
     const row = await this.one(id, companyId);
-    return { path: recordingPath(row.company_id, row.user_id, row.file_key), mime: row.mime };
+    const url = presign(this.bucket(), 'GET', row.file_key, { expires: LISTEN_LINK_SECONDS, query: { 'response-content-type': row.mime, 'response-content-disposition': 'inline' } });
+    return { url, expiresIn: LISTEN_LINK_SECONDS };
   }
 
   async remove(id: number, companyId: string | undefined) {
     const row = await this.one(id, companyId);
-    await rm(recordingPath(row.company_id, row.user_id, row.file_key), { force: true });
+    await deleteObject(this.bucket(), row.file_key);
     await this.ds.query('DELETE FROM call_recordings WHERE id = ?', [id]);
     return { message: 'اتمسح التسجيل' };
   }

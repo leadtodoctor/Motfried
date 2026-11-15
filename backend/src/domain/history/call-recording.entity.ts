@@ -3,8 +3,8 @@ import { Company } from '../../modules/companies/entities/company.entity';
 import { bigintAsNumber, CompanyRef, IdPk, UserRef, UtcNow } from '../columns';
 
 /**
- * The audio of one call a rep made, uploaded by the app after the call. Only the row lives here; the file sits on
- * disk under <RECORDINGS_DIR>/<company>/<rep>/<file_key>. One recording per phone call (the phone's own call id),
+ * The audio of one call a rep made, uploaded by the app after the call. Only the row lives here; the file sits in the
+ * private Railway Bucket under the object key kept in file_key (recordings/<company>/<rep>/<file>). One recording per phone call (the phone's own call id),
  * so an upload the app repeats is recognised and not stored twice.
  */
 @Entity('call_recordings')

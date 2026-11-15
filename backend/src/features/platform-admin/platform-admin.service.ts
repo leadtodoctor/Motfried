@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, QueryRunner } from 'typeorm';
-import { companyDir, removeDir, repDir } from '../recordings/recordings-storage';
+import { bucketConfig, deletePrefix } from '../recordings/bucket';
+import { companyPrefix, repPrefix } from '../recordings/recordings-storage';
 
 const SAFE_NAME = /^[A-Za-z0-9_]+$/;
 const FK_BLOCKED = 1451; // ER_ROW_IS_REFERENCED_2
@@ -65,7 +66,7 @@ export class PlatformAdminService {
         }
         await q.query('DELETE FROM companies WHERE id = ?', [id]);
         await q.commitTransaction();
-        await removeDir(companyDir(id)).catch((e) => this.logger.error(`Company ${id} was deleted but its recordings folder was not: ${e?.message}`));
+        await this.purgeRecordings(companyPrefix(id)).catch((e) => this.logger.error(`Company ${id} was deleted but its recordings were not removed from the bucket: ${e?.message}`));
         this.logger.warn(`Company ${id} (${company.name}) was deleted by the platform admin`);
         return { message: 'اتمسحت الشركة وكل بياناتها', tables: total };
       } catch (e) {
@@ -95,8 +96,14 @@ export class PlatformAdminService {
       }
       throw e;
     }
-    if (user.company_id) await removeDir(repDir(user.company_id, id)).catch(() => undefined);
+    if (user.company_id) await this.purgeRecordings(repPrefix(user.company_id, id)).catch((e) => this.logger.error(`User ${id} was deleted but their recordings were not removed from the bucket: ${e?.message}`));
     this.logger.warn(`User ${id} (${user.name}) was deleted by the platform admin`);
     return { message: 'اتمسح الموظف' };
+  }
+
+  /** Removes a company's or a rep's recordings from the bucket (nothing to do when no bucket is configured). */
+  private async purgeRecordings(prefix: string) {
+    const cfg = bucketConfig();
+    if (cfg) await deletePrefix(cfg, prefix);
   }
 }

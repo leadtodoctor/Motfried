@@ -1,14 +1,12 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Query, Res, UploadedFile, UseFilters, UseInterceptors } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
-import type { Response } from 'express';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Query, UseFilters } from '@nestjs/common';
 import { Tenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermission, RequirePermissionOrPlatform } from '../../common/decorators/require-permission.decorator';
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { MobileExceptionFilter } from '../../common/filters/mobile-exception.filter';
-import { isPlatformAdmin, listScope, tenantScope, TenantPrincipal } from '../../common/tenant/tenant-scope';
-import { MAX_RECORDING_BYTES, parseMeta, RecordingsService } from './recordings.service';
+import { listScope, tenantScope, TenantPrincipal } from '../../common/tenant/tenant-scope';
+import { RecordingsService } from './recordings.service';
 
-/** The app uploads a call's audio right after the call ends. A rep can send, never read back. */
+/** The app uploads a call's audio right after the call ends, straight to the bucket. A rep can send, never read back. */
 @Controller('mobile')
 @TenantApi()
 @RequirePermission('leads.work')
@@ -16,11 +14,18 @@ import { MAX_RECORDING_BYTES, parseMeta, RecordingsService } from './recordings.
 export class MobileRecordingsController {
   constructor(private readonly service: RecordingsService) {}
 
-  @Post('recordings')
+  /** Step 1: ask for a signed upload link for one call's file. */
+  @Post('recordings/presign')
   @HttpCode(200)
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_RECORDING_BYTES, files: 1 } }))
-  upload(@UploadedFile() file: { buffer: Buffer; size: number } | undefined, @Body() body: Record<string, unknown>, @Tenant() user: TenantPrincipal) {
-    return this.service.store(tenantScope(user) as string, user.id, file, parseMeta(body ?? {}));
+  presign(@Body() body: Record<string, unknown>, @Tenant() user: TenantPrincipal) {
+    return this.service.prepare(tenantScope(user) as string, user.id, body ?? {});
+  }
+
+  /** Step 2: tell the server the file is in the bucket; it checks it and records the call's details. */
+  @Post('recordings/confirm')
+  @HttpCode(200)
+  confirm(@Body() body: Record<string, unknown>, @Tenant() user: TenantPrincipal) {
+    return this.service.confirm(tenantScope(user) as string, user.id, body ?? {});
   }
 }
 
@@ -53,15 +58,10 @@ export class RecordingsController {
     return this.service.list(this.company(user, companyId), { userId, from: num(from), to: num(to), phone, limit: num(limit), offset: num(offset) });
   }
 
-  /** The audio itself, with Range support so the player can seek. Never cached, never sniffed. */
-  @Get(':id/audio')
-  audio(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal, @Res() res: Response) {
-    return this.service.fileFor(id, tenantScope(user)).then(
-      ({ path, mime }) =>
-        new Promise<void>((resolve, reject) =>
-          res.sendFile(path, { headers: { 'Content-Type': mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' } }, (err) => (err ? reject(err) : resolve())),
-        ),
-    );
+  /** A signed link (valid ten minutes) the player streams from the bucket directly, so the audio never loads this server. */
+  @Get(':id/audio-url')
+  audioUrl(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {
+    return this.service.listenLink(id, tenantScope(user));
   }
 
   @Delete(':id')
