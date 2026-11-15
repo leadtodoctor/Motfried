@@ -39,6 +39,7 @@ export const NAV: NavItem[] = [
   item('plan-start', 'الخطة العلاجية', null),
   item('overdue', 'المتابعات المتأخرة', null, { badge: 'overdue' }),
   item('calls', 'سجل المكالمات', null),
+  item('recordings', 'تسجيلات المكالمات', null, { permission: 'recordings.manage' }),
 
   item('reps', 'callcenter والأداء', 'الفريق'),
   item('distribution', 'التوزيع والربط', null, { permission: 'leads.manage' }),

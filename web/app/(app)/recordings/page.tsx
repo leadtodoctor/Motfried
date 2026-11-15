@@ -1,0 +1,16 @@
+import '../../../components/pages/pages.css';
+import { RecordingsView, type RecordingRow } from '../../../components/pages/RecordingsView';
+import { EmptyState } from '../../../components/ui/EmptyState';
+import { abilities, serverGet } from '../../../lib/server-api';
+
+export const dynamic = 'force-dynamic';
+
+/** تسجيلات المكالمات: the audio of every rep's calls, for roles holding recordings.manage only. */
+export default async function RecordingsPage() {
+  const can = await abilities();
+  if (!can) return null;
+  if (!can.has('recordings.manage')) return <EmptyState title="تسجيلات المكالمات" message="الصفحة دي للأدمن بس." />;
+  const res = await serverGet<{ total: number; items: RecordingRow[] }>('/recordings');
+  if (!res.ok) return <EmptyState title="تسجيلات المكالمات" message={res.message} />;
+  return <RecordingsView initial={res.data.items} total={res.data.total} />;
+}
