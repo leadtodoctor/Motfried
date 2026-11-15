@@ -47,6 +47,7 @@ export function permissionLabel(key: string, t: Terms): string {
     'reports.view': 'تقارير الأداء والتاريخ',
     'finance.view': 'مشاهدة الحسابات المالية',
     'finance.manage': 'تسجيل وتعديل الحسابات المالية',
+    'recordings.manage': 'الاستماع لتسجيلات المكالمات وحذفها',
     'accounts.view': 'مشاهدة حسابات الفريق',
     'accounts.manage': `إنشاء وتعديل حسابات ${t.reps}`,
     'accounts.admin': 'إنشاء أدمن ورؤساء فرق، وإيقاف أي حساب',
