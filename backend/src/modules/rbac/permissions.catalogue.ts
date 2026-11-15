@@ -31,6 +31,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'roles.view', group: 'security', description: 'See roles and their permissions' },
   { key: 'roles.manage', group: 'security', description: 'Create custom roles and change what a role may do' },
   { key: 'data.backup', group: 'security', description: 'Download backups and export company data' },
+  { key: 'recordings.manage', group: 'reports', description: 'Listen to and delete the recorded calls of the company\'s reps' },
   { key: 'billing.view', group: 'billing', description: 'See the subscription, invoices and payments' },
   { key: 'billing.manage', group: 'billing', description: 'Change plan, pay, cancel or renew the subscription' },
 ];
@@ -58,6 +59,7 @@ const ADMIN = [
   'services.manage',
   'finance.view',
   'finance.manage',
+  'recordings.manage',
   'settings.manage',
 ];
 

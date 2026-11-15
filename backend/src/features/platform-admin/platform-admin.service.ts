@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, QueryRunner } from 'typeorm';
+import { companyDir, removeDir, repDir } from '../recordings/recordings-storage';
 
 const SAFE_NAME = /^[A-Za-z0-9_]+$/;
 const FK_BLOCKED = 1451; // ER_ROW_IS_REFERENCED_2
@@ -64,6 +65,7 @@ export class PlatformAdminService {
         }
         await q.query('DELETE FROM companies WHERE id = ?', [id]);
         await q.commitTransaction();
+        await removeDir(companyDir(id)).catch((e) => this.logger.error(`Company ${id} was deleted but its recordings folder was not: ${e?.message}`));
         this.logger.warn(`Company ${id} (${company.name}) was deleted by the platform admin`);
         return { message: 'اتمسحت الشركة وكل بياناتها', tables: total };
       } catch (e) {
@@ -78,7 +80,7 @@ export class PlatformAdminService {
   /** Removes one user row. A user that leads, bookings or history still point at is refused, with the reason. */
   async deleteUser(id: string, actorId: string): Promise<{ message: string }> {
     if (id === actorId) throw new BadRequestException('مينفعش تمسح حسابك إنت');
-    const [user] = await this.ds.query('SELECT id, name, platform_role FROM users WHERE id = ?', [id]);
+    const [user] = await this.ds.query('SELECT id, name, platform_role, company_id FROM users WHERE id = ?', [id]);
     if (!user) throw new NotFoundException('الموظف مش موجود');
     if (user.platform_role) throw new BadRequestException('حسابات إدارة المنصة مش بتتمسح من هنا');
     try {
@@ -93,6 +95,7 @@ export class PlatformAdminService {
       }
       throw e;
     }
+    if (user.company_id) await removeDir(repDir(user.company_id, id)).catch(() => undefined);
     this.logger.warn(`User ${id} (${user.name}) was deleted by the platform admin`);
     return { message: 'اتمسح الموظف' };
   }
