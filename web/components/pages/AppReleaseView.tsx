@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../../lib/http';
+import { FileDrop } from '../ui/FileDrop';
 
 interface Current { versionCode: number; versionName: string; notes: string | null }
 
@@ -9,21 +10,48 @@ interface Current { versionCode: number; versionName: string; notes: string | nu
 export function AppReleaseView({ initial }: { initial: Current | null }) {
   const [current, setCurrent] = useState(initial);
   const [busy, setBusy] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [progress, setProgress] = useState<number | undefined>(undefined);
+  const formRef = useRef<HTMLFormElement>(null);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+
+  /** Uploads with XMLHttpRequest (fetch cannot report upload progress), so the bar moves while a large APK goes up. */
+  function send(body: FormData): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/app-release');
+      xhr.upload.onprogress = (ev) => ev.lengthComputable && setProgress((ev.loaded / ev.total) * 100);
+      xhr.onerror = () => reject(new Error('تعذّر الاتصال بالخادم'));
+      xhr.onload = () => {
+        let json: unknown = null;
+        try { json = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
+        if (xhr.status >= 200 && xhr.status < 300) resolve();
+        else reject(new ApiError(xhr.status, errorMessage(xhr.status, json)));
+      };
+      xhr.send(body);
+    });
+  }
+
+  function choose(f: File | null) {
+    setMsg(null);
+    if (f && !/\.apk$/i.test(f.name)) { setFile(null); setMsg({ text: 'الملف لازم يكون بصيغة APK', bad: true }); return; }
+    setFile(f);
+  }
 
   async function publish(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!file?.size) { setMsg({ text: 'اختر ملف الـAPK', bad: true }); return; }
     const body = new FormData(e.currentTarget);
-    if (!(body.get('file') as File)?.size) { setMsg({ text: 'اختر ملف الـAPK', bad: true }); return; }
-    setBusy(true); setMsg(null);
+    body.set('file', file);
+    setBusy(true); setMsg(null); setProgress(0);
     try {
-      const res = await fetch('/api/app-release', { method: 'POST', body, cache: 'no-store' });
-      const json = await res.json().catch(() => null);
-      if (!res.ok) throw new ApiError(res.status, errorMessage(res.status, json));
+      await send(body);
       const r = await fetch('/api/app-release', { cache: 'no-store' }).then((x) => x.json());
       setCurrent(r.current);
+      setFile(null);
+      formRef.current?.reset();
       setMsg({ text: 'نُشر الإصدار' });
-    } catch (err) { setMsg({ text: err instanceof Error ? err.message : 'حدث خطأ', bad: true }); } finally { setBusy(false); }
+    } catch (err) { setMsg({ text: err instanceof Error ? err.message : 'حدث خطأ', bad: true }); } finally { setBusy(false); setProgress(undefined); }
   }
 
   return (
@@ -32,13 +60,13 @@ export function AppReleaseView({ initial }: { initial: Current | null }) {
         <h3>الإصدار المنشور</h3>
         {current ? <p style={{ margin: 0 }}>{current.versionName} <span className="hint" dir="ltr">(code {current.versionCode})</span>{current.notes && <><br /><span className="hint">{current.notes}</span></>}</p> : <p className="hint">لا يوجد إصدار منشور.</p>}
       </section>
-      <form className="card" style={{ padding: 16, display: 'grid', gap: 10 }} onSubmit={publish}>
+      <form ref={formRef} className="card" style={{ padding: 16, display: 'grid', gap: 12 }} onSubmit={publish}>
         <h3 style={{ margin: 0 }}>نشر إصدار جديد</h3>
-        <input type="file" name="file" accept=".apk" />
+        <FileDrop file={file} onFile={choose} accept=".apk,application/vnd.android.package-archive" title="اسحب ملف الـAPK هنا" hint="ملف بصيغة APK فقط" icon="upload_file" fileIcon="android" disabled={busy} progress={progress} />
         <textarea name="notes" rows={3} placeholder="ملاحظات الإصدار (اختياري)" maxLength={500} />
         <label className="hint"><input type="checkbox" name="force" value="true" /> انشر حتى إذا الرقم غير أكبر من المنشور</label>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <button type="submit" className="primary" disabled={busy}>{busy ? 'جارٍ الرفع…' : 'نشر'}</button>
+          <button type="submit" className="primary" disabled={busy || !file}>{busy ? `جارٍ الرفع… ${Math.round(progress ?? 0)}%` : 'نشر'}</button>
           {msg && <span role="status" style={{ color: msg.bad ? 'var(--critical)' : 'var(--good)' }}>{msg.text}</span>}
         </div>
       </form>
