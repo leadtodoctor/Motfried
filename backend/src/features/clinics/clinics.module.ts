@@ -5,12 +5,11 @@ import { Doctor } from '../../domain/core/doctor.entity';
 import { Team } from '../../domain/core/team.entity';
 import { ClinicsController } from './clinics.controller';
 import { DoctorsService } from './doctors.service';
-import { TeamsService } from './teams.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Team, Doctor, Campaign])],
   controllers: [ClinicsController],
-  providers: [TeamsService, DoctorsService],
+  providers: [DoctorsService],
   exports: [DoctorsService],
 })
 export class ClinicsModule {}

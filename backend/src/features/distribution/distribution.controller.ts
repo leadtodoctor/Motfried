@@ -48,10 +48,10 @@ export class DistributionController {
   setLinks(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetLinksDto, @Tenant() user: TenantPrincipal) { return this.links.setLinks(user, id, dto); }
 
   @Get('distribution/links/suggest') @RequirePermission('leads.manage')
-  suggest(@Query('teamId') teamId: string, @Tenant() user: TenantPrincipal) { return this.links.suggest(user, teamId ? Number(teamId) : null); }
+  suggest(@Tenant() user: TenantPrincipal) { return this.links.suggest(user); }
 
   @Post('distribution/links/apply') @HttpCode(200) @RequirePermission('leads.manage')
-  apply(@Body() dto: ApplyLinksDto, @Tenant() user: TenantPrincipal) { return this.links.apply(user, dto?.teamId ?? null); }
+  apply(@Tenant() user: TenantPrincipal) { return this.links.apply(user); }
 
   /** The end-of-day sweep on demand, for the caller's company (what the scheduler runs at midnight). */
   @Post('distribution/pool-return/run') @HttpCode(200) @RequirePermission('settings.manage')

@@ -27,7 +27,6 @@ export interface BookingRow {
   service_name: string | null;
   doctor_id: number;
   doctor_name: string;
-  team_id: number | null;
   booked_by_id: string | null;
   booked_by_name: string | null;
   reminder_owner_id: string | null;

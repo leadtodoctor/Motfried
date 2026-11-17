@@ -90,12 +90,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       role = membership?.role;
     }
 
-    const permissions = role ? await this.rbac.permissionsFor(user.company_id, role) : [];
-    const teamId = role ? (membership?.team_id ?? null) : null;
-    // A manager is confined to a team only when they belong to one. A manager with no team (a company that does not use teams,
-    // or one nobody put in a team yet) works the whole company instead of seeing nothing at all.
-    if (teamId === null && permissions.includes('dashboard.view') && !permissions.includes('scope.all_teams')) permissions.push('scope.all_teams');
-
     return {
       id: user.id,
       email: user.email,
@@ -104,9 +98,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       company_id: role ? user.company_id : null,
       role: role ?? null,
       // Resolved from the database like the role itself: never taken from the token or the client.
-      permissions,
+      permissions: role ? await this.rbac.permissionsFor(user.company_id, role) : [],
       platform_role: user.platform_role === PLATFORM_ADMIN ? PLATFORM_ADMIN : null,
-      team_id: teamId,
+      team_id: null,
       must_change_password: !!user.must_change_password,
     };
   }

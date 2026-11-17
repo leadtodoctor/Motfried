@@ -4,7 +4,7 @@ import { attendanceLabel, attendedValue, bookingQuery, daysSinceVisit, EMPTY_BOO
 const row = (over: Partial<BookingRow> = {}): BookingRow => ({
   id: 1, status: 'scheduled', scheduled_for: '2026-11-05 16:30', contacted_at: null, booked_at: null, reminder_call_at: null, reminder_outcome: null,
   reminder_message_at: null, no_answer_count: 0, reminder_due_at: '2026-11-04 16:30', reminder_late: false, notes: null, case_name: null, lead_id: 1,
-  lead_name: 'x', lead_phone: '0100', lead_notes: null, alt_name: null, alt_phone: null, service_name: null, doctor_id: 1, doctor_name: 'd', team_id: null,
+  lead_name: 'x', lead_phone: '0100', lead_notes: null, alt_name: null, alt_phone: null, service_name: null, doctor_id: 1, doctor_name: 'd',
   booked_by_id: null, booked_by_name: null, reminder_owner_id: null, reminder_owner_name: null, ...over,
 });
 

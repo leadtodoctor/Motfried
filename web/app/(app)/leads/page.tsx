@@ -29,7 +29,7 @@ export default async function LeadsPage() {
   // who can be given a lead: active members other than the owner, by name
   const reps: Rep[] = (members?.ok ? members.data : [])
     .filter((m) => m.user && m.status === 'active' && m.role !== 'owner' && (m.user.status === 'active' || m.user.status === 'pending'))
-    .map((m) => ({ user_id: m.user_id, name: m.user!.name, team_id: m.team_id }))
+    .map((m) => ({ user_id: m.user_id, name: m.user!.name }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 
   return (

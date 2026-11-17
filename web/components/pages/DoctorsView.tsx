@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Fragment, useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
 import { g, lil, withAl, withoutAl, type Terms } from '../../lib/terms';
-import type { Campaign, Doctor, Team } from '../../lib/types';
+import type { Campaign, Doctor } from '../../lib/types';
 import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 
@@ -18,17 +18,12 @@ const STOPPED_BADGE = { background: 'var(--surface-3)', color: 'var(--text-secon
 export function DoctorsView({
   terms: t,
   initial,
-  teams,
   canManage,
-  canMoveTeams,
 }: {
   /** The company's words: its "doctor" level may be a branch, a project… */
   terms: Terms;
   initial: Doctor[];
-  teams: Team[];
   canManage: boolean;
-  /** Choosing a team needs scope.all_teams; a team lead's clinics always stay in their own team. */
-  canMoveTeams: boolean;
 }) {
   const [doctors, setDoctors] = useState(initial);
   const [openCampaigns, setOpenCampaigns] = useState<number | null>(null);
@@ -38,7 +33,6 @@ export function DoctorsView({
 
   // endings that agree with the company's word for the level (دكتور متوقف، عيادة متوقفة)
   const gu = (m: string, f: string) => g(t.unit, m, f);
-  const teamOptions = teams.map((t) => ({ value: String(t.id), label: t.code }));
   const reload = async () => setDoctors(await apiRequest<Doctor[]>('/doctors'));
 
   async function attempt(run: () => Promise<void>) {
@@ -53,33 +47,12 @@ export function DoctorsView({
     await openDialog({
       title: `${t.unit} ${gu('جديد', 'جديدة')}`,
       confirmLabel: 'إضافة',
-      fields: [
-        { name: 'name', label: `اسم ${withAl(t.unit)}`, required: true },
-        ...(canMoveTeams && teamOptions.length ? [{ name: 'team', label: 'المجموعة', type: 'select' as const, options: teamOptions }] : []),
-      ],
+      fields: [{ name: 'name', label: `اسم ${withAl(t.unit)}`, required: true }],
       submit: async (v) => {
-        await apiRequest('/doctors', { method: 'POST', body: { name: v.name, ...(v.team && { team_id: Number(v.team) }) } });
+        await apiRequest('/doctors', { method: 'POST', body: { name: v.name } });
         toast(`${gu('أُضيف', 'أُضيفت')} ${v.name}`, 'good');
         await reload();
       },
-    });
-  }
-
-  async function editTeam(d: Doctor) {
-    const teamId = await promptDialog('تغيير المجموعة', {
-      sub: `${d.name}\nالعملاء المحتملين تصل ل${withoutAl(t.reps)} المجموعة فقط.`,
-      label: 'المجموعة',
-      options: teamOptions,
-      value: d.team_id != null ? String(d.team_id) : '',
-      confirmLabel: 'انقل',
-    });
-    if (teamId === null) return;
-    if (String(d.team_id ?? '') === teamId) return toast(`${withAl(t.unit)} في هذه المجموعة أصلاً`);
-    const code = teams.find((t) => String(t.id) === teamId)?.code ?? teamId;
-    await attempt(async () => {
-      await apiRequest(`/doctors/${d.id}`, { method: 'PATCH', body: { team_id: Number(teamId) } });
-      toast(`${d.name} ${gu('أصبح', 'أصبحت')} في مجموعة ${code}`, 'good');
-      await reload();
     });
   }
 
@@ -157,7 +130,6 @@ export function DoctorsView({
               <thead>
                 <tr>
                   <th style={{ minWidth: 160 }}>{withAl(t.unit)}</th>
-                  <th>المجموعة</th>
                   <th>العمل</th>
                   <th style={{ minWidth: 260 }}>الإجراءات</th>
                 </tr>
@@ -180,14 +152,6 @@ export function DoctorsView({
                             </>
                           )}
                           <div className="sub">{d.city || '—'}</div>
-                        </td>
-                        <td>
-                          <span>{d.team?.code ?? '—'}</span>{' '}
-                          {canMoveTeams && !off && teamOptions.length > 0 && (
-                            <button type="button" title="تغيير المجموعة" aria-label="تغيير المجموعة" onClick={() => editTeam(d)}>
-                              ✎
-                            </button>
-                          )}
                         </td>
                         <td>
                           {d.campaigns_count ?? 0} {t.campaign}

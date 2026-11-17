@@ -4,7 +4,7 @@ import { CLINIC_TERMS } from '../lib/terms';
 
 const item = (over: Partial<FollowupItem> = {}): FollowupItem => ({
   id: 1, lead_id: 1, lead_name: 'هبة محمد', lead_phone: '01001234567', alt_name: null, alt_phone: null, notes: 'تريد الصبح', status: 'no_answer',
-  doctor_name: 'د. سارة', service_name: 'تقويم', team_id: 1, rep_id: 'u', rep_name: 'Rep One', at: '2026-11-03 10:00', ...over,
+  doctor_name: 'د. سارة', service_name: 'تقويم', rep_id: 'u', rep_name: 'Rep One', at: '2026-11-03 10:00', ...over,
 });
 
 describe('follow-ups board', () => {

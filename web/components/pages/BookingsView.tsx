@@ -374,7 +374,7 @@ export function BookingsView({
                 const overdue = filters.needs_attendance && resultOverdue(b, today);
                 const recorded = b.status === 'examined' || b.status === 'no_show';
                 const current: AttendanceChoice = recorded ? (b.status as AttendanceChoice) : '';
-                const ownerChoices = reps.filter((r) => b.team_id == null || r.team_id == null || r.team_id === b.team_id);
+                const ownerChoices = reps;
                 const ownerLocked = !canManage || !reminderOwed(b) || !!b.reminder_call_at;
                 return (
                   <tr key={b.id} className={[selected.has(b.id) && 'selected', overdue && 'warn-row'].filter(Boolean).join(' ') || undefined}>

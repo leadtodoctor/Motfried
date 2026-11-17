@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
 import { withoutAl, type Terms } from '../../lib/terms';
-import type { Membership, Team } from '../../lib/types';
+import type { Membership } from '../../lib/types';
 import { useDialogs, type DialogValues } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 
@@ -35,7 +35,6 @@ const byName = (a: Membership, b: Membership) => (a.user?.name ?? '').localeComp
 export function AccountsView({
   terms,
   initial,
-  teams,
   currentUserId,
   canAddSales,
   canAdmin,
@@ -44,7 +43,6 @@ export function AccountsView({
 }: {
   terms: Terms;
   initial: Membership[];
-  teams: Team[];
   currentUserId: string;
   canAddSales: boolean;
   /** accounts.admin: the original's super-admin section (every account, other roles, deactivation). */
@@ -59,7 +57,6 @@ export function AccountsView({
   const { toast, toasts } = useToasts();
   const { openDialog, confirmDialog, dialog } = useDialogs();
 
-  const teamCode = (id: number | null) => (id == null ? '—' : teams.find((t) => t.id === id)?.code ?? '—');
   const reload = async () => setMembers(await apiRequest<Membership[]>('/company-memberships'));
 
   const withUser = members.filter((m) => m.user).sort(byName);
@@ -197,13 +194,12 @@ export function AccountsView({
               <tr>
                 <th>الاسم</th>
                 <th>الهاتف</th>
-                <th>المجموعة</th>
               </tr>
             </thead>
             <tbody id="accounts-tbody">
               {reps.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="empty-row">
+                  <td colSpan={2} className="empty-row">
                     لا يوجد حسابات {withoutAl(terms.reps)} بعد
                   </td>
                 </tr>
@@ -212,7 +208,6 @@ export function AccountsView({
                   <tr key={m.id}>
                     <td>{m.user!.name}</td>
                     <td>{m.user!.phone ? <span dir="ltr">{m.user!.phone}</span> : '—'}</td>
-                    <td>{teamCode(m.team_id)}</td>
                   </tr>
                 ))
               )}
@@ -239,8 +234,7 @@ export function AccountsView({
                   <th>الاسم</th>
                   <th>الهاتف</th>
                   <th>الصلاحية</th>
-                  <th>المجموعة</th>
-                  <th></th>
+                    <th></th>
                 </tr>
               </thead>
               <tbody id="staff-tbody">
@@ -269,7 +263,6 @@ export function AccountsView({
                       </td>
                       <td>{m.user!.phone ? <span dir="ltr">{m.user!.phone}</span> : '—'}</td>
                       <td>{roleLabel(m.role)}</td>
-                      <td>{teamCode(m.team_id)}</td>
                       <td>
                         {canWrite &&
                           (!active ? (

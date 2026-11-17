@@ -3,38 +3,16 @@ import { Tenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { tenantScope, TenantPrincipal } from '../../common/tenant/tenant-scope';
-import { CampaignNameDto, CreateDoctorDto, CreateTeamDto, UpdateDoctorDto, UpdateTeamDto } from './dto/clinics.dto';
+import { CampaignNameDto, CreateDoctorDto, UpdateDoctorDto } from './dto/clinics.dto';
 import { DoctorsService } from './doctors.service';
-import { TeamsService } from './teams.service';
 
-/** Teams, doctors (clinics) and their campaigns. Company members only; reads need the dashboard, writes their own permission. */
+/** Doctors (clinics) and their campaigns. Company members only; reads need the dashboard, writes their own permission. */
 @Controller()
 @TenantApi()
 export class ClinicsController {
   constructor(
-    private readonly teams: TeamsService,
     private readonly doctors: DoctorsService,
   ) {}
-
-  // ---- teams -----------------------------------------------------------------------------------------------------
-
-  @Get('teams')
-  @RequirePermission('dashboard.view')
-  listTeams(@Tenant() user: TenantPrincipal) {
-    return this.teams.list(tenantScope(user) as string);
-  }
-
-  @Post('teams')
-  @RequirePermission('settings.manage')
-  createTeam(@Body() dto: CreateTeamDto, @Tenant() user: TenantPrincipal) {
-    return this.teams.create(tenantScope(user) as string, dto);
-  }
-
-  @Patch('teams/:id')
-  @RequirePermission('settings.manage')
-  updateTeam(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateTeamDto, @Tenant() user: TenantPrincipal) {
-    return this.teams.update(tenantScope(user) as string, id, dto);
-  }
 
   // ---- doctors ---------------------------------------------------------------------------------------------------
 

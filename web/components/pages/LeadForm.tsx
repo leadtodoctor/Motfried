@@ -10,7 +10,6 @@ import { ModalShell } from '../ui/ModalShell';
 export interface Rep {
   user_id: string;
   name: string;
-  team_id: number | null;
 }
 
 /**
@@ -75,8 +74,7 @@ export function LeadForm({
     };
   }, [doctorId]);
 
-  const unitTeam = doctors.find((d) => d.id === doctorId)?.team_id ?? null;
-  const repOptions = reps.filter((r) => unitTeam === null || r.team_id === null || r.team_id === unitTeam);
+  const repOptions = reps;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -177,7 +175,7 @@ export function LeadForm({
           <div className="field">
             <label htmlFor="lead-owner">{t.rep}</label>
             <select id="lead-owner" value={form.owner_user_id} onChange={(e) => set('owner_user_id', e.target.value)}>
-              <option value="">في المخزون (يسحبه أي عضو في الفريق)</option>
+              <option value="">في المخزون (يسحبه أي عضو في الشركة)</option>
               {repOptions.map((r) => (
                 <option key={r.user_id} value={r.user_id}>
                   {r.name}

@@ -3,7 +3,7 @@ import { AccountsView } from '../../../components/pages/AccountsView';
 import { EmptyState, NO_ACCESS } from '../../../components/ui/EmptyState';
 import type { RoleView } from '../../../lib/roles';
 import { abilities, serverGet } from '../../../lib/server-api';
-import type { Membership, Team } from '../../../lib/types';
+import type { Membership } from '../../../lib/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,9 +15,8 @@ export default async function AccountsPage() {
   if (!can) return null;
   if (!can.has('accounts.manage')) return <EmptyState title={TITLE} message={NO_ACCESS} />;
 
-  const [members, teams, roles] = await Promise.all([
+  const [members, roles] = await Promise.all([
     serverGet<Membership[]>('/company-memberships'),
-    serverGet<Team[]>('/teams'),
     can.has('roles.view') ? serverGet<RoleView[]>('/roles') : Promise.resolve(null),
   ]);
   if (!members.ok) return <EmptyState title={TITLE} message={members.message} />;
@@ -26,7 +25,6 @@ export default async function AccountsPage() {
     <AccountsView
       terms={can.terms}
       initial={members.data}
-      teams={teams.ok ? teams.data : []}
       currentUserId={can.me.id}
       canAddSales={can.canWrite}
       canAdmin={can.has('accounts.admin')}

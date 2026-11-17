@@ -3,23 +3,6 @@ import { IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
-export class CreateTeamDto {
-  @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(100)
-  name: string;
-
-  /** A / B / C in the original. */
-  @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(20)
-  code: string;
-}
-
-export class UpdateTeamDto {
-  @IsOptional() @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(100)
-  name?: string;
-
-  @IsOptional() @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(20)
-  code?: string;
-}
-
 /** The original's clinic fields. `null` clears an optional one. */
 export class CreateDoctorDto {
   @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(255)

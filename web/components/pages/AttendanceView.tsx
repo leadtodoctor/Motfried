@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { cairoToday } from '../../lib/bookings';
 import { apiRequest } from '../../lib/http';
-import type { Team } from '../../lib/types';
 
 interface Rec { kind: string; fromTime: string | null; toTime: string | null; approved: boolean; note: string | null }
 interface Rep {
@@ -85,7 +84,6 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
   const [date, setDate] = useState(cairoToday());
   const [data, setData] = useState<Day | null>(null);
   const [month, setMonth] = useState<MonthRep[] | null>(null);
-  const [teams, setTeams] = useState<Map<number, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Rep | null>(null);
   const [picking, setPicking] = useState(false);
@@ -96,8 +94,6 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
     apiRequest<{ reps: MonthRep[] }>(`/performance/attendance/summary?month=${date.slice(0, 7)}`).then((r) => setMonth(r.reps)).catch(() => setMonth(null));
   }, [date]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { apiRequest<Team[]>('/teams').then((t) => setTeams(new Map(t.map((x) => [x.id, x.name])))).catch(() => {}); }, []);
-  const team = (id: number | null) => (id == null ? '—' : teams.get(id) ?? '—');
 
   async function remove(rep: Rep) {
     if (!window.confirm(`تمسح تسجيل ${rep.name} ليوم ${date}؟`)) return;
@@ -130,7 +126,7 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
         {error && <p className="ops-msg bad" role="alert">{error}</p>}
         <div className="table-wrap">
           <table className="ops-table">
-            <thead><tr><th>السيلز</th><th>المجموعة</th><th>الحالة</th><th>أول نشاط</th><th>آخر نشاط</th><th>حركات على السيستم</th><th>وقت الشغل في التطبيق</th><th>مفيش شغل</th><th>المسجّل</th><th /></tr></thead>
+            <thead><tr><th>السيلز</th><th>الحالة</th><th>أول نشاط</th><th>آخر نشاط</th><th>حركات على السيستم</th><th>وقت الشغل في التطبيق</th><th>مفيش شغل</th><th>المسجّل</th><th /></tr></thead>
             <tbody>
               {data?.reps.map((r) => {
                 const presses = r.noWorkPresses ?? [];
@@ -138,7 +134,6 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
                 return (
                   <tr key={r.id} className={contradiction ? 'warn-row' : undefined}>
                     <td>{r.name}</td>
-                    <td>{team(r.teamId)}</td>
                     <td><Status rep={r} day={data} /></td>
                     <td className="nowrap">{clock(r.firstAt)}</td>
                     <td className="nowrap">{clock(r.lastAt)}</td>
@@ -166,11 +161,11 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
           <h3>ملخص الشهر ({date.slice(0, 7)})</h3>
           <div className="table-wrap">
             <table className="ops-table">
-              <thead><tr><th>السيلز</th><th>المجموعة</th><th>أيام اشتغل</th><th>غياب</th><th>إجازة</th><th>أذونات</th><th>إجازة أسبوعية</th><th>أيام مفيش شغل</th><th>ممتاز</th><th>شد شوية</th></tr></thead>
+              <thead><tr><th>السيلز</th><th>أيام اشتغل</th><th>غياب</th><th>إجازة</th><th>أذونات</th><th>إجازة أسبوعية</th><th>أيام مفيش شغل</th><th>ممتاز</th><th>شد شوية</th></tr></thead>
               <tbody>
                 {month.map((r) => (
                   <tr key={r.id}>
-                    <td>{r.name}</td><td>{team(r.teamId)}</td><td><b>{r.workedDays}</b></td>
+                    <td>{r.name}</td><td><b>{r.workedDays}</b></td>
                     <td>{r.absent ? <span className="pill bad">{r.absent}</span> : 0}</td><td>{r.leave}</td><td>{r.permission}</td><td>{r.weeklyOff}</td><td>{r.noWorkDays}</td>
                     <td>{r.goodBadges ? <span className="pill good">{r.goodBadges}</span> : 0}</td><td>{r.badBadges ? <span className="pill bad">{r.badBadges}</span> : 0}</td>
                   </tr>

@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import { addDays, cairoDay, cairoDayRange } from '../../common/clock/cairo-clock';
@@ -26,14 +26,6 @@ export class LinksService {
     return { companyId: tenantScope(user) as string, all: hasPermission(user, 'scope.all_teams'), teamId: user.team_id ?? null };
   }
 
-  /** The team a request is about: a team lead's own, otherwise the one named. */
-  private teamOf(user: TenantPrincipal, requested?: number | null) {
-    const s = this.scope(user);
-    const teamId = s.all ? requested ?? null : s.teamId;
-    if (teamId === null) throw new BadRequestException('لازم تحدد الفريق');
-    return { companyId: s.companyId, teamId: Number(teamId) };
-  }
-
   private async reps(em: EntityManager, companyId: string, teamId: number | null): Promise<RepRow[]> {
     const rows = await em.query(
       `SELECT u.id, u.name, u.phone, cm.team_id AS teamId,
@@ -52,8 +44,7 @@ export class LinksService {
   /** The "who works which clinic" table, with the last week's calls and bookings and who is away today. */
   async assignments(user: TenantPrincipal) {
     const s = this.scope(user);
-    if (!s.all && s.teamId === null) return { day: cairoDay(), windowDays: PERFORMANCE_WINDOW_DAYS, reps: [] };
-    const reps = await this.reps(this.ds.manager, s.companyId, s.all ? null : s.teamId);
+    const reps = await this.reps(this.ds.manager, s.companyId, null);
     const today = cairoDay();
     const from = addDays(today, -(PERFORMANCE_WINDOW_DAYS - 1));
     const win = { start: cairoDayRange(from).start, end: cairoDayRange(today).end };
@@ -92,18 +83,15 @@ export class LinksService {
     const s = this.scope(user);
     const [rep] = await this.reps(this.ds.manager, s.companyId, null).then((all) => all.filter((r) => r.id === repId));
     if (!rep) throw new NotFoundException('الموظف ده مش موجود');
-    if (!s.all && (s.teamId === null || rep.teamId !== s.teamId)) throw new ForbiddenException('الموظف ده مش في فريقك');
     const chosen: Record<Rank, number | null> = { primary: dto.primaryDoctorId ?? null, secondary: dto.secondaryDoctorId ?? null, tertiary: dto.tertiaryDoctorId ?? null };
     const ids = RANKS.map((r) => chosen[r]).filter((x): x is number => x !== null);
     if (new Set(ids).size !== ids.length) throw new BadRequestException('مينفعش نفس الدكتور يتحط في أكتر من خانة');
     for (const rank of RANKS) {
       const id = chosen[rank];
       if (id === null) continue;
-      const [doc] = await this.ds.query('SELECT id, team_id AS teamId, active FROM doctors WHERE company_id = ? AND id = ?', [s.companyId, id]);
+      const [doc] = await this.ds.query('SELECT id, active FROM doctors WHERE company_id = ? AND id = ?', [s.companyId, id]);
       if (!doc) throw new NotFoundException(`الدكتور ${RANK_LABEL[rank]} مش موجود`);
       if (!doc.active) throw new BadRequestException(`الدكتور ${RANK_LABEL[rank]} متوقف - فعّله الأول من صفحة الدكاترة`);
-      // Teams are optional: a company that does not use them links anyone to anyone; only two different teams clash.
-      if (doc.teamId !== null && rep.teamId !== null && Number(doc.teamId) !== rep.teamId) throw new BadRequestException(`الدكتور ${RANK_LABEL[rank]} مش في نفس فريق الموظف`);
     }
     const before = [rep.primary, rep.secondary, rep.tertiary].filter((x): x is number => x !== null);
     await this.ds.transaction(async (em) => {
@@ -127,11 +115,11 @@ export class LinksService {
 
   // ───────────────────────────── the suggestion ─────────────────────────────
 
-  private async volumes(companyId: string, teamId: number, from: string, to: string) {
+  private async volumes(companyId: string, from: string, to: string) {
     const rows = await this.ds.query(
       `SELECT c.doctor_id AS doctorId, COUNT(*) AS c FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
-       WHERE l.company_id = ? AND d.team_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY c.doctor_id`,
-      [companyId, teamId, cairoDayRange(from).start, cairoDayRange(to).end],
+       WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY c.doctor_id`,
+      [companyId, cairoDayRange(from).start, cairoDayRange(to).end],
     );
     return new Map<number, number>(rows.map((r: any) => [Number(r.doctorId), Number(r.c)]));
   }
@@ -141,16 +129,14 @@ export class LinksService {
    * backup slots are proposed: the poorest-reach rep picks first, each takes the biggest clinic that still has room for one more
    * rep (volume / a rep's fair share), and a clinic that produces nothing is never attached for its own sake.
    */
-  async suggest(user: TenantPrincipal, requestedTeamId?: number | null) {
-    const { companyId, teamId } = this.teamOf(user, requestedTeamId);
-    const reps = await this.reps(this.ds.manager, companyId, teamId);
-    const doctors: { id: number; name: string }[] = (await this.ds.query('SELECT id, name FROM doctors WHERE company_id = ? AND team_id = ? AND active = 1 ORDER BY id', [companyId, teamId])).map((d: any) => ({ id: Number(d.id), name: d.name }));
-    const [team] = await this.ds.query('SELECT name FROM teams WHERE company_id = ? AND id = ?', [companyId, teamId]);
-    const head = { teamId, teamName: team?.name ?? null };
-    if (!reps.length || !doctors.length) return { ...head, changes: [], doctors: [] };
+  async suggest(user: TenantPrincipal) {
+    const { companyId } = this.scope(user);
+    const reps = await this.reps(this.ds.manager, companyId, null);
+    const doctors: { id: number; name: string }[] = (await this.ds.query('SELECT id, name FROM doctors WHERE company_id = ? AND active = 1 ORDER BY id', [companyId])).map((d: any) => ({ id: Number(d.id), name: d.name }));
+    if (!reps.length || !doctors.length) return { changes: [], doctors: [] };
 
     const today = cairoDay();
-    const volumes = await this.volumes(companyId, teamId, addDays(today, -(SUGGEST_WINDOW_DAYS - 1)), today);
+    const volumes = await this.volumes(companyId, addDays(today, -(SUGGEST_WINDOW_DAYS - 1)), today);
     const volumeOf = (id: number) => volumes.get(id) ?? 0;
     const proposed = new Map(reps.map((r) => [r.id, { secondary: null as number | null, tertiary: null as number | null }]));
     const slotsUsed = new Map(doctors.map((d) => [d.id, reps.filter((r) => r.primary === d.id).length]));
@@ -181,13 +167,13 @@ export class LinksService {
         reachEstimate: Math.round(reach(rep)), changed: p.secondary !== rep.secondary || p.tertiary !== rep.tertiary,
       };
     }).sort((a, b) => a.reachEstimate - b.reachEstimate);
-    return { ...head, changes, doctors: doctors.map((d) => ({ id: d.id, name: d.name, volume: volumeOf(d.id), reps: slotsUsed.get(d.id) ?? 0 })) };
+    return { changes, doctors: doctors.map((d) => ({ id: d.id, name: d.name, volume: volumeOf(d.id), reps: slotsUsed.get(d.id) ?? 0 })) };
   }
 
   /** Applies a suggestion, recomputed here (never trusting a plan posted back). Primary links are never touched. */
-  async apply(user: TenantPrincipal, requestedTeamId?: number | null) {
-    const { companyId } = this.teamOf(user, requestedTeamId);
-    const { changes } = await this.suggest(user, requestedTeamId);
+  async apply(user: TenantPrincipal) {
+    const { companyId } = this.scope(user);
+    const { changes } = await this.suggest(user);
     const applied = changes.filter((c) => c.changed);
     await this.ds.transaction(async (em) => {
       for (const c of applied) {

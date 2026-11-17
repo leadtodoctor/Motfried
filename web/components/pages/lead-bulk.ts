@@ -22,7 +22,7 @@ export async function runLeadBulk(kind: LeadBulkKind, ids: number[], { terms: t,
   let userId: string | null = null;
   if (kind === 'assign') {
     userId = await promptDialog(`نقل لـ${t.rep}`, {
-      sub: `${ids.length} متحدد. ${t.clients} بتروح لـ${withoutAl(t.reps)} من نفس الفريق فقط، والمتابعات بتروح معهم.`,
+      sub: `${ids.length} متحدد. ${t.clients} بتروح لـ${withoutAl(t.reps)} والمتابعات بتروح معهم.`,
       label: t.rep,
       options: reps.map((r) => ({ value: r.user_id, label: r.name })),
       confirmLabel: 'التالي',
@@ -37,7 +37,7 @@ export async function runLeadBulk(kind: LeadBulkKind, ids: number[], { terms: t,
     const why = [
       preview.skipped_booked ? `${preview.skipped_booked} عندهم ${t.booking} جاي` : '',
       preview.skipped_worked?.length ? `${preview.skipped_worked.length} لهم تاريخ (مكالمات أو ${withoutAl(t.bookings)})` : '',
-      rest > 0 ? `${rest} لن يتأثروا (متقفلين أصلًا، أو مع نفس ${withAl(t.rep)}، أو من فريق آخر)` : '',
+      rest > 0 ? `${rest} لن يتأثروا (متقفلين أصلًا، أو مع نفس ${withAl(t.rep)})` : '',
     ].filter(Boolean);
     if (!preview.affected) {
       toast(`لا يوجد ما يمكن تنفيذه: ${why.join('، ') || 'جميع المحدد نُفِّذ عليه ذلك سابقًا'}`, 'warning');

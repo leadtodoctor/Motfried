@@ -41,8 +41,8 @@ export class AccountExitService {
     const t = await this.member(companyId, userId);
     const candidates = await this.ds.query(
       `SELECT u.id, u.name FROM company_memberships cm JOIN users u ON u.id = cm.user_id
-       WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active' AND u.status IN ('active','pending') AND u.id <> ? AND cm.team_id <=> ? ORDER BY u.name`,
-      [companyId, userId, t.teamId]);
+       WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active' AND u.status IN ('active','pending') AND u.id <> ? ORDER BY u.name`,
+      [companyId, userId]);
     return { id: t.id, name: t.name, role: t.role, ...(await this.counts(this.ds, companyId, userId)), candidates };
   }
 
@@ -63,8 +63,6 @@ export class AccountExitService {
       const r = await this.member(companyId, String(body.transferToUserId)).catch(() => null);
       if (!r || r.role !== 'sales' || r.membershipStatus !== 'active' || !['active', 'pending'].includes(r.userStatus)) throw new BadRequestException('الموظف اللي هيستلم مش موجود');
       if (r.id === t.id) throw new BadRequestException('مينفعش ينقل لنفسه');
-      // leads never cross teams, so neither can a hand-over on the way out
-      if (r.teamId !== t.teamId) throw new BadRequestException('الموظف اللي هيستلم لازم يكون في نفس الفريق');
       receiver = { id: r.id, name: r.name };
     }
 

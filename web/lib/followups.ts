@@ -20,7 +20,6 @@ export interface FollowupItem {
   status: string;
   doctor_name: string;
   service_name: string | null;
-  team_id: number | null;
   rep_id: string;
   rep_name: string;
   at: string | null;

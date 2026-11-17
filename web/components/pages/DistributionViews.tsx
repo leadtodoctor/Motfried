@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cairoToday } from '../../lib/bookings';
 import { formatDate } from '../../lib/billing';
 import { apiRequest } from '../../lib/http';
-import type { Team } from '../../lib/types';
 
 interface WorkRep { id: string; name: string; active: boolean; primaryDoctorName: string | null; activeCount: number; todayCount: number; totalCount: number }
 interface PoolDoctor { id: number; name: string; unowned: number; oldestCreatedAt: string | null; linkedReps: { id: string; name: string; rank: string }[] }
@@ -16,7 +15,7 @@ interface LinkRep {
   recentCalls: number; recentBookings: number; leadsToday: number; away: boolean;
 }
 interface Assignments { day: string; windowDays: number; windowFrom?: string; reps: LinkRep[] }
-interface DoctorOpt { id: number; name: string; team_id: number | null; active: boolean }
+interface DoctorOpt { id: number; name: string; active: boolean }
 type Slot = 'primaryDoctorId' | 'secondaryDoctorId' | 'tertiaryDoctorId';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'حدث خطأ');
@@ -31,20 +30,12 @@ function useLoad<T>(path: string) {
   return { data, error, reload };
 }
 
-/** Team id → its name, for the "المجموعة" column. */
-function useTeams() {
-  const [teams, setTeams] = useState<Map<number, string>>(new Map());
-  useEffect(() => { apiRequest<Team[]>('/teams').then((t) => setTeams(new Map(t.map((x) => [x.id, x.name])))).catch(() => {}); }, []);
-  return (id: number | null) => (id == null ? '—' : teams.get(id) ?? '—');
-}
-
 const Warn = ({ n }: { n: number }) => (n > 0 ? <span className="pill warn">{n}</span> : <>0</>);
 
 /** الشغل المستني: what each rep still owes on a day, the app's own tabs counted per rep (GET /api/followups/counts). */
 function BacklogTable() {
   const [date, setDate] = useState(cairoToday());
   const { data, error } = useLoad<Counts>(`/followups/counts?date=${date}`);
-  const team = useTeams();
   const reps = useMemo(() => [...(data?.reps ?? [])].sort((a, b) => b.total - a.total), [data]);
   return (
     <section className="card ops-card">
@@ -56,12 +47,12 @@ function BacklogTable() {
       {error && <p className="hint" role="alert">{error}</p>}
       <div className="table-wrap">
         <table className="ops-table">
-          <thead><tr><th>السيلز</th><th>المجموعة</th><th>متابعة لاحقة</th><th>الحجوزات</th><th>محدش كلمها</th><th>عدّى ميعادها</th><th>تم الكشف</th><th>الإجمالي</th></tr></thead>
+          <thead><tr><th>السيلز</th><th>متابعة لاحقة</th><th>الحجوزات</th><th>محدش كلمها</th><th>عدّى ميعادها</th><th>تم الكشف</th><th>الإجمالي</th></tr></thead>
           <tbody>
             {data && reps.length === 0 && <tr><td colSpan={8} className="hint">مفيش سيلز.</td></tr>}
             {reps.map((r) => (
               <tr key={r.id}>
-                <td>{r.name}</td><td>{team(r.teamId)}</td><td>{r.scheduled}</td><td>{r.bookings}</td>
+                <td>{r.name}</td><td>{r.scheduled}</td><td>{r.bookings}</td>
                 <td>{r.untouched > 0 ? <span className="pill bad">{r.untouched}</span> : 0}</td>
                 <td><Warn n={r.attendance ?? 0} /></td><td>{r.examined ?? 0}</td><td><b>{r.total}</b></td>
               </tr>
@@ -129,11 +120,9 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
   const [doctors, setDoctors] = useState<DoctorOpt[]>([]);
   const [saving, setSaving] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
-  const team = useTeams();
   useEffect(() => { apiRequest<DoctorOpt[]>('/doctors?active=true').then(setDoctors).catch(() => setDoctors([])); }, []);
 
-  // A doctor of another team never fits; a company without teams links anyone to anyone (the API checks the same).
-  const optionsFor = (rep: LinkRep) => doctors.filter((d) => d.active && (d.team_id == null || rep.teamId == null || d.team_id === rep.teamId));
+  const optionsFor = (_rep: LinkRep) => doctors.filter((d) => d.active);
 
   async function setSlot(rep: LinkRep, slot: Slot, value: string) {
     const next = { primaryDoctorId: rep.primaryDoctorId, secondaryDoctorId: rep.secondaryDoctorId, tertiaryDoctorId: rep.tertiaryDoctorId, [slot]: value ? Number(value) : null };
@@ -145,17 +134,14 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
     } catch (e) { setMsg({ text: errText(e), bad: true }); } finally { setSaving(null); }
   }
 
-  /** The old "اقترح الربط من الأحجام": backups proposed from four weeks of volume, per team, primaries untouched. */
+  /** The old "اقترح الربط من الأحجام": backups proposed from four weeks of volume, primaries untouched. */
   async function suggest() {
-    const teams = [...new Set((data?.reps ?? []).map((r) => r.teamId).filter((t): t is number => t != null))];
-    if (!teams.length) { setMsg({ text: 'الاقتراح بيشتغل جوه كل مجموعة - حط الموظفين والدكاترة في مجموعات الأول', bad: true }); return; }
     setMsg(null);
     try {
-      let changed = 0;
-      for (const t of teams) changed += (await apiRequest<{ changes: { changed: boolean }[] }>(`/distribution/links/suggest?teamId=${t}`)).changes.filter((c) => c.changed).length;
+      const changed = (await apiRequest<{ changes: { changed: boolean }[] }>('/distribution/links/suggest')).changes.filter((c) => c.changed).length;
       if (!changed) { setMsg({ text: 'الربط الحالي هو نفس الاقتراح - مفيش تغيير' }); return; }
       if (!window.confirm(`الاقتراح هيغيّر الاحتياطي لـ ${changed} موظف (الأساسي مش هيتغير). تطبّقه؟`)) return;
-      for (const t of teams) await apiRequest('/distribution/links/apply', { method: 'POST', body: { teamId: t } });
+      await apiRequest('/distribution/links/apply', { method: 'POST', body: {} });
       setMsg({ text: `اتطبق الاقتراح على ${changed} موظف` });
       await reload(); onChanged();
     } catch (e) { setMsg({ text: errText(e), bad: true }); }
@@ -185,13 +171,13 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
       {msg && <p className={`ops-msg${msg.bad ? ' bad' : ''}`} role="status">{msg.text}</p>}
       <div className="table-wrap">
         <table className="ops-table links-table">
-          <thead><tr><th>الموظف</th><th>المجموعة</th><th>الدكتور الأساسي</th><th>الدكتور الاحتياطي ١</th><th>الدكتور الاحتياطي ٢</th><th>مكالمات آخر {data?.windowDays ?? 7} أيام</th><th>حجوزات آخر {data?.windowDays ?? 7} أيام</th><th>عملاء النهارده</th></tr></thead>
+          <thead><tr><th>الموظف</th><th>الدكتور الأساسي</th><th>الدكتور الاحتياطي ١</th><th>الدكتور الاحتياطي ٢</th><th>مكالمات آخر {data?.windowDays ?? 7} أيام</th><th>حجوزات آخر {data?.windowDays ?? 7} أيام</th><th>عملاء النهارده</th></tr></thead>
           <tbody>
-            {data && data.reps.length === 0 && <tr><td colSpan={8} className="hint">مفيش callcenter لسه - ضيفهم من صفحة الحسابات.</td></tr>}
+            {data && data.reps.length === 0 && <tr><td colSpan={7} className="hint">مفيش callcenter لسه - ضيفهم من صفحة الحسابات.</td></tr>}
             {data?.reps.map((r) => (
               <tr key={r.id}>
                 <td>{r.name}{r.away && <span className="pill warn" style={{ marginInlineStart: 6 }}>غايب</span>}</td>
-                <td>{team(r.teamId)}</td>
+                
                 <td>{select(r, 'primaryDoctorId', 'الدكتور الأساسي')}</td>
                 <td>{select(r, 'secondaryDoctorId', 'الاحتياطي ١')}</td>
                 <td>{select(r, 'tertiaryDoctorId', 'الاحتياطي ٢')}</td>

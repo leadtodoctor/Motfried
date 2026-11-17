@@ -64,7 +64,6 @@ export const SAAS_NAV: NavItem[] = [
   item('company-settings', 'إعدادات الشركة', null, { href: '/settings/company', permission: 'settings.manage' }),
   item('call-policy', 'سياسة المكالمات', null, { href: '/settings/call-policy', permission: 'settings.manage' }),
   item('roles', 'الأدوار والصلاحيات', null, { href: '/settings/roles', permission: 'roles.view' }),
-  item('teams', 'الفرق', null, { href: '/settings/teams', permission: 'settings.manage' }),
   item('billing', 'الاشتراك والدفع', null, { permission: 'billing.view' }),
   item('recordings', 'تسجيلات المكالمات', null, { permission: 'recordings.manage' }),
 ];
@@ -160,7 +159,7 @@ export const NAV_ICON: Record<string, string> = {
   'plan-start': 'healing', overdue: 'alarm', calls: 'call', reps: 'groups', distribution: 'hub', workload: 'balance',
   attendance: 'event_available', upload: 'database', doctors: 'stethoscope', 'doctor-report': 'summarize', 'clinic-pages': 'storefront', finance: 'payments',
   services: 'tune', templates: 'chat', accounts: 'manage_accounts', 'company-settings': 'settings', 'call-policy': 'phone_in_talk', roles: 'admin_panel_settings',
-  teams: 'diversity_3', billing: 'receipt_long', platform: 'dashboard', 'platform-companies': 'apartment',
+  billing: 'receipt_long', platform: 'dashboard', 'platform-companies': 'apartment',
   'platform-payments': 'fact_check', 'platform-plans': 'sell', 'platform-app-release': 'system_update',
 };
 

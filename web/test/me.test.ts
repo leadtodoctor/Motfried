@@ -3,7 +3,7 @@ import { accessFor, interpretMe, loginErrorMessage } from '../lib/me';
 
 const member = (over: Record<string, any> = {}) => ({
   id: 'u1', name: 'Owner', email: 'o@x.t', company_id: 'c1', role: 'owner', permissions: ['dashboard.view', 'leads.work'],
-  platform_role: null, team_id: null, must_change_password: false, view_as: false,
+  platform_role: null, must_change_password: false, view_as: false,
   entitlement: { state: 'active', allowed: { read: true, write: true, billing: true, work: true }, read_only: false },
   ...over,
 });

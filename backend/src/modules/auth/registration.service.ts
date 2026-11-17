@@ -6,7 +6,6 @@ import { assertAcceptablePassword } from '../../common/auth/password-policy';
 import { toCanonicalPhone } from '../../common/phone/phone';
 import { assertPhoneFree, rethrowPhoneConflict } from '../../common/phone/user-phone';
 import { Service } from '../../domain/core/service.entity';
-import { Team } from '../../domain/core/team.entity';
 import { CompanyMembership } from '../company-memberships/entities/company-membership.entity';
 import { Company, CompanyStatus } from '../companies/entities/company.entity';
 import { CLINIC_SERVICES } from '../companies/industry/clinic-services';
@@ -87,7 +86,6 @@ export class RegistrationService {
       // A clinic starts with the services usual for its type; the owner edits the list from the services page.
       const starter = specialty ? CLINIC_SERVICES[specialty] ?? [] : [];
       if (starter.length) await em.getRepository(Service).insert(starter.map((name) => ({ company_id: company.id, name })));
-      await em.getRepository(Team).save(em.getRepository(Team).create({ company_id: company.id, name: 'الفريق الأساسي', code: 'A' }));
 
       if (days > 0) {
         const price = await em

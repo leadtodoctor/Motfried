@@ -1,12 +1,5 @@
 /** The API's shapes for the pages built so far (saas-crm/backend: features/clinics, modules/services, company-memberships). */
 
-/** A team: the original's groups A / B / C, now a company's own list. `code` is what the original showed. */
-export interface Team {
-  id: number;
-  name: string;
-  code: string;
-}
-
 export interface Campaign {
   id: number;
   doctor_id: number;
@@ -18,8 +11,6 @@ export interface Campaign {
 export interface Doctor {
   id: number;
   name: string;
-  team_id: number | null;
-  team: Team | null;
   city: string | null;
   phone: string | null;
   whatsapp: string | null;
@@ -44,7 +35,6 @@ export interface Membership {
   id: string;
   user_id: string;
   role: string;
-  team_id: number | null;
   unrestricted: boolean;
   status: 'active' | 'inactive' | 'suspended';
   user: {

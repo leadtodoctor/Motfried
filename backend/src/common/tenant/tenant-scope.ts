@@ -34,7 +34,9 @@ export const isPlatformAdmin = (user: PrincipalLike): boolean => user?.platform_
 
 /** True only when `permission` is on the principal's list: a role name or a platform role grants nothing. */
 export const hasPermission = (user: PrincipalLike, permission: string): boolean =>
-  Array.isArray(user?.permissions) && user!.permissions.includes(permission);
+  // There are no teams any more: a company is one group, so every member's reach is the whole company (the company itself is
+  // still fixed by tenantScope). `scope.all_teams` is kept as a permission name only so existing role rows stay valid.
+  permission === 'scope.all_teams' || (Array.isArray(user?.permissions) && user!.permissions.includes(permission));
 
 /**
  * Company a request may touch, taken ONLY from the verified principal.

@@ -26,7 +26,6 @@ export interface Me {
   role: string | null;
   permissions: string[];
   platform_role: 'platform_admin' | null;
-  team_id: number | null;
   must_change_password: boolean;
   /** True while a platform admin is looking at this company through the company view: read-only. */
   view_as: boolean;
@@ -55,7 +54,6 @@ export function interpretMe(status: number, body: unknown): MeResult {
     role: body.role ?? null,
     permissions: Array.isArray(body.permissions) ? body.permissions.filter((p: unknown) => typeof p === 'string') : [],
     platform_role: body.platform_role === 'platform_admin' ? 'platform_admin' : null,
-    team_id: body.team_id ?? null,
     must_change_password: body.must_change_password === true,
     view_as: body.view_as === true,
     entitlement: isObject(body.entitlement) ? (body.entitlement as unknown as Entitlement) : null,

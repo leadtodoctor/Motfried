@@ -52,7 +52,6 @@ export function permissionLabel(key: string, t: Terms): string {
     'accounts.manage': `إنشاء وتعديل حسابات ${t.reps}`,
     'accounts.admin': 'إنشاء أدمن ورؤساء فرق، وإيقاف أي حساب',
     'accounts.unrestrict': 'تشغيل وقفل "بدون قيود" لأي حساب',
-    'scope.all_teams': 'العمل على كل الفرق غير فريقه فقط',
     'settings.manage': 'تغيير إعدادات الشركة والفرق',
     'templates.manage': 'تعديل نصوص الرسائل',
     'services.manage': `إدارة ${t.services}`,
@@ -76,7 +75,7 @@ export function roleHint(key: string, t: Terms): string | null {
   const hints: Record<string, string> = {
     owner: 'جميع الصلاحيات دائمًا ولا يمكن تغييرها.',
     admin: 'كل العمل اليومي على كل الفرق، دون الأدوار والاشتراك.',
-    team_lead: `لوحة المتابعة و${t.clients} لفريقه فقط.`,
+    team_lead: `لوحة المتابعة وإدارة ${t.clients}.`,
     sales: `يعمل من تطبيق الجوال على ${t.clients}.`,
   };
   return hints[key] ?? null;
