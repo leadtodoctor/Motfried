@@ -4,7 +4,9 @@ import { join, resolve } from 'node:path';
 import { readApkVersion } from './apk-version';
 
 /** The app's package name; a build of anything else is not published as the app. */
-export const APP_PACKAGE_NAME = 'com.leadtodoctor.sales';
+export const APP_PACKAGE_NAME = 'com.motfried.sales';
+/** The app's id today, plus the id the earlier Lead to Doctor build shipped under (phones that have it can still update). */
+export const ACCEPTED_PACKAGE_NAMES = [APP_PACKAGE_NAME, 'com.leadtodoctor.sales'];
 
 /** The address phones download from: API_BASE_URL (the API's own public address) when the deployment names one, else the address the request came in on. */
 export const baseUrlOf = (req: any): string =>
@@ -44,7 +46,7 @@ export class AppReleaseService {
     if (!file?.buffer?.length) throw new BadRequestException('لازم ترفع ملف الـAPK');
     const built = readApkVersion(file.buffer);
     if (!built) throw new BadRequestException('الملف ده مش APK صالح - مفيش فيه AndroidManifest برقم نسخة');
-    if (built.packageName && !built.packageName.startsWith(APP_PACKAGE_NAME)) {
+    if (built.packageName && !ACCEPTED_PACKAGE_NAMES.some((p) => built.packageName!.startsWith(p))) {
       throw new BadRequestException(`الملف ده تطبيق تاني (${built.packageName}) مش التطبيق ده`);
     }
     const versionCode = built.versionCode;
