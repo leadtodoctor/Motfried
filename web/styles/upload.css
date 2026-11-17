@@ -1,0 +1,50 @@
+
+/* ------------------------------------------------------------ Sheet upload (/upload): steps, pickers, column mapping */
+.up { display: grid; gap: 16px; max-inline-size: 980px; }
+.up-card { padding: 18px; display: grid; gap: 14px; min-inline-size: 0; }
+.up-card h3 { margin: 0; font-size: 15px; }
+.up-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.up-chip { font-size: 12px; color: var(--brand-ink); background: var(--brand-container); padding: 3px 10px; border-radius: 999px; }
+
+.up-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.up-steps li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted); padding: 6px 12px 6px 6px; border-radius: 999px; background: var(--surface-1); box-shadow: var(--shadow-sm); }
+.up-steps li.now { color: var(--brand); font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.up-steps li.done { color: var(--good); }
+.up-dot { inline-size: 24px; block-size: 24px; border-radius: 999px; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--surface-3); color: var(--text-secondary); }
+.up-steps li.now .up-dot { background: var(--accent); color: #fff; }
+.up-steps li.done .up-dot { background: var(--good-soft); color: var(--good); }
+.up-dot .material-symbols-outlined { font-size: 16px; }
+
+.up-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.up-field { display: grid; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); min-inline-size: 0; }
+.up-field select, .up-map select { inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; text-overflow: ellipsis; }
+
+.up-or { display: flex; align-items: center; gap: 12px; color: var(--text-muted); font-size: 12px; }
+.up-or::before, .up-or::after { content: ""; flex: 1; block-size: 1px; background: var(--border); }
+.up-link { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; padding-inline-start: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); }
+.up-link:focus-within { border-color: var(--accent); }
+.up-link .material-symbols-outlined { color: var(--text-muted); font-size: 20px; }
+.up-link input { flex: 1; min-inline-size: 0; border: none; background: transparent; box-shadow: none; outline: none; }
+
+.up-map { display: grid; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.up-map-row { display: grid; grid-template-columns: minmax(120px, 160px) minmax(0, 1.3fr) minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 14px; border-block-start: 1px solid var(--border); min-inline-size: 0; }
+.up-map-row:first-child { border-block-start: none; }
+.up-map-th { background: var(--surface-2); font-size: 12px; font-weight: 600; color: var(--text-muted); padding-block: 8px; }
+.up-map-row.set { background: color-mix(in srgb, var(--good-soft) 35%, transparent); }
+.up-map-name { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text-primary); }
+.up-map-name .material-symbols-outlined { font-size: 18px; color: var(--accent); }
+.up-req { color: var(--critical); font-weight: 700; }
+.up-map select.missing { box-shadow: inset 0 0 0 1.5px var(--warning); }
+.up-ex { display: flex; gap: 6px; flex-wrap: wrap; min-inline-size: 0; }
+.up-ex-val { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-secondary); background: var(--surface-2); border: 1px solid var(--border); padding: 2px 8px; border-radius: var(--radius-sm); }
+
+.up-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.up-msg { margin: 0; padding: 9px 12px; border-radius: var(--radius-sm); font-size: 13px; background: var(--good-soft); color: var(--good); }
+.up-msg.bad { background: var(--critical-soft); color: var(--critical); }
+.up-msg.warn { background: var(--warning-soft); color: var(--warning); }
+
+@media (max-width: 720px) {
+  .up-map-th { display: none; }
+  .up-map-row { grid-template-columns: 1fr; gap: 6px; }
+  .up-ex:has(> .hint) { display: none; }
+}
