@@ -6,7 +6,7 @@ import { NoAccess } from '../../components/shell/NoAccess';
 import { getSession } from '../../lib/server-api';
 import { accessFor } from '../../lib/me';
 import { headers } from 'next/headers';
-import { NAV, SAAS_NAV, canOpen, groupedNav, localizeNav, navFor } from '../../lib/nav';
+import { NAV, SAAS_NAV, canOpen, groupedNav, localizeNav, navFor, withInline } from '../../lib/nav';
 import { billingOnly } from '../../lib/me';
 import { viewBase } from '../../lib/view';
 
@@ -57,7 +57,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (access !== 'dashboard') return <NoAccess kind={access} name={me.name} />;
 
   // A page the role has no permission for is not only hidden from the menu: opening its address shows no data either.
-  const full = localizeNav([...NAV, ...SAAS_NAV], me.company);
+  const full = localizeNav([...withInline(NAV), ...SAAS_NAV], me.company);
   const allowed = navFor(full, me.permissions);
   const open = canOpen(full, allowed, headers().get('x-pathname') ?? '/');
   const base = me.view_as && me.company_id ? viewBase(me.company_id) : undefined;

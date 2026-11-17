@@ -69,6 +69,16 @@ export const SAAS_NAV: NavItem[] = [
   item('recordings', 'تسجيلات المكالمات', null, { permission: 'recordings.manage' }),
 ];
 
+/** New pages that sit inside one of the original's groups, after the item they follow (the original NAV stays untouched). */
+export const SAAS_INLINE: { after: string; item: NavItem }[] = [
+  { after: 'doctor-report', item: item('clinic-pages', 'صفحات العيادات', null, { permission: 'dashboard.view' }) },
+];
+
+/** NAV with the inline SaaS pages placed where they belong. */
+export function withInline(nav: NavItem[]): NavItem[] {
+  return nav.flatMap((n) => [n, ...SAAS_INLINE.filter((x) => x.after === n.id).map((x) => x.item)]);
+}
+
 /** The platform administrator's own menu (/platform/*): they belong to no company, so none of NAV applies. */
 export const PLATFORM_NAV: NavItem[] = [
   item('platform', 'نظرة عامة', 'إدارة المنصة', { href: '/platform' }),
@@ -94,6 +104,7 @@ const TITLES: Partial<Record<string, (t: Terms) => string>> = {
 const FEATURE_OF: Partial<Record<string, FeatureKey>> = {
   'plan-start': 'plan_followup',
   'doctor-report': 'unit_report',
+  'clinic-pages': 'unit_portal',
 };
 
 /** The menu in a company's own words, without the optional pages it has switched off. */
@@ -147,7 +158,7 @@ export const currentItem = (items: NavItem[], pathname: string) =>
 export const NAV_ICON: Record<string, string> = {
   overview: 'query_stats', leads: 'group', worksheet: 'fact_check', bookings: 'event', reminders: 'notifications_active',
   'plan-start': 'healing', overdue: 'alarm', calls: 'call', reps: 'groups', distribution: 'hub', workload: 'balance',
-  attendance: 'event_available', upload: 'database', doctors: 'stethoscope', 'doctor-report': 'summarize', finance: 'payments',
+  attendance: 'event_available', upload: 'database', doctors: 'stethoscope', 'doctor-report': 'summarize', 'clinic-pages': 'storefront', finance: 'payments',
   services: 'tune', templates: 'chat', accounts: 'manage_accounts', 'company-settings': 'settings', 'call-policy': 'phone_in_talk', roles: 'admin_panel_settings',
   teams: 'diversity_3', billing: 'receipt_long', platform: 'dashboard', 'platform-companies': 'apartment',
   'platform-payments': 'fact_check', 'platform-plans': 'sell', 'platform-app-release': 'system_update',

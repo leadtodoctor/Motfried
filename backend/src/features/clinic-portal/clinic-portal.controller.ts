@@ -25,6 +25,10 @@ export class ClinicPortalAdminController {
 
   @Post('rotate') @HttpCode(200)
   rotate(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.rotate(u, id); }
+
+  /** صفحات العيادات: the clinic page as the clinic sees it, for the dashboard. Reading only, so a manager with the dashboard may look. */
+  @Get('bookings') @RequirePermission('dashboard.view')
+  preview(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.preview(u, id); }
 }
 
 /** The clinic's own page API (/clinic/:slug): a password, then a read-only list of its bookings. */

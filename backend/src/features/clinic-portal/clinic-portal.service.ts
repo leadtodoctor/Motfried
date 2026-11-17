@@ -1,11 +1,11 @@
-import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectDataSource } from '@nestjs/typeorm';
 import * as argon2 from 'argon2';
 import { randomBytes } from 'crypto';
 import { DataSource } from 'typeorm';
 import { cairoDay, cairoWallStamp } from '../../common/clock/cairo-clock';
-import { TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
+import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { effectiveProfile } from '../../modules/companies/industry/industries';
 
 const TOKEN_TTL = '30d';
@@ -160,7 +160,26 @@ export class ClinicPortalService {
 
   async bookings(slug: string, authorization: string | undefined) {
     const clinic = await this.session(slug, authorization);
-    const { companyId, doctorId } = clinic;
+    await this.ds.query('UPDATE clinic_portals SET last_seen_at = CURRENT_TIMESTAMP(3) WHERE company_id = ? AND doctor_id = ?', [clinic.companyId, clinic.doctorId]);
+    return this.board(clinic.companyId, clinic.doctorId, { name: clinic.name, city: clinic.city });
+  }
+
+  /**
+   * The dashboard's preview of a doctor's clinic page ("صفحات العيادات"): exactly what the clinic sees, without its password,
+   * and without counting as the clinic having looked. Works whether or not the clinic link was created yet.
+   */
+  async preview(user: TenantPrincipal, doctorId: number) {
+    const companyId = tenantScope(user) as string;
+    await this.assertFeature(companyId);
+    const [d] = await this.ds.query('SELECT id, name, city, team_id AS teamId FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId]);
+    if (!d) throw new NotFoundException('الدكتور ده مش موجود');
+    if (!hasPermission(user, 'scope.all_teams') && (d.teamId == null || Number(d.teamId) !== Number(user.team_id))) throw new ForbiddenException('الدكتور ده مش من فريقك');
+    const portal = await this.portalOf(companyId, doctorId);
+    return { ...(await this.board(companyId, doctorId, { name: d.name, city: d.city ?? null })), portal: portal ? this.view(portal) : null };
+  }
+
+  /** Every booking of one doctor with its state and its story, plus the examinations the accounts hold with no booking. */
+  private async board(companyId: string, doctorId: number, clinic: { name: string; city: string | null }) {
     const today = cairoDay();
     const rows: any[] = await this.ds.query(
       `SELECT b.id, b.status, b.scheduled_for AS scheduledFor, b.contacted_at AS contactedAt, b.created_at AS bookedAt,
@@ -200,7 +219,6 @@ export class ClinicPortalService {
        WHERE c.company_id = ? AND c.doctor_id = ? AND c.booking_id IS NULL AND c.arrived = 1`,
       [companyId, doctorId],
     );
-    await this.ds.query('UPDATE clinic_portals SET last_seen_at = CURRENT_TIMESTAMP(3) WHERE company_id = ? AND doctor_id = ?', [companyId, doctorId]);
     const own = rows.map((b) => {
       const scheduledFor = wall(b.scheduledFor)!;
       return {

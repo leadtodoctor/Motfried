@@ -5,6 +5,7 @@ import '../styles/components.css';
 import '../styles/shell.css';
 import '../styles/upload.css';
 import '../styles/ops.css';
+import '../styles/clinic.css';
 import '../styles/auth.css';
 import '../styles/motion.css';
 import '../styles/loader.css';
