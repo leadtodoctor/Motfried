@@ -102,7 +102,8 @@ export class LinksService {
       const [doc] = await this.ds.query('SELECT id, team_id AS teamId, active FROM doctors WHERE company_id = ? AND id = ?', [s.companyId, id]);
       if (!doc) throw new NotFoundException(`الدكتور ${RANK_LABEL[rank]} مش موجود`);
       if (!doc.active) throw new BadRequestException(`الدكتور ${RANK_LABEL[rank]} متوقف - فعّله الأول من صفحة الدكاترة`);
-      if (doc.teamId === null || Number(doc.teamId) !== rep.teamId) throw new BadRequestException(`الدكتور ${RANK_LABEL[rank]} مش في نفس فريق الموظف`);
+      // Teams are optional: a company that does not use them links anyone to anyone; only two different teams clash.
+      if (doc.teamId !== null && rep.teamId !== null && Number(doc.teamId) !== rep.teamId) throw new BadRequestException(`الدكتور ${RANK_LABEL[rank]} مش في نفس فريق الموظف`);
     }
     const before = [rep.primary, rep.secondary, rep.tertiary].filter((x): x is number => x !== null);
     await this.ds.transaction(async (em) => {

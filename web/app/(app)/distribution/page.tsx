@@ -8,5 +8,5 @@ export default async function Page() {
   const can = await abilities();
   if (!can) return null;
   if (!can.has('leads.manage')) return <EmptyState title="التوزيع والربط" message={NO_ACCESS} />;
-  return <PoolView />;
+  return <PoolView canEdit={can.canWrite} />;
 }

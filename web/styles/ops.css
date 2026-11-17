@@ -1,0 +1,22 @@
+/* Operations tables (distribution, workload, attendance): the old dashboard's dense, scannable grids. */
+.ops-card { padding: 16px; display: grid; gap: 10px; }
+.ops-card h3 { margin: 0; }
+.ops-card > .hint { margin: 0; line-height: 1.7; }
+.ops-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ops-table th, .ops-table td { white-space: nowrap; vertical-align: middle; }
+.ops-table tfoot th { font-weight: 700; border-top: 2px solid var(--border, var(--surface-3)); }
+.ops-table tr.warn-row td { background: color-mix(in srgb, var(--warning) 10%, transparent); }
+.links-table select { min-width: 170px; }
+.pill { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.6; }
+.pill.good { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); }
+.pill.warn { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); }
+.pill.bad { background: color-mix(in srgb, var(--critical) 14%, transparent); color: var(--critical); }
+.pill.muted { background: var(--surface-3); color: var(--text-muted); }
+.ops-msg { margin: 0; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--good) 12%, transparent); color: var(--good); }
+.ops-msg.bad { background: color-mix(in srgb, var(--critical) 12%, transparent); color: var(--critical); }
+.ops-dialog-back { position: fixed; inset: 0; background: rgb(0 0 0 / 0.4); display: grid; place-items: center; z-index: 60; padding: 16px; }
+.ops-dialog { width: min(420px, 100%); padding: 20px; display: grid; gap: 10px; }
+.ops-dialog h3 { margin: 0; }
+.ops-field { display: grid; gap: 4px; flex: 1; }
+.ops-field > span { font-size: 13px; color: var(--text-muted); }
+.ops-field input, .ops-field select { width: 100%; }

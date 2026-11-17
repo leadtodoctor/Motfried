@@ -246,9 +246,9 @@ describe('Clinics: teams, doctors, campaigns, services', () => {
       expect((await h.post('team_lead_A', '/doctors', { name: 'elsewhere', team_id: ids.teamA2 })).status).toBe(403);
       expect((await h.patch('team_lead_A', `/doctors/${ids.docA1}`, { team_id: ids.teamA2 })).status).toBe(403); // cannot move it out
     });
-    it('a manager with no team sees nothing; one with scope.all_teams (admin, owner) sees everything', async () => {
+    it('a manager with no team works the whole company; one with scope.all_teams (admin, owner) sees everything', async () => {
       await h.db.getRepository(CompanyMembership).update({ user_id: ids.team_lead_A }, { team_id: null } as any);
-      expect((await h.get('team_lead_A', '/doctors')).body).toEqual([]);
+      expect((await h.get('team_lead_A', '/doctors?active=true')).body.length).toBeGreaterThanOrEqual(3);
       await h.db.getRepository(CompanyMembership).update({ user_id: ids.team_lead_A }, { team_id: ids.teamA1 } as any);
       expect((await h.get('admin_A', '/doctors?active=true')).body.length).toBeGreaterThanOrEqual(3);
     });

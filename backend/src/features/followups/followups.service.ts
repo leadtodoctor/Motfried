@@ -215,8 +215,30 @@ export class FollowupsService {
       for (const it of items) { const r = rows.get(it.rep_id); if (r) r[key] += 1; }
     };
     await tally('scheduled', 'scheduled'); await tally('bookings', 'bookings'); await tally('untouched', 'untouched'); await tally('second_day', 'secondDay');
-    const out = [...rows.values()].map((r) => ({ ...r, total: r.scheduled + r.bookings + r.untouched + r.secondDay }));
-    const totals = out.reduce((a, r) => ({ scheduled: a.scheduled + r.scheduled, bookings: a.bookings + r.bookings, untouched: a.untouched + r.untouched, secondDay: a.secondDay + r.secondDay, total: a.total + r.total }), { scheduled: 0, bookings: 0, untouched: 0, secondDay: 0, total: 0 });
+    // Visits gone past (by the grace period) with no result yet, and visits on the day marked examined: the old dashboard's two
+    // other columns. The first is owed work and counts in the total; the second is the day's outcome and does not.
+    const extra = new Map<string, { attendance: number; examined: number }>();
+    const ids = [...rows.keys()];
+    if (ids.length) {
+      const q = ids.map(() => '?').join(',');
+      const cutoff = new Date(Math.min(Date.now() - VISIT_GRACE_MS, cairoDateTime(addDays(day, 1)).getTime()));
+      for (const r of await this.dataSource.query(
+        `SELECT reminder_owner_user_id AS uid, COUNT(*) AS n FROM bookings WHERE company_id = ? AND status = 'scheduled' AND scheduled_for < ? AND reminder_owner_user_id IN (${q}) GROUP BY reminder_owner_user_id`,
+        [s.companyId, cutoff, ...ids],
+      )) extra.set(r.uid, { attendance: Number(r.n), examined: 0 });
+      for (const r of await this.dataSource.query(
+        `SELECT reminder_owner_user_id AS uid, COUNT(*) AS n FROM bookings WHERE company_id = ? AND status = 'examined' AND scheduled_for >= ? AND scheduled_for < ? AND reminder_owner_user_id IN (${q}) GROUP BY reminder_owner_user_id`,
+        [s.companyId, cairoDateTime(day), cairoDateTime(addDays(day, 1)), ...ids],
+      )) extra.set(r.uid, { attendance: extra.get(r.uid)?.attendance ?? 0, examined: Number(r.n) });
+    }
+    const out = [...rows.values()].map((r) => {
+      const e = extra.get(r.id) ?? { attendance: 0, examined: 0 };
+      return { ...r, ...e, total: r.scheduled + r.bookings + r.untouched + r.secondDay + e.attendance };
+    });
+    const totals = out.reduce(
+      (a, r) => ({ scheduled: a.scheduled + r.scheduled, bookings: a.bookings + r.bookings, untouched: a.untouched + r.untouched, secondDay: a.secondDay + r.secondDay, attendance: a.attendance + r.attendance, examined: a.examined + r.examined, total: a.total + r.total }),
+      { scheduled: 0, bookings: 0, untouched: 0, secondDay: 0, attendance: 0, examined: 0, total: 0 },
+    );
     return { date: day, reps: out, totals };
   }
 
