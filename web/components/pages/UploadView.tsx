@@ -1,13 +1,16 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatDate } from '../../lib/billing';
 import { ApiError, apiRequest, errorMessage } from '../../lib/http';
+import { DEFAULT_SYNC, syncLabel, validSync } from '../../lib/sheet-sync';
 import type { Campaign, Doctor } from '../../lib/types';
 import { FileDrop } from '../ui/FileDrop';
+import { SyncInterval } from '../ui/SyncInterval';
 
 interface Raw { rawToken: string; headers: string[]; totalRows: number; sampleRows: Record<string, unknown>[] | unknown[][]; sheetWarning: string | null }
-interface Preview { batchToken: string; totalRows: number; validCount: number; duplicateCount: number; invalidCount: number; linkedRepCount: number; warning: string | null }
+interface Preview { batchToken: string; columnsUsed: Record<string, string>; totalRows: number; validCount: number; duplicateCount: number; invalidCount: number; linkedRepCount: number; noLinkedReps: boolean; warning: string | null }
 interface UploadRow { id: number; filename: string | null; totalRows: number; validCount: number; duplicateCount: number; invalidCount: number; createdAt: string; uploadedByName: string | null; remainingLeadCount: number; contactedCount: number }
 
 const FIELDS: { key: string; label: string; required: boolean; icon: string }[] = [
@@ -37,6 +40,10 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
   const [history, setHistory] = useState<UploadRow[]>([]);
   const [sheetUrl, setSheetUrl] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  /** The Google Sheet link the rows came from (null for a file): only a link can be kept in sync. */
+  const [sourceUrl, setSourceUrl] = useState<string | null>(null);
+  const [sync, setSync] = useState(true);
+  const [syncMinutes, setSyncMinutes] = useState(DEFAULT_SYNC);
   const [raw, setRaw] = useState<Raw | null>(null);
   const [map, setMap] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -67,6 +74,7 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
       if (!res.ok) throw new ApiError(res.status, errorMessage(res.status, json));
       const r = json as Raw;
       setRaw(r); setPreview(null);
+      setSourceUrl(picked ? null : sheetUrl.trim());
       const guess = (re: RegExp) => r.headers.find((h) => re.test(h)) ?? '';
       setMap({ phone: guess(/phone|mobile|موبايل|تليفون|هاتف|جوال|رقم/i), name: guess(/^name$|full.?name|الاسم|اسم/i) });
     } catch (e) { fail(e); setFile(null); } finally { setBusy(false); }
@@ -91,16 +99,41 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
 
   function cancel() {
     if (raw) apiRequest(`/campaigns/${campaignId}/upload/${raw.rawToken}`, { method: 'DELETE' }).catch(() => {});
-    setRaw(null); setPreview(null); setFile(null); setMsg(null);
+    setRaw(null); setPreview(null); setFile(null); setSourceUrl(null); setMsg(null);
+  }
+
+  /** Keeps the sheet in sync: a sheet already linked for this doctor only gets its schedule updated, so a second import never links it twice. */
+  async function enableSync(url: string, columns: Record<string, string>, minutes: number): Promise<string | null> {
+    try {
+      const linked = await apiRequest<{ id: number; sheetUrl: string }[]>(`/doctors/${doctorId}/sheets`);
+      const same = linked.find((x) => x.sheetUrl.trim() === url);
+      if (same) {
+        await apiRequest(`/sheets/${same.id}`, { method: 'PATCH', body: { enabled: true, intervalMinutes: minutes } });
+        return null;
+      }
+      const label = campaigns.find((c) => String(c.id) === campaignId)?.name ?? 'شيت';
+      await apiRequest(`/doctors/${doctorId}/sheets`, { method: 'POST', body: { sheetUrl: url, label, columns, campaignId: Number(campaignId), intervalMinutes: minutes } });
+      return null;
+    } catch (e) { return e instanceof Error ? e.message : 'حدث خطأ'; }
   }
 
   async function confirm() {
     if (!preview) return;
+    const url = sourceUrl;
+    const keepInSync = !!url && sync;
+    if (keepInSync && !validSync(syncMinutes)) { setMsg({ text: 'مدة المزامنة لازم تكون بين 10 دقايق و24 ساعة', bad: true }); return; }
     setBusy(true); setMsg(null);
     try {
-      const r = await apiRequest<{ validCount: number }>(`/campaigns/${campaignId}/upload/${preview.batchToken}/confirm`, { method: 'POST', body: {} });
-      setMsg({ text: `اتضاف ${r.validCount} عميل` });
-      setRaw(null); setPreview(null); setFile(null); await loadHistory();
+      // `force`: with no rep linked to the doctor yet the leads simply wait in the pool until one is linked from the distribution page
+      const added = preview.validCount > 0
+        ? (await apiRequest<{ validCount: number }>(`/campaigns/${campaignId}/upload/${preview.batchToken}/confirm`, { method: 'POST', body: { force: true } })).validCount
+        : 0;
+      const syncError = keepInSync ? await enableSync(url, preview.columnsUsed, syncMinutes) : null;
+      const parts = [added > 0 ? `اتضاف ${added} عميل` : 'مفيش عملاء جداد في الشيت'];
+      if (keepInSync && !syncError) parts.push(`والشيت هيتزامن تلقائي ${syncLabel(syncMinutes)}`);
+      if (syncError) parts.push(`لكن المزامنة التلقائية ما اتفعّلتش: ${syncError}`);
+      setMsg({ text: parts.join(' '), bad: !!syncError });
+      setRaw(null); setPreview(null); setFile(null); setSourceUrl(null); await loadHistory();
     } catch (e) { fail(e); } finally { setBusy(false); }
   }
 
@@ -207,9 +240,32 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
             <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">مكرر</div><div className="value">{preview.duplicateCount}</div></div>
             <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">رقم غير صحيح</div><div className="value">{preview.invalidCount}</div></div>
           </div>
-          {preview.warning && <p className="up-msg warn">{preview.warning}</p>}
+          {preview.noLinkedReps && (
+            <p className="up-msg info">
+              مفيش موظف مربوط بالدكتور ده لسه، فالعملاء هيتحفظوا في المخزن لحد ما تربط موظف من <Link href="/distribution">صفحة التوزيع</Link> ويسحب منهم. تقدر تكمّل عادي.
+            </p>
+          )}
+          {sourceUrl && (
+            <div className="up-sync">
+              <label className="up-sync-check">
+                <input type="checkbox" checked={sync} onChange={(e) => setSync(e.target.checked)} disabled={busy} />
+                <span>
+                  <b>زامن الشيت ده تلقائي</b>
+                  <span className="hint">النظام هيفحص الشيت بنفسه ويضيف العملاء الجداد بس، من غير تكرار ومن غير ما تحتاج تعيد الرفع.</span>
+                </span>
+              </label>
+              {sync && (
+                <label className="up-field">
+                  <span>يفحص الشيت</span>
+                  <SyncInterval value={syncMinutes} onChange={setSyncMinutes} disabled={busy} />
+                </label>
+              )}
+            </div>
+          )}
           <div className="up-actions">
-            <button type="button" className="primary" disabled={busy || preview.validCount === 0} onClick={confirm}>{busy ? 'جارٍ الإضافة…' : `أضف ${preview.validCount} عميل`}</button>
+            <button type="button" className="primary" disabled={busy || (preview.validCount === 0 && !(sourceUrl && sync))} onClick={confirm}>
+              {busy ? 'جارٍ الإضافة…' : preview.validCount === 0 ? 'فعّل المزامنة' : preview.noLinkedReps ? `احفظ ${preview.validCount} عميل في المخزن` : `أضف ${preview.validCount} عميل`}
+            </button>
             <button type="button" onClick={() => setPreview(null)} disabled={busy}>رجوع للأعمدة</button>
             <button type="button" onClick={cancel} disabled={busy}>إلغاء</button>
           </div>

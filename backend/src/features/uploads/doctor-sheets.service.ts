@@ -91,6 +91,14 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     return Number((found ?? (await repo.save(repo.create({ company_id: companyId, doctor_id: Number(doctor.id), name })))).id);
   }
 
+  /** The campaign a sheet feeds: the one named (it must be this doctor's), else the doctor's automatic-sheet campaign. */
+  private async campaignFor(companyId: string, doctor: Doctor, campaignId?: number) {
+    if (!campaignId) return this.autoCampaign(companyId, doctor);
+    const found = await this.ds.getRepository(Campaign).findOne({ where: { id: campaignId, company_id: companyId, doctor_id: Number(doctor.id) } });
+    if (!found) throw new BadRequestException('الحملة دي مش موجودة أو مش تابعة للدكتور ده');
+    return Number(found.id);
+  }
+
   async create(user: TenantPrincipal, doctorId: number, dto: CreateSheetDto) {
     const { companyId, doctor } = await this.doctorFor(user, doctorId);
     const bytes = await this.source.fetch(dto.sheetUrl);
@@ -100,7 +108,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     const repo = this.ds.getRepository(DoctorSheet);
     const saved = await repo.save(
       repo.create({
-        company_id: companyId, doctor_id: doctorId, campaign_id: await this.autoCampaign(companyId, doctor), label: dto.label, sheet_url: dto.sheetUrl.trim(),
+        company_id: companyId, doctor_id: doctorId, campaign_id: await this.campaignFor(companyId, doctor, dto.campaignId), label: dto.label, sheet_url: dto.sheetUrl.trim(),
         columns_json: JSON.stringify(map), service_id: dto.serviceId ?? null, interval_minutes: dto.intervalMinutes ?? 30, enabled: true, next_poll_at: new Date(),
       }),
     );
@@ -120,7 +128,11 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
       sheet.service_id = dto.serviceId;
     }
     if (dto.label !== undefined) sheet.label = dto.label;
-    if (dto.intervalMinutes !== undefined) sheet.interval_minutes = dto.intervalMinutes;
+    if (dto.intervalMinutes !== undefined && dto.intervalMinutes !== sheet.interval_minutes) {
+      // the new period counts from the last check, so shortening it takes effect at once instead of after the old wait
+      sheet.interval_minutes = dto.intervalMinutes;
+      sheet.next_poll_at = new Date((sheet.last_polled_at ?? new Date()).getTime() + dto.intervalMinutes * 60000);
+    }
     if (dto.enabled !== undefined) {
       sheet.enabled = dto.enabled;
       if (dto.enabled) sheet.next_poll_at = new Date();

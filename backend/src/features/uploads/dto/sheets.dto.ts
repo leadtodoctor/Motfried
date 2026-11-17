@@ -23,7 +23,9 @@ export class CreateSheetDto {
   @IsOptional() @IsInt() @Min(10) @Max(1440)
   intervalMinutes?: number;
 
-
+  /** The campaign the sheet's leads go into; when absent, the doctor's automatic-sheet campaign. */
+  @IsOptional() @IsInt()
+  campaignId?: number;
 }
 
 export class UpdateSheetDto {

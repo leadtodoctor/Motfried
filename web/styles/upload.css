@@ -48,3 +48,23 @@
   .up-map-row { grid-template-columns: 1fr; gap: 6px; }
   .up-ex:has(> .hint) { display: none; }
 }
+
+/* ------------------------------------------------------------ Sheet sync: interval picker and the "keep this sheet in sync" box */
+.sync-int { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-inline-size: 0; }
+.sync-custom { display: inline-flex; align-items: center; gap: 6px; }
+.sync-int select, .up-field .sync-int select { inline-size: auto; min-inline-size: 170px; max-inline-size: 100%; }
+.sync-custom input {
+  inline-size: 96px; font-family: inherit; font-size: 13px; min-height: 34px; padding: 6px 10px;
+  border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+}
+.sync-custom input[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--critical); }
+.up-msg.info { background: var(--brand-soft); color: var(--brand-ink); }
+.up-msg a { color: inherit; font-weight: 600; text-decoration: underline; }
+.up-sync { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.up-sync-check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.up-sync-check input { margin-block-start: 3px; flex: none; }
+.up-sync-check > span { display: grid; gap: 2px; }
+.sheet-row { display: grid; gap: 8px; padding-block-end: 10px; border-block-end: 1px solid var(--gridline); }
+.sheet-row-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sheet-row-meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); }
+.sheet-row-edit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

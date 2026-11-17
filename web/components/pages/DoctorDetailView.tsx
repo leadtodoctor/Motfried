@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { formatDate } from '../../lib/billing';
 import { apiRequest } from '../../lib/http';
+import { DEFAULT_SYNC, formatDateTime, syncLabel, validSync } from '../../lib/sheet-sync';
+import { SyncInterval } from '../ui/SyncInterval';
 
 interface Message { id: number; title: string; body: string }
-interface Sheet { id: number; label: string; sheetUrl: string; intervalMinutes: number; enabled: boolean; lastPolledAt: string | null; lastStatus: string | null; lastMessage: string | null; totalAdded: number; lastAdded: number }
+interface Sheet { id: number; label: string; sheetUrl: string; intervalMinutes: number; enabled: boolean; nextPollAt: string | null; lastPolledAt: string | null; lastStatus: string | null; lastMessage: string | null; totalAdded: number; lastAdded: number }
 interface Portal { slug: string; url: string; enabled: boolean; lastSeenAt: string | null }
 interface Step { key: string; label: string; required: boolean; done: boolean; detail: string; warn?: string | null }
 
@@ -13,6 +15,37 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : 'حدث خطأ
 
 function Msg({ m }: { m: { text: string; bad?: boolean } | null }) {
   return m ? <span className="hint" role="status" style={{ color: m.bad ? 'var(--critical)' : 'var(--good)' }}>{m.text}</span> : null;
+}
+
+/** One linked Google Sheet: when it is checked next, how often (editable), and the buttons to check now, pause or unlink. */
+function SheetRow({ s, run }: { s: Sheet; run: (fn: () => Promise<unknown>, ok: string) => Promise<void> }) {
+  const [minutes, setMinutes] = useState(s.intervalMinutes);
+  useEffect(() => setMinutes(s.intervalMinutes), [s.intervalMinutes]);
+  const changed = minutes !== s.intervalMinutes;
+  return (
+    <div className="sheet-row">
+      <div className="sheet-row-head">
+        <b>{s.label}</b>
+        <span className="badge" style={{ color: s.enabled ? 'var(--good)' : 'var(--text-muted)' }}>{s.enabled ? 'شغال' : 'موقوف'}</span>
+        <span style={{ marginInlineStart: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button type="button" onClick={() => run(() => apiRequest(`/sheets/${s.id}/poll`, { method: 'POST', body: {} }), 'فُحص')}>افحص الآن</button>
+          <button type="button" onClick={() => run(() => apiRequest(`/sheets/${s.id}`, { method: 'PATCH', body: { enabled: !s.enabled } }), s.enabled ? 'أُوقف' : 'فُعِّل')}>{s.enabled ? 'إيقاف' : 'تشغيل'}</button>
+          <button type="button" onClick={() => window.confirm('فصل الجدول؟') && run(() => apiRequest(`/sheets/${s.id}`, { method: 'DELETE' }), 'تم الفصل')}>فصل</button>
+        </span>
+      </div>
+      <div className="sheet-row-meta">
+        <span>دخل {s.totalAdded} عميل (آخر مرة {s.lastAdded})</span>
+        <span>آخر فحص {formatDateTime(s.lastPolledAt)}</span>
+        {s.enabled && <span>الفحص الجاي {formatDateTime(s.nextPollAt)}</span>}
+      </div>
+      {s.lastStatus === 'error' && <span style={{ color: 'var(--critical)', fontSize: 13 }}>{s.lastMessage}</span>}
+      <div className="sheet-row-edit">
+        <span className="hint">بيفحص الشيت</span>
+        <SyncInterval value={minutes} onChange={setMinutes} />
+        {changed && <button type="button" className="primary" disabled={!validSync(minutes)} onClick={() => run(() => apiRequest(`/sheets/${s.id}`, { method: 'PATCH', body: { intervalMinutes: minutes } }), `هيفحص الشيت ${syncLabel(minutes)}`)}>حفظ المدة</button>}
+      </div>
+    </div>
+  );
 }
 
 /** Everything about one doctor/clinic in one place: the setup checklist, ready messages, linked Google Sheets, and the clinic's own page. */
@@ -48,6 +81,7 @@ export function DoctorDetailView({ id, features }: { id: number; features: { uni
   const [url, setUrl] = useState('');
   const [label, setLabel] = useState('');
   const [detected, setDetected] = useState<{ headers: string[]; guess: Record<string, string> } | null>(null);
+  const [minutes, setMinutes] = useState(DEFAULT_SYNC);
   // ---- portal
   const [password, setPassword] = useState('');
 
@@ -81,18 +115,7 @@ export function DoctorDetailView({ id, features }: { id: number; features: { uni
 
       <section className="card" style={{ padding: 16, display: 'grid', gap: 10 }}>
         <h3 style={{ margin: 0 }}>شيتات Google</h3>
-        {sheets.map((s) => (
-          <div key={s.id} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', borderBottom: '1px solid var(--gridline)', paddingBottom: 8 }}>
-            <b>{s.label}</b>
-            <span className="hint">كل {s.intervalMinutes} دقيقة · دخل {s.totalAdded} · آخر فحص {formatDate(s.lastPolledAt)}</span>
-            {s.lastStatus === 'error' && <span style={{ color: 'var(--critical)' }}>{s.lastMessage}</span>}
-            <span style={{ marginInlineStart: 'auto', display: 'flex', gap: 6 }}>
-              <button type="button" onClick={() => run(() => apiRequest(`/sheets/${s.id}/poll`, { method: 'POST', body: {} }), 'فُحص')}>افحص الآن</button>
-              <button type="button" onClick={() => run(() => apiRequest(`/sheets/${s.id}`, { method: 'PATCH', body: { enabled: !s.enabled } }), s.enabled ? 'أُوقف' : 'فُعِّل')}>{s.enabled ? 'إيقاف' : 'تشغيل'}</button>
-              <button type="button" onClick={() => window.confirm('فصل الجدول؟') && run(() => apiRequest(`/sheets/${s.id}`, { method: 'DELETE' }), 'تم الفصل')}>فصل</button>
-            </span>
-          </div>
-        ))}
+        {sheets.map((s) => <SheetRow key={s.id} s={s} run={run} />)}
         {sheets.length === 0 && <p className="hint">لا يوجد شيت مربوط.</p>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <input style={{ flex: 1, minWidth: 220 }} dir="ltr" placeholder="رابط Google Sheet" value={url} onChange={(e) => { setUrl(e.target.value); setDetected(null); }} />
@@ -100,10 +123,16 @@ export function DoctorDetailView({ id, features }: { id: number; features: { uni
           {!detected ? (
             <button type="button" disabled={!url.trim()} onClick={async () => { try { setDetected(await apiRequest(`/sheet-headers`, { method: 'POST', body: { sheetUrl: url } })); setNote(null); } catch (e) { setNote({ text: errText(e), bad: true }); } }}>قراءة الأعمدة</button>
           ) : (
-            <button type="button" className="primary" disabled={!label.trim() || !detected.guess.phone} onClick={() => run(async () => { await apiRequest(`/doctors/${id}/sheets`, { method: 'POST', body: { sheetUrl: url, label, columns: detected.guess, intervalMinutes: 30 } }); setUrl(''); setLabel(''); setDetected(null); }, 'اتربط الشيت')}>ربط الشيت</button>
+            <button type="button" className="primary" disabled={!label.trim() || !detected.guess.phone || !validSync(minutes)} onClick={() => run(async () => { await apiRequest(`/doctors/${id}/sheets`, { method: 'POST', body: { sheetUrl: url, label, columns: detected.guess, intervalMinutes: minutes } }); setUrl(''); setLabel(''); setDetected(null); }, 'اتربط الشيت')}>ربط الشيت</button>
           )}
         </div>
-        {detected && <p className="hint">عمود الجوال: <b>{detected.guess.phone || 'غير موجود'}</b> · الاسم: <b>{detected.guess.name || '—'}</b></p>}
+        {detected && (
+          <div className="sheet-row-edit">
+            <span className="hint">عمود الجوال: <b>{detected.guess.phone || 'غير موجود'}</b> · الاسم: <b>{detected.guess.name || '—'}</b></span>
+            <span className="hint">يفحص الشيت</span>
+            <SyncInterval value={minutes} onChange={setMinutes} />
+          </div>
+        )}
       </section>
 
       {features.unit_portal && portal !== undefined && (

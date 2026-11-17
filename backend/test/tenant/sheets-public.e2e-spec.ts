@@ -121,6 +121,22 @@ describe('Sheets and public form', () => {
       expect((await h.del('admin_A', `/sheets/${ids.sheet}`)).status).toBe(200);
       expect((await h.get('admin_A', `/doctors/${ids.docA}/sheets`)).body).toEqual([]);
     });
+    it('can feed a campaign the admin names (it must be this doctor\'s), and a new interval counts from the last check', async () => {
+      content = 'الاسم,الرقم\nنهى,01011110010\n';
+      const camp = (await h.post('admin_A', `/doctors/${ids.docA}/campaigns`, { name: 'حملة المزامنة' })).body.id;
+      const other = (await h.post('admin_B', `/doctors/${ids.docB}/campaigns`, { name: 'حملة شركة تانية' })).body.id;
+      expect((await h.post('admin_A', `/doctors/${ids.docA}/sheets`, body({ campaignId: other }))).status).toBe(400);
+      expect((await h.post('admin_A', `/doctors/${ids.docA}/sheets`, body({ campaignId: 999999 }))).status).toBe(400);
+      const res = await h.post('admin_A', `/doctors/${ids.docA}/sheets`, body({ campaignId: camp, intervalMinutes: 15 }));
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({ campaignId: camp, intervalMinutes: 15 });
+      expect(await h.db.getRepository(Lead).count({ where: { company_id: ids.A, campaign_id: camp, phone: '01011110010' } })).toBe(1);
+      const upd = await h.patch('admin_A', `/sheets/${res.body.id}`, { intervalMinutes: 60 });
+      const gap = new Date(upd.body.nextPollAt).getTime() - new Date(upd.body.lastPolledAt).getTime();
+      expect(upd.body.intervalMinutes).toBe(60);
+      expect(Math.abs(gap - 60 * 60000)).toBeLessThan(2000);
+      expect((await h.del('admin_A', `/sheets/${res.body.id}`)).status).toBe(200);
+    });
   });
 
   describe('public registration form', () => {
