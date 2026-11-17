@@ -254,8 +254,10 @@ describe('Clinic portal + doctor report', () => {
     it('counts the services, with a neutral name for the ones nobody wrote', async () => {
       const r = (await h.get('admin_A', `/doctors/${ids.d2}/report?ai=0`)).body;
       const svc = (n: string) => r.services.find((s: any) => s.name === n);
-      expect(svc('خدمة أ')).toEqual({ name: 'خدمة أ', leads: 2, booked: 0, examined: 0 });
-      expect(svc('خدمة ب')).toEqual({ name: 'خدمة ب', leads: 1, booked: 1, examined: 1 });
+      expect(svc('خدمة أ')).toMatchObject({ name: 'خدمة أ', leads: 2, booked: 0, examined: 0 });
+      expect(svc('خدمة ب')).toMatchObject({ name: 'خدمة ب', leads: 1, booked: 1, examined: 1 });
+      // every service also says how its leads split by status, and the split always adds up to its leads
+      for (const s of r.services) expect(Object.values<number>(s.byStatus).reduce((a, b) => a + b, 0)).toBe(s.leads);
       expect(svc('غير محدد')).toMatchObject({ leads: 5, booked: 1, examined: 0 });
       expect(svc('تقويم')).toBeUndefined();
       expect(r.doctor.services).toEqual(['خدمة أ', 'خدمة ب']);

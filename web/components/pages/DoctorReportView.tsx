@@ -12,7 +12,7 @@ interface Report {
   bookings: { made: number; madeCancelled: number; visits: { total: number; examined: number; no_show?: number } };
   cases: { examined: number; started: number };
   funnel: { bookedPct: number; examinedPct: number; startedPct: number };
-  services: { name?: string; label?: string; n?: number }[];
+  services: { name: string; leads: number; booked: number; examined: number; byStatus?: Record<string, number> }[];
   ai?: { summary?: string; text?: string } | string | null;
 }
 
@@ -24,6 +24,7 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
   const [to, setTo] = useState(today);
   const [r, setR] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState('');
 
   useEffect(() => {
     setR(null); setError(null);
@@ -31,21 +32,35 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
     apiRequest<Report>(`/doctors/${doctorId}/report?from=${from}&to=${to}`).then(setR).catch((e) => setError(e instanceof Error ? e.message : 'حدث خطأ'));
   }, [doctorId, from, to]);
 
+  // Only the statuses some service actually has get a column, in the report's own order.
+  const statusCols = r ? r.leads.byStatus.filter((st) => r.services.some((sv) => (sv.byStatus?.[st.status] ?? 0) > 0)) : [];
+  const print = () => {
+    const was = document.title;
+    if (r) document.title = `تقرير ${r.doctor.name} ${r.period.from} إلى ${r.period.to}`.replace(/[\\/:*?"<>|]/g, '-');
+    const restore = () => { document.title = was; window.removeEventListener('afterprint', restore); };
+    window.addEventListener('afterprint', restore);
+    window.print();
+    setTimeout(restore, 4000);
+  };
   const ai = r?.ai ? (typeof r.ai === 'string' ? r.ai : r.ai.summary ?? r.ai.text ?? null) : null;
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <div className="card" style={{ padding: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+    <div className="report-root" style={{ display: 'grid', gap: 16 }}>
+      <div className="card no-print" style={{ padding: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)} aria-label={terms.unit}>
           <option value="">اختر {terms.unit}…</option>
           {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
         <label className="hint">من <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="hint">إلى <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-        {r && <button type="button" onClick={() => window.print()}>طباعة</button>}
+        {r && <button type="button" onClick={print}>طباعة</button>}
       </div>
       {error && <p className="hint" role="alert" style={{ color: 'var(--critical)' }}>{error}</p>}
       {r && (
         <>
+          <header className="print-only report-head">
+            <h2>تقرير {r.doctor.name}{r.doctor.city ? ` — ${r.doctor.city}` : ''}</h2>
+            <p>من {r.period.from} إلى {r.period.to} · أُعد في {today}</p>
+          </header>
           <div className="tiles">
             <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">العملاء في المدة</div><div className="value">{r.leads.total}</div><div className="pct">من {r.leads.allTime} إجمالي</div></div>
             <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">مهتمين</div><div className="value">{r.leads.interested}</div></div>
@@ -65,7 +80,36 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
               ))}
             </div>
           </section>
+          <section className="card" style={{ padding: 16 }}>
+            <h3>الخدمات</h3>
+            <div className="table-wrap">
+              <table className="report-services">
+                <thead>
+                  <tr>
+                    <th>الخدمة</th><th>العملاء</th>
+                    {statusCols.map((st) => <th key={st.status}>{st.label}</th>)}
+                    <th>حجوزات</th><th>تم الكشف</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.services.map((sv) => (
+                    <tr key={sv.name}>
+                      <td>{sv.name}</td><td>{sv.leads}</td>
+                      {statusCols.map((st) => <td key={st.status}>{sv.byStatus?.[st.status] || '—'}</td>)}
+                      <td>{sv.booked}</td><td>{sv.examined}</td>
+                    </tr>
+                  ))}
+                  {r.services.length === 0 && <tr><td colSpan={4 + statusCols.length} className="hint">لا توجد خدمات في المدة</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
           {ai && <section className="card" style={{ padding: 16 }}><h3>ملخص ذكي</h3><p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{ai}</p></section>}
+          <section className="card report-note" style={{ padding: 16 }}>
+            <h3>ملاحظات</h3>
+            <textarea className="no-print" value={note} onChange={(e) => setNote(e.target.value)} rows={4} placeholder="اكتب ملاحظاتك هنا، وتتطبع تحت التقرير" style={{ width: '100%' }} />
+            {note.trim() && <p className="print-only" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{note}</p>}
+          </section>
         </>
       )}
     </div>

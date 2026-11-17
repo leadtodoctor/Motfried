@@ -7,6 +7,7 @@ import '../styles/upload.css';
 import '../styles/auth.css';
 import '../styles/motion.css';
 import '../styles/loader.css';
+import '../styles/print.css';
 import { LoadingScreen } from '../components/shell/LoadingScreen';
 import { LOADER_STORAGE_KEY } from '../lib/loader';
 

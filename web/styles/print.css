@@ -1,0 +1,16 @@
+/* Printing the doctor report: only the report goes to paper, with its colours. */
+.print-only { display: none; }
+@media print {
+  @page { size: A4; margin: 12mm; }
+  html, body { background: #fff !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .rail, .sidebar, .topbar, .bulk-bar, .view-bar, .no-print, .menu-btn { display: none !important; }
+  .print-only { display: block; }
+  .main { margin: 0 !important; min-height: 0; }
+  .content { padding: 0 !important; max-width: none; }
+  .card, .tile, .report-services tr { break-inside: avoid; box-shadow: none; }
+  .report-head h2 { margin: 0 0 4px; }
+  .report-head p { margin: 0 0 8px; color: #555; }
+  .report-note { min-height: 30mm; }
+  .table-wrap { overflow: visible; }
+}

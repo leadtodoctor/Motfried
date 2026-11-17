@@ -85,16 +85,20 @@ export class DoctorReportService {
        AND plan_started_on >= ? AND plan_started_on <= ?`, [companyId, doctorId, from, to]);
     const started = Number(st.n);
 
-    const serviceMap = new Map<string, { name: string; leads: number; booked: number; examined: number }>();
+    const serviceMap = new Map<string, { name: string; leads: number; booked: number; examined: number; byStatus: Record<string, number> }>();
     const service = (name: string | null) => {
       const key = name || UNSPECIFIED_SERVICE;
-      if (!serviceMap.has(key)) serviceMap.set(key, { name: key, leads: 0, booked: 0, examined: 0 });
+      if (!serviceMap.has(key)) serviceMap.set(key, { name: key, leads: 0, booked: 0, examined: 0, byStatus: {} });
       return serviceMap.get(key)!;
     };
+    // Each service's leads split by the status they are in now (the same statuses as the report's own breakdown).
     for (const r of await this.ds.query(
-      `SELECT s.name, COUNT(*) AS n FROM leads l ${scope} LEFT JOIN services s ON s.company_id = l.company_id AND s.id = l.service_id
-       WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY s.name`, [doctorId, companyId, start, end])) {
-      service(r.name).leads += Number(r.n);
+      `SELECT s.name, l.status, COUNT(*) AS n FROM leads l ${scope} LEFT JOIN services s ON s.company_id = l.company_id AND s.id = l.service_id
+       WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY s.name, l.status`, [doctorId, companyId, start, end])) {
+      const s = service(r.name);
+      const n = Number(r.n);
+      s.leads += n;
+      s.byStatus[r.status] = (s.byStatus[r.status] || 0) + n;
     }
     for (const r of await this.ds.query(
       `SELECT COALESCE(sb.name, sl.name) AS name, b.status, COUNT(*) AS n FROM bookings b
