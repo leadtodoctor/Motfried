@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException, PayloadTooLargeException, ServiceUnavailableException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { callPhoneKey } from '../../common/phone/call-phone';
 import { detectAudio } from './audio-type';
 import { BucketConfig, bucketConfig, deleteObject, headObject, presign, readHead } from './bucket';
 import { AUDIO_EXTS, isOwnKey, newKey } from './recordings-storage';
@@ -48,6 +49,7 @@ export interface ListFilters {
   from?: number;
   to?: number;
   phone?: string;
+  leadId?: number;
   limit?: number;
   offset?: number;
 }
@@ -105,11 +107,12 @@ export class RecordingsService {
     const kind = detectAudio(await readHead(cfg, key));
     if (!kind) return reject(new BadRequestException('الملف مش ملف صوت معروف'));
 
+    const leadId = await this.leadFor(companyId, meta.phoneNumber);
     try {
       const res: any = await this.ds.query(
-        `INSERT INTO call_recordings (company_id, user_id, device_call_id, phone_number, direction, duration_seconds, occurred_at, file_key, mime, size_bytes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [companyId, userId, meta.deviceCallId, meta.phoneNumber, meta.direction, meta.durationSeconds, meta.occurredAt, key, kind.mime, head.size],
+        `INSERT INTO call_recordings (company_id, user_id, device_call_id, phone_number, lead_id, direction, duration_seconds, occurred_at, file_key, mime, size_bytes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [companyId, userId, meta.deviceCallId, meta.phoneNumber, leadId, meta.direction, meta.durationSeconds, meta.occurredAt, key, kind.mime, head.size],
       );
       return { id: Number(res.insertId), duplicate: false };
     } catch (e) {
@@ -122,6 +125,14 @@ export class RecordingsService {
     }
   }
 
+  /** The company's lead that carries this number (any of its numbers), or null. */
+  private async leadFor(companyId: string, phone: string): Promise<number | null> {
+    const key = callPhoneKey(phone);
+    if (!key) return null;
+    const [row] = await this.ds.query('SELECT lead_id FROM lead_phones WHERE company_id = ? AND phone_key = ? LIMIT 1', [companyId, key]);
+    return row ? Number(row.lead_id) : null;
+  }
+
   /** Newest first, with the rep's name; `companyId` is always applied (a platform admin must name one). */
   async list(companyId: string, f: ListFilters) {
     const where = ['r.company_id = ?'];
@@ -129,11 +140,12 @@ export class RecordingsService {
     if (f.userId) { where.push('r.user_id = ?'); args.push(f.userId); }
     if (f.from) { where.push('r.occurred_at >= ?'); args.push(f.from); }
     if (f.to) { where.push('r.occurred_at < ?'); args.push(f.to); }
+    if (f.leadId) { where.push('r.lead_id = ?'); args.push(f.leadId); }
     if (f.phone) { where.push('r.phone_number LIKE ?'); args.push(`%${f.phone.replace(/[%_\\]/g, '')}%`); }
     const limit = Math.min(Math.max(f.limit ?? 200, 1), 500);
     const offset = Math.max(f.offset ?? 0, 0);
     const rows = await this.ds.query(
-      `SELECT r.id, r.user_id, u.name AS rep_name, r.phone_number, r.direction, r.duration_seconds, r.occurred_at, r.size_bytes, r.mime
+      `SELECT r.id, r.user_id, u.name AS rep_name, r.phone_number, r.lead_id, r.direction, r.duration_seconds, r.occurred_at, r.size_bytes, r.mime
          FROM call_recordings r LEFT JOIN users u ON u.id = r.user_id
         WHERE ${where.join(' AND ')} ORDER BY r.occurred_at DESC, r.id DESC LIMIT ${limit} OFFSET ${offset}`,
       args,
@@ -141,7 +153,7 @@ export class RecordingsService {
     const [{ total }] = await this.ds.query(`SELECT COUNT(*) AS total FROM call_recordings r WHERE ${where.join(' AND ')}`, args);
     return {
       total: Number(total),
-      items: rows.map((r: any) => ({ id: Number(r.id), user_id: r.user_id, rep_name: r.rep_name ?? '—', phone_number: r.phone_number, direction: r.direction, duration_seconds: Number(r.duration_seconds), occurred_at: Number(r.occurred_at), size_bytes: Number(r.size_bytes), mime: r.mime })),
+      items: rows.map((r: any) => ({ id: Number(r.id), user_id: r.user_id, rep_name: r.rep_name ?? '—', phone_number: r.phone_number, lead_id: r.lead_id == null ? null : Number(r.lead_id), direction: r.direction, duration_seconds: Number(r.duration_seconds), occurred_at: Number(r.occurred_at), size_bytes: Number(r.size_bytes), mime: r.mime })),
     };
   }
 

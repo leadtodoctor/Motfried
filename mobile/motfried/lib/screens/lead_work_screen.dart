@@ -184,11 +184,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
     );
   }
 
-  Future<void> _sendMessage(Map<String, dynamic> m) async {
-    final l = _lead!;
-    await openWhatsapp(context, l.messagingPhone, url: '${m['whatsappUrl'] ?? ''}', text: '${m['text'] ?? ''}');
-    Api.post('/leads/${l.id}/whatsapp-sent').catchError((_) => <String, dynamic>{});
-  }
+  Future<void> _sendMessage(Map<String, dynamic> m) =>
+      messageOnWhatsapp(context, _lead!, url: '${m['whatsappUrl'] ?? ''}', text: '${m['text'] ?? ''}');
 
   Future<void> _closeLead() async {
     if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
@@ -249,7 +246,19 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [Avatar(l.displayName), const SizedBox(width: 12), Expanded(child: Text(l.phone, style: mono.copyWith(fontSize: 17))), StatusChip(l.status)]),
                         if (l.doctorName != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('الدكتور: ${l.doctorName}', style: const TextStyle(color: Pal.muted))),
-                        if (l.nextAction != null && l.nextAction!.label.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Chip2(l.nextAction!.label, color: Pal.warn)),
+                        if (l.chasing || l.nextAction != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Wrap(spacing: 6, runSpacing: 4, children: [
+                              if (l.chasing) Chip2(l.attemptsLabel, color: Pal.muted),
+                              if (l.nextAction != null && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: l.lastStep ? Pal.whatsapp : Pal.warn),
+                            ]),
+                          ),
+                        if (l.lastStep)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 8),
+                            child: Text('خلصت المحاولات المسموحة ومردّش — المرة دي ابعتله واتساب بدل الاتصال', style: TextStyle(color: Pal.muted, fontSize: 13)),
+                          ),
                         if (l.altPhone != null) Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Row(children: [
@@ -262,12 +271,18 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Row(children: [
-                    Expanded(child: GreenButton('اتصال', Icons.call, () => _call(l.phone))),
-                    const SizedBox(width: 10),
-                    Expanded(child: GreenButton('واتساب', Icons.chat, () => openWhatsapp(context, l.messagingPhone), color: Pal.whatsapp, fg: Colors.black)),
-                  ]),
-                  if (_messages.isNotEmpty) ...[
+                  // Being chased: calls only. Calls used up: the last try is WhatsApp. Answered: either.
+                  if (l.lastStep)
+                    GreenButton('كلّمه واتساب', Icons.chat, () => messageOnWhatsapp(context, l), color: Pal.whatsapp, fg: Colors.black)
+                  else if (l.chasing)
+                    GreenButton('اتصال', Icons.call, () => _call(l.phone))
+                  else
+                    Row(children: [
+                      Expanded(child: GreenButton('اتصال', Icons.call, () => _call(l.phone))),
+                      const SizedBox(width: 10),
+                      Expanded(child: GreenButton('واتساب', Icons.chat, () => messageOnWhatsapp(context, l), color: Pal.whatsapp, fg: Colors.black)),
+                    ]),
+                  if (_messages.isNotEmpty && (l.lastStep || !l.chasing)) ...[
                     const SectionTitle('رسائل جاهزة'),
                     for (final m in _messages)
                       Padding(

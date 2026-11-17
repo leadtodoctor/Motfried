@@ -52,10 +52,11 @@ export class RecordingsController {
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('phone') phone?: string,
+    @Query('lead_id') leadId?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
-    return this.service.list(this.company(user, companyId), { userId, from: num(from), to: num(to), phone, limit: num(limit), offset: num(offset) });
+    return this.service.list(this.company(user, companyId), { userId, from: num(from), to: num(to), phone, leadId: num(leadId), limit: num(limit), offset: num(offset) });
   }
 
   /** A signed link (valid ten minutes) the player streams from the bucket directly, so the audio never loads this server. */

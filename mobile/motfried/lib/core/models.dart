@@ -54,6 +54,8 @@ class Lead {
         status = '${j['status'] ?? 'new'}',
         nextAction = NextAction.from(j['nextAction']),
         attemptsToday = _i(j['attemptsToday']),
+        attemptsTotal = _i(j['attemptsTotal']),
+        maxAttempts = _i(j['maxAttempts']),
         whatsappCount = _i(j['whatsappCount']),
         doctorName = _s(j['doctorName']),
         serviceName = _s(j['serviceName']),
@@ -77,6 +79,10 @@ class Lead {
   final String status;
   final NextAction? nextAction;
   final int attemptsToday;
+  /** Calls made to this lead since it was drawn (outcomes and the phone's own dials). */
+  final int attemptsTotal;
+  /** The company's allowance before the WhatsApp step (calls a day × days); 0 when the server did not say. */
+  final int maxAttempts;
   final int whatsappCount;
   final String? doctorName;
   final String? serviceName;
@@ -93,6 +99,11 @@ class Lead {
   final String? claimedAt;
   final String? closeReason;
 
+  /// The calls are used up and the client never answered: the last step is a WhatsApp message instead of a call.
+  bool get lastStep => nextAction?.action == 'whatsapp';
+  /// Still being chased (never answered); a lead that answered is talked to on any channel.
+  bool get chasing => status == 'new' || status == 'no_answer';
+  String get attemptsLabel => maxAttempts > 0 ? 'محاولة ${attemptsTotal > maxAttempts ? maxAttempts : attemptsTotal} من $maxAttempts' : '$attemptsTotal محاولة';
   bool get unnamed => name.trim().isEmpty || name == 'بدون اسم';
   String get displayName => unnamed ? 'بدون اسم' : name;
   String get messagingPhone => whatsappPhone ?? phone;

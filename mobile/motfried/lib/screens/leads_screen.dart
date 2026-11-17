@@ -8,7 +8,8 @@ import '../widgets/common.dart';
 import '../widgets/motion.dart';
 import 'lead_work_screen.dart';
 
-/// The rep's own leads: claim a batch, search, filter by status, open one to work it.
+/// The rep's work in hand: draw a batch («ابدأ الشغل»), call each one, record what happened. Only leads that still need
+/// the rep are listed; today's finished calls are in the history screen.
 class LeadsScreen extends StatefulWidget {
   const LeadsScreen({super.key});
   @override
@@ -21,7 +22,6 @@ class _LeadsScreenState extends State<LeadsScreen> {
   bool _loading = true;
   String? _error;
   String _q = '';
-  String? _status;
 
   @override
   void initState() {
@@ -77,7 +77,6 @@ class _LeadsScreenState extends State<LeadsScreen> {
   List<Lead> get _visible {
     final q = _q.trim().toLowerCase();
     return _leads.where((l) {
-      if (_status != null && l.status != _status) return false;
       if (q.isEmpty) return true;
       return l.name.toLowerCase().contains(q) || l.phone.contains(q);
     }).toList();
@@ -105,12 +104,12 @@ class _LeadsScreenState extends State<LeadsScreen> {
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('اطلب ليدز (المتاح ${c.totalAvailable})', style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text('ابدأ الشغل — اسحب ليدز (المتاح ${c.totalAvailable})', style: const TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
           Text('لديك ${c.uncalledHeld} لم يُتصل بهم بعد من أصل ${c.holdLimit}', style: const TextStyle(color: Pal.muted, fontSize: 13)),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final n in c.batchSizes) FilledButton(onPressed: c.canClaim ? () => _doClaim(n) : null, style: FilledButton.styleFrom(minimumSize: const Size(90, 44)), child: Text('اطلب $n')),
+            for (final n in c.batchSizes) FilledButton(onPressed: c.canClaim ? () => _doClaim(n) : null, style: FilledButton.styleFrom(minimumSize: const Size(90, 44)), child: Text('اسحب $n')),
           ]),
         ]),
       ),
@@ -127,7 +126,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
           onRefresh: _load,
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
             Row(children: [
-              const Expanded(child: Text('الليدز', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800))),
+              const Expanded(child: Text('شغلي', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800))),
               IconButton(
                 tooltip: 'سجل مكالمات اليوم',
                 onPressed: () async {
@@ -140,21 +139,10 @@ class _LeadsScreenState extends State<LeadsScreen> {
             if (_claim != null) _claimCard(_claim!),
             const SizedBox(height: 12),
             TextField(onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(hintText: 'ابحث بالاسم أو الرقم', prefixIcon: Icon(Icons.search))),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 38,
-              child: ListView(scrollDirection: Axis.horizontal, children: [
-                for (final e in <String?, String>{null: 'الكل', ...statusLabels}.entries)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 8),
-                    child: ChoiceChip(label: Text(e.value), selected: _status == e.key, onSelected: (_) => setState(() => _status = e.key)),
-                  ),
-              ]),
-            ),
             const SizedBox(height: 12),
             if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
             if (_error != null) ErrorBox(_error!, _load),
-            if (!_loading && _error == null && list.isEmpty) const EmptyBox('لا توجد ليدز هنا'),
+            if (!_loading && _error == null && list.isEmpty) const EmptyBox('مفيش ليدز معاك دلوقتي — دوس «اسحب» عشان تبدأ'),
             for (final l in list)
               Reveal(delay: staggerDelay(list.indexOf(l)), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(l, onTap: () => _open(l)))),
           ]),
@@ -186,12 +174,15 @@ class _LeadCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Wrap(spacing: 6, runSpacing: 4, children: [
                   StatusChip(l.status),
-                  if (l.nextAction != null && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: Pal.warn),
+                  if (l.chasing) Chip2(l.attemptsLabel, color: Pal.muted),
+                  if (l.nextAction != null && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: l.lastStep ? Pal.whatsapp : Pal.warn),
                 ]),
               ]),
             ),
-            IconButton(onPressed: () => dial(context, l.phone), icon: const Icon(Icons.call, color: Pal.teal)),
-            IconButton(onPressed: () => openWhatsapp(context, l.messagingPhone), icon: const Icon(Icons.chat, color: Pal.whatsapp)),
+            // A lead still being chased gets calls; once its calls are used up the last try is a WhatsApp message.
+            if (!l.lastStep) IconButton(tooltip: 'اتصال', onPressed: () => dial(context, l.phone), icon: const Icon(Icons.call, color: Pal.teal)),
+            if (l.lastStep || !l.chasing)
+              IconButton(tooltip: 'واتساب', onPressed: () => messageOnWhatsapp(context, l), icon: const Icon(Icons.chat, color: Pal.whatsapp)),
           ]),
         ),
       ),

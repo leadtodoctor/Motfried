@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:call_log/call_log.dart';
 import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'device_calls.dart';
 
@@ -10,7 +11,9 @@ import 'device_calls.dart';
 /// Android (10+) does not let an app record the other side of a phone call, so the app does not record: it takes the
 /// recordings the phone's own dialer makes (turn "record calls automatically" on in the dialer's settings) from the
 /// folders those dialers save to, pairs each file with the call it belongs to, and sends it to the server once.
-/// The server keeps one recording per call, so a file sent twice is stored once.
+/// The server keeps one recording per call, so a file sent twice is stored once, and files it to the lead whose
+/// number was called. No internet is not a loss: a file that fails stays on the phone and is tried again on every
+/// later run (app opened or brought back, every recorded result) for a week; what was sent is remembered across restarts.
 /// The file goes straight to the company's private bucket (a short-lived signed link), not through the API server.
 class RecordingUploader {
   static const _dirs = [
@@ -25,28 +28,47 @@ class RecordingUploader {
   static const _exts = {'mp3', 'm4a', 'aac', 'amr', 'wav', 'ogg', '3gp'};
   static const _maxBytes = 60 * 1024 * 1024;
   static bool _running = false;
-  static final _done = <String>{};
+  static const _doneKey = 'recordings_sent';
+  static const _lookBack = Duration(days: 7);
+  static Set<String>? _done;
+
+  static Future<Set<String>> _sent() async {
+    if (_done != null) return _done!;
+    final p = await SharedPreferences.getInstance();
+    return _done = (p.getStringList(_doneKey) ?? const <String>[]).toSet();
+  }
+
+  static Future<void> _remember(String path) async {
+    final done = await _sent();
+    done.add(path);
+    final list = done.toList();
+    // keep the newest few hundred: older files are outside the look-back anyway
+    final keep = list.length > 600 ? list.sublist(list.length - 600) : list;
+    _done = keep.toSet();
+    (await SharedPreferences.getInstance()).setStringList(_doneKey, keep);
+  }
 
   static Future<bool> _allowed() async {
     if ((await Permission.audio.status).isGranted || (await Permission.storage.status).isGranted) return true;
     return (await Permission.audio.request()).isGranted || (await Permission.storage.request()).isGranted;
   }
 
-  /// Sends every recording from the last two days that matches a call and has not been sent yet. Returns how many were sent.
+  /// Sends every recording from the last week that matches a call and has not been sent yet. Returns how many were sent.
   static Future<int> run() async {
     if (_running || !Platform.isAndroid || !await DeviceCalls.hasPermission() || !await _allowed()) return 0;
     _running = true;
     try {
-      final from = DateTime.now().subtract(const Duration(days: 2));
+      final from = DateTime.now().subtract(_lookBack);
       final calls = await DeviceCalls.since(from, onlyWorkLine: false);
       if (calls.isEmpty) return 0;
+      final done = await _sent();
       var sent = 0;
       for (final f in await _files(from)) {
-        if (_done.contains(f.path)) continue;
+        if (done.contains(f.path)) continue;
         final call = _match(f, calls);
         if (call == null) continue;
         if (await _upload(f, call)) {
-          _done.add(f.path);
+          await _remember(f.path);
           sent++;
         }
       }

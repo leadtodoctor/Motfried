@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'api.dart';
+import 'models.dart';
 import 'theme.dart';
 import 'session.dart';
 
@@ -26,6 +28,12 @@ Future<void> openWhatsapp(BuildContext context, String phone, {String? text, Str
       : Uri.parse('https://wa.me/${waNumber(phone)}${text == null ? '' : '?text=${Uri.encodeComponent(text)}'}');
   final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
   if (!ok && context.mounted) toast(context, 'تعذّر فتح واتساب');
+}
+
+/// Messages a lead on WhatsApp and records it, so the chase knows its last step was taken.
+Future<void> messageOnWhatsapp(BuildContext context, Lead l, {String? text, String? url}) async {
+  await openWhatsapp(context, l.messagingPhone, text: text, url: url);
+  Api.post('/leads/${l.id}/whatsapp-sent').catchError((_) => <String, dynamic>{});
 }
 
 void toast(BuildContext context, String msg) {

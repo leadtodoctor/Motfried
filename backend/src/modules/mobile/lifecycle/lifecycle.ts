@@ -253,6 +253,8 @@ export function decorateLeads<T extends LeadLike>(leads: T[], historyById: Map<T
       attemptsToday: a.today,
       attemptsTotal: a.total,
       attemptDays: a.days,
+      // the company's allowance: calls a day × days, before the WhatsApp step
+      maxAttempts: policy.callsPerDay * policy.windowDays,
       nextAction: nextAction({
         createdAt: lead.claimed_at,
         status: lead.status,

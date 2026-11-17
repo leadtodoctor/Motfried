@@ -1,6 +1,6 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne, Unique } from 'typeorm';
 import { Company } from '../../modules/companies/entities/company.entity';
-import { bigintAsNumber, CompanyRef, IdPk, UserRef, UtcNow } from '../columns';
+import { bigintAsNumber, CompanyRef, IdPk, IdRef, UserRef, UtcNow } from '../columns';
 
 /**
  * The audio of one call a rep made, uploaded by the app after the call. Only the row lives here; the file sits in the
@@ -30,6 +30,10 @@ export class CallRecording {
 
   @Column({ length: 30 })
   phone_number: string;
+
+  /** The lead whose number this call was to, matched when the file arrives; null when no lead carries the number. */
+  @IdRef('lead_id', true)
+  lead_id: number | null;
 
   @Column({ length: 10 })
   direction: string;

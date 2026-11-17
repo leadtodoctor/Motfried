@@ -107,7 +107,7 @@ describe('Mobile lead reads (/api/mobile)', () => {
         id: mob.c1, name: 'c1', status: 'new', whatsappPhone: '01098765432', whatsappCount: 1, notes: 'ملاحظة',
         altName: 'أخوه', altPhone: '01012345678', doctorId: mob.docA1, doctorName: 'د. أحمد', serviceName: 'تقويم',
         activeBookingId: null, activeBookingAt: null, caseName: null, callCount: 0,
-        attemptsToday: 0, attemptsTotal: 0, attemptDays: 0,
+        attemptsToday: 0, attemptsTotal: 0, attemptDays: 0, maxAttempts: 4,
         nextAction: { action: 'call', label: 'اتصل', callsLeftToday: 2, dayIndex: 0 },
       });
       expect(typeof c1.phone).toBe('string');

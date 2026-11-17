@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { LeadRecordings } from '../../../../components/pages/LeadRecordings';
+import type { RecordingRow } from '../../../../components/pages/RecordingsView';
 import { LeadStatusEditor } from '../../../../components/pages/LeadStatusEditor';
 import { formatDate } from '../../../../lib/billing';
 import { SOURCE_LABEL, STATUS_COLOR, statusLabel, type LeadRow } from '../../../../lib/leads';
@@ -39,9 +41,11 @@ export default async function LeadProfilePage({ params }: { params: { id: string
   const id = Number(params.id);
   if (!Number.isInteger(id) || id < 1) notFound();
   const ab = await abilities();
-  const [lead, activity] = await Promise.all([
+  const canHear = !!ab?.has('recordings.manage');
+  const [lead, activity, recordings] = await Promise.all([
     serverGet<LeadRow & { whatsapp_count?: number }>(`/leads/${id}`),
     serverGet<ActivityEvent[]>(`/leads/${id}/activity`),
+    canHear ? serverGet<{ items: RecordingRow[] }>(`/recordings?lead_id=${id}`) : Promise.resolve(null),
   ]);
   if (!lead.ok) {
     if (lead.status === 404) notFound();
@@ -88,6 +92,13 @@ export default async function LeadProfilePage({ params }: { params: { id: string
           )}
         </section>
       </div>
+
+      {recordings && (
+        <section className="card" style={{ padding: 16 }}>
+          <h3>تسجيلات المكالمات</h3>
+          {recordings.ok ? <LeadRecordings rows={recordings.data.items} /> : <p className="hint" role="alert">{recordings.message}</p>}
+        </section>
+      )}
 
       <section className="card" style={{ padding: 16 }}>
         <h3>سجل النشاط</h3>

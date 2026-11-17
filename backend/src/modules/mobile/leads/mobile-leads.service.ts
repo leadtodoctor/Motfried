@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource, EntityManager, In } from 'typeorm';
-import { addDays, cairoDay, cairoDayRange } from '../../../common/clock/cairo-clock';
+import { cairoDay, cairoDayRange } from '../../../common/clock/cairo-clock';
 import { escapeLike, foldSql, foldText } from '../../../common/text/arabic-fold';
 import { Lead } from '../../../domain/core/lead.entity';
 import { Service } from '../../../domain/core/service.entity';
@@ -12,7 +12,7 @@ import { MobileCallLogService } from '../call-log/mobile-call-log.service';
 import { AttemptHistory, decorateLeads } from '../lifecycle/lifecycle';
 import { loadCallPolicy } from '../lifecycle/call-policy';
 import {
-  HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LEAD_LIST_RECENT_DAYS, LiveBooking, TERMINAL_LEAD_STATUSES,
+  HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LiveBooking, TERMINAL_LEAD_STATUSES,
   orderForCalling, stamp, toWireLead, toWirePhoneCall,
 } from './mobile-lead.wire';
 
@@ -81,12 +81,14 @@ export class MobileLeadsService {
     return decorateLeads(wire, history, new Date(), await loadCallPolicy(this.dataSource, companyId));
   }
 
-  /** The rep's claimed leads that are still worth showing: anything open, plus anything finished in the last week. */
+  /**
+   * The rep's work in hand: only the leads they drew that still need them. Anything finished (closed, booked) leaves
+   * the list; today's calls stay reachable from the history screen, and bookings from the follow-ups screen.
+   */
   async list(companyId: string, userId: string) {
-    const recentSince = cairoDayRange(addDays(cairoDay(new Date()), -(LEAD_LIST_RECENT_DAYS - 1))).start;
     const rows = await this.baseQuery()
       .where('l.company_id = :companyId AND l.owner_user_id = :userId AND l.claimed_at IS NOT NULL', { companyId, userId })
-      .andWhere('(l.status NOT IN (:...terminal) OR l.claimed_at >= :recentSince)', { terminal: TERMINAL_LEAD_STATUSES, recentSince })
+      .andWhere('l.status NOT IN (:...done)', { done: [...TERMINAL_LEAD_STATUSES, 'booked'] })
       .orderBy('l.created_at', 'DESC')
       .addOrderBy('l.id', 'DESC')
       .getMany();
