@@ -23,13 +23,6 @@ export function middleware(req: NextRequest) {
     return NextResponse.rewrite(new URL(view.inner + search, req.url), { request: { headers } });
   }
 
-  // The browser's own API calls from a view page: name the company for the API too (it also reads the Referer).
-  if (pathname.startsWith('/api/')) {
-    const company = viewFromReferer(req.headers.get('referer'), req.nextUrl.origin);
-    if (company) headers.set(VIEW_HEADER, company);
-    return NextResponse.next({ request: { headers } });
-  }
-
   // A dashboard link followed from inside the view that was written without the view's prefix: stay in the view.
   const from = isDashboardPage(pathname) ? viewFromReferer(req.headers.get('referer'), req.nextUrl.origin) : null;
   if (from) return NextResponse.redirect(new URL(`${viewBase(from)}${pathname === '/' ? '' : pathname}${search}`, req.url));
@@ -39,4 +32,6 @@ export function middleware(req: NextRequest) {
   return NextResponse.next({ request: { headers } });
 }
 
-export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };
+// /api/* is left out: it goes straight to the API through the rewrite, streaming (a request that passes the middleware is
+// held in memory first, which stalled large uploads such as the APK). The API reads the company view from the Referer.
+export const config = { matcher: ['/((?!api/|_next/static|_next/image|favicon.ico).*)'] };

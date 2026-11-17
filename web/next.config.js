@@ -12,6 +12,9 @@ const nextConfig = {
   // Enable standalone output for Docker deployment
   output: 'standalone',
 
+  // The /api proxy gives up on a request after 30s by default; an APK upload on a slow line takes minutes.
+  experimental: { proxyTimeout: 15 * 60 * 1000 },
+
   // The browser only talks to this app: /api/* is forwarded to the backend.
   // Rewrites are fixed when the app is built, so API_URL must be set at build time (Dockerfile ARG).
   async rewrites() {
