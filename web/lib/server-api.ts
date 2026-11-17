@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { cache } from 'react';
-import { API_URL, getMe } from './api';
+import { API_URL, getMe, viewHeaders } from './api';
 import { errorMessage } from './http';
 import type { Me } from './me';
 import { CLINIC_TERMS, type Terms } from './terms';
@@ -13,7 +13,7 @@ export type Loaded<T> = { ok: true; data: T } | { ok: false; status: number; mes
 /** A read on the server with the visitor's own cookie, never cached. A failure is returned, not thrown, so a page can say what went wrong. */
 export async function serverGet<T>(path: string): Promise<Loaded<T>> {
   try {
-    const res = await fetch(`${API_URL}/api${path}`, { headers: { cookie: cookies().toString() }, cache: 'no-store' });
+    const res = await fetch(`${API_URL}/api${path}`, { headers: { cookie: cookies().toString(), ...viewHeaders() }, cache: 'no-store' });
     const body = await res.json().catch(() => null);
     if (!res.ok) return { ok: false, status: res.status, message: errorMessage(res.status, body) };
     return { ok: true, data: body as T };

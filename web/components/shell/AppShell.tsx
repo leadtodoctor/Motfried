@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { NAV_ICON, currentItem, type NavGroup } from '../../lib/nav';
 import { ShellFooter } from './ShellFooter';
+import { inView, outOfView } from '../../lib/view';
 
 
 /**
@@ -18,6 +19,7 @@ export function AppShell({
   logoUrl,
   banner,
   roleLabel,
+  basePath,
   children,
 }: {
   groups: NavGroup[];
@@ -30,9 +32,13 @@ export function AppShell({
   banner?: React.ReactNode;
   /** The signed-in role, shown under the name so each dashboard says whose it is. */
   roleLabel?: string;
+  /** Set while a platform admin looks at a company (/platform/view/<company>): every dashboard link stays under it. */
+  basePath?: string;
   children: React.ReactNode;
 }) {
-  const pathname = usePathname();
+  const address = usePathname();
+  const pathname = outOfView(basePath, address);
+  const to = (href: string) => inView(basePath, href);
   const [open, setOpen] = useState(false);
   const indicator = useRef<HTMLSpanElement>(null);
   const all = groups.flatMap((g) => g.items);
@@ -85,7 +91,7 @@ export function AppShell({
           <div className="logo" aria-hidden="true"><img src="/brand/logo-mark.svg" alt="" width={36} height={36} /></div>
           <div className="sep" />
           {railItems.map((n) => (
-            <Link key={n.id} href={n.href} title={group(n)?.title ?? n.label} aria-current={(groups.length > 1 ? group(n) === activeGroup : n === current) ? 'page' : undefined}>
+            <Link key={n.id} href={to(n.href)} title={group(n)?.title ?? n.label} aria-current={(groups.length > 1 ? group(n) === activeGroup : n === current) ? 'page' : undefined}>
               <span className="material-symbols-outlined">{NAV_ICON[n.id] ?? 'circle'}</span>
             </Link>
           ))}
@@ -111,7 +117,7 @@ export function AppShell({
             <div key={g.title ?? `g${i}`} style={{ display: 'contents' }}>
               {g.title && <div className="nav-group">{g.title}</div>}
               {g.items.map((n) => (
-                <Link key={n.id} href={n.href} className="nav-item" aria-current={n === current ? 'page' : undefined}>
+                <Link key={n.id} href={to(n.href)} className="nav-item" aria-current={n === current ? 'page' : undefined}>
                   <span className="nav-label"><span className="material-symbols-outlined" aria-hidden="true">{NAV_ICON[n.id] ?? 'circle'}</span>{n.label}</span>
                   {n.badge && <span className="count hidden" id={`nav-badge-${n.badge}`} />}
                 </Link>
@@ -133,7 +139,7 @@ export function AppShell({
             <span className="material-symbols-outlined" style={{ fontSize: 14 }}>chevron_left</span>
             <h2 id="page-title">{title}</h2>
           </div>
-          <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); const q = String(new FormData(e.currentTarget).get('q') || '').trim(); if (q) window.location.href = `/leads?q=${encodeURIComponent(q)}`; }}>
+          <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); const q = String(new FormData(e.currentTarget).get('q') || '').trim(); if (q) window.location.href = to(`/leads?q=${encodeURIComponent(q)}`); }}>
             <span className="material-symbols-outlined" style={{ position: 'absolute', top: 6, insetInlineStart: 10, fontSize: 18, color: 'var(--text-muted)' }} aria-hidden="true">search</span>
             <input name="q" type="search" placeholder="بحث في العملاء بالاسم أو الرقم…" aria-label="بحث" style={{ paddingInlineStart: 34, paddingInlineEnd: 12 }} />
           </form>

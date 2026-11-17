@@ -12,10 +12,8 @@ import { OWNER_KEY } from '../../rbac/permissions.catalogue';
 import { User, UserStatus } from '../../users/entities/user.entity';
 import { RbacService } from '../../rbac/rbac.service';
 import { CompanyMembership, MembershipStatus } from '../../company-memberships/entities/company-membership.entity';
+import { viewedCompany } from './view-company';
 
-/** The cookie the web sets when a platform admin opens a company's dashboard ("company view"). */
-export const VIEW_AS_COOKIE = 'view_as_company';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -60,10 +58,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Session is no longer valid');
     }
 
-    // Company view: only a platform admin can use it, and only to read. The company, the owner's role and
-    // permissions are resolved here from the database, never taken from the cookie beyond the company id.
-    const viewAs = req?.cookies?.[VIEW_AS_COOKIE];
-    if (user.platform_role === PLATFORM_ADMIN && typeof viewAs === 'string' && UUID.test(viewAs)) {
+    // Company view (/platform/view/<company>/... on the web): a request naming a company is honoured for a platform
+    // admin alone, and only to read (JwtAuthGuard refuses every write). The company, the owner's role and permissions
+    // are resolved here from the database; nothing but the company id comes from the request. Everyone else is
+    // resolved as usual below, whatever the request names.
+    const viewAs = user.platform_role === PLATFORM_ADMIN ? viewedCompany(req) : null;
+    if (viewAs) {
       const company = await this.users.manager.getRepository(Company).findOne({ where: { id: viewAs }, select: { id: true } });
       if (company) {
         return {

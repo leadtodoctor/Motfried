@@ -1,20 +1,22 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
+import { viewBase } from '../../lib/view';
 import type { Service } from '../../lib/types';
 import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى');
 
-/** Opens the company's own dashboard for the platform admin, read-only ("منظور الشركة"). A plain link: it sets a cookie on the way. */
+/** Opens the company's own dashboard for the platform admin, read-only ("منظور الشركة"), at its own address. */
 export function ViewAsLink({ id }: { id: string }) {
   return (
-    <a className="btn primary" href={`/platform/view-as/${encodeURIComponent(id)}`}>
+    <Link className="btn primary" href={viewBase(id)}>
       منظور الشركة (عرض فقط)
-    </a>
+    </Link>
   );
 }
 

@@ -8,6 +8,7 @@ import { accessFor } from '../../lib/me';
 import { headers } from 'next/headers';
 import { NAV, SAAS_NAV, canOpen, groupedNav, localizeNav, navFor } from '../../lib/nav';
 import { billingOnly } from '../../lib/me';
+import { viewBase } from '../../lib/view';
 
 const ROLE_LABEL: Record<string, string> = { owner: 'مالك الشركة', admin: 'مدير CRM', team_lead: 'قائد فريق', sales: 'callcenter' };
 const roleLabel = (r: string | null) => (r ? ROLE_LABEL[r] ?? r : undefined);
@@ -59,6 +60,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const full = localizeNav([...NAV, ...SAAS_NAV], me.company);
   const allowed = navFor(full, me.permissions);
   const open = canOpen(full, allowed, headers().get('x-pathname') ?? '/');
+  const base = me.view_as && me.company_id ? viewBase(me.company_id) : undefined;
 
   return (
     <AppShell
@@ -67,14 +69,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       userName={me.name}
       brandName={me.company?.name || undefined}
       logoUrl={me.company?.logo_url}
+      basePath={base}
       banner={
         me.view_as ? (
-          <>
-            منظور الشركة: أنت بتشوف لوحة {me.company?.name} للعرض فقط، ومفيش أي تعديل.{' '}
-            <a href={`/platform/view-as/exit?back=${me.company_id ?? ''}`} style={{ fontWeight: 650, color: 'inherit' }}>
-              خروج من المنظور ←
-            </a>
-          </>
+          <span className="view-bar">
+            <span>أنت بتشوف لوحة <b>{me.company?.name}</b> كمدير منصة، للعرض فقط.</span>
+            <Link href={`/platform/companies/${me.company_id ?? ''}`} className="btn primary">
+              <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+              رجوع لإدارة المنصة
+            </Link>
+          </span>
         ) : me.entitlement?.read_only ? (
           <>{READ_ONLY_NOTICE} {me.permissions.includes('billing.view') && RENEW}</>
         ) : undefined
@@ -85,7 +89,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <span className="material-symbols-outlined" aria-hidden="true">lock</span>
           <h1>هذه الصفحة غير ضمن صلاحياتك</h1>
           <p>إذا كنت بحاجة إليها فتواصل مع مالك الشركة ليمنحك الصلاحية.</p>
-          <Link href="/" className="btn">رجوع للوحة</Link>
+          <Link href={base ?? '/'} className="btn">رجوع للوحة</Link>
         </div>
       )}
     </AppShell>

@@ -93,3 +93,8 @@
   .topbar { padding: 0 12px; }
   .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 55; }
 }
+
+/* The platform admin looking at a company: what this is, and one click back to the platform. */
+.view-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; inline-size: 100%; }
+.view-bar .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; text-decoration: none; }
+.view-bar .btn .material-symbols-outlined { font-size: 18px; }
