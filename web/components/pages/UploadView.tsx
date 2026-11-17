@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatDate } from '../../lib/billing';
 import { ApiError, apiRequest, errorMessage } from '../../lib/http';
 import { DEFAULT_SYNC, syncLabel, validSync } from '../../lib/sheet-sync';
-import type { Campaign, Doctor } from '../../lib/types';
+import type { Campaign, Doctor, Service } from '../../lib/types';
 import { FileDrop } from '../ui/FileDrop';
 import { SyncInterval } from '../ui/SyncInterval';
 
@@ -48,10 +48,23 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
   const [map, setMap] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The service the uploaded leads are for: without one they show as «بدون خدمة» in the doctor's report. */
+  const [services, setServices] = useState<Service[]>([]);
+  const [serviceId, setServiceId] = useState('');
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
 
   const fail = (e: unknown) => setMsg({ text: e instanceof Error ? e.message : 'حدث خطأ', bad: true });
   const step = preview ? 3 : raw ? 2 : campaignId ? 1 : 0;
+
+  useEffect(() => {
+    apiRequest<Service[]>('/services')
+      .then((all) => {
+        const live = all.filter((x) => x.active);
+        setServices(live);
+        if (live.length === 1) setServiceId(String(live[0].id)); // one service: it is the one
+      })
+      .catch(() => setServices([]));
+  }, []);
 
   useEffect(() => {
     setCampaigns([]); setCampaignId('');
@@ -92,7 +105,8 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
     if (!map.phone) { setMsg({ text: 'اختر عمود الجوال', bad: true }); return; }
     setBusy(true); setMsg(null);
     try {
-      const body = Object.fromEntries(Object.entries(map).filter(([, v]) => v));
+      const body: Record<string, unknown> = Object.fromEntries(Object.entries(map).filter(([, v]) => v));
+      if (serviceId) body.serviceId = Number(serviceId);
       setPreview(await apiRequest<Preview>(`/campaigns/${campaignId}/upload/${raw.rawToken}/columns`, { method: 'POST', body }));
     } catch (e) { fail(e); } finally { setBusy(false); }
   }
@@ -112,7 +126,7 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
         return null;
       }
       const label = campaigns.find((c) => String(c.id) === campaignId)?.name ?? 'شيت';
-      await apiRequest(`/doctors/${doctorId}/sheets`, { method: 'POST', body: { sheetUrl: url, label, columns, campaignId: Number(campaignId), intervalMinutes: minutes } });
+      await apiRequest(`/doctors/${doctorId}/sheets`, { method: 'POST', body: { sheetUrl: url, label, columns, campaignId: Number(campaignId), intervalMinutes: minutes, ...(serviceId ? { serviceId: Number(serviceId) } : {}) } });
       return null;
     } catch (e) { return e instanceof Error ? e.message : 'حدث خطأ'; }
   }
@@ -170,6 +184,13 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
             <select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} disabled={!campaigns.length}>
               <option value="">{doctorId && !campaigns.length ? 'لا يوجد حملات' : 'اختر الحملة…'}</option>
               {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+          <label className="up-field">
+            <span>الخدمة</span>
+            <select value={serviceId} onChange={(e) => setServiceId(e.target.value)} disabled={!!raw}>
+              <option value="">بدون خدمة</option>
+              {services.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           </label>
         </div>

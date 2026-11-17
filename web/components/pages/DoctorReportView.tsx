@@ -16,6 +16,9 @@ interface Report {
   ai?: { summary?: string; text?: string } | string | null;
 }
 
+/** The name the API gives leads uploaded with no service picked. */
+const NO_SERVICE = 'غير محدد';
+
 /** تقرير الدكتور on GET /api/doctors/:id/report: leads by status, bookings, visits and plans started for a period. */
 export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms: { unit: string } }) {
   const today = cairoToday();
@@ -88,21 +91,30 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
                   <tr>
                     <th>الخدمة</th><th>العملاء</th>
                     {statusCols.map((st) => <th key={st.status}>{st.label}</th>)}
-                    <th>حجوزات</th><th>تم الكشف</th>
                   </tr>
                 </thead>
                 <tbody>
                   {r.services.map((sv) => (
                     <tr key={sv.name}>
-                      <td>{sv.name}</td><td>{sv.leads}</td>
+                      <td>{sv.name === NO_SERVICE ? <span className="hint">بدون خدمة</span> : sv.name}</td><td><b>{sv.leads}</b></td>
                       {statusCols.map((st) => <td key={st.status}>{sv.byStatus?.[st.status] || '—'}</td>)}
-                      <td>{sv.booked}</td><td>{sv.examined}</td>
                     </tr>
                   ))}
-                  {r.services.length === 0 && <tr><td colSpan={4 + statusCols.length} className="hint">لا توجد خدمات في المدة</td></tr>}
+                  {r.services.length === 0 && <tr><td colSpan={2 + statusCols.length} className="hint">لا توجد خدمات في المدة</td></tr>}
                 </tbody>
+                {r.services.length > 1 && (
+                  <tfoot>
+                    <tr>
+                      <th>الإجمالي</th><th>{r.services.reduce((a, sv) => a + sv.leads, 0)}</th>
+                      {statusCols.map((st) => <th key={st.status}>{r.services.reduce((a, sv) => a + (sv.byStatus?.[st.status] ?? 0), 0)}</th>)}
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </div>
+            {r.services.some((sv) => sv.name === NO_SERVICE) && (
+              <p className="hint" style={{ margin: '8px 0 0' }}>«بدون خدمة»: عملاء اترفعوا من غير ما تتحدد الخدمة في صفحة رفع الشيتات.</p>
+            )}
           </section>
           {ai && <section className="card" style={{ padding: 16 }}><h3>ملخص ذكي</h3><p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{ai}</p></section>}
           <section className="card report-note" style={{ padding: 16 }}>
