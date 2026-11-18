@@ -91,7 +91,7 @@ export function WorkloadView() {
             <table className="ops-table">
               <thead><tr><th>الموظف</th><th>الدكتور الأساسي</th><th>شغال الآن</th><th>سُحب اليوم</th><th>الإجمالي</th></tr></thead>
               <tbody>
-                {data.reps.length === 0 && <tr><td colSpan={5} className="hint">لا يوجد callcenter.</td></tr>}
+                {data.reps.length === 0 && <tr><td colSpan={5} className="hint">لا يوجد Setter.</td></tr>}
                 {data.reps.map((r) => (
                   <tr key={r.id} style={r.active ? undefined : { opacity: 0.55 }}>
                     <td>{r.name}{!r.active && <span className="hint"> (موقوف)</span>}</td>
@@ -116,7 +116,7 @@ export function WorkloadView() {
 }
 
 /**
- * توزيع العملاء على الموظفين: each callcenter's primary doctor and two backups, set right in the row (PUT /api/distribution/reps/:id/doctors),
+ * توزيع العملاء على الموظفين: each Setter's primary doctor and two backups, set right in the row (PUT /api/distribution/reps/:id/doctors),
  * with the last week's calls and bookings. A rep draws the leads of these doctors, primary first.
  */
 function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () => void }) {
@@ -202,7 +202,7 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
         <table className="ops-table links-table">
           <thead><tr><th>الموظف</th><th>الدكتور الأساسي</th><th>الدكتور الاحتياطي ١</th><th>الدكتور الاحتياطي ٢</th><th>مكالمات آخر {data?.windowDays ?? 7} أيام</th><th>حجوزات آخر {data?.windowDays ?? 7} أيام</th><th>عملاء النهارده</th></tr></thead>
           <tbody>
-            {data && data.reps.length === 0 && <tr><td colSpan={7} className="hint">مفيش callcenter لسه - ضيفهم من صفحة الحسابات.</td></tr>}
+            {data && data.reps.length === 0 && <tr><td colSpan={7} className="hint">مفيش Setter لسه - ضيفهم من صفحة الحسابات.</td></tr>}
             {data?.reps.map((r) => (
               <tr key={r.id}>
                 <td>{r.name}{r.away && <span className="pill warn" style={{ marginInlineStart: 6 }}>غايب</span>}</td>

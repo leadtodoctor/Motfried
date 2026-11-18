@@ -28,7 +28,7 @@ describe('roles and permissions in Arabic', () => {
 
   it('system roles have Arabic names in the company\'s words; own roles keep theirs', () => {
     const t = { ...CLINIC_TERMS, rep: 'مندوب' };
-    expect(roleName({ key: 'sales', name: 'Sales', is_system: true }, t)).toBe('مندوب');
+    expect(roleName({ key: 'sales', name: 'Sales', is_system: true }, t)).toBe('Setter');
     expect(roleName({ key: 'owner', name: 'Owner', is_system: true }, t)).toBe('CRM Admin');
     expect(roleName({ key: 'media_buyer', name: 'Media buyer', is_system: true }, t)).toBe('Media Buyer');
     expect(roleName({ key: 'role_x', name: 'مشرف الحجوزات', is_system: false }, t)).toBe('مشرف الحجوزات');

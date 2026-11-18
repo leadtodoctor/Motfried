@@ -70,7 +70,7 @@ export function permissionLabel(key: string, t: Terms): string {
 /** System roles keep their Arabic names; a company's own roles show the name it gave them. */
 export function roleName(role: Pick<RoleView, 'key' | 'name' | 'is_system'>, t: Terms): string {
   if (!role.is_system) return role.name;
-  const names: Record<string, string> = { owner: 'CRM Admin', admin: 'أدمن', team_lead: t.team_lead, sales: t.rep, media_buyer: 'Media Buyer' };
+  const names: Record<string, string> = { owner: 'CRM Admin', admin: 'أدمن', team_lead: t.team_lead, sales: 'Setter', media_buyer: 'Media Buyer' };
   return names[role.key] ?? role.name;
 }
 

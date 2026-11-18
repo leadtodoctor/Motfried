@@ -8,10 +8,10 @@ interface Release { versionCode: number; versionName: string; notes: string | nu
 const DOWNLOAD_PATH = '/api/mobile/downloads/app-latest.apk';
 
 /**
- * رابط تحميل التطبيق: the link a company sends its callcenter so each one installs the app (open it in the phone's browser and the
+ * رابط تحميل التطبيق: the link a company sends its Setter so each one installs the app (open it in the phone's browser and the
  * APK downloads). Reads the public version file, so it says plainly when no build has been published yet.
  */
-export function AppDownloadCard({ rep = 'callcenter' }: { rep?: string }) {
+export function AppDownloadCard({ rep = 'Setter' }: { rep?: string }) {
   const [release, setRelease] = useState<Release | null | undefined>(undefined);
   const [link, setLink] = useState(DOWNLOAD_PATH);
   const [copied, setCopied] = useState(false);

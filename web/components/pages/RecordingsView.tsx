@@ -22,7 +22,7 @@ const mins = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
 const mb = (b: number) => `${(b / 1048576).toFixed(1)} MB`;
 
 /**
- * تسجيلات المكالمات: only for roles holding recordings.manage. Recordings are grouped by callcenter (rep) and the audio is
+ * تسجيلات المكالمات: only for roles holding recordings.manage. Recordings are grouped by Setter (rep) and the audio is
  * played from the private bucket through a signed link that the API hands out per click (valid 10 minutes), so a copied link soon stops working.
  */
 export function RecordingsView({ initial, total, companyId }: { initial: RecordingRow[]; total: number; companyId?: string }) {
@@ -88,7 +88,7 @@ export function RecordingsView({ initial, total, companyId }: { initial: Recordi
       </div>
       {groups.length === 0 && (
         <p className="hint">
-          لسه مفيش تسجيلات. التسجيل بيترفع لوحده من تطبيق الـ callcenter بعد كل مكالمة، بشرط إن «تسجيل المكالمات تلقائياً» يكون شغّال في تطبيق
+          لسه مفيش تسجيلات. التسجيل بيترفع لوحده من تطبيق الـ Setter بعد كل مكالمة، بشرط إن «تسجيل المكالمات تلقائياً» يكون شغّال في تطبيق
           الاتصال على الموبايل، وإن الموظف سمح للتطبيق بالوصول للملفات الصوتية. حالة الرفع بتظهر للموظف في الصفحة الرئيسية للتطبيق.
         </p>
       )}

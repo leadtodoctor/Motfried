@@ -50,8 +50,8 @@ const COMMON = {
   campaigns: 'الحملات',
   client: 'عميل',
   clients: 'العملاء',
-  rep: 'callcenter',
-  reps: 'callcenter',
+  rep: 'Setter',
+  reps: 'Setter',
   team_lead: 'رئيس فريق',
 } as const;
 

@@ -10,7 +10,7 @@ import { NAV, SAAS_NAV, canOpen, groupedNav, localizeNav, navFor, withInline } f
 import { billingOnly } from '../../lib/me';
 import { viewBase } from '../../lib/view';
 
-const ROLE_LABEL: Record<string, string> = { owner: 'CRM Admin', sales: 'callcenter', media_buyer: 'Media Buyer' };
+const ROLE_LABEL: Record<string, string> = { owner: 'CRM Admin', sales: 'Setter', media_buyer: 'Media Buyer' };
 const roleLabel = (r: string | null) => (r ? ROLE_LABEL[r] ?? r : undefined);
 
 export const dynamic = 'force-dynamic'; // the menu depends on who is looking

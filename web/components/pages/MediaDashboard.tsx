@@ -36,9 +36,10 @@ export interface WeeklyData {
 }
 
 const SERIES = [
-  { key: 'leads' as const, label: 'ليدز', fill: 'rgba(96, 145, 245, 0.62)', stroke: '#1e3a8a', swatch: '#93b4f8' },
-  { key: 'bookings' as const, label: 'حجوزات', fill: 'rgba(34, 197, 94, 0.78)', stroke: '#14532d', swatch: '#4ade80' },
-  { key: 'examined' as const, label: 'كشوفات', fill: 'rgba(239, 120, 120, 0.8)', stroke: '#7f1d1d', swatch: '#f4a3a3' },
+  // the system's palette (tokens.css): violet accent, teal, critical red
+  { key: 'leads' as const, label: 'ليدز', fill: 'rgba(124, 58, 237, 0.28)', stroke: '#5b21b6', swatch: '#c4b5fd' },
+  { key: 'bookings' as const, label: 'حجوزات', fill: 'rgba(5, 150, 105, 0.55)', stroke: '#047857', swatch: '#6ee7b7' },
+  { key: 'examined' as const, label: 'كشوفات', fill: 'rgba(220, 38, 38, 0.55)', stroke: '#b91c1c', swatch: '#fca5a5' },
 ];
 const VERDICT_WORDS: Record<keyof Tally, string> = { leads: 'ليدز', bookings: 'حجوزات', examined: 'كشوفات' };
 
@@ -135,9 +136,9 @@ function AreaChart({ points, xTitle, label, compact = false }: { points: (Tally 
       ))}
       {hover !== null && points[hover] && (
         <g pointerEvents="none">
-          <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={pad.t + ih} stroke="#64748b" strokeDasharray="4 4" />
+          <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={pad.t + ih} stroke="#7c3aed" strokeDasharray="4 4" />
           <g transform={`translate(${Math.min(Math.max(x(hover) - 80, pad.l), W - pad.r - 160)}, ${pad.t + 8})`}>
-            <rect width={160} height={96} rx={8} fill="#0f172a" opacity={0.9} />
+            <rect width={160} height={96} rx={10} fill="#2d1b69" opacity={0.94} />
             <text x={148} y={24} textAnchor="end" fill="#fff" fontSize={15} fontWeight={700}>{points[hover].x}</text>
             {SERIES.map((s, k) => (
               <text key={s.key} x={148} y={48 + k * 20} textAnchor="end" fill={s.swatch} fontSize={14}>{`${s.label}: ${points[hover][s.key]}`}</text>
