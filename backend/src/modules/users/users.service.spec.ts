@@ -53,7 +53,7 @@ describe('UsersService', () => {
         UsersService,
         { provide: getRepositoryToken(User), useValue: mockRepo },
         { provide: getRepositoryToken(CompanyMembership), useValue: mockMemberships },
-        { provide: RbacService, useValue: { assertCanAssign: jest.fn().mockResolvedValue(undefined) } },
+        { provide: RbacService, useValue: { assertCanAssign: jest.fn().mockResolvedValue(undefined), assertMediaBuyerFree: jest.fn().mockResolvedValue(undefined) } },
       ],
     }).compile();
 

@@ -49,6 +49,8 @@ export function permissionLabel(key: string, t: Terms): string {
     'finance.manage': 'تسجيل وتعديل الحسابات المالية',
     'recordings.manage': 'الاستماع لتسجيلات المكالمات وحذفها',
     'media.view': 'فتح داشبورد الميديا والتقرير الأسبوعي وتصديرهم',
+    // no teams any more: the permission stays in the catalogue and is always on
+    'scope.all_teams': 'العمل على الشركة كلها (دايماً مفعّل - مفيش مجموعات)',
     'accounts.view': 'مشاهدة حسابات الفريق',
     'accounts.manage': `إنشاء وتعديل حسابات ${t.reps}`,
     'accounts.admin': 'إنشاء أدمن ورؤساء فرق، وإيقاف أي حساب',

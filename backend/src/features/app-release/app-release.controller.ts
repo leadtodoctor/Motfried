@@ -13,7 +13,7 @@ export class AppReleaseController {
   constructor(private readonly service: AppReleaseService) {}
 
   @Get()
-  current() { return { current: this.service.current() }; }
+  async current() { return { current: await this.service.current() }; }
 
   /** An app build can be tens of megabytes, so it gets its own limit. */
   @Post() @HttpCode(200)

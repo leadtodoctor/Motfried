@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Req, Res, UseFilters } from '@nestjs/common';
+import { Controller, Get, Header, NotFoundException, Req, Res, UseFilters } from '@nestjs/common';
 import { Response } from 'express';
 import { AppReleaseService, baseUrlOf } from '../../../features/app-release/app-release.service';
 import { MobileExceptionFilter } from '../../../common/filters/mobile-exception.filter';
@@ -20,8 +20,11 @@ export class MobileReleaseController {
 
   @Get('downloads/app-latest.apk')
   @Header('Content-Type', 'application/vnd.android.package-archive')
-  apk(@Res() res: Response) {
-    this.releases.manifest('x'); // 404 when nothing is published
-    return res.sendFile(this.releases.apkPath());
+  async apk(@Res() res: Response) {
+    const where = await this.releases.download();
+    if (!where) throw new NotFoundException('مفيش نسخة منشورة');
+    // in the bucket: the phone follows a short-lived link straight to the file, which never loads this server
+    if ('redirect' in where) return res.redirect(302, where.redirect);
+    return res.sendFile(where.path);
   }
 }
