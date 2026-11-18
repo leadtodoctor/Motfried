@@ -12,11 +12,15 @@ interface Counts { date: string; reps: CountRep[]; totals: Omit<CountRep, 'id' |
 interface LinkRep {
   id: string; name: string; teamId: number | null;
   primaryDoctorId: number | null; secondaryDoctorId: number | null; tertiaryDoctorId: number | null;
+  primaryCampaignId?: number | null; secondaryCampaignId?: number | null; tertiaryCampaignId?: number | null;
   recentCalls: number; recentBookings: number; leadsToday: number; away: boolean;
 }
-interface Assignments { day: string; windowDays: number; windowFrom?: string; reps: LinkRep[] }
+interface CampaignOpt { id: number; doctorId: number; name: string; waiting: number }
+interface Assignments { day: string; windowDays: number; windowFrom?: string; reps: LinkRep[]; campaigns?: CampaignOpt[] }
 interface DoctorOpt { id: number; name: string; active: boolean }
 type Slot = 'primaryDoctorId' | 'secondaryDoctorId' | 'tertiaryDoctorId';
+/** The campaign field that goes with each doctor slot. */
+const CAMPAIGN_OF = { primaryDoctorId: 'primaryCampaignId', secondaryDoctorId: 'secondaryCampaignId', tertiaryDoctorId: 'tertiaryCampaignId' } as const;
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'حدث خطأ');
 
@@ -124,8 +128,15 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
 
   const optionsFor = (_rep: LinkRep) => doctors.filter((d) => d.active);
 
-  async function setSlot(rep: LinkRep, slot: Slot, value: string) {
-    const next = { primaryDoctorId: rep.primaryDoctorId, secondaryDoctorId: rep.secondaryDoctorId, tertiaryDoctorId: rep.tertiaryDoctorId, [slot]: value ? Number(value) : null };
+  const campaignsOf = (doctorId: number | null) => (doctorId ? (data?.campaigns ?? []).filter((c) => c.doctorId === doctorId) : []);
+
+  /** Saves the rep's three links; changing a slot's doctor clears its campaign (a campaign belongs to one doctor). */
+  async function save(rep: LinkRep, change: Partial<Record<Slot | (typeof CAMPAIGN_OF)[Slot], number | null>>) {
+    const next = {
+      primaryDoctorId: rep.primaryDoctorId, secondaryDoctorId: rep.secondaryDoctorId, tertiaryDoctorId: rep.tertiaryDoctorId,
+      primaryCampaignId: rep.primaryCampaignId ?? null, secondaryCampaignId: rep.secondaryCampaignId ?? null, tertiaryCampaignId: rep.tertiaryCampaignId ?? null,
+      ...change,
+    };
     setSaving(rep.id); setMsg(null);
     try {
       const r = await apiRequest<{ warning: string | null }>(`/distribution/reps/${rep.id}/doctors`, { method: 'PUT', body: next });
@@ -147,15 +158,33 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
     } catch (e) { setMsg({ text: errText(e), bad: true }); }
   }
 
-  const select = (rep: LinkRep, slot: Slot, empty: string) => (
-    <select
-      value={rep[slot] ?? ''} disabled={!canEdit || saving === rep.id} aria-label={`${empty} ${rep.name}`}
-      onChange={(e) => setSlot(rep, slot, e.target.value)}
-    >
-      <option value="">— {slot === 'primaryDoctorId' ? 'مش محدد' : 'بدون'} —</option>
-      {optionsFor(rep).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-    </select>
-  );
+  const setSlot = (rep: LinkRep, slot: Slot, value: string) => save(rep, { [slot]: value ? Number(value) : null, [CAMPAIGN_OF[slot]]: null });
+  const setCampaign = (rep: LinkRep, slot: Slot, value: string) => save(rep, { [CAMPAIGN_OF[slot]]: value ? Number(value) : null });
+
+  const select = (rep: LinkRep, slot: Slot, empty: string) => {
+    const camps = campaignsOf(rep[slot]);
+    const campaignId = rep[CAMPAIGN_OF[slot]] ?? null;
+    return (
+      <div className="link-slot">
+        <select
+          value={rep[slot] ?? ''} disabled={!canEdit || saving === rep.id} aria-label={`${empty} ${rep.name}`}
+          onChange={(e) => setSlot(rep, slot, e.target.value)}
+        >
+          <option value="">— {slot === 'primaryDoctorId' ? 'مش محدد' : 'بدون'} —</option>
+          {optionsFor(rep).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select>
+        {rep[slot] && camps.length > 0 && (
+          <select
+            className="link-campaign" value={campaignId ?? ''} disabled={!canEdit || saving === rep.id} aria-label={`حملة ${empty} ${rep.name}`}
+            onChange={(e) => setCampaign(rep, slot, e.target.value)}
+          >
+            <option value="">كل الحملات</option>
+            {camps.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.waiting} مستني)</option>)}
+          </select>
+        )}
+      </div>
+    );
+  };
 
   return (
     <section className="card ops-card">
@@ -164,7 +193,7 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
         {canEdit && <button type="button" onClick={suggest}>اقترح الربط من الأحجام</button>}
       </div>
       <p className="hint">
-        كل موظف بيسحب ليدز الدكتور الأساسي بتاعه الأول، ولو خلصت يسحب من الاحتياطي. أرقام آخر {data?.windowDays ?? 7} أيام{data?.windowFrom ? ` (من ${data.windowFrom})` : ''} للعلم بس.
+        كل موظف بيسحب ليدز الدكتور الأساسي بتاعه الأول، ولو خلصت يسحب من الاحتياطي. لو اخترت حملة تحت الدكتور، السحب بيبقى من الحملة دي بس؛ «كل الحملات» يعني الدكتور كله. أرقام آخر {data?.windowDays ?? 7} أيام{data?.windowFrom ? ` (من ${data.windowFrom})` : ''} للعلم بس.
         اللي متسجل غياب أو إجازة النهارده مابياخدش ليدز.
       </p>
       {error && <p className="hint" role="alert">{error}</p>}

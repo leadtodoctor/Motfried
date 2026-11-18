@@ -7,6 +7,8 @@
 .ops-table tfoot th { font-weight: 700; border-top: 2px solid var(--border, var(--surface-3)); }
 .ops-table tr.warn-row td { background: color-mix(in srgb, var(--warning) 10%, transparent); }
 .links-table select { min-width: 170px; }
+.link-slot { display: grid; gap: 6px; }
+.links-table select.link-campaign { font-size: 12px; min-height: 30px; padding-block: 4px; color: var(--text-secondary); background: var(--surface-2); }
 .pill { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.6; }
 .pill.good { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); }
 .pill.warn { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); }

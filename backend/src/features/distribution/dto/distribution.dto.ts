@@ -42,6 +42,10 @@ export class SetLinksDto {
   @IsOptional() @IsInt() @Min(1) primaryDoctorId?: number | null;
   @IsOptional() @IsInt() @Min(1) secondaryDoctorId?: number | null;
   @IsOptional() @IsInt() @Min(1) tertiaryDoctorId?: number | null;
+  /** One campaign of the slot's doctor, or none for the whole doctor. */
+  @IsOptional() @IsInt() @Min(1) primaryCampaignId?: number | null;
+  @IsOptional() @IsInt() @Min(1) secondaryCampaignId?: number | null;
+  @IsOptional() @IsInt() @Min(1) tertiaryCampaignId?: number | null;
 }
 
 export class ApplyLinksDto {

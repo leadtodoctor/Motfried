@@ -15,7 +15,12 @@ const RANKS = ['primary', 'secondary', 'tertiary'] as const;
 type Rank = (typeof RANKS)[number];
 const RANK_LABEL: Record<Rank, string> = { primary: 'الأساسي', secondary: 'الاحتياطي الأول', tertiary: 'الاحتياطي التاني' };
 
-interface RepRow { id: string; name: string; phone: string | null; teamId: number | null; primary: number | null; secondary: number | null; tertiary: number | null }
+interface RepRow {
+  id: string; name: string; phone: string | null; teamId: number | null; primary: number | null; secondary: number | null; tertiary: number | null;
+  /** The campaign each slot is narrowed to, or null for the whole doctor. */
+  campaigns: Record<Rank, number | null>;
+}
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 /** Which doctors each rep draws from (primary, then two backups) and the advisory suggestion of backups from what clinics produce. */
 @Injectable()
@@ -31,14 +36,17 @@ export class LinksService {
       `SELECT u.id, u.name, u.phone, cm.team_id AS teamId,
          MAX(CASE WHEN ud.\`rank\` = 'primary' THEN ud.doctor_id END) AS pr,
          MAX(CASE WHEN ud.\`rank\` = 'secondary' THEN ud.doctor_id END) AS se,
-         MAX(CASE WHEN ud.\`rank\` = 'tertiary' THEN ud.doctor_id END) AS te
+         MAX(CASE WHEN ud.\`rank\` = 'tertiary' THEN ud.doctor_id END) AS te,
+         MAX(CASE WHEN ud.\`rank\` = 'primary' THEN ud.campaign_id END) AS prc,
+         MAX(CASE WHEN ud.\`rank\` = 'secondary' THEN ud.campaign_id END) AS sec,
+         MAX(CASE WHEN ud.\`rank\` = 'tertiary' THEN ud.campaign_id END) AS tec
        FROM company_memberships cm JOIN users u ON u.id = cm.user_id
        LEFT JOIN user_doctors ud ON ud.company_id = cm.company_id AND ud.user_id = cm.user_id
        WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active'${teamId === null ? '' : ' AND cm.team_id = ?'}
        GROUP BY u.id, u.name, u.phone, cm.team_id ORDER BY cm.team_id, u.name, u.id`,
       teamId === null ? [companyId] : [companyId, teamId],
     );
-    return rows.map((r: any) => ({ id: r.id, name: r.name, phone: r.phone, teamId: r.teamId === null ? null : Number(r.teamId), primary: r.pr === null ? null : Number(r.pr), secondary: r.se === null ? null : Number(r.se), tertiary: r.te === null ? null : Number(r.te) }));
+    return rows.map((r: any) => ({ id: r.id, name: r.name, phone: r.phone, teamId: r.teamId === null ? null : Number(r.teamId), primary: r.pr === null ? null : Number(r.pr), secondary: r.se === null ? null : Number(r.se), tertiary: r.te === null ? null : Number(r.te), campaigns: { primary: num(r.prc), secondary: num(r.sec), tertiary: num(r.tec) } }));
   }
 
   /** The "who works which clinic" table, with the last week's calls and bookings and who is away today. */
@@ -61,12 +69,25 @@ export class LinksService {
       for (const r of await this.ds.query(`SELECT owner_user_id AS id, COUNT(*) AS c FROM leads WHERE company_id = ? AND owner_user_id IN (${q}) AND claimed_at >= ? AND claimed_at < ? GROUP BY owner_user_id`, [s.companyId, ...ids, day.start, day.end])) todayCounts.set(r.id, Number(r.c));
     }
     const away = await this.awayToday(s.companyId, today);
+    const campaigns = (await this.ds.query(
+      `SELECT c.id, c.doctor_id AS doctorId, c.name,
+              (SELECT COUNT(*) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id AND l.owner_user_id IS NULL AND l.status IN ('new','no_answer')) AS waiting
+         FROM campaigns c JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
+        WHERE c.company_id = ? AND d.active = 1 ORDER BY c.doctor_id, c.id DESC`,
+      [s.companyId],
+    )).map((c: any) => ({ id: Number(c.id), doctorId: Number(c.doctorId), name: c.name, waiting: Number(c.waiting) }));
+    const campaignName = new Map<number, string>(campaigns.map((c: any) => [c.id, c.name]));
     return {
+      campaigns,
       day: today, windowDays: PERFORMANCE_WINDOW_DAYS, windowFrom: from,
       reps: reps.map((r) => ({
         id: r.id, name: r.name, phone: r.phone, teamId: r.teamId,
         primaryDoctorId: r.primary, secondaryDoctorId: r.secondary, tertiaryDoctorId: r.tertiary,
         primaryDoctorName: r.primary ? names.get(r.primary) ?? null : null, secondaryDoctorName: r.secondary ? names.get(r.secondary) ?? null : null, tertiaryDoctorName: r.tertiary ? names.get(r.tertiary) ?? null : null,
+        primaryCampaignId: r.campaigns.primary, secondaryCampaignId: r.campaigns.secondary, tertiaryCampaignId: r.campaigns.tertiary,
+        primaryCampaignName: r.campaigns.primary ? campaignName.get(r.campaigns.primary) ?? null : null,
+        secondaryCampaignName: r.campaigns.secondary ? campaignName.get(r.campaigns.secondary) ?? null : null,
+        tertiaryCampaignName: r.campaigns.tertiary ? campaignName.get(r.campaigns.tertiary) ?? null : null,
         recentCalls: calls.get(r.id) ?? 0, recentBookings: bookings.get(r.id) ?? 0, leadsToday: todayCounts.get(r.id) ?? 0, away: away.has(r.id),
       })),
     };
@@ -84,19 +105,32 @@ export class LinksService {
     const [rep] = await this.reps(this.ds.manager, s.companyId, null).then((all) => all.filter((r) => r.id === repId));
     if (!rep) throw new NotFoundException('الموظف ده مش موجود');
     const chosen: Record<Rank, number | null> = { primary: dto.primaryDoctorId ?? null, secondary: dto.secondaryDoctorId ?? null, tertiary: dto.tertiaryDoctorId ?? null };
+    const camp: Record<Rank, number | null> = {
+      primary: chosen.primary ? dto.primaryCampaignId ?? null : null,
+      secondary: chosen.secondary ? dto.secondaryCampaignId ?? null : null,
+      tertiary: chosen.tertiary ? dto.tertiaryCampaignId ?? null : null,
+    };
     const ids = RANKS.map((r) => chosen[r]).filter((x): x is number => x !== null);
-    if (new Set(ids).size !== ids.length) throw new BadRequestException('مينفعش نفس الدكتور يتحط في أكتر من خانة');
+    // the same doctor twice only with two different campaigns; a whole-doctor slot already covers every campaign of it
+    for (const a of RANKS) for (const b of RANKS) {
+      if (RANKS.indexOf(a) >= RANKS.indexOf(b) || chosen[a] === null || chosen[a] !== chosen[b]) continue;
+      if (camp[a] === null || camp[b] === null || camp[a] === camp[b]) throw new BadRequestException('نفس الدكتور مينفعش يتحط مرتين غير بحملتين مختلفتين');
+    }
     for (const rank of RANKS) {
       const id = chosen[rank];
       if (id === null) continue;
       const [doc] = await this.ds.query('SELECT id, active FROM doctors WHERE company_id = ? AND id = ?', [s.companyId, id]);
       if (!doc) throw new NotFoundException(`الدكتور ${RANK_LABEL[rank]} مش موجود`);
       if (!doc.active) throw new BadRequestException(`الدكتور ${RANK_LABEL[rank]} متوقف - فعّله الأول من صفحة الدكاترة`);
+      if (camp[rank] !== null) {
+        const [c] = await this.ds.query('SELECT id FROM campaigns WHERE company_id = ? AND id = ? AND doctor_id = ?', [s.companyId, camp[rank], id]);
+        if (!c) throw new BadRequestException(`الحملة اللي اخترتها مع الدكتور ${RANK_LABEL[rank]} مش من حملاته`);
+      }
     }
     const before = [rep.primary, rep.secondary, rep.tertiary].filter((x): x is number => x !== null);
     await this.ds.transaction(async (em) => {
       await em.getRepository(UserDoctor).delete({ company_id: s.companyId, user_id: repId });
-      for (const rank of RANKS) if (chosen[rank] !== null) await em.getRepository(UserDoctor).insert({ company_id: s.companyId, user_id: repId, doctor_id: chosen[rank]!, rank } as any);
+      for (const rank of RANKS) if (chosen[rank] !== null) await em.getRepository(UserDoctor).insert({ company_id: s.companyId, user_id: repId, doctor_id: chosen[rank]!, campaign_id: camp[rank], rank } as any);
     });
     const warnings: { doctorId: number; doctorName: string; unowned: number; message: string }[] = [];
     for (const doctorId of new Set(before.filter((id) => !ids.includes(id)))) {
@@ -110,7 +144,7 @@ export class LinksService {
       );
       if (pool && Number(pool.unowned) > 0) warnings.push({ doctorId, doctorName: pool.name, unowned: Number(pool.unowned), message: `${pool.name} بقى من غير أي موظف مربوط بيه وعنده ${pool.unowned} ليد في المخزن محدش هيقدر يسحبها` });
     }
-    return { ok: true, primaryDoctorId: chosen.primary, secondaryDoctorId: chosen.secondary, tertiaryDoctorId: chosen.tertiary, warnings, warning: warnings.length ? warnings.map((w) => w.message).join(' - ') : null };
+    return { ok: true, primaryDoctorId: chosen.primary, secondaryDoctorId: chosen.secondary, tertiaryDoctorId: chosen.tertiary, primaryCampaignId: camp.primary, secondaryCampaignId: camp.secondary, tertiaryCampaignId: camp.tertiary, warnings, warning: warnings.length ? warnings.map((w) => w.message).join(' - ') : null };
   }
 
   // ───────────────────────────── the suggestion ─────────────────────────────

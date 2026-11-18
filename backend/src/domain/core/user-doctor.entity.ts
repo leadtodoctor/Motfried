@@ -1,4 +1,4 @@
-import { Column, Entity, JoinColumn, ManyToOne, Unique } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, Unique } from 'typeorm';
 import { Company } from '../../modules/companies/entities/company.entity';
 import { CompanyMembership } from '../../modules/company-memberships/entities/company-membership.entity';
 import { CompanyRef, IdPk, IdRef, UserRef } from '../columns';
@@ -8,12 +8,13 @@ export const DOCTOR_RANKS = ['primary', 'secondary', 'tertiary'] as const;
 export type DoctorRank = (typeof DOCTOR_RANKS)[number];
 
 /**
- * A rep's link to a doctor. Replaces the three columns on the original users table while keeping the structural
- * ceiling: one row per rank, so a fourth doctor, or the same doctor twice, cannot exist.
+ * A rep's link to a doctor, optionally narrowed to one of its campaigns. Replaces the three columns on the original users
+ * table while keeping the structural ceiling: one row per rank, so a fourth link cannot exist. The same doctor may sit in two
+ * slots with two different campaigns; the service refuses the same doctor-and-campaign twice.
  */
 @Entity('user_doctors')
 @Unique('UQ_user_doctors_user_rank', ['company_id', 'user_id', 'rank'])
-@Unique('UQ_user_doctors_user_doctor', ['company_id', 'user_id', 'doctor_id'])
+@Index('IDX_user_doctors_doctor', ['company_id', 'doctor_id'])
 export class UserDoctor {
   @IdPk()
   id: number;
@@ -44,6 +45,10 @@ export class UserDoctor {
     { name: 'doctor_id', referencedColumnName: 'id' },
   ])
   doctor: Doctor;
+
+  /** Only this campaign's leads are drawn through this link; null = every campaign of the doctor. */
+  @IdRef('campaign_id', true)
+  campaign_id: number | null;
 
   @Column({ type: 'enum', enum: DOCTOR_RANKS })
   rank: DoctorRank;

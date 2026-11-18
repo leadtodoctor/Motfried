@@ -88,7 +88,7 @@ describe('Mobile claim engine', () => {
 
     const s0 = await status('rep1');
     expect(s0.body).toMatchObject({ totalAvailable: 7, canClaim: true });
-    expect(s0.body.tiers).toEqual([{ tier: 1, doctorId: ids.dr1.d, doctorName: 'Dr One', available: 7 }]);
+    expect(s0.body.tiers).toEqual([{ tier: 1, doctorId: ids.dr1.d, doctorName: 'Dr One', campaignId: null, campaignName: null, available: 7 }]);
 
     const r = await claim('rep1', 5);
     expect(r.status).toBe(200);
@@ -148,7 +148,7 @@ describe('Mobile claim engine', () => {
     expect(r.body.claimed).toBe(5);
     const owned = (await repo(Lead).find({ where: { company_id: ids.A, owner_user_id: ids.rep2 } })).map((l) => Number(l.id));
     expect(owned.sort(num)).toEqual([...a, chased, b[0], b[1]].sort(num)); // both of tier 1, then the chased one, then oldest
-    expect(r.body.remaining).toEqual([{ tier: 1, doctorId: ids.dr2.d, doctorName: 'Dr Two', available: 0 }, { tier: 2, doctorId: ids.dr3.d, doctorName: 'Dr Three', available: 1 }]);
+    expect(r.body.remaining).toEqual([{ tier: 1, doctorId: ids.dr2.d, doctorName: 'Dr Two', campaignId: null, campaignName: null, available: 0 }, { tier: 2, doctorId: ids.dr3.d, doctorName: 'Dr Three', campaignId: null, campaignName: null, available: 1 }]);
     // the chased lead keeps its first claim, a fresh claimed_at
     const c = await repo(Lead).findOneByOrFail({ id: chased });
     expect(c.first_claimed_at!.getTime()).toBeLessThan(Date.now() - 864e5 + 60e3);
