@@ -7,6 +7,9 @@
 .role-item {
   display: grid; gap: 4px; width: 100%; text-align: start; border: 1px solid var(--surface-1); background: transparent;
   border-radius: var(--radius-sm); padding: 10px 12px;
+  /* a list row, not a button: the global button's fixed height and centring squeezed its two lines on top of each other */
+  height: auto; min-height: 56px; justify-content: stretch; justify-items: start; align-content: center;
+  font-size: 14px; line-height: 1.35; box-shadow: none;
 }
 .role-item:hover { background: var(--surface-2); border-color: var(--surface-2); }
 .role-item.selected { background: var(--brand-soft); border-color: var(--brand); }
