@@ -12,10 +12,12 @@ import { useToasts } from '../ui/useToasts';
  * own words (a kitchen company may call its reps something else). A custom role shows its key.
  */
 export const roleLabels = (t: Terms): Record<string, string> => ({
-  owner: 'سوبر أدمن',
-  admin: 'أدمن',
-  team_lead: t.team_lead,
+  owner: 'CRM Admin',
+  // retired roles (accounts moved to CRM Admin); kept so an old row still reads
+  admin: 'أدمن (ملغي)',
+  team_lead: `${t.team_lead} (ملغي)`,
   sales: t.rep,
+  media_buyer: 'Media Buyer',
 });
 
 const MIN_PASSWORD = 8;
@@ -108,17 +110,16 @@ export function AccountsView({
           value: 'sales',
           options: [
             { value: 'sales', label: terms.rep },
-            { value: 'team_lead', label: terms.team_lead },
-            { value: 'admin', label: 'أدمن' },
+            { value: 'media_buyer', label: 'Media Buyer (حساب واحد للشركة)' },
           ],
         },
-        { name: 'phone', label: 'رقم الهاتف', type: 'tel', required: true, placeholder: '01xxxxxxxxx' },
+        { name: 'phone', label: 'رقم الهاتف (مطلوب للـ callcenter)', type: 'tel', placeholder: '01xxxxxxxxx' },
         { name: 'email', label: 'البريد الإلكتروني', type: 'email', required: true, autoComplete: 'off' },
         { name: 'password', label: 'كلمة المرور', type: 'password', required: true, autoComplete: 'new-password' },
       ],
-      validate: passwordCheck,
+      validate: (v) => (v.role === 'sales' && !v.phone.trim() ? `رقم الهاتف مطلوب لحساب ${terms.rep}` : passwordCheck(v)),
       submit: async (v) => {
-        await create(v, v.role);
+        await create({ ...v, phone: v.phone.trim() || undefined } as DialogValues, v.role);
         toast(`أُنشئ حساب ${v.name} بصلاحية ${roleLabel(v.role)}`, 'good');
         await reload();
       },
@@ -144,8 +145,7 @@ export function AccountsView({
   async function changeRole(m: Membership) {
     const options = [
       { value: 'sales', label: labels.sales },
-      { value: 'team_lead', label: labels.team_lead },
-      { value: 'admin', label: labels.admin },
+      { value: 'media_buyer', label: labels.media_buyer },
       ...customRoles.map((r) => ({ value: r.key, label: r.name })),
     ];
     await openDialog({

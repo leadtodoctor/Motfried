@@ -46,6 +46,7 @@ export class UsersService {
       if (company_id && role) await this.rbac.assertCanAssign(actor, company_id, role);
     }
 
+    if (company_id) await this.rbac.assertMediaBuyerFree(company_id, role || 'sales');
     const password_hash = await argon2.hash(password);
     const phone = rest.phone ? phoneFields(rest.phone) : {};
     const status = dto.status || UserStatus.ACTIVE;

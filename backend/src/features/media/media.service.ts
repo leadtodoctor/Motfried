@@ -1,0 +1,341 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import * as ExcelJS from 'exceljs';
+import { DataSource } from 'typeorm';
+import { addDays, cairoDay, cairoDayOfStamp, cairoDayRange, sqlStamp } from '../../common/clock/cairo-clock';
+import { REPORT_STATUS_LABELS } from '../doctor-report/doctor-report.service';
+
+/** One lead that arrived in a period, with what became of it (in any later day). */
+export interface LeadFact {
+  id: number;
+  day: string;
+  status: string;
+  booked: boolean;
+  examined: boolean;
+  plan: boolean;
+}
+
+/** Counts of one stretch of days: leads that arrived, bookings made (from any lead), visits that ended examined. */
+export interface Tally {
+  leads: number;
+  bookings: number;
+  examined: number;
+}
+
+export type ExportKind = 'all' | 'examined' | 'plan';
+
+const isDay = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && addDays(s, 0) === s;
+const isMonth = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1;
+const lastDayOfMonth = (month: string) => {
+  const [y, m] = month.split('-').map(Number);
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+};
+
+/** The statuses that still count as "interested, not booked yet", "never reached", in the weekly report. */
+const INTERESTED = ['very_interested', 'interested', 'follow_up'];
+const UNREACHED = ['new', 'no_answer', 'unreachable'];
+/** The order the dashboard lists statuses in (the old media dashboard's). */
+export const MEDIA_STATUS_ORDER = ['new', 'no_answer', 'very_interested', 'interested', 'follow_up', 'not_interested', 'unreachable', 'booked', 'examined', 'no_show'];
+
+/**
+ * The media buyer's dashboard (the old LeadToDoctor "داشبورد الميديا"): per doctor, how many leads the ads brought, how
+ * many bookings and visits came of them, the last week judged against the weeks before it, and a weekly report per
+ * month. "Leads" are counted on the day they arrived; bookings on the day they were made and visits on the day they
+ * happened, whichever lead they came from - so a day's row says what happened that day.
+ */
+@Injectable()
+export class MediaService {
+  constructor(@InjectDataSource() private readonly ds: DataSource) {}
+
+  /** The company's doctors, with the day each one's first lead arrived (the earliest day the dashboard offers). */
+  async doctors(companyId: string) {
+    const rows = await this.ds.query(
+      `SELECT d.id, d.name, d.active, MIN(l.created_at) AS firstAt
+         FROM doctors d
+         LEFT JOIN campaigns c ON c.company_id = d.company_id AND c.doctor_id = d.id
+         LEFT JOIN leads l ON l.company_id = c.company_id AND l.campaign_id = c.id
+        WHERE d.company_id = ?
+        GROUP BY d.id, d.name, d.active
+        ORDER BY d.active DESC, d.name`,
+      [companyId],
+    );
+    return rows.map((r: any) => ({ id: Number(r.id), name: r.name, active: !!Number(r.active), firstLeadDay: r.firstAt ? cairoDayOfStamp(r.firstAt) : null }));
+  }
+
+  private async doctorOf(companyId: string, raw: unknown): Promise<{ id: number; name: string } | null> {
+    if (raw === undefined || raw === null || raw === '' || raw === 'all') return null;
+    const id = Number(raw);
+    if (!Number.isInteger(id) || id < 1) throw new BadRequestException('الدكتور مش مظبوط');
+    const [d] = await this.ds.query('SELECT id, name FROM doctors WHERE company_id = ? AND id = ?', [companyId, id]);
+    if (!d) throw new NotFoundException('الدكتور ده مش موجود');
+    return { id: Number(d.id), name: d.name };
+  }
+
+  private async firstLeadDay(companyId: string, doctorId: number | null): Promise<string | null> {
+    const [r] = await this.ds.query(
+      `SELECT MIN(l.created_at) AS firstAt FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+        WHERE l.company_id = ?${doctorId ? ' AND c.doctor_id = ?' : ''}`,
+      doctorId ? [companyId, doctorId] : [companyId],
+    );
+    return r?.firstAt ? cairoDayOfStamp(r.firstAt) : null;
+  }
+
+  /** Leads that arrived in [from, to], each with its status now and whether it ever booked, was examined, started a plan. */
+  private async leadFacts(companyId: string, doctorId: number | null, from: string, to: string): Promise<LeadFact[]> {
+    const rows = await this.ds.query(
+      `SELECT l.id, l.created_at AS at, l.status,
+              EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id AND b.status <> 'cancelled') AS booked,
+              EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id AND b.status = 'examined') AS examined,
+              EXISTS (SELECT 1 FROM fin_cases f JOIN bookings b ON b.company_id = f.company_id AND b.id = f.booking_id
+                       WHERE f.company_id = l.company_id AND b.lead_id = l.id AND f.plan_started = 1) AS plan
+         FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+        WHERE l.company_id = ?${doctorId ? ' AND c.doctor_id = ?' : ''} AND l.created_at >= ? AND l.created_at < ?`,
+      [companyId, ...(doctorId ? [doctorId] : []), sqlStamp(cairoDayRange(from).start), sqlStamp(cairoDayRange(to).end)],
+    );
+    return rows.map((r: any) => ({
+      id: Number(r.id),
+      day: cairoDayOfStamp(r.at) as string,
+      status: r.status,
+      booked: !!Number(r.booked),
+      examined: !!Number(r.examined),
+      plan: !!Number(r.plan),
+    }));
+  }
+
+  /** Per Cairo day in [from, to]: leads that arrived, bookings made, visits that ended examined (on the visit's day). */
+  private async daily(companyId: string, doctorId: number | null, from: string, to: string): Promise<Map<string, Tally>> {
+    const start = sqlStamp(cairoDayRange(from).start);
+    const end = sqlStamp(cairoDayRange(to).end);
+    const doc = doctorId ? ' AND c.doctor_id = ?' : '';
+    const args = (extra: unknown[] = []) => [companyId, ...(doctorId ? [doctorId] : []), start, end, ...extra];
+    const join = 'JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id';
+    const [leads, made, visits] = await Promise.all([
+      this.ds.query(`SELECT l.created_at AS at FROM leads l ${join} WHERE l.company_id = ?${doc} AND l.created_at >= ? AND l.created_at < ?`, args()),
+      this.ds.query(
+        `SELECT b.created_at AS at FROM bookings b JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id ${join}
+          WHERE b.company_id = ?${doc} AND b.created_at >= ? AND b.created_at < ?`,
+        args(),
+      ),
+      this.ds.query(
+        `SELECT b.scheduled_for AS at FROM bookings b JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id ${join}
+          WHERE b.company_id = ?${doc} AND b.scheduled_for >= ? AND b.scheduled_for < ? AND b.status = 'examined'`,
+        args(),
+      ),
+    ]);
+    const out = new Map<string, Tally>();
+    for (let d = from; d <= to; d = addDays(d, 1)) out.set(d, { leads: 0, bookings: 0, examined: 0 });
+    const bump = (rows: any[], key: keyof Tally) => {
+      for (const r of rows) {
+        const t = out.get(cairoDayOfStamp(r.at) as string);
+        if (t) t[key]++;
+      }
+    };
+    bump(leads, 'leads');
+    bump(made, 'bookings');
+    bump(visits, 'examined');
+    return out;
+  }
+
+  private static sum(days: Map<string, Tally>, from: string, to: string): Tally {
+    const t: Tally = { leads: 0, bookings: 0, examined: 0 };
+    for (let d = from; d <= to; d = addDays(d, 1)) {
+      const x = days.get(d);
+      if (x) { t.leads += x.leads; t.bookings += x.bookings; t.examined += x.examined; }
+    }
+    return t;
+  }
+
+  /**
+   * The whole dashboard for one doctor (or the whole company) over [from, to]. The period cannot start before the doctor's
+   * first lead. The last week is the seven days ending yesterday, judged against the average of up to eight full weeks
+   * before it (only weeks after the first lead count).
+   */
+  async dashboard(companyId: string, q: { doctor_id?: unknown; from?: unknown; to?: unknown }) {
+    const doctor = await this.doctorOf(companyId, q.doctor_id);
+    const doctorId = doctor?.id ?? null;
+    const today = cairoDay();
+    const first = await this.firstLeadDay(companyId, doctorId);
+    let from = isDay(q.from) ? q.from : first ?? addDays(today, -29);
+    const to = isDay(q.to) && q.to <= today ? q.to : today;
+    if (first && from < first) from = first;
+    if (from > to) throw new BadRequestException('من لازم تكون قبل لـ');
+
+    const lastWeekTo = addDays(today, -1);
+    const lastWeekFrom = addDays(today, -7);
+    const baseWeeks = 8;
+    const weeks12From = addDays(to, -83);
+    const fetchFrom = [from, weeks12From, addDays(lastWeekFrom, -7 * baseWeeks)].sort()[0];
+    const days = await this.daily(companyId, doctorId, fetchFrom, today);
+
+    // the period
+    const totals = MediaService.sum(days, from, to);
+    const span = daysBetween(from, to);
+    const perWeek = (n: number) => round1((n / span) * 7);
+
+    // what became of the leads that arrived in it
+    const facts = await this.leadFacts(companyId, doctorId, from, to);
+    const statuses: Record<string, number> = Object.fromEntries(MEDIA_STATUS_ORDER.map((s) => [s, 0]));
+    for (const f of facts) statuses[f.status] = (statuses[f.status] ?? 0) + 1;
+    const interest = {
+      veryInterested: statuses.very_interested ?? 0,
+      interested: statuses.interested ?? 0,
+      notInterested: statuses.not_interested ?? 0,
+      unreached: (statuses.no_answer ?? 0) + (statuses.unreachable ?? 0),
+    };
+
+    // the last week against the full weeks before it
+    const baseline: Tally[] = [];
+    for (let i = 1; i <= baseWeeks; i++) {
+      const wTo = addDays(lastWeekTo, -7 * i);
+      const wFrom = addDays(wTo, -6);
+      if (!first || wFrom < first) break;
+      baseline.push(MediaService.sum(days, wFrom, wTo));
+    }
+    const lastWeek = MediaService.sum(days, lastWeekFrom, lastWeekTo);
+    let verdict: null | { from: string; to: string; level: 'good' | 'watch' | 'bad'; label: string; rows: { key: keyof Tally; value: number; average: number; change: number | null }[] } = null;
+    if (baseline.length && first && first <= lastWeekFrom) {
+      const avg = (k: keyof Tally) => round1(baseline.reduce((s, w) => s + w[k], 0) / baseline.length);
+      const rows = (['leads', 'bookings', 'examined'] as const).map((key) => {
+        const average = avg(key);
+        return { key, value: lastWeek[key], average, change: average ? Math.round(((lastWeek[key] - average) / average) * 100) : null };
+      });
+      const change = (k: keyof Tally) => rows.find((r) => r.key === k)!.change ?? 0;
+      const level = change('bookings') >= -10 && change('leads') >= -15 ? 'good' : change('bookings') >= -35 ? 'watch' : 'bad';
+      verdict = { from: lastWeekFrom, to: lastWeekTo, level, label: { good: 'ماشي كويس', watch: 'محتاج متابعة', bad: 'نازل - محتاج تدخّل' }[level], rows };
+    }
+
+    // twelve weeks ending on the period's last day, and the period day by day
+    const weeks = [];
+    for (let i = 11; i >= 0; i--) {
+      const wTo = addDays(to, -7 * i);
+      const wFrom = addDays(wTo, -6);
+      weeks.push({ from: wFrom, to: wTo, ...MediaService.sum(days, wFrom, wTo) });
+    }
+    const daily = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) daily.push({ day: d, ...(days.get(d) ?? { leads: 0, bookings: 0, examined: 0 }) });
+
+    return {
+      doctor,
+      from,
+      to,
+      today,
+      firstLeadDay: first,
+      verdict,
+      totals: { ...totals, weekly: { leads: perWeek(totals.leads), bookings: perWeek(totals.bookings), examined: perWeek(totals.examined) } },
+      interest,
+      statuses: MEDIA_STATUS_ORDER.map((s) => ({ status: s, label: REPORT_STATUS_LABELS[s] ?? s, n: statuses[s] ?? 0 }))
+        .concat(Object.keys(statuses).filter((s) => !MEDIA_STATUS_ORDER.includes(s)).map((s) => ({ status: s, label: REPORT_STATUS_LABELS[s] ?? s, n: statuses[s] }))),
+      cohort: { leads: facts.length, booked: facts.filter((f) => f.booked).length, examined: facts.filter((f) => f.examined).length },
+      weeks,
+      daily,
+    };
+  }
+
+  /**
+   * The month in weeks (1-7, 8-14, 15-21, 22 to the end). Each week is the leads that ARRIVED in it and what became of
+   * them by today. A week's results show three days after it ends, so late bookings catch up; before that only its
+   * lead count shows.
+   */
+  async weekly(companyId: string, q: { doctor_id?: unknown; month?: unknown }) {
+    const doctor = await this.doctorOf(companyId, q.doctor_id);
+    const doctorId = doctor?.id ?? null;
+    const today = cairoDay();
+    const month = isMonth(q.month) ? q.month : today.slice(0, 7);
+    const first = await this.firstLeadDay(companyId, doctorId);
+    const months: string[] = [];
+    if (first) for (let m = first.slice(0, 7); m <= today.slice(0, 7); m = addDays(lastDayOfMonth(m), 1).slice(0, 7)) months.unshift(m);
+    if (!months.includes(month)) months.unshift(month);
+
+    const end = lastDayOfMonth(month);
+    const bounds = [
+      [`${month}-01`, `${month}-07`],
+      [`${month}-08`, `${month}-14`],
+      [`${month}-15`, `${month}-21`],
+      [`${month}-22`, end],
+    ];
+    const facts = bounds[0][0] <= today ? await this.leadFacts(companyId, doctorId, bounds[0][0], end < today ? end : today) : [];
+    const names = ['الأسبوع الأول', 'الأسبوع التاني', 'الأسبوع التالت', 'الأسبوع الرابع'];
+    const weeks = bounds.map(([from, to], i) => {
+      const readyOn = addDays(to, 3);
+      const state = from > today ? 'future' : today >= readyOn ? 'ready' : 'running';
+      const inWeek = facts.filter((f) => f.day >= from && f.day <= to);
+      const leads = inWeek.length;
+      const base = { name: names[i], from, to, readyOn, state, leads: state === 'future' ? null : leads };
+      if (state !== 'ready') return { ...base, results: null };
+      const booked = inWeek.filter((f) => f.booked).length;
+      const notBooked = inWeek.filter((f) => !f.booked);
+      const n = (k: number) => ({ n: k, pct: pct(k, leads) });
+      return {
+        ...base,
+        results: {
+          interested: n(notBooked.filter((f) => INTERESTED.includes(f.status)).length),
+          notInterested: n(notBooked.filter((f) => f.status === 'not_interested').length),
+          unreached: n(notBooked.filter((f) => UNREACHED.includes(f.status)).length),
+          booked: n(booked),
+          examined: n(inWeek.filter((f) => f.examined).length),
+          plan: n(inWeek.filter((f) => f.plan).length),
+        },
+      };
+    });
+    return { doctor, month, months, today, weeks };
+  }
+
+  /** The leads that arrived in [from, to] as a workbook: all of them, the ones examined, or the ones who started their plan. */
+  async export(companyId: string, q: { doctor_id?: unknown; from?: unknown; to?: unknown; kind?: unknown }): Promise<{ file: Buffer; name: string }> {
+    const doctor = await this.doctorOf(companyId, q.doctor_id);
+    const doctorId = doctor?.id ?? null;
+    const today = cairoDay();
+    if (!isDay(q.from) || !isDay(q.to) || q.from > q.to) throw new BadRequestException('اختار فترة مظبوطة');
+    const to = q.to > today ? today : q.to;
+    const kind: ExportKind = q.kind === 'examined' || q.kind === 'plan' ? q.kind : 'all';
+    const facts = (await this.leadFacts(companyId, doctorId, q.from, to)).filter((f) => kind === 'all' || (kind === 'examined' ? f.examined : f.plan));
+    const ids = facts.map((f) => f.id);
+    const detail = new Map<number, any>();
+    for (let i = 0; i < ids.length; i += 1000) {
+      const part = ids.slice(i, i + 1000);
+      const rows = await this.ds.query(
+        `SELECT l.id, l.name, l.phone, l.whatsapp_phone, l.created_at, d.name AS doctor, c.name AS campaign, s.name AS service, u.name AS owner
+           FROM leads l
+           JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+           JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
+           LEFT JOIN services s ON s.company_id = l.company_id AND s.id = l.service_id
+           LEFT JOIN users u ON u.id = l.owner_user_id
+          WHERE l.company_id = ? AND l.id IN (${part.map(() => '?').join(',')})`,
+        [companyId, ...part],
+      );
+      for (const r of rows) detail.set(Number(r.id), r);
+    }
+
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('الليدز', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
+    ws.columns = [
+      { header: 'الاسم', key: 'name', width: 26 },
+      { header: 'رقم الهاتف', key: 'phone', width: 16 },
+      { header: 'رقم الواتساب', key: 'whatsapp', width: 16 },
+      { header: 'الدكتور', key: 'doctor', width: 22 },
+      { header: 'الحملة', key: 'campaign', width: 22 },
+      { header: 'الخدمة', key: 'service', width: 18 },
+      { header: 'يوم الدخول', key: 'day', width: 14 },
+      { header: 'الحالة', key: 'status', width: 16 },
+      { header: 'حجز', key: 'booked', width: 8 },
+      { header: 'كشف', key: 'examined', width: 8 },
+      { header: 'بدأ الخطة', key: 'plan', width: 10 },
+      { header: 'الموظف', key: 'owner', width: 20 },
+    ];
+    ws.getRow(1).font = { bold: true };
+    const yes = (b: boolean) => (b ? 'آه' : '');
+    for (const f of facts.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id))) {
+      const r = detail.get(f.id) ?? {};
+      ws.addRow({
+        name: r.name ?? '', phone: r.phone ?? '', whatsapp: r.whatsapp_phone ?? '', doctor: r.doctor ?? '', campaign: r.campaign ?? '',
+        service: r.service ?? '', day: f.day, status: REPORT_STATUS_LABELS[f.status] ?? f.status, booked: yes(f.booked), examined: yes(f.examined),
+        plan: yes(f.plan), owner: r.owner ?? '',
+      });
+    }
+    const label = { all: 'leads', examined: 'examined', plan: 'plan' }[kind];
+    return { file: Buffer.from(await wb.xlsx.writeBuffer()), name: `${label}-${q.from}-${to}.xlsx` };
+  }
+}

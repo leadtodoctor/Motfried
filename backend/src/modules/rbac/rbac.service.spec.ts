@@ -32,8 +32,15 @@ describe('RbacService.assertCanAssign', () => {
   it('the ordinary role needs accounts.manage; any other role needs accounts.admin', async () => {
     await expect(svc.assertCanAssign(actorWith('accounts.manage', 'leads.work'), 'c', 'sales')).resolves.toBeUndefined();
     await denied(svc.assertCanAssign(actorWith('leads.work'), 'c', 'sales'));
-    await denied(svc.assertCanAssign(actorWith('accounts.manage', ...systemRole('team_lead')!.permissions), 'c', 'team_lead'));
-    await expect(svc.assertCanAssign(actorWith('accounts.admin', ...systemRole('team_lead')!.permissions), 'c', 'team_lead')).resolves.toBeUndefined();
+    await denied(svc.assertCanAssign(actorWith('accounts.manage', ...systemRole('media_buyer')!.permissions), 'c', 'media_buyer'));
+    await expect(svc.assertCanAssign(actorWith('accounts.admin', ...systemRole('media_buyer')!.permissions), 'c', 'media_buyer')).resolves.toBeUndefined();
+  });
+
+  it('the retired CRM manager (admin) and team lead roles are not handed out any more', async () => {
+    await expect(svc.assertCanAssign(actorWith(...PERMISSION_KEYS), 'c', 'admin')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(svc.assertCanAssign(platform, 'c', 'team_lead')).rejects.toBeInstanceOf(BadRequestException);
+    // an account that still has one can be checked (mustExist: false) without the refusal
+    await expect(svc.assertCanAssign(actorWith(...PERMISSION_KEYS), 'c', 'admin', { mustExist: false })).resolves.toBeUndefined();
   });
 
   it('nobody grants a permission they do not hold (and the error names them)', async () => {

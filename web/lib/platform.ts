@@ -81,7 +81,7 @@ export const SUBSCRIPTION_STATUS: Record<PlatformSubscription['status'], { label
   expired: { label: 'منتهي', tone: 'critical' },
 };
 
-export const ROLE_NAMES: Record<string, string> = { owner: 'صاحب الشركة', admin: 'أدمن', team_lead: 'رئيس فريق', sales: 'callcenter' };
+export const ROLE_NAMES: Record<string, string> = { owner: 'CRM Admin', admin: 'أدمن (ملغي)', team_lead: 'رئيس فريق (ملغي)', sales: 'callcenter', media_buyer: 'Media Buyer' };
 
 /** Each company's most recent subscription (the one that decides what it may do). */
 export function latestSubscriptionByCompany(subs: PlatformSubscription[]): Map<string, PlatformSubscription> {

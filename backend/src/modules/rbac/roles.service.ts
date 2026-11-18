@@ -4,7 +4,7 @@ import { DataSource, Repository } from 'typeorm';
 import { Role } from './entities/role.entity';
 import { RolePermission } from './entities/role-permission.entity';
 import { CompanyMembership } from '../company-memberships/entities/company-membership.entity';
-import { OWNER_KEY, PERMISSIONS, PERMISSION_KEYS, SYSTEM_ROLES, SYSTEM_ROLE_KEYS, systemRole } from './permissions.catalogue';
+import { OWNER_KEY, PERMISSIONS, PERMISSION_KEYS, RETIRED_ROLE_KEYS, SYSTEM_ROLES, SYSTEM_ROLE_KEYS, systemRole } from './permissions.catalogue';
 import { RbacService } from './rbac.service';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
 import { CreateRoleDto, UpdateRoleDto } from './dto/role.dto';
@@ -21,7 +21,7 @@ export interface RoleView {
 }
 
 /** System roles are listed from most to least powerful, then the company's own roles. */
-const SYSTEM_ORDER = [...SYSTEM_ROLES].reverse().map((r) => r.key as string);
+const SYSTEM_ORDER = [...SYSTEM_ROLES].reverse().map((r) => r.key as string).filter((k) => !RETIRED_ROLE_KEYS.includes(k)); // retired roles are not offered
 
 const ownerLocked = () =>
   new ForbiddenException({ message: 'The owner role always holds every permission and cannot be changed or deleted', code: 'OWNER_ROLE_LOCKED' });

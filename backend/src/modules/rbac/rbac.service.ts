@@ -1,8 +1,8 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Role } from './entities/role.entity';
-import { OWNER_KEY, PERMISSION_KEYS, SYSTEM_ROLE_KEYS, systemRole } from './permissions.catalogue';
+import { MEDIA_BUYER_KEY, OWNER_KEY, PERMISSION_KEYS, RETIRED_ROLE_KEYS, SYSTEM_ROLE_KEYS, systemRole } from './permissions.catalogue';
 import { TenantPrincipal, hasPermission, isPlatformAdmin } from '../../common/tenant/tenant-scope';
 
 /** The one role an account manager may hand out; every other role needs accounts.admin. */
@@ -42,6 +42,9 @@ export class RbacService {
     if (opts.mustExist !== false && !(await this.roleExists(companyId, roleKey))) {
       throw new BadRequestException(`Unknown role '${roleKey}'`);
     }
+    if (opts.mustExist !== false && RETIRED_ROLE_KEYS.includes(roleKey)) {
+      throw new BadRequestException({ message: 'الدور ده اتلغى: الشركة فيها CRM Admin وcallcenter وميديا باير بس', code: 'ROLE_RETIRED' });
+    }
     if (isPlatformAdmin(actor)) return;
     if (roleKey === OWNER_KEY) throw new ForbiddenException(`Only a platform admin can assign or change the '${OWNER_KEY}' role`);
 
@@ -49,6 +52,17 @@ export class RbacService {
     if (!hasPermission(actor, need)) throw new ForbiddenException({ message: `Missing permission: ${need}`, code: 'PERMISSION_DENIED', permission: need });
 
     this.assertHolds(actor, await this.permissionsFor(companyId, roleKey));
+  }
+
+  /** A company has one media buyer: refuses a second active one (`exceptUserId` is the account being changed). */
+  async assertMediaBuyerFree(companyId: string, roleKey: string, exceptUserId?: string) {
+    if (roleKey !== MEDIA_BUYER_KEY) return;
+    const [row] = await this.roles.manager.query(
+      `SELECT COUNT(*) AS n FROM company_memberships cm JOIN users u ON u.id = cm.user_id
+        WHERE cm.company_id = ? AND cm.role = ? AND u.status IN ('active', 'pending')${exceptUserId ? ' AND cm.user_id <> ?' : ''}`,
+      exceptUserId ? [companyId, MEDIA_BUYER_KEY, exceptUserId] : [companyId, MEDIA_BUYER_KEY],
+    );
+    if (Number(row?.n) > 0) throw new ConflictException({ message: 'الشركة فيها حساب ميديا باير بالفعل - حساب واحد بس لكل شركة', code: 'MEDIA_BUYER_TAKEN' });
   }
 
   /** Nobody grants what they do not hold: every permission in `granted` must be one of the actor's own. */

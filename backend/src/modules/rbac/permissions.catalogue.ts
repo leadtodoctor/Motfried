@@ -31,6 +31,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'roles.view', group: 'security', description: 'See roles and their permissions' },
   { key: 'roles.manage', group: 'security', description: 'Create custom roles and change what a role may do' },
   { key: 'data.backup', group: 'security', description: 'Download backups and export company data' },
+  { key: 'media.view', group: 'reports', description: 'Open the media dashboard: leads, bookings and visits per doctor, the weekly report and its exports' },
   { key: 'recordings.manage', group: 'reports', description: 'Listen to and delete the recorded calls of the company\'s reps' },
   { key: 'billing.view', group: 'billing', description: 'See the subscription, invoices and payments' },
   { key: 'billing.manage', group: 'billing', description: 'Change plan, pay, cancel or renew the subscription' },
@@ -38,7 +39,7 @@ export const PERMISSIONS: PermissionDef[] = [
 
 export const PERMISSION_KEYS = PERMISSIONS.map((p) => p.key);
 
-export type SystemRoleKey = 'owner' | 'admin' | 'team_lead' | 'sales';
+export type SystemRoleKey = 'owner' | 'admin' | 'team_lead' | 'sales' | 'media_buyer';
 
 export interface SystemRoleDef {
   key: SystemRoleKey;
@@ -48,6 +49,7 @@ export interface SystemRoleDef {
 }
 
 const SALES = ['leads.work'];
+const MEDIA_BUYER = ['media.view'];
 const TEAM_LEAD = [...SALES, 'dashboard.view', 'reports.view', 'leads.manage', 'accounts.view'];
 const ADMIN = [
   ...TEAM_LEAD,
@@ -67,11 +69,18 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
   { key: 'sales', name: 'Sales', description: 'Works their own leads through the app; no dashboard access', permissions: SALES },
   { key: 'team_lead', name: 'Team lead', description: 'Dashboard and lead management, confined to their own team', permissions: TEAM_LEAD },
   { key: 'admin', name: 'Admin', description: 'Everything operational across all teams; cannot create admins, deactivate accounts, change roles or manage billing', permissions: ADMIN },
-  { key: 'owner', name: 'Owner', description: 'The company owner (CEO): every permission, always', permissions: PERMISSION_KEYS },
+  { key: 'media_buyer', name: 'Media buyer', description: 'The media dashboard only (one account per company)', permissions: MEDIA_BUYER },
+  { key: 'owner', name: 'CRM Admin', description: 'The company owner (CEO), shown as CRM Admin: every permission, always', permissions: PERMISSION_KEYS },
 ];
 
 export const SYSTEM_ROLE_KEYS = SYSTEM_ROLES.map((r) => r.key as string);
 export const OWNER_KEY = 'owner';
+export const MEDIA_BUYER_KEY = 'media_buyer';
+/**
+ * Roles no longer handed out: a company is its CRM Admin (the owner), its callcenter and one media buyer. The old
+ * CRM manager (admin) and team lead stay defined only so an old row still resolves; a migration moved their accounts.
+ */
+export const RETIRED_ROLE_KEYS = ['admin', 'team_lead'];
 
 /** Role keys: lower-case words joined by underscores. */
 export const ROLE_KEY_PATTERN = /^[a-z][a-z0-9_]{1,39}$/;

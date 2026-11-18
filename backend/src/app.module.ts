@@ -35,6 +35,7 @@ import { OnboardingModule } from './features/onboarding/onboarding.module';
 import { PlatformAdminModule } from './features/platform-admin/platform-admin.module';
 import { RecordingsModule } from './features/recordings/recordings.module';
 import { DoctorReportModule } from './features/doctor-report/doctor-report.module';
+import { MediaModule } from './features/media/media.module';
 import { FinanceModule } from './features/finance/finance.module';
 import { ReportsModule } from './features/reports/reports.module';
 import { NoWorkModule } from './features/no-work/no-work.module';
@@ -159,6 +160,7 @@ import { SensitiveDataInterceptor } from './common/interceptors/sensitive-data.i
     FinanceModule,
     ClinicPortalModule,
     DoctorReportModule,
+    MediaModule,
     AppReleaseModule,
     OnboardingModule,
     PlatformAdminModule,

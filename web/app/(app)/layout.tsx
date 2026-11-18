@@ -10,7 +10,7 @@ import { NAV, SAAS_NAV, canOpen, groupedNav, localizeNav, navFor, withInline } f
 import { billingOnly } from '../../lib/me';
 import { viewBase } from '../../lib/view';
 
-const ROLE_LABEL: Record<string, string> = { owner: 'مالك الشركة', admin: 'مدير CRM', team_lead: 'قائد فريق', sales: 'callcenter' };
+const ROLE_LABEL: Record<string, string> = { owner: 'CRM Admin', sales: 'callcenter', media_buyer: 'Media Buyer' };
 const roleLabel = (r: string | null) => (r ? ROLE_LABEL[r] ?? r : undefined);
 
 export const dynamic = 'force-dynamic'; // the menu depends on who is looking
@@ -54,6 +54,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
   // The platform administrator has no company dashboard: their pages are /platform.
   if (access === 'platform') redirect('/platform');
+  // The media buyer's whole view is the media dashboard.
+  if (access === 'no-dashboard' && me.permissions.includes('media.view')) redirect('/media');
   if (access !== 'dashboard') return <NoAccess kind={access} name={me.name} />;
 
   // A page the role has no permission for is not only hidden from the menu: opening its address shows no data either.

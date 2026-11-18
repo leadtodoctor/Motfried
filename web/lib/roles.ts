@@ -48,6 +48,7 @@ export function permissionLabel(key: string, t: Terms): string {
     'finance.view': 'مشاهدة الحسابات المالية',
     'finance.manage': 'تسجيل وتعديل الحسابات المالية',
     'recordings.manage': 'الاستماع لتسجيلات المكالمات وحذفها',
+    'media.view': 'فتح داشبورد الميديا والتقرير الأسبوعي وتصديرهم',
     'accounts.view': 'مشاهدة حسابات الفريق',
     'accounts.manage': `إنشاء وتعديل حسابات ${t.reps}`,
     'accounts.admin': 'إنشاء أدمن ورؤساء فرق، وإيقاف أي حساب',
@@ -67,7 +68,7 @@ export function permissionLabel(key: string, t: Terms): string {
 /** System roles keep their Arabic names; a company's own roles show the name it gave them. */
 export function roleName(role: Pick<RoleView, 'key' | 'name' | 'is_system'>, t: Terms): string {
   if (!role.is_system) return role.name;
-  const names: Record<string, string> = { owner: 'صاحب الشركة', admin: 'أدمن', team_lead: t.team_lead, sales: t.rep };
+  const names: Record<string, string> = { owner: 'CRM Admin', admin: 'أدمن', team_lead: t.team_lead, sales: t.rep, media_buyer: 'Media Buyer' };
   return names[role.key] ?? role.name;
 }
 
@@ -77,6 +78,7 @@ export function roleHint(key: string, t: Terms): string | null {
     admin: 'كل العمل اليومي على كل الفرق، دون الأدوار والاشتراك.',
     team_lead: `لوحة المتابعة وإدارة ${t.clients}.`,
     sales: `يعمل من تطبيق الجوال على ${t.clients}.`,
+    media_buyer: 'داشبورد الميديا بس: الليدز والحجوزات والكشوفات لكل دكتور والتقرير الأسبوعي. حساب واحد للشركة.',
   };
   return hints[key] ?? null;
 }

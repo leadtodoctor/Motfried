@@ -10,8 +10,8 @@ describe('permission catalogue', () => {
     }
   });
 
-  it('defines exactly the four approved system roles', () => {
-    expect(SYSTEM_ROLE_KEYS.sort()).toEqual(['admin', 'owner', 'sales', 'team_lead']);
+  it('defines the system roles (admin and team lead stay only so old rows resolve)', () => {
+    expect(SYSTEM_ROLE_KEYS.sort()).toEqual(['admin', 'media_buyer', 'owner', 'sales', 'team_lead']);
   });
 
   it('only grants permissions that exist', () => {

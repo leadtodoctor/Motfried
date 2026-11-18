@@ -42,7 +42,10 @@ export class CompanyMembershipsService {
     const existing = await this.findOne(id, companyId);
     // Both the role the member has now and the one they would get must be within the actor's reach.
     await this.rbac.assertCanAssign(actor, existing.company_id, existing.role, { mustExist: false });
-    if (dto.role !== undefined) await this.rbac.assertCanAssign(actor, existing.company_id, dto.role);
+    if (dto.role !== undefined) {
+      await this.rbac.assertCanAssign(actor, existing.company_id, dto.role);
+      if (dto.role !== existing.role) await this.rbac.assertMediaBuyerFree(existing.company_id, dto.role, existing.user_id);
+    }
     const { company_id: _c, user_id: _u, ...changes } = dto as any;
     await this.repo.update(id, changes);
     return this.findOne(id, companyId);
