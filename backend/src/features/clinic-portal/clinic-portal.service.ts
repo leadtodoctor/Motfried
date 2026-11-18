@@ -4,7 +4,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import * as argon2 from 'argon2';
 import { randomBytes } from 'crypto';
 import { DataSource } from 'typeorm';
-import { cairoDay, cairoWallStamp } from '../../common/clock/cairo-clock';
+import { addDays, cairoDay, cairoDayOfStamp, cairoDayRange, cairoWallStamp, sqlStamp } from '../../common/clock/cairo-clock';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { effectiveProfile } from '../../modules/companies/industry/industries';
 
@@ -17,6 +17,18 @@ const parseJson = (v: unknown) => { if (typeof v !== 'string') return v; try { r
 const newSlug = () => randomBytes(8).toString('hex');
 const wall = (v: unknown) => (v ? cairoWallStamp(new Date(v as any)).slice(0, 16) : null);
 const iso = (v: unknown) => (v ? new Date(v as any).toISOString() : null);
+/** How far back the clinic page lists leads (by the day they arrived). */
+const LEAD_DAYS = 180;
+/** A number the clinic does not need yet (no booking): the start and the last three digits only. */
+const masked = (p: unknown) => {
+  const d = String(p ?? '').replace(/\D/g, '');
+  return d.length > 6 ? `${d.slice(0, 3)}${'•'.repeat(d.length - 6)}${d.slice(-3)}` : d ? '•••' : null;
+};
+/** What became of a lead with no live booking, in the clinic's words. */
+const LEAD_RESULT: Record<string, string> = {
+  very_interested: 'following', interested: 'following', follow_up: 'following', new: 'trying', no_answer: 'trying',
+  unreachable: 'unreachable', not_interested: 'not_interested', examined: 'attended', no_show: 'no_show', booked: 'booked',
+};
 
 /** What a booking is, in the clinic's terms, from the row's own fields. */
 export function clinicStateOf(b: { status: string; scheduledFor: string; reminderOutcome: string | null }, today: string) {
@@ -182,7 +194,7 @@ export class ClinicPortalService {
   private async board(companyId: string, doctorId: number, clinic: { name: string; city: string | null }) {
     const today = cairoDay();
     const rows: any[] = await this.ds.query(
-      `SELECT b.id, b.status, b.scheduled_for AS scheduledFor, b.contacted_at AS contactedAt, b.created_at AS bookedAt,
+      `SELECT b.id, b.lead_id AS leadId, b.status, b.scheduled_for AS scheduledFor, b.contacted_at AS contactedAt, b.created_at AS bookedAt,
               b.reminder_call_at AS reminderCallAt, b.reminder_outcome AS reminderOutcome, b.reminder_message_at AS reminderMessageAt, b.notes, b.case_name AS caseName,
               l.name AS leadName, l.phone AS leadPhone, l.whatsapp_phone AS whatsappPhone,
               s.name AS serviceName, u.name AS bookedByName, c.name AS campaignName
@@ -231,6 +243,35 @@ export class ClinicPortalService {
       id: -Number(c.id), status: 'examined', state: 'attended', fromCases: true, scheduledFor: c.day, caseName: c.caseName, leadName: c.caseName,
       leadPhone: String(c.phone || '').split(/[\n,،/]+/)[0].trim() || null, whatsappPhone: null, serviceName: null, notes: null, bookedByName: c.employeeName, events: [],
     }));
-    return { clinic: { name: clinic.name, city: clinic.city }, today, generatedAt: new Date().toISOString(), bookings: [...own, ...fromCases] };
+    // Every lead the campaign brought in the last months, and what became of it: its live booking when it has one
+    // (the latest that is not cancelled), otherwise where the calls stand. A number shows in full only once booked.
+    const since = sqlStamp(cairoDayRange(addDays(today, -(LEAD_DAYS - 1))).start);
+    const leadRows: any[] = await this.ds.query(
+      `SELECT l.id, l.name, l.phone, l.status, l.created_at AS at, s.name AS serviceName
+       FROM leads l
+       JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+       LEFT JOIN services s ON s.company_id = l.company_id AND s.id = l.service_id
+       WHERE l.company_id = ? AND c.doctor_id = ? AND l.created_at >= ?
+       ORDER BY l.created_at DESC, l.id DESC LIMIT 5000`,
+      [companyId, doctorId, since],
+    );
+    const liveBooking = new Map<number, (typeof own)[number]>();
+    for (const b of own) {
+      if (b.state === 'cancelled') continue;
+      const id = Number(b.leadId);
+      const seen = liveBooking.get(id);
+      if (!seen || b.scheduledFor > seen.scheduledFor) liveBooking.set(id, b);
+    }
+    const leads = leadRows.map((l) => {
+      const b = liveBooking.get(Number(l.id));
+      const result = b
+        ? b.state === 'attended' ? 'attended' : b.state === 'no_show' ? 'no_show' : b.state === 'overdue' ? 'overdue' : 'booked'
+        : LEAD_RESULT[l.status] ?? 'trying';
+      return {
+        id: Number(l.id), name: l.name || null, phone: b ? l.phone : masked(l.phone), arrivedOn: cairoDayOfStamp(l.at), serviceName: l.serviceName ?? null,
+        result, booking: b ? { id: b.id, scheduledFor: b.scheduledFor, state: b.state } : null,
+      };
+    });
+    return { clinic: { name: clinic.name, city: clinic.city }, today, generatedAt: new Date().toISOString(), leadDays: LEAD_DAYS, leads, bookings: [...own, ...fromCases] };
   }
 }

@@ -7,165 +7,183 @@ export interface ClinicBooking {
   id: number; state: string; status: string; scheduledFor: string; leadName: string | null; caseName?: string | null; leadPhone: string | null; whatsappPhone?: string | null;
   serviceName: string | null; notes?: string | null; bookedByName: string | null; bookedAt?: string | null; campaignName?: string | null; fromCases?: boolean; events: ClinicEvent[];
 }
-export interface ClinicData { clinic: { name: string; city: string | null }; today: string; generatedAt: string; bookings: ClinicBooking[] }
+export interface ClinicLead {
+  id: number; name: string | null; phone: string | null; arrivedOn: string; serviceName: string | null; result: string;
+  booking: { id: number; scheduledFor: string; state: string } | null;
+}
+export interface ClinicData {
+  clinic: { name: string; city: string | null };
+  today: string;
+  generatedAt: string;
+  leadDays?: number;
+  leads?: ClinicLead[];
+  bookings: ClinicBooking[];
+}
 
-/** The clinic's words for each state, and its colour (the old page's palette). */
+/** A booking's state in the clinic's words, and its colour. */
 export const STATES: Record<string, { label: string; tone: string }> = {
   pending: { label: 'مستني تأكيد', tone: 'amber' },
   confirmed: { label: 'مؤكد', tone: 'green' },
   moved: { label: 'اتأجل لميعاد جديد', tone: 'violet' },
   unreached: { label: 'مردّش على التذكير', tone: 'slate' },
-  overdue: { label: 'معاده عدّى بلا نتيجة', tone: 'red' },
-  attended: { label: 'حضر - تم الكشف', tone: 'teal' },
+  overdue: { label: 'ميعاده عدّى من غير نتيجة', tone: 'red' },
+  attended: { label: 'حضر وكشف', tone: 'teal' },
   no_show: { label: 'مجاش', tone: 'red' },
-  cancelled: { label: 'ملغي', tone: 'red' },
+  cancelled: { label: 'ملغي', tone: 'slate' },
 };
-const EVENT: Record<string, string> = {
-  booked: 'اتحجز', rescheduled: 'اتغيّر الميعاد', reminder_message: 'اتبعتله رسالة تذكير', examined: 'تم الكشف', no_show: 'مجاش',
-  attendance_cleared: 'اتمسحت نتيجة الزيارة', cancelled: 'اتلغى', case_renamed: 'اتغيّر اسم الحالة',
+/** What became of a lead, in the clinic's words. */
+const RESULTS: Record<string, { label: string; tone: string }> = {
+  attended: { label: 'حضر وكشف', tone: 'teal' },
+  booked: { label: 'حاجز', tone: 'green' },
+  overdue: { label: 'ميعاده عدّى', tone: 'red' },
+  no_show: { label: 'حجز ومجاش', tone: 'red' },
+  following: { label: 'مهتم - بنتابع معاه', tone: 'amber' },
+  trying: { label: 'بنحاول نوصله', tone: 'blue' },
+  unreachable: { label: 'مردّش', tone: 'slate' },
+  not_interested: { label: 'مش مهتم', tone: 'slate' },
 };
+const GROUPS: { key: string; label: string; of: string[] }[] = [
+  { key: 'all', label: 'الكل', of: [] },
+  { key: 'booked', label: 'حجزوا', of: ['booked', 'attended', 'no_show', 'overdue'] },
+  { key: 'attended', label: 'حضروا', of: ['attended'] },
+  { key: 'no_show', label: 'مجوش', of: ['no_show'] },
+  { key: 'open', label: 'بنتابع معاهم', of: ['following', 'trying'] },
+  { key: 'lost', label: 'مش مهتمين / مردّوش', of: ['not_interested', 'unreachable'] },
+];
+type Period = '7' | '30' | 'month' | 'all';
+const PERIODS: [Period, string][] = [['7', 'آخر ٧ أيام'], ['30', 'آخر ٣٠ يوم'], ['month', 'الشهر ده'], ['all', 'كل الفترة']];
+
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-type Tab = 'today' | 'week' | 'coming' | 'past' | 'all';
-const TABS: [Tab, string][] = [['today', 'النهارده'], ['week', 'الأسبوع'], ['coming', 'الجاي كله'], ['past', 'اللي فات'], ['all', 'الكل']];
-
 const dayOf = (s: string) => String(s).slice(0, 10);
 function addDays(day: string, n: number) { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
-const weekday = (day: string) => DAYS[new Date(`${day}T12:00:00Z`).getUTCDay()];
-const dayTitle = (day: string) => { const d = new Date(`${day}T12:00:00Z`); return `${weekday(day)} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+const dayTitle = (day: string) => { const d = new Date(`${day}T12:00:00Z`); return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+const shortDay = (day: string) => { const d = new Date(`${day}T12:00:00Z`); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
 function clock(s: string | null | undefined) {
   const t = String(s ?? '').slice(11, 16);
   if (!/^\d\d:\d\d$/.test(t)) return '';
   const [h, m] = t.split(':').map(Number);
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'ص' : 'م'}`;
 }
-const stamp = (s: string | null) => (s ? `${dayTitle(dayOf(s))} ${clock(s.replace('T', ' '))}` : '');
 const wa = (p: string) => `https://wa.me/${p.replace(/\D/g, '').replace(/^0/, '20')}`;
 const digits = (s: string) => s.replace(/\D/g, '');
+const PAGE = 60;
 
-/** صفحة العيادة: the clinic's bookings by day, coloured by state, with counters, tabs, search and each booking's story. */
+/**
+ * صفحة العيادة: what the campaign brought this clinic. The period's numbers, the bookings coming up, and every lead that
+ * arrived with what became of it. The same page in the dashboard (صفحات العيادات) and behind the clinic's password.
+ */
 export function ClinicBoard({ data, onRefresh, busy }: { data: ClinicData; onRefresh?: () => void; busy?: boolean }) {
-  const [tab, setTab] = useState<Tab>('week');
+  const [period, setPeriod] = useState<Period>('30');
+  const [group, setGroup] = useState('all');
   const [q, setQ] = useState('');
-  const [only, setOnly] = useState<string | null>(null);
-  const [open, setOpen] = useState<Set<number>>(new Set());
+  const [limit, setLimit] = useState(PAGE);
   const today = data.today;
-  const tomorrow = addDays(today, 1);
-  const weekEnd = addDays(today, 7);
+  const leads = data.leads ?? [];
 
-  const counts = useMemo(() => {
-    const b = data.bookings;
-    const upcoming = b.filter((x) => dayOf(x.scheduledFor) >= today && x.state !== 'cancelled');
-    return {
-      today: b.filter((x) => dayOf(x.scheduledFor) === today && x.state !== 'cancelled').length,
-      tomorrow: b.filter((x) => dayOf(x.scheduledFor) === tomorrow && x.state !== 'cancelled').length,
-      week: upcoming.filter((x) => dayOf(x.scheduledFor) < weekEnd).length,
-      pending: upcoming.filter((x) => x.state === 'pending').length,
-      overdue: b.filter((x) => x.state === 'overdue').length,
-    };
-  }, [data, today, tomorrow, weekEnd]);
+  const since = period === '7' ? addDays(today, -6) : period === '30' ? addDays(today, -29) : period === 'month' ? `${today.slice(0, 7)}-01` : '0000-00-00';
+  const inPeriod = useMemo(() => leads.filter((l) => l.arrivedOn >= since), [leads, since]);
+  const count = (of: string[]) => (of.length ? inPeriod.filter((l) => of.includes(l.result)).length : inPeriod.length);
 
-  const inTab = (x: ClinicBooking) => {
-    const d = dayOf(x.scheduledFor);
-    if (tab === 'today') return d === today;
-    if (tab === 'week') return d >= today && d < weekEnd;
-    if (tab === 'coming') return d >= today;
-    if (tab === 'past') return d < today;
-    return true;
-  };
+  const upcoming = useMemo(
+    () => data.bookings.filter((b) => !b.fromCases && dayOf(b.scheduledFor) >= today && b.state !== 'cancelled').sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor)),
+    [data.bookings, today],
+  );
+
   const term = q.trim().toLowerCase();
-  const match = (x: ClinicBooking) => !term || [x.leadName, x.caseName, x.leadPhone, x.whatsappPhone].some((v) => v && (String(v).toLowerCase().includes(term) || (digits(term) && digits(String(v)).includes(digits(term)))));
-  const visible = data.bookings.filter((x) => inTab(x) && match(x));
-  const chips = Object.keys(STATES).map((k) => [k, visible.filter((x) => x.state === k).length] as const).filter(([, n]) => n > 0);
-  const shown = visible.filter((x) => !only || x.state === only);
-  // upcoming days read forward, past days read back from yesterday
-  const forward = tab !== 'past' && tab !== 'all';
-  const sorted = [...shown].sort((a, b) => (forward ? a.scheduledFor.localeCompare(b.scheduledFor) : b.scheduledFor.localeCompare(a.scheduledFor)));
-  const groups: [string, ClinicBooking[]][] = [];
-  for (const x of sorted) {
-    const d = dayOf(x.scheduledFor);
-    if (groups.length && groups[groups.length - 1][0] === d) groups[groups.length - 1][1].push(x); else groups.push([d, [x]]);
-  }
-  const toggle = (id: number) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const of = GROUPS.find((g) => g.key === group)?.of ?? [];
+  const shown = inPeriod.filter((l) => (!of.length || of.includes(l.result)) && (!term || (l.name ?? '').toLowerCase().includes(term) || (digits(term).length >= 3 && digits(l.phone ?? '').includes(digits(term)))));
+  const pick = (fn: () => void) => { fn(); setLimit(PAGE); };
 
   return (
-    <div className="cb">
-      <header className="cb-head">
-        <div className="cb-title">
-          <span className="cb-logo" aria-hidden="true" />
-          <div><h2>{data.clinic.name}</h2><span>حجوزات العيادة{data.clinic.city ? ` · ${data.clinic.city}` : ''}</span></div>
+    <div className="cr" dir="rtl">
+      <header className="cr-head">
+        <div>
+          <h2>{data.clinic.name}</h2>
+          <p>نتيجة الحملة{data.clinic.city ? ` · ${data.clinic.city}` : ''}</p>
         </div>
-        <div className="cb-sync">
-          <span className="cb-dot" aria-hidden="true" />
-          <span>محدّث {clock(new Date(data.generatedAt).toLocaleString('sv-SE', { timeZone: 'Africa/Cairo' }))}</span>
-          {onRefresh && <button type="button" className="cb-refresh" onClick={onRefresh} disabled={busy} aria-label="تحديث" title="تحديث">↻</button>}
+        <div className="cr-sync">
+          <span>آخر تحديث {clock(new Date(data.generatedAt).toLocaleString('sv-SE', { timeZone: 'Africa/Cairo' }))}</span>
+          {onRefresh && <button type="button" className="cr-btn" onClick={onRefresh} disabled={busy}>{busy ? 'بيحدّث…' : 'تحديث'}</button>}
         </div>
       </header>
 
-      <div className="cb-tiles">
-        <div className="cb-tile green"><b>{counts.today}</b><span>حجوزات النهارده</span></div>
-        <div className="cb-tile amber"><b>{counts.tomorrow}</b><span>بكرة</span></div>
-        <div className="cb-tile blue"><b>{counts.week}</b><span>الأسبوع الجاي</span></div>
-        <div className="cb-tile amber"><b>{counts.pending}</b><span>مستني تأكيد</span></div>
-        <div className="cb-tile red"><b>{counts.overdue}</b><span>معاده عدّى بلا نتيجة</span></div>
+      <div className="cr-periods" role="tablist" aria-label="الفترة">
+        {PERIODS.map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={period === k} className={period === k ? 'on' : undefined} onClick={() => pick(() => setPeriod(k))}>{label}</button>
+        ))}
       </div>
 
-      <div className="cb-bar">
-        <div className="cb-tabs" role="tablist">
-          {TABS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : undefined} onClick={() => { setTab(k); setOnly(null); }}>{label}</button>)}
-        </div>
-        <label className="cb-search"><span aria-hidden="true">🔍</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث بالاسم أو الرقم" /></label>
+      <div className="cr-tiles">
+        {GROUPS.map((g) => (
+          <button key={g.key} type="button" className={`cr-tile ${g.key}${group === g.key ? ' on' : ''}`} onClick={() => pick(() => setGroup(g.key))} aria-pressed={group === g.key}>
+            <b>{count(g.of)}</b>
+            <span>{g.key === 'all' ? 'ليدز دخلت' : g.label}</span>
+          </button>
+        ))}
       </div>
 
-      {chips.length > 0 && (
-        <div className="cb-chips">
-          {chips.map(([k, n]) => (
-            <button key={k} type="button" className={`cb-chip ${STATES[k].tone}${only === k ? ' on' : ''}`} onClick={() => setOnly(only === k ? null : k)} aria-pressed={only === k}>
-              <i aria-hidden="true" />{STATES[k].label} {n}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {groups.length === 0 && <p className="cb-empty">مفيش حجوزات هنا.</p>}
-      {groups.map(([day, list]) => (
-        <section key={day} className="cb-day">
-          <h3>{dayTitle(day)} {day === today && <span className="cb-today">النهارده</span>} <small>{list.length} حجوزات</small></h3>
-          {list.map((x) => {
-            const st = STATES[x.state] ?? { label: x.state, tone: 'slate' };
-            const title = x.caseName || x.leadName || '—';
-            const phone = x.leadPhone || x.whatsappPhone;
-            return (
-              <article key={x.id} className={`cb-card ${st.tone}`}>
-                <div className="cb-time"><b>{clock(x.scheduledFor) || '—'}</b><span>{weekday(day)}</span></div>
-                <div className="cb-body">
-                  <div className="cb-row">
-                    <h4>{title}</h4>
-                    <span className={`cb-state ${st.tone}`}><i aria-hidden="true" />{st.label}</span>
+      <section className="cr-card">
+        <h3>الحجوزات الجاية <small>{upcoming.length}</small></h3>
+        {upcoming.length === 0 ? (
+          <p className="cr-empty">مفيش حجوزات جاية دلوقتي.</p>
+        ) : (
+          <ul className="cr-upcoming">
+            {upcoming.slice(0, 30).map((b) => {
+              const st = STATES[b.state] ?? { label: b.state, tone: 'slate' };
+              const phone = b.leadPhone || b.whatsappPhone;
+              return (
+                <li key={b.id}>
+                  <div className="cr-when"><b>{dayOf(b.scheduledFor) === today ? 'النهارده' : dayTitle(dayOf(b.scheduledFor))}</b><span>{clock(b.scheduledFor)}</span></div>
+                  <div className="cr-who">
+                    <b>{b.caseName || b.leadName || '—'}</b>
+                    <span>{[b.serviceName, phone].filter(Boolean).join(' · ')}</span>
                   </div>
-                  {x.caseName && x.leadName && x.leadName !== x.caseName && <p className="cb-sub">العميل: {x.leadName}</p>}
-                  <p className="cb-meta">
-                    {x.serviceName && <span>🦷 {x.serviceName}</span>}
-                    {phone && <a href={`tel:${phone}`} dir="ltr">📞 {phone}</a>}
-                    {phone && <a href={wa(x.whatsappPhone || phone)} target="_blank" rel="noreferrer">واتساب</a>}
-                  </p>
-                  {(x.events.length > 0 || x.notes || x.bookedByName) && (
-                    <button type="button" className="cb-more" onClick={() => toggle(x.id)} aria-expanded={open.has(x.id)}>التفاصيل ({x.events.length || 1})</button>
-                  )}
-                  {open.has(x.id) && (
-                    <ul className="cb-story">
-                      {x.bookedByName && <li>اتحجز عن طريق {x.bookedByName}{x.bookedAt ? ` · ${stamp(x.bookedAt)}` : ''}{x.campaignName ? ` · ${x.campaignName}` : ''}</li>}
-                      {x.events.map((e, i) => <li key={i}>{EVENT[e.kind] ?? e.kind}{e.byName ? ` - ${e.byName}` : ''}{e.at ? ` · ${stamp(e.at)}` : ''}</li>)}
-                      {x.notes && <li>ملاحظات: {x.notes}</li>}
-                    </ul>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </section>
-      ))}
-      <p className="cb-foot">الصفحة بتتحدث لوحدها كل دقيقة. الحجوزات بتتعمل من تطبيق فريق المبيعات، ومفيش حاجة هنا بتتغير من العيادة.</p>
+                  <span className={`cr-badge ${st.tone}`}>{st.label}</span>
+                  {phone && <a className="cr-wa" href={wa(b.whatsappPhone || phone)} target="_blank" rel="noreferrer">واتساب</a>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section className="cr-card">
+        <div className="cr-list-head">
+          <h3>كل ليد وحصل معاه إيه <small>{shown.length}</small></h3>
+          <input className="cr-search" value={q} onChange={(e) => pick(() => setQ(e.target.value))} placeholder="ابحث بالاسم أو الرقم" aria-label="بحث" />
+        </div>
+        {shown.length === 0 ? (
+          <p className="cr-empty">{inPeriod.length ? 'مفيش ليدز بالفلتر ده.' : 'مفيش ليدز دخلت في الفترة دي.'}</p>
+        ) : (
+          <div className="cr-table-wrap">
+            <table className="cr-table">
+              <thead><tr><th>الليد</th><th>دخل يوم</th><th>الخدمة</th><th>النتيجة</th></tr></thead>
+              <tbody>
+                {shown.slice(0, limit).map((l) => {
+                  const r = RESULTS[l.result] ?? { label: l.result, tone: 'slate' };
+                  return (
+                    <tr key={l.id}>
+                      <td><b>{l.name || 'بدون اسم'}</b>{l.phone && <div className="cr-phone" dir="ltr">{l.phone}</div>}</td>
+                      <td className="cr-nowrap">{shortDay(l.arrivedOn)}</td>
+                      <td>{l.serviceName || '—'}</td>
+                      <td>
+                        <span className={`cr-badge ${r.tone}`}>{r.label}</span>
+                        {l.booking && <div className="cr-sub">ميعاده: {dayTitle(dayOf(l.booking.scheduledFor))} {clock(l.booking.scheduledFor)}</div>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {shown.length > limit && <button type="button" className="cr-btn cr-more" onClick={() => setLimit((n) => n + PAGE)}>اعرض {Math.min(PAGE, shown.length - limit)} كمان</button>}
+      </section>
+
+      <p className="cr-foot">
+        الصفحة بتعرض الليدز اللي دخلت من الحملة في آخر {data.leadDays ?? 180} يوم ونتيجة كل واحد لحد دلوقتي، وبتتحدّث لوحدها كل دقيقة. رقم الليد بيظهر كامل لما يحجز.
+      </p>
     </div>
   );
 }

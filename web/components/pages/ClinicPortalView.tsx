@@ -41,7 +41,7 @@ export function ClinicPortalView({ slug }: { slug: string }) {
       <div id="login-view">
         <div className="login-card" style={{ maxWidth: 460, width: '100%' }}>
           <h2>صفحة العيادة</h2>
-          <p>اكتب كلمة المرور اللي اتبعتتلك عشان تشوف حجوزات عيادتك</p>
+          <p>اكتب كلمة المرور اللي اتبعتتلك عشان تشوف نتيجة الحملة وحجوزات عيادتك</p>
           <form onSubmit={login} style={{ display: 'grid', gap: 12, textAlign: 'start' }}>
             <label className="hint">كلمة المرور<input name="password" type="password" required autoComplete="current-password" /></label>
             {error && <p role="alert" style={{ color: 'var(--critical)', margin: 0 }}>{error}</p>}
@@ -52,8 +52,8 @@ export function ClinicPortalView({ slug }: { slug: string }) {
     );
   }
   return (
-    <div style={{ minHeight: '100vh', background: '#0b0f15', padding: 16 }}>
-      {error && <p role="alert" style={{ color: '#ef4444', margin: '0 auto 8px', maxWidth: 920 }}>{error}</p>}
+    <div className="cr-portal">
+      {error && <p role="alert" style={{ color: '#b42323', margin: '0 auto 8px', maxWidth: 1040 }}>{error}</p>}
       <ClinicBoard data={data} onRefresh={refresh} busy={busy} />
     </div>
   );

@@ -9,55 +9,59 @@ import { ClinicBoard, type ClinicData } from './ClinicBoard';
 interface Preview extends ClinicData { portal: { url: string; enabled: boolean; lastSeenAt: string | null } | null }
 
 /**
- * صفحات العيادات: every doctor's clinic page as the clinic sees it - the campaign's results, booking by booking, and what happened
- * to each - previewed here without the clinic's password (GET /api/doctors/:id/portal/bookings), with a link to open the real page.
+ * صفحات العيادات: each doctor's page exactly as the doctor sees it behind their password (the campaign's leads and what
+ * became of each, and the bookings coming up), with the link to send them.
  */
 export function ClinicPagesView({ doctors, canManage }: { doctors: Doctor[]; canManage: boolean }) {
   const [doctorId, setDoctorId] = useState(doctors[0] ? String(doctors[0].id) : '');
   const [data, setData] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [help, setHelp] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
     if (!doctorId) return;
     setBusy(true);
     try { setData(await apiRequest<Preview>(`/doctors/${doctorId}/portal/bookings`)); setError(null); }
-    catch (e) { setData(null); setError(e instanceof Error ? e.message : 'حدث خطأ'); }
+    catch (e) { setData(null); setError(e instanceof Error ? e.message : 'حصلت مشكلة'); }
     finally { setBusy(false); }
   }, [doctorId]);
   useEffect(() => { setData(null); load(); }, [load]);
   useEffect(() => { const t = setInterval(load, 60_000); return () => clearInterval(t); }, [load]);
 
+  const url = data?.portal ? (data.portal.url.startsWith('http') ? data.portal.url : `${typeof window === 'undefined' ? '' : window.location.origin}${data.portal.url}`) : '';
+  async function copy() {
+    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the link is on screen to copy by hand */ }
+  }
+
   return (
     <div style={{ display: 'grid', gap: 14 }}>
-      <section className="card ops-card">
-        <button type="button" className="cb-help" onClick={() => setHelp((v) => !v)} aria-expanded={help}>؟ الصفحة دي بتعمل إيه؟</button>
-        {help && (
-          <p className="hint" style={{ margin: 0 }}>
-            كل دكتور له صفحة خاصة بيدخلها بكلمة سر، بيشوف فيها كل حجز اتعمل لعيادته وحالته: مستني تأكيد، مؤكد، اتأجل، مردّش على التذكير، حضر، مجاش، أو ملغي - يعني نتيجة الحملة ليد بليد.
-            هنا بتشوف نفس الصفحة بالظبط من غير كلمة السر. الصفحة للقراءة بس: مفيش حاجة العيادة تعملها بتغيّر حجز.
-          </p>
-        )}
-        <div className="ops-head">
-          <h3>صفحات العيادات</h3>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)} aria-label="الدكتور">
-              {doctors.length === 0 && <option value="">مفيش أطباء</option>}
-              {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
-            {data?.portal?.enabled && <a className="button" href={data.portal.url} target="_blank" rel="noreferrer">افتحها في تابة لوحدها ↗</a>}
+      <section className="cr-card cr-pick">
+        <label className="cr-pick-doctor">
+          <span>الدكتور</span>
+          <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
+            {doctors.length === 0 && <option value="">مفيش أطباء</option>}
+            {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+        </label>
+        {data?.portal?.enabled && (
+          <div className="cr-link">
+            <span>لينك الدكتور</span>
+            <code dir="ltr">{url}</code>
+            <button type="button" className="cr-btn" onClick={copy}>{copied ? 'اتنسخ ✓' : 'انسخ اللينك'}</button>
+            <a className="cr-btn" href={url} target="_blank" rel="noreferrer">افتحه</a>
           </div>
-        </div>
+        )}
         {data && !data.portal && (
-          <p className="ops-msg bad" style={{ margin: 0 }}>
-            لسه مفيش لينك للعيادة دي - الدكتور مش هيقدر يدخل لحد ما تعمله لينك وكلمة سر
+          <p className="cr-note">
+            الدكتور ده لسه معندوش لينك - مش هيقدر يشوف الصفحة دي لحد ما تعمله لينك وكلمة سر
             {canManage ? <> من <Link href={`/doctors/${doctorId}`}>صفحة الدكتور</Link></> : ''}.
           </p>
         )}
-        {data?.portal && !data.portal.enabled && <p className="ops-msg bad" style={{ margin: 0 }}>لينك العيادة دي موقوف - الدكتور مش هيقدر يفتحه.</p>}
-        {error && <p className="ops-msg bad" role="alert" style={{ margin: 0 }}>{error}</p>}
+        {data?.portal && !data.portal.enabled && <p className="cr-note">لينك الدكتور ده موقوف - مش هيقدر يفتحه.</p>}
+        {error && <p className="cr-note" role="alert">{error}</p>}
       </section>
+      {!data && !error && doctorId && <p className="cr-empty">جاري التحميل…</p>}
       {data && <ClinicBoard data={data} onRefresh={load} busy={busy} />}
     </div>
   );
