@@ -65,7 +65,8 @@ export class ClinicPortalService {
   // ───────────────────────────── the dashboard's side ─────────────────────────────
 
   private view(p: any) {
-    const base = String(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+    // the clinic page is a page of the web app: FRONTEND_URL names it; PUBLIC_BASE_URL is only a fallback
+    const base = String(process.env.FRONTEND_URL || process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
     return { slug: p.slug, url: `${base}/clinic/${p.slug}`, enabled: Boolean(Number(p.enabled)), lastSeenAt: iso(p.last_seen_at), createdAt: iso(p.created_at), updatedAt: iso(p.updated_at) };
   }
   private async portalOf(companyId: string, doctorId: number) {

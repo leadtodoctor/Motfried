@@ -1,5 +1,6 @@
 'use client';
 
+import { clinicLink } from '../../lib/clinic-link';
 import { useCallback, useEffect, useState } from 'react';
 import { formatDate } from '../../lib/billing';
 import { apiRequest } from '../../lib/http';
@@ -138,7 +139,7 @@ export function DoctorDetailView({ id, features }: { id: number; features: { uni
       {features.unit_portal && portal !== undefined && (
         <section className="card" style={{ padding: 16, display: 'grid', gap: 10 }}>
           <h3 style={{ margin: 0 }}>صفحة العيادة</h3>
-          {portal && <p dir="ltr" style={{ margin: 0, textAlign: 'start' }}><a href={portal.url}>{portal.url}</a> <span className="hint">({portal.enabled ? 'شغالة' : 'موقوفة'} · آخر دخول {formatDate(portal.lastSeenAt)})</span></p>}
+          {portal && <p dir="ltr" style={{ margin: 0, textAlign: 'start' }}><a href={clinicLink(portal.slug)} target="_blank" rel="noreferrer">{clinicLink(portal.slug)}</a> <span className="hint">({portal.enabled ? 'شغالة' : 'موقوفة'} · آخر دخول {formatDate(portal.lastSeenAt)})</span></p>}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <input type="password" autoComplete="new-password" placeholder={portal ? 'باسورد جديد (اختياري)' : 'باسورد العيادة'} value={password} onChange={(e) => setPassword(e.target.value)} />
             <button type="button" className="primary" disabled={!portal && !password} onClick={() => run(async () => { await apiRequest(`/doctors/${id}/portal`, { method: 'PUT', body: password ? { password } : {} }); setPassword(''); }, portal ? 'اتحدّث' : 'أُنشئ الرابط')}>{portal ? 'تحديث' : 'إنشاء الرابط'}</button>

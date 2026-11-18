@@ -1,12 +1,13 @@
 'use client';
 
+import { clinicLink } from '../../lib/clinic-link';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/http';
 import type { Doctor } from '../../lib/types';
 import { ClinicBoard, type ClinicData } from './ClinicBoard';
 
-interface Preview extends ClinicData { portal: { url: string; enabled: boolean; lastSeenAt: string | null } | null }
+interface Preview extends ClinicData { portal: { slug: string; url: string; enabled: boolean; lastSeenAt: string | null } | null }
 
 /**
  * صفحات العيادات: each doctor's page exactly as the doctor sees it behind their password (the campaign's leads and what
@@ -29,7 +30,7 @@ export function ClinicPagesView({ doctors, canManage }: { doctors: Doctor[]; can
   useEffect(() => { setData(null); load(); }, [load]);
   useEffect(() => { const t = setInterval(load, 60_000); return () => clearInterval(t); }, [load]);
 
-  const url = data?.portal ? (data.portal.url.startsWith('http') ? data.portal.url : `${typeof window === 'undefined' ? '' : window.location.origin}${data.portal.url}`) : '';
+  const url = data?.portal ? clinicLink(data.portal.slug) : '';
   async function copy() {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the link is on screen to copy by hand */ }
   }
