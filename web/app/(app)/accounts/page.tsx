@@ -1,3 +1,4 @@
+import { AppDownloadCard } from '../../../components/pages/AppDownloadCard';
 import '../../../components/pages/pages.css';
 import { AccountsView } from '../../../components/pages/AccountsView';
 import { EmptyState, NO_ACCESS } from '../../../components/ui/EmptyState';
@@ -22,6 +23,8 @@ export default async function AccountsPage() {
   if (!members.ok) return <EmptyState title={TITLE} message={members.message} />;
 
   return (
+    <div style={{ display: 'grid', gap: 16 }}>
+    <AppDownloadCard rep={can.terms.reps} />
     <AccountsView
       terms={can.terms}
       initial={members.data}
@@ -31,5 +34,6 @@ export default async function AccountsPage() {
       canWrite={can.canWrite}
       customRoles={roles?.ok ? roles.data.filter((r) => !r.is_system).map((r) => ({ key: r.key, name: r.name })) : []}
     />
+    </div>
   );
 }

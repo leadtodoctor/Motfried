@@ -22,3 +22,13 @@
 .ops-field { display: grid; gap: 4px; flex: 1; }
 .ops-field > span { font-size: 13px; color: var(--text-muted); }
 .ops-field input, .ops-field select { width: 100%; }
+
+/* رابط تحميل التطبيق (overview and accounts) */
+.app-dl { display: flex; align-items: center; gap: 14px; padding: 14px 16px; flex-wrap: wrap; }
+.app-dl-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: #e3f6ea; color: #15803d; flex: none; }
+.app-dl-body { flex: 1 1 280px; min-width: 0; display: grid; gap: 4px; }
+.app-dl-body h3 { margin: 0; font-size: 15px; }
+.app-dl-body .hint, .app-dl-none { margin: 0; font-size: 13px; }
+.app-dl-none { color: #9a5b00; }
+.app-dl-link { font-size: 12px; background: var(--surface-2); border-radius: 8px; padding: 5px 10px; width: fit-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+.app-dl-actions { display: flex; gap: 8px; }

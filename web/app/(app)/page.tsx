@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { AppDownloadCard } from '../../components/pages/AppDownloadCard';
 import { redirect } from 'next/navigation';
 import { billingOnly } from '../../lib/me';
 import { cairoToday, splitWall, type BookingList } from '../../lib/bookings';
@@ -63,6 +64,7 @@ export default async function OverviewPage() {
         </div>
       </div>
       {!stats.ok && <p className="hint" role="alert">{stats.message}</p>}
+      {ab?.has('accounts.manage') && <AppDownloadCard rep={t?.reps ?? 'callcenter'} />}
 
       {incomplete.length > 0 && (
         <section className="card" style={{ padding: 16 }}>
