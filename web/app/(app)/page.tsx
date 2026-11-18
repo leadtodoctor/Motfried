@@ -64,7 +64,7 @@ export default async function OverviewPage() {
         </div>
       </div>
       {!stats.ok && <p className="hint" role="alert">{stats.message}</p>}
-      {ab?.has('accounts.manage') && <AppDownloadCard rep={t?.reps ?? 'Setter'} />}
+      {ab?.has('accounts.manage') && <AppDownloadCard companyId={ab?.me.company_id ?? ''} />}
 
       {incomplete.length > 0 && (
         <section className="card" style={{ padding: 16 }}>

@@ -4,24 +4,30 @@ import { useEffect, useState } from 'react';
 
 interface Release { versionCode: number; versionName: string; notes: string | null }
 
-/** The download address on this site: /api/* reaches the backend, which hands the phone the latest published build. */
-const DOWNLOAD_PATH = '/api/mobile/downloads/app-latest.apk';
+/** A short, plain code for the company's download link (same company, same code); it reveals nothing about the servers. */
+function shortCode(seed: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 0x01000193) >>> 0;
+  let g = 0x9e3779b1;
+  for (let i = seed.length - 1; i >= 0; i--) g = Math.imul(g ^ seed.charCodeAt(i), 0x85ebca6b) >>> 0;
+  return (h.toString(36) + g.toString(36)).slice(0, 10);
+}
 
 /**
- * رابط تحميل التطبيق: the link a company sends its Setter so each one installs the app (open it in the phone's browser and the
- * APK downloads). Reads the public version file, so it says plainly when no build has been published yet.
+ * The Setters' app: one button that copies a short link (/a/<code>). A Setter opens it on the phone and the app downloads
+ * straight away. The address itself is not shown; the card only says which app it is and whether it is ready.
  */
-export function AppDownloadCard({ rep = 'Setter' }: { rep?: string }) {
+export function AppDownloadCard({ rep = 'Setter', companyId = '' }: { rep?: string; companyId?: string }) {
   const [release, setRelease] = useState<Release | null | undefined>(undefined);
-  const [link, setLink] = useState(DOWNLOAD_PATH);
+  const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    setLink(`${window.location.origin}${DOWNLOAD_PATH}`);
+    setLink(`${window.location.origin}/a/${shortCode(companyId || window.location.host)}`);
     fetch('/api/mobile/downloads/version.json', { cache: 'no-store' })
       .then(async (r) => (r.ok ? setRelease((await r.json()) as Release) : setRelease(null)))
       .catch(() => setRelease(null));
-  }, []);
+  }, [companyId]);
 
   async function copy() {
     try {
@@ -29,28 +35,22 @@ export function AppDownloadCard({ rep = 'Setter' }: { rep?: string }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt('انسخ اللينك ده', link);
+      window.prompt('انسخ اللينك', link);
     }
   }
 
   const ready = !!release;
   return (
-    <section className="card app-dl" aria-label="رابط تحميل التطبيق">
+    <section className="card app-dl" aria-label={`تطبيق الـ ${rep}`}>
       <div className="app-dl-icon" aria-hidden="true"><span className="material-symbols-outlined">android</span></div>
       <div className="app-dl-body">
-        <h3>رابط تحميل التطبيق</h3>
-        {release === undefined && <p className="hint">بيتأكد من آخر نسخة…</p>}
-        {release === null && <p className="app-dl-none">لسه مفيش نسخة من التطبيق اترفعت - اللينك هيشتغل أول ما النسخة تترفع.</p>}
-        {ready && (
-          <p className="hint">
-            ابعت اللينك ده لكل {rep}: يفتحه من متصفح الموبايل والتطبيق ينزل على طول (نسخة {release!.versionName}).
-          </p>
-        )}
-        <code dir="ltr" className="app-dl-link">{link}</code>
+        <h3>تطبيق الـ {rep}</h3>
+        <p className={ready ? 'hint' : 'app-dl-none'}>
+          {release === undefined ? '…' : ready ? `نسخة ${release!.versionName}` : 'لسه مفيش نسخة مرفوعة'}
+        </p>
       </div>
       <div className="app-dl-actions">
-        <button type="button" className="primary" onClick={copy} disabled={!ready}>{copied ? 'اتنسخ ✓' : 'انسخ اللينك'}</button>
-        {ready && <a className="btn" href={link}>نزّله</a>}
+        <button type="button" className="primary" onClick={copy} disabled={!ready || !link}>{copied ? 'اتنسخ ✓' : 'انسخ لينك التحميل'}</button>
       </div>
     </section>
   );

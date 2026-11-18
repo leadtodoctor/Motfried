@@ -24,7 +24,7 @@ export default async function AccountsPage() {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-    <AppDownloadCard rep={can.terms.reps} />
+    <AppDownloadCard companyId={can.me.company_id ?? ''} />
     <AccountsView
       terms={can.terms}
       initial={members.data}
