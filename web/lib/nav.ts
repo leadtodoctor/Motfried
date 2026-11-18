@@ -87,6 +87,7 @@ export const PLATFORM_NAV: NavItem[] = [
   item('platform-plans', 'الباقات والأسعار', null, { href: '/platform/plans' }),
   item('platform-app-release', 'إصدار التطبيق', null, { href: '/platform/app-release' }),
   item('platform-recordings', 'تسجيلات المكالمات', null, { href: '/platform/recordings' }),
+  item('platform-support', 'الدعم', null, { href: '/platform/support' }),
 ];
 
 /** Titles built from the company's words; with the clinic words each one is exactly the original title. */
@@ -162,7 +163,7 @@ export const NAV_ICON: Record<string, string> = {
   attendance: 'event_available', upload: 'database', doctors: 'stethoscope', 'doctor-report': 'summarize', 'clinic-pages': 'storefront', media: 'campaign', finance: 'payments',
   services: 'tune', templates: 'chat', accounts: 'manage_accounts', 'company-settings': 'settings', 'call-policy': 'phone_in_talk', roles: 'admin_panel_settings',
   billing: 'receipt_long', platform: 'dashboard', 'platform-companies': 'apartment',
-  'platform-payments': 'fact_check', 'platform-plans': 'sell', 'platform-app-release': 'system_update', 'platform-recordings': 'graphic_eq',
+  'platform-payments': 'fact_check', 'platform-plans': 'sell', 'platform-app-release': 'system_update', 'platform-recordings': 'graphic_eq', 'platform-support': 'support_agent',
 };
 
 /** Whether a principal may open this address: true for addresses that are no menu page (the API still checks). */

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { ChatWidget } from '../../components/chat/ChatWidget';
 import { AppShell } from '../../components/shell/AppShell';
 import { NoAccess } from '../../components/shell/NoAccess';
 import { getSession } from '../../lib/server-api';
@@ -88,6 +89,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         ) : undefined
       }
     >
+      {/* the chat corner button: a company's own people only (not the platform admin viewing a company) */}
+      {!me.view_as && <ChatWidget />}
       {open ? children : (
         <div className="forbidden">
           <span className="material-symbols-outlined" aria-hidden="true">lock</span>

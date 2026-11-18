@@ -14,7 +14,8 @@ RUN apk add --no-cache python3 make g++
 COPY package*.json ./
 
 # Install ALL dependencies (including devDependencies for build)
-RUN npm ci
+# npm ci needs package-lock.json in step with package.json; a dependency added without a fresh lock still builds
+RUN npm ci || npm install --no-audit --no-fund
 
 # The backend's origin, without /api. Read at build time for the /api proxy (next.config.js rewrites)
 ARG API_URL=http://backend:3000

@@ -8,6 +8,7 @@ import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
 import '../core/recording_uploader.dart';
+import 'chat_screen.dart';
 import 'daily_report_screen.dart';
 import 'login_screen.dart';
 
@@ -171,6 +172,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Text('$_greeting،', style: const TextStyle(color: Pal.muted)),
                 Text(Session.name.isEmpty ? 'أهلاً' : Session.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
               ]),
+            ),
+            IconButton(
+              tooltip: 'كلّم الـ CRM Admin',
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatScreen())),
+              icon: const Icon(Icons.chat_bubble_outline, color: Pal.primary),
             ),
             IconButton(onPressed: _logout, icon: const Icon(Icons.logout, color: Pal.muted)),
           ]),

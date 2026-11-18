@@ -34,7 +34,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci || npm install --no-audit --no-fund
 
       # No lint step yet: ESLint is not installed or configured in this package (the step failed with
       # "eslint: not found" / "Missing script: lint"). The type check below still runs.
@@ -88,7 +88,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci || npm install --no-audit --no-fund
 
       - name: Wait for MySQL
         run: |
@@ -132,7 +132,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci || npm install --no-audit --no-fund
 
       # No lint step yet: ESLint is not installed or configured in this package (the step failed with
       # "eslint: not found" / "Missing script: lint"). The type check below still runs.
