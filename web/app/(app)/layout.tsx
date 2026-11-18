@@ -54,13 +54,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
   // The platform administrator has no company dashboard: their pages are /platform.
   if (access === 'platform') redirect('/platform');
-  // The media buyer's whole view is the media dashboard.
-  if (access === 'no-dashboard' && me.permissions.includes('media.view')) redirect('/media');
-  if (access !== 'dashboard') return <NoAccess kind={access} name={me.name} />;
+  // The media buyer's whole view is the media dashboard: the same shell, with its one menu item.
+  const mediaOnly = access === 'no-dashboard' && me.permissions.includes('media.view');
+  if (mediaOnly && (headers().get('x-pathname') ?? '/') !== '/media') redirect('/media');
+  if (access !== 'dashboard' && !mediaOnly) return <NoAccess kind={access} name={me.name} />;
 
   // A page the role has no permission for is not only hidden from the menu: opening its address shows no data either.
   const full = localizeNav([...withInline(NAV), ...SAAS_NAV], me.company);
-  const allowed = navFor(full, me.permissions);
+  // the media buyer's menu is the media dashboard alone (pages with no permission of their own are the dashboard's)
+  const allowed = mediaOnly ? navFor(full, me.permissions).filter((n) => n.id === 'media') : navFor(full, me.permissions);
   const open = canOpen(full, allowed, headers().get('x-pathname') ?? '/');
   const base = me.view_as && me.company_id ? viewBase(me.company_id) : undefined;
 

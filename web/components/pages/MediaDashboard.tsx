@@ -260,7 +260,7 @@ function WeeklyReport({ doctorId, doctorName, onClose }: { doctorId: string; doc
 }
 
 /** The old LeadToDoctor "داشبورد الميديا": one doctor's leads, bookings and visits over a period, for the media buyer. */
-export function MediaDashboard({ userName, backHref }: { userName: string; backHref: string | null }) {
+export function MediaDashboard({ userName, backHref, embedded = false }: { userName: string; backHref: string | null; embedded?: boolean }) {
   const router = useRouter();
   const [doctors, setDoctors] = useState<MediaDoctor[] | null>(null);
   const [doctorId, setDoctorId] = useState('');
@@ -335,7 +335,15 @@ export function MediaDashboard({ userName, backHref }: { userName: string; backH
   const dailyDesc = useMemo(() => (data ? [...data.daily].reverse() : []), [data]);
 
   return (
-    <div className="md" dir="rtl">
+    <div className={embedded ? 'md md-embedded' : 'md'} dir="rtl">
+      {embedded ? (
+        <div className="page-head">
+          <div>
+            <h1>داشبورد الميديا</h1>
+            <p className="sub">الليدز والحجوزات والكشوفات لكل دكتور، والتقرير الأسبوعي.</p>
+          </div>
+        </div>
+      ) : (
       <header className="md-top">
         <h1>داشبورد الميديا</h1>
         <div className="md-top-side">
@@ -344,6 +352,7 @@ export function MediaDashboard({ userName, backHref }: { userName: string; backH
           <button type="button" className="md-btn" onClick={logout}>خروج</button>
         </div>
       </header>
+      )}
 
       <main className="md-main">
         <section className="md-card md-filters">

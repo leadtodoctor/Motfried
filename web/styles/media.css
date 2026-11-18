@@ -21,6 +21,9 @@
 .md-top-side { display: flex; align-items: center; gap: 14px; font-size: 14px; }
 .md-user { color: var(--md-muted); }
 .md-link { color: var(--brand-ink); text-decoration: none; font-weight: 600; }
+/* inside the system's shell (sidebar and top bar come from it) */
+.md.md-embedded { min-height: 0; background: transparent; }
+.md.md-embedded .md-main { padding: 0; max-width: none; }
 .md-main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; display: grid; gap: 16px; }
 .md-main > div { display: grid; gap: 16px; }
 .md-main > *, .md-main > div > *, .md-two > * { min-width: 0; }
