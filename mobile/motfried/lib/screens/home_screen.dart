@@ -69,8 +69,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ]);
       if (perm) {
         DeviceCalls.pushDailyStats().catchError((_) {});
-        DeviceCalls.sync().catchError((_) => 0);
-        RecordingUploader.run().catchError((_) => 0);
+        // both run in the background; the card below shows how they went once they finish
+        DeviceCalls.sync().catchError((_) => 0).then((_) { if (mounted) setState(() {}); });
+        RecordingUploader.run().catchError((_) => 0).then((_) { if (mounted) setState(() {}); });
       }
       if (!mounted) return;
       setState(() {
@@ -104,6 +105,48 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await Session.clear();
     if (!mounted) return;
     Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen()), (_) => false);
+  }
+
+  bool _syncing = false;
+
+  /// Sends the call log and the recordings now, and shows what happened.
+  Future<void> _syncNow() async {
+    setState(() => _syncing = true);
+    try {
+      await DeviceCalls.sync();
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+    await RecordingUploader.run().catchError((_) => 0);
+    if (mounted) setState(() => _syncing = false);
+  }
+
+  String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  /// Whether the calls and their recordings reached the company: what the rep (and whoever helps them) checks first.
+  Widget _syncCard() {
+    final rec = RecordingUploader.last;
+    final logLine = DeviceCalls.lastSyncError != null
+        ? 'سجل المكالمات: ماترفعش - ${DeviceCalls.lastSyncError}'
+        : DeviceCalls.lastSyncAt == null
+            ? 'سجل المكالمات: لسه بيترفع…'
+            : 'سجل المكالمات: اترفع ${_hm(DeviceCalls.lastSyncAt!)} (${DeviceCalls.lastSyncSent} مكالمة من آخر يومين)';
+    final recLine = rec == null ? 'التسجيلات: لسه بيدوّر…' : 'التسجيلات: ${rec.summary}';
+    final recBad = rec != null && (!rec.allowed || rec.folders == 0 || rec.files == 0 || rec.failed > 0);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Expanded(child: Text('رفع المكالمات للشركة', style: TextStyle(fontWeight: FontWeight.w700))),
+            TextButton.icon(onPressed: _syncing ? null : _syncNow, icon: const Icon(Icons.sync, size: 18), label: Text(_syncing ? 'بيرفع…' : 'ارفع دلوقتي')),
+          ]),
+          Text(logLine, style: TextStyle(color: DeviceCalls.lastSyncError != null ? Pal.error : Pal.muted, fontSize: 13)),
+          const SizedBox(height: 4),
+          Text(recLine, style: TextStyle(color: recBad ? Pal.warn : Pal.muted, fontSize: 13)),
+        ]),
+      ),
+    );
   }
 
   String get _greeting {
@@ -209,6 +252,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
+          const SizedBox(height: 12),
+          if (_perm) _syncCard(),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DailyReportScreen())),

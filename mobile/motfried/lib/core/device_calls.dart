@@ -68,13 +68,24 @@ class DeviceCalls {
     return DateTime(n.year, n.month, n.day);
   }
 
+  /// When the log last reached the server, how many calls it carried, and the error if it did not.
+  static DateTime? lastSyncAt;
+  static int lastSyncSent = 0;
+  static String? lastSyncError;
+
   /// Uploads the last two days of the log (the server keeps one row per call and drops duplicates).
   /// Returns how many rows the server stored, or -1 when there was nothing to send / no permission.
   static Future<int> sync() async {
     if (!await hasPermission()) return -1;
     final rows = await since(DateTime.now().subtract(const Duration(days: 2)), onlyWorkLine: false);
-    if (rows.isEmpty) return 0;
+    if (rows.isEmpty) {
+      lastSyncAt = DateTime.now();
+      lastSyncSent = 0;
+      lastSyncError = null;
+      return 0;
+    }
     var stored = 0;
+    try {
     for (var i = 0; i < rows.length; i += 100) {
       final chunk = rows.skip(i).take(100).toList();
       final res = await Api.post('/call-log/sync', {
@@ -93,6 +104,13 @@ class DeviceCalls {
       });
       stored += (res['synced'] is num) ? (res['synced'] as num).toInt() : 0;
     }
+    } catch (e) {
+      lastSyncError = e is ApiException ? e.message : 'مفيش نت أو السيرفر مش بيرد';
+      rethrow;
+    }
+    lastSyncAt = DateTime.now();
+    lastSyncSent = rows.length;
+    lastSyncError = null;
     return stored;
   }
 

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
 import { Lead } from '../../../domain/core/lead.entity';
@@ -31,6 +31,7 @@ const cleanText = (value: unknown, max: number): string | null => {
  */
 @Injectable()
 export class MobileCallLogService {
+  private readonly logger = new Logger('CallLogSync');
   constructor(
     @InjectRepository(CallLogEntry) private readonly calls: Repository<CallLogEntry>,
     @InjectRepository(Lead) private readonly leads: Repository<Lead>,
@@ -151,10 +152,15 @@ export class MobileCallLogService {
         );
         consumed.add(saved.id);
         synced++;
-      } catch {
+      } catch (e: any) {
+        // the first failure of a batch is written down: a whole batch refused is otherwise invisible
+        if (!skippedDetail.some((d) => d.reason === 'rejected')) this.logger.warn(`company ${companyId} rep ${userId}: entry refused: ${e?.message ?? e}`);
         refuse('rejected', row);
       }
     }
+    // one line per batch, so "the call log page is empty" can be answered from the logs
+    const reasons = skippedDetail.reduce<Record<string, number>>((m, d) => ({ ...m, [d.reason]: (m[d.reason] ?? 0) + 1 }), {});
+    this.logger.log(`company ${companyId} rep ${userId}: got ${entries.length}, new ${synced}, updated ${updated}, skipped ${skipped}${skipped ? ` ${JSON.stringify(reasons)}` : ''}`);
     return { ok: true, synced, updated, skipped, skippedDetail };
   }
 

@@ -6,6 +6,33 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'device_calls.dart';
 
+/// What the last upload run found, so the home screen can say why nothing reached the company.
+class RecordingReport {
+  RecordingReport({required this.at, required this.allowed, required this.folders, required this.files, required this.matched, required this.sent, required this.failed});
+  final DateTime at;
+  /// Permission to read the phone's audio files.
+  final bool allowed;
+  /// How many of the known recording folders exist on this phone.
+  final int folders;
+  /// Audio files from the last week found in them.
+  final int files;
+  /// Files paired with a call in the call log.
+  final int matched;
+  final int sent;
+  final int failed;
+
+  /// One line for the rep, in plain words.
+  String get summary {
+    if (!allowed) return 'التطبيق مش مسموح له يقرا الملفات الصوتية - اسمح له عشان التسجيلات تترفع';
+    if (folders == 0) return 'مفيش فولدر تسجيلات على الموبايل - شغّل «تسجيل المكالمات تلقائياً» من إعدادات تطبيق الاتصال';
+    if (files == 0) return 'مفيش تسجيلات مكالمات في آخر أسبوع - اتأكد إن التسجيل التلقائي شغّال';
+    if (failed > 0) return 'اترفع $sent، و$failed مستني النت أو حصلت فيه مشكلة - هيتحاول تاني لوحده';
+    if (sent > 0) return 'اترفع $sent تسجيل دلوقتي';
+    if (matched == 0) return 'لقينا $files ملف بس مش متطابقين مع مكالمات من سجل المكالمات';
+    return 'كل التسجيلات مرفوعة';
+  }
+}
+
 /// Uploads the audio of finished calls.
 ///
 /// Android (10+) does not let an app record the other side of a phone call, so the app does not record: it takes the
@@ -16,14 +43,23 @@ import 'device_calls.dart';
 /// later run (app opened or brought back, every recorded result) for a week; what was sent is remembered across restarts.
 /// The file goes straight to the company's private bucket (a short-lived signed link), not through the API server.
 class RecordingUploader {
+  /// Where the common dialers keep their recordings (Samsung, Xiaomi, Oppo/Realme/OnePlus, Huawei/Honor, Vivo, others).
+  /// Each is searched two levels deep, so "Recordings/Call" and "Recordings/Call recordings/<sim>" are both found.
   static const _dirs = [
-    '/storage/emulated/0/Recordings/Call',
-    '/storage/emulated/0/Recordings/Voice Recorder',
+    '/storage/emulated/0/Recordings',
     '/storage/emulated/0/Call',
-    '/storage/emulated/0/Music/Recordings/Call Recordings',
-    '/storage/emulated/0/MIUI/sound_recorder/call_rec',
-    '/storage/emulated/0/Sounds/CallRecordings',
     '/storage/emulated/0/CallRecordings',
+    '/storage/emulated/0/Call Recordings',
+    '/storage/emulated/0/Music/Recordings',
+    '/storage/emulated/0/MIUI/sound_recorder',
+    '/storage/emulated/0/Sounds',
+    '/storage/emulated/0/Record',
+    '/storage/emulated/0/record',
+    '/storage/emulated/0/PhoneRecord',
+    '/storage/emulated/0/Recorder',
+    '/storage/emulated/0/Android/media/com.android.soundrecorder',
+    '/storage/emulated/0/Android/media/com.miui.soundrecorder',
+    '/storage/emulated/0/Android/media/com.samsung.android.app.memo',
   ];
   static const _exts = {'mp3', 'm4a', 'aac', 'amr', 'wav', 'ogg', '3gp'};
   static const _maxBytes = 60 * 1024 * 1024;
@@ -31,6 +67,7 @@ class RecordingUploader {
   static const _doneKey = 'recordings_sent';
   static const _lookBack = Duration(days: 7);
   static Set<String>? _done;
+  static RecordingReport? last;
 
   static Future<Set<String>> _sent() async {
     if (_done != null) return _done!;
@@ -48,55 +85,81 @@ class RecordingUploader {
     (await SharedPreferences.getInstance()).setStringList(_doneKey, keep);
   }
 
-  static Future<bool> _allowed() async {
+  static Future<bool> _allowed({bool ask = true}) async {
     if ((await Permission.audio.status).isGranted || (await Permission.storage.status).isGranted) return true;
+    if (!ask) return false;
     return (await Permission.audio.request()).isGranted || (await Permission.storage.request()).isGranted;
   }
 
   /// Sends every recording from the last week that matches a call and has not been sent yet. Returns how many were sent.
   static Future<int> run() async {
-    if (_running || !Platform.isAndroid || !await DeviceCalls.hasPermission() || !await _allowed()) return 0;
+    if (_running || !Platform.isAndroid || !await DeviceCalls.hasPermission()) return 0;
+    final allowed = await _allowed();
+    if (!allowed) {
+      last = RecordingReport(at: DateTime.now(), allowed: false, folders: 0, files: 0, matched: 0, sent: 0, failed: 0);
+      return 0;
+    }
     _running = true;
+    var folders = 0, files = 0, matched = 0, sent = 0, failed = 0;
     try {
       final from = DateTime.now().subtract(_lookBack);
       final calls = await DeviceCalls.since(from, onlyWorkLine: false);
-      if (calls.isEmpty) return 0;
+      final found = await _files(from);
+      folders = found.$1;
+      files = found.$2.length;
       final done = await _sent();
-      var sent = 0;
-      for (final f in await _files(from)) {
-        if (done.contains(f.path)) continue;
+      for (final f in found.$2) {
         final call = _match(f, calls);
         if (call == null) continue;
+        matched++;
+        if (done.contains(f.path)) continue;
         if (await _upload(f, call)) {
           await _remember(f.path);
           sent++;
+        } else {
+          failed++;
         }
       }
       return sent;
     } catch (_) {
       return 0;
     } finally {
+      last = RecordingReport(at: DateTime.now(), allowed: true, folders: folders, files: files, matched: matched, sent: sent, failed: failed);
       _running = false;
     }
   }
 
-  static Future<List<File>> _files(DateTime from) async {
-    final out = <File>[];
-    for (final d in _dirs) {
-      final dir = Directory(d);
+  /// The recording folders that exist here, and the audio files from the look-back window inside them (two levels deep).
+  static Future<(int, List<File>)> _files(DateTime from) async {
+    final out = <String, File>{};
+    var folders = 0;
+    Future<void> scan(Directory dir, int depth) async {
       try {
-        if (!await dir.exists()) continue;
         await for (final e in dir.list(followLinks: false)) {
+          if (e is Directory) {
+            if (depth > 0) await scan(e, depth - 1);
+            continue;
+          }
           if (e is! File) continue;
           final ext = e.path.split('.').last.toLowerCase();
           if (!_exts.contains(ext)) continue;
           final stat = await e.stat();
           if (stat.modified.isBefore(from) || stat.size < 2048 || stat.size > _maxBytes) continue;
-          out.add(e);
+          out[e.path] = e;
         }
       } catch (_) {}
     }
-    return out;
+    for (final d in _dirs) {
+      final dir = Directory(d);
+      try {
+        if (!await dir.exists()) continue;
+      } catch (_) {
+        continue;
+      }
+      folders++;
+      await scan(dir, 2);
+    }
+    return (folders, out.values.toList());
   }
 
   static String _digits(String s) => s.replaceAll(RegExp(r'\D'), '');

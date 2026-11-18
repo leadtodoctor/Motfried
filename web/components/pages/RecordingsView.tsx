@@ -86,7 +86,12 @@ export function RecordingsView({ initial, total, companyId }: { initial: Recordi
         </label>
         <span className="hint">{shown.length} تسجيل{total > rows.length ? ` (آخر ${rows.length} من ${total})` : ''}</span>
       </div>
-      {groups.length === 0 && <p className="hint">لا يوجد تسجيلات.</p>}
+      {groups.length === 0 && (
+        <p className="hint">
+          لسه مفيش تسجيلات. التسجيل بيترفع لوحده من تطبيق الـ callcenter بعد كل مكالمة، بشرط إن «تسجيل المكالمات تلقائياً» يكون شغّال في تطبيق
+          الاتصال على الموبايل، وإن الموظف سمح للتطبيق بالوصول للملفات الصوتية. حالة الرفع بتظهر للموظف في الصفحة الرئيسية للتطبيق.
+        </p>
+      )}
       {groups.map(([name, list]) => (
         <section key={name} className="card" style={{ padding: 12, marginTop: 12 }}>
           <h3 style={{ margin: '0 0 8px' }}>{name} <span className="hint">({list.length})</span></h3>
