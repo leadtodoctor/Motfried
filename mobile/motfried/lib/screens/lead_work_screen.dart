@@ -153,7 +153,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
       if (delays[i] > 0) await Future.delayed(Duration(seconds: delays[i]));
       try {
         await Api.post('/call-results', body);
-        RecordingUploader.run().catchError((_) => 0);
+        // the newest recording goes up in the background, filed to this lead; the rep is not kept waiting
+        RecordingUploader.uploadLatestFor(leadId: _lead!.id, phone: _lead!.phone, since: _openedAt).catchError((_) {});
         return;
       } on ApiException catch (e) {
         if (e.code != 'NEEDS_REAL_CALL' || i == delays.length - 1) rethrow;
@@ -192,6 +193,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
     if (!await confirm(context, 'إغلاق الليد', 'هل أنت متأكد من رغبتك في إغلاقه؟', yes: 'إغلاق')) return;
     try {
       await Api.post('/call-results', {'leadId': widget.leadId, 'outcome': 'not_interested', 'notes': _notes.text, ...await _evidence(_lead!)});
+      RecordingUploader.uploadLatestFor(leadId: _lead!.id, phone: _lead!.phone, since: _openedAt).catchError((_) {});
       if (mounted) Navigator.pop(context);
     } on ApiException catch (e) {
       if (mounted) toast(context, e.message);

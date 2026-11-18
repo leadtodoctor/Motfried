@@ -107,7 +107,12 @@ export class RecordingsService {
     const kind = detectAudio(await readHead(cfg, key));
     if (!kind) return reject(new BadRequestException('الملف مش ملف صوت معروف'));
 
-    const leadId = await this.leadFor(companyId, meta.phoneNumber);
+    // the app names the lead when it uploads right after the rep recorded the call's result; otherwise the number decides
+    const named = Number(body?.leadId);
+    const own = Number.isInteger(named) && named > 0
+      ? (await this.ds.query('SELECT id FROM leads WHERE company_id = ? AND id = ?', [companyId, named]))[0]
+      : null;
+    const leadId = own ? Number(own.id) : await this.leadFor(companyId, meta.phoneNumber);
     try {
       const res: any = await this.ds.query(
         `INSERT INTO call_recordings (company_id, user_id, device_call_id, phone_number, lead_id, direction, duration_seconds, occurred_at, file_key, mime, size_bytes)

@@ -129,6 +129,43 @@ class RecordingUploader {
     }
   }
 
+  /// Right after the rep records a call's result ("تم"): finds the newest recording made since the call started and sends it
+  /// in the background, filed to that lead. The dialer may still be writing the file, so it looks a few times, waiting for
+  /// the file to stop growing. Nothing found means nothing is lost: the regular run picks it up later by the number.
+  static Future<void> uploadLatestFor({required int leadId, required String phone, required DateTime since}) async {
+    if (!Platform.isAndroid || !await _allowed(ask: false)) return;
+    const waits = [3, 8, 20, 45];
+    for (final w in waits) {
+      await Future.delayed(Duration(seconds: w));
+      try {
+        final found = await _files(since.subtract(const Duration(minutes: 1)));
+        final fresh = found.$2.where((f) => !f.statSync().modified.isBefore(since.subtract(const Duration(minutes: 1)))).toList()
+          ..sort((a, b) => b.statSync().modified.compareTo(a.statSync().modified));
+        if (fresh.isEmpty) continue;
+        final f = fresh.first;
+        if ((await _sent()).contains(f.path)) return;
+        // still being written? wait until its size holds still
+        final size = await f.length();
+        await Future.delayed(const Duration(seconds: 2));
+        if (await f.length() != size) continue;
+        final calls = await DeviceCalls.since(since.subtract(const Duration(minutes: 2)), onlyWorkLine: false);
+        final call = _match(f, calls);
+        final ok = await _send(
+          f,
+          deviceCallId: call?.timestamp ?? f.statSync().modified.millisecondsSinceEpoch,
+          phone: (call?.number ?? '').isNotEmpty ? call!.number! : phone,
+          direction: call != null ? DeviceCalls.direction(call.callType) : 'outbound',
+          duration: call?.duration ?? 0,
+          leadId: leadId,
+        );
+        if (ok) await _remember(f.path);
+        return;
+      } catch (_) {
+        // try again on the next wait
+      }
+    }
+  }
+
   /// The recording folders that exist here, and the audio files from the look-back window inside them (two levels deep).
   static Future<(int, List<File>)> _files(DateTime from) async {
     final out = <String, File>{};
@@ -186,9 +223,18 @@ class RecordingUploader {
 
   /// Two steps, the audio never touches our server: ask for a signed link, PUT the file straight to the bucket with it,
   /// then confirm so the server checks the file and records the call.
-  static Future<bool> _upload(File f, CallLogEntry c) async {
+  static Future<bool> _upload(File f, CallLogEntry c) => _send(
+        f,
+        deviceCallId: c.timestamp ?? 0,
+        phone: c.number ?? '',
+        direction: DeviceCalls.direction(c.callType),
+        duration: c.duration ?? 0,
+      );
+
+  static Future<bool> _send(File f, {required int deviceCallId, required String phone, required String direction, required int duration, int? leadId}) async {
     try {
-      final id = c.timestamp ?? 0;
+      final id = deviceCallId;
+      if (id <= 0 || phone.isEmpty) return false;
       final size = await f.length();
       final pre = await Api.post('/recordings/presign', {'deviceCallId': id, 'ext': f.path.split('.').last.toLowerCase(), 'size': size});
       if (pre['duplicate'] == true) return true;
@@ -200,10 +246,11 @@ class RecordingUploader {
       await Api.post('/recordings/confirm', {
         'key': key,
         'deviceCallId': id,
-        'phoneNumber': c.number ?? '',
-        'direction': DeviceCalls.direction(c.callType),
-        'durationSeconds': c.duration ?? 0,
+        'phoneNumber': phone,
+        'direction': direction,
+        'durationSeconds': duration,
         'occurredAt': id,
+        if (leadId != null) 'leadId': leadId,
       });
       return true;
     } catch (_) {
