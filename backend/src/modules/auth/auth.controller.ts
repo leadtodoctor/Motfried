@@ -19,6 +19,8 @@ import { LoginDto } from './dto/login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset.dto';
 import { PasswordResetService } from './password-reset.service';
+import { EmailCodesService } from './email-codes.service';
+import { UnauthorizedException } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser, Tenant } from '../../common/decorators/current-user.decorator';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
@@ -35,6 +37,7 @@ export class AuthController {
     private profiles: CompanyProfileService,
     private registration: RegistrationService,
     private passwordReset: PasswordResetService,
+    private codes: EmailCodesService,
   ) {}
 
   /** Forgot password, step 1: always the same answer, so it cannot be used to find out which emails are registered. */
@@ -65,6 +68,7 @@ export class AuthController {
   @Throttle({ default: { ttl: 60000, limit: 10 } })
   async register(@Body() dto: RegisterDto, @Res({ passthrough: true }) res: Response) {
     const result = await this.authService.register(dto);
+    void this.codes.sendVerification(result.user.id);
     this.setAuthCookie(res, result.access_token);
     return result;
   }
@@ -80,6 +84,8 @@ export class AuthController {
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   async registerCompany(@Body() dto: RegisterCompanyDto, @Res({ passthrough: true }) res: Response) {
     const owner = await this.registration.register(dto);
+    // the confirmation link goes out in the background; signing up does not wait for the mail server
+    void this.codes.sendVerification(owner.id);
     const result = await this.authService.generateTokens(owner);
     this.setAuthCookie(res, result.access_token);
     return result;
@@ -90,8 +96,49 @@ export class AuthController {
   @Throttle({ default: { ttl: 60000, limit: 20 } })
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
     const result = await this.authService.login(dto);
+    // the password was right; on the dashboard a code sent to the email finishes the sign-in (no session until then)
+    if (this.codes.loginOtpOn()) return this.codes.startLogin(result.user.id);
     this.setAuthCookie(res, result.access_token);
     return result;
+  }
+
+  /** Sign-in, step 2: the emailed code. Right → the session cookie, as a plain sign-in would have set it. */
+  @Post('login/verify')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: 60000, limit: 20 } })
+  async loginVerify(@Body() body: { otp_token?: string; code?: string }, @Res({ passthrough: true }) res: Response) {
+    const userId = await this.codes.verifyLogin(String(body?.otp_token ?? ''), body?.code);
+    const user = await this.authService.validateUser(userId);
+    if (!user || user.status !== 'active') throw new UnauthorizedException('Account is not active');
+    const result = await this.authService.generateTokens(user);
+    this.setAuthCookie(res, result.access_token);
+    return { ...result, must_change_password: !!user.must_change_password };
+  }
+
+  /** "ابعت الكود تاني". */
+  @Post('login/resend')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  loginResend(@Body() body: { otp_token?: string }) {
+    return this.codes.resendLogin(String(body?.otp_token ?? ''));
+  }
+
+  /** The link in the sign-up email lands on the web page that posts its token here. */
+  @Post('verify-email')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: 60000, limit: 20 } })
+  verifyEmail(@Body() body: { token?: string }) {
+    return this.codes.verifyEmail(String(body?.token ?? ''));
+  }
+
+  /** Sends the confirmation link again (the dashboard's banner). */
+  @Post('resend-verification')
+  @HttpCode(HttpStatus.OK)
+  @AllowPasswordChange()
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { ttl: 60000, limit: 3 } })
+  async resendVerification(@Tenant() user: TenantPrincipal) {
+    return { sent: await this.codes.sendVerification(user.id) };
   }
 
   @Post('logout')
@@ -113,11 +160,12 @@ export class AuthController {
     // Also additive: the company's name, logo, industry words and optional features, so every screen can speak
     // the company's language without a second request.
     const company = user.company_id ? await this.profiles.profile(user.company_id) : null;
+    const email_verified = await this.codes.isVerified(user.id);
     // In company view nothing may be changed: tell the dashboard so it hides every write control.
     if (user.view_as && entitlement) {
-      return { ...user, entitlement: { ...entitlement, allowed: { ...entitlement.allowed, write: false, work: false }, read_only: true }, company };
+      return { ...user, entitlement: { ...entitlement, allowed: { ...entitlement.allowed, write: false, work: false }, read_only: true }, company, email_verified: true };
     }
-    return { ...user, entitlement, company };
+    return { ...user, entitlement, company, email_verified };
   }
 
   @Post('change-password')

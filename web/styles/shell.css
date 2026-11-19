@@ -97,4 +97,6 @@
 /* The platform admin looking at a company: what this is, and one click back to the platform. */
 .view-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; inline-size: 100%; }
 .view-bar .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; text-decoration: none; }
+.verify-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; inline-size: 100%; }
+.verify-bar .btn { white-space: nowrap; }
 .view-bar .btn .material-symbols-outlined { font-size: 18px; }

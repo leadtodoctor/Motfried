@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ChatWidget } from '../../components/chat/ChatWidget';
+import { VerifyEmailBanner } from '../../components/auth/VerifyEmailBanner';
 import { AppShell } from '../../components/shell/AppShell';
 import { NoAccess } from '../../components/shell/NoAccess';
 import { getSession } from '../../lib/server-api';
@@ -86,6 +87,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </span>
         ) : me.entitlement?.read_only ? (
           <>{READ_ONLY_NOTICE} {me.permissions.includes('billing.view') && RENEW}</>
+        ) : me.email_verified === false ? (
+          <VerifyEmailBanner email={me.email} />
         ) : undefined
       }
     >

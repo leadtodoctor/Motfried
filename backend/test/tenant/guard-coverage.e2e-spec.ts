@@ -20,6 +20,8 @@ const EXEMPT: Record<string, string> = {
   MobileReleaseController: 'the app\'s update check (/api/mobile/downloads/version.json): must answer before a rep can log in; one platform-wide file, no company data',
   AppReleaseController: 'platform_admin only (JwtAuthGuard + RolesGuard): publishes the Android build for every company; holds no tenant data',
   HealthController: 'public liveness for the platform health check; answers only up/down, holds no data',
+  ChatController: 'signed-in only (JwtAuthGuard); each thread is checked against the caller in ChatService; a company whose subscription lapsed must still reach support',
+  MobileChatController: "signed-in only (JwtAuthGuard); only the caller's own thread with their company's CRM Admins",
 };
 
 describe('Subscription guard coverage', () => {

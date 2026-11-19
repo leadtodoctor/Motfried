@@ -32,6 +32,8 @@ export interface Me {
   entitlement: Entitlement | null;
   /** Null for a platform admin (no company). */
   company: CompanyProfile | null;
+  /** False until the account's email is confirmed from the link sent at sign-up (missing = confirmed). */
+  email_verified?: boolean;
 }
 
 export type MeResult =
@@ -58,6 +60,7 @@ export function interpretMe(status: number, body: unknown): MeResult {
     view_as: body.view_as === true,
     entitlement: isObject(body.entitlement) ? (body.entitlement as unknown as Entitlement) : null,
     company: readCompany(body.company),
+    email_verified: body.email_verified !== false,
   };
   return me.must_change_password ? { kind: 'must-change', me } : { kind: 'user', me };
 }
