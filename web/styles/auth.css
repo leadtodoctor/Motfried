@@ -64,3 +64,23 @@
 /* Inside the card every <p> is muted with a large bottom margin (.login-card p): the form's own status lines are not. */
 .login-card .error { color: var(--critical); margin: 8px 0 0; font-size: 13px; }
 .login-card .notice { color: var(--good); margin: 0 0 16px; font-size: 13px; }
+
+/* sign-in code: six boxes, one digit each */
+.otp-head { display: grid; justify-items: center; gap: 4px; text-align: center; margin-bottom: 18px; }
+.otp-head b { font-size: 16px; color: var(--heading); }
+.otp-head span { font-size: 13px; color: var(--text-secondary); }
+.otp-icon { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-container); color: var(--brand); font-size: 26px; margin-bottom: 6px; }
+.otp-boxes { display: flex; justify-content: center; gap: 8px; margin: 4px 0 10px; width: 100%; }
+.otp-boxes input {
+  flex: none; width: calc((100% - 40px) / 6); max-width: 52px; min-width: 0; height: 58px; padding: 0; box-sizing: border-box; text-align: center; font-family: var(--font-mono); font-size: 24px; font-weight: 700;
+  color: var(--heading); background: var(--surface-1); border: 1.5px solid var(--border); border-radius: var(--radius);
+  caret-color: var(--accent); transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+.otp-boxes input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--brand-soft); }
+.otp-boxes input.filled { background: var(--surface-2); border-color: var(--border-strong); }
+.otp-boxes input:disabled { opacity: 0.6; }
+.otp-boxes.invalid input { border-color: var(--critical); animation: otp-shake 320ms var(--ease-out); }
+.otp-hint { text-align: center; font-size: 12px; color: var(--text-muted); margin: 0 0 16px; }
+@keyframes otp-shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .otp-boxes.invalid input { animation: none; } }
+@media (max-width: 400px) { .otp-boxes { gap: 6px; } .otp-boxes input { width: calc((100% - 30px) / 6); height: 48px; font-size: 20px; } }

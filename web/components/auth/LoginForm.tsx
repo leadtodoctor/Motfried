@@ -1,11 +1,76 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { loginErrorMessage, loginIdentifier } from '../../lib/me';
 import { safeNext } from '../../lib/redirect';
 
 interface OtpStep { token: string; email: string; minutes: number }
+
+const LEN = 6;
+
+/**
+ * The six code boxes: one digit each, the cursor moves on by itself, Backspace goes back, a pasted code (or the phone's
+ * one-time-code suggestion) fills them all. Laid out left to right, the way the code is written in the email.
+ */
+function OtpBoxes({ value, onChange, onComplete, disabled, invalid }: { value: string; onChange: (v: string) => void; onComplete: (v: string) => void; disabled?: boolean; invalid?: boolean }) {
+  const refs = useRef<(HTMLInputElement | null)[]>([]);
+  useEffect(() => { refs.current[0]?.focus(); }, []);
+  const digits = Array.from({ length: LEN }, (_, i) => value[i] ?? '');
+
+  function set(next: string, focus: number) {
+    const v = next.replace(/\D/g, '').slice(0, LEN);
+    onChange(v);
+    refs.current[Math.min(focus, LEN - 1)]?.focus();
+    if (v.length === LEN) onComplete(v);
+  }
+  function type(i: number, raw: string) {
+    const d = raw.replace(/\D/g, '');
+    if (!d) return;
+    // several digits at once: autofill or a fast typist
+    if (d.length > 1) return set(value.slice(0, i) + d, i + d.length);
+    const arr = digits.slice();
+    arr[i] = d;
+    set(arr.join('').slice(0, LEN), i + 1);
+  }
+  function key(i: number, e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Backspace') {
+      e.preventDefault();
+      const arr = digits.slice();
+      if (arr[i]) { arr[i] = ''; onChange(arr.join('')); return; }
+      if (i > 0) { arr[i - 1] = ''; onChange(arr.join('')); refs.current[i - 1]?.focus(); }
+    } else if (e.key === 'ArrowLeft' && i > 0) refs.current[i - 1]?.focus();
+    else if (e.key === 'ArrowRight' && i < LEN - 1) refs.current[i + 1]?.focus();
+  }
+  function paste(e: ClipboardEvent<HTMLInputElement>) {
+    const d = e.clipboardData.getData('text').replace(/\D/g, '');
+    if (!d) return;
+    e.preventDefault();
+    set(d, d.length);
+  }
+
+  return (
+    <div className={`otp-boxes${invalid ? ' invalid' : ''}`} dir="ltr" role="group" aria-label="كود الدخول">
+      {digits.map((d, i) => (
+        <input
+          key={i}
+          ref={(el) => { refs.current[i] = el; }}
+          className={d ? 'filled' : undefined}
+          value={d}
+          onChange={(e) => type(i, e.target.value)}
+          onKeyDown={(e) => key(i, e)}
+          onPaste={paste}
+          onFocus={(e) => e.currentTarget.select()}
+          inputMode="numeric"
+          autoComplete={i === 0 ? 'one-time-code' : 'off'}
+          maxLength={i === 0 ? LEN : 1}
+          disabled={disabled}
+          aria-label={`الرقم ${i + 1}`}
+        />
+      ))}
+    </div>
+  );
+}
 
 /** The API's own Arabic message when it sent one, else the generic wording. */
 async function messageOf(res: Response, fallback: string) {
@@ -62,10 +127,10 @@ export function LoginForm({ next }: { next?: string }) {
     }
   }
 
-  async function verify(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!otp) return;
-    const digits = code.replace(/\D/g, '');
+  async function verify(e?: FormEvent<HTMLFormElement>, typed?: string) {
+    e?.preventDefault();
+    if (!otp || busy) return;
+    const digits = (typed ?? code).replace(/\D/g, '');
     if (digits.length !== 6) return setError('الكود 6 أرقام');
     setBusy(true);
     setError('');
@@ -78,6 +143,7 @@ export function LoginForm({ next }: { next?: string }) {
       if (!res.ok) {
         const msg = await messageOf(res, 'الكود غلط');
         setError(msg);
+        setCode('');
         // an expired or locked code means starting over
         if (res.status === 401) setOtp(null);
         return;
@@ -114,19 +180,15 @@ export function LoginForm({ next }: { next?: string }) {
   if (otp) {
     return (
       <form onSubmit={verify} noValidate>
-        <p className="hint" style={{ margin: '0 0 12px' }}>
-          بعتنا كود من 6 أرقام على <b dir="ltr">{otp.email}</b>. اكتبه هنا (صالح {otp.minutes} دقايق).
-        </p>
-        <div className="field">
-          <label htmlFor="login-code">كود الدخول</label>
-          <input
-            id="login-code" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} dir="ltr" autoFocus
-            value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-            style={{ letterSpacing: '0.4em', textAlign: 'center', fontSize: 20 }}
-          />
+        <div className="otp-head">
+          <span className="otp-icon material-symbols-outlined" aria-hidden="true">mark_email_read</span>
+          <b>اكتب كود الدخول</b>
+          <span>بعتنا كود من 6 أرقام على <b dir="ltr">{otp.email}</b></span>
         </div>
+        <OtpBoxes value={code} onChange={(v) => { setCode(v); if (error) setError(''); }} onComplete={(v) => verify(undefined, v)} disabled={busy} invalid={!!error} />
+        <p className="otp-hint">الكود صالح {otp.minutes} دقايق. شوف الـ Spam لو مش لاقيه.</p>
         <button type="submit" className="primary" style={{ width: '100%', justifyContent: 'center' }} disabled={busy || code.length !== 6}>
-          تأكيد ودخول
+          {busy ? 'بيتأكد…' : 'تأكيد ودخول'}
         </button>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12 }}>
           <button type="button" onClick={resend} disabled={busy} style={{ background: 'transparent', boxShadow: 'none', padding: 0, color: 'var(--brand-ink)' }}>ابعت الكود تاني</button>
