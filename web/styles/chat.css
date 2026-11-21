@@ -44,16 +44,16 @@
 .chat-input button { height: 38px; }
 
 /* the corner button and its window */
-.chat-fab { position: fixed; bottom: 22px; left: 22px; width: 56px; height: 56px; padding: 0; border-radius: 50%; background: var(--brand); color: var(--brand-on); box-shadow: var(--shadow-lg); z-index: 60; }
+.chat-fab { position: fixed; bottom: 22px; inset-inline-end: 22px; width: 56px; height: 56px; padding: 0; border-radius: 50%; background: var(--brand); color: var(--brand-on); box-shadow: var(--shadow-lg); z-index: 60; }
 .chat-fab:hover { background: var(--brand-hover); }
 .chat-fab .material-symbols-outlined { font-size: 26px; }
-.chat-fab-badge { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; border-radius: 99px; background: var(--critical); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; padding: 0 6px; }
-.chat-window { position: fixed; bottom: 90px; left: 22px; width: min(380px, calc(100vw - 32px)); height: min(560px, calc(100vh - 120px)); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-lg); border: 1px solid var(--border); background: var(--surface-1); z-index: 60; display: grid; }
-.chat-close { position: absolute; top: 10px; left: 10px; width: 30px; height: 30px; padding: 0; border-radius: 50%; background: var(--surface-3); box-shadow: none; z-index: 2; font-size: 18px; }
+.chat-fab-badge { position: absolute; top: -4px; inset-inline-start: -4px; min-width: 22px; height: 22px; border-radius: 99px; background: var(--critical); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; padding: 0 6px; }
+.chat-window { position: fixed; bottom: 90px; inset-inline-end: 22px; width: min(380px, calc(100vw - 32px)); height: min(560px, calc(100vh - 120px)); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-lg); border: 1px solid var(--border); background: var(--surface-1); z-index: 60; display: grid; }
+.chat-close { position: absolute; top: 10px; inset-inline-end: 10px; width: 30px; height: 30px; padding: 0; border-radius: 50%; background: var(--surface-3); box-shadow: none; z-index: 2; font-size: 18px; }
 
 @media (max-width: 760px) {
   .chat-page { grid-template-columns: 1fr; grid-template-rows: 220px 1fr; height: calc(100vh - 150px); }
   .chat-list { border-inline-start: 0; border-bottom: 1px solid var(--gridline); }
-  .chat-fab { bottom: 16px; left: 16px; }
-  .chat-window { left: 16px; bottom: 82px; }
+  .chat-fab { bottom: 16px; inset-inline-end: 16px; }
+  .chat-window { inset-inline-end: 16px; bottom: 82px; }
 }
