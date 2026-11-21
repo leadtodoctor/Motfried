@@ -4,6 +4,7 @@ import '../core/helpers.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/motion.dart';
+import 'otp_screen.dart';
 import 'shell.dart';
 import 'subscription_screen.dart';
 import 'work_line_screen.dart';
@@ -37,7 +38,22 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      final res = await Api.request('POST', '/login', body: {'phone': _phone.text.trim(), 'password': _pass.text}, auth: false);
+      var res = await Api.request('POST', '/login', body: {'phone': _phone.text.trim(), 'password': _pass.text}, auth: false);
+      // The password was right; a code sent to the account's email finishes the sign-in.
+      if (res['otp_required'] == true) {
+        if (!mounted) return;
+        final done = await Navigator.of(context).push<Map<String, dynamic>>(
+          MaterialPageRoute(
+            builder: (_) => OtpScreen(
+              otpToken: '${res['otp_token']}',
+              email: '${res['email'] ?? ''}',
+              minutes: (res['expires_in_minutes'] as num?)?.toInt() ?? 10,
+            ),
+          ),
+        );
+        if (done == null || done['token'] == null) return;
+        res = done;
+      }
       final user = (res['user'] as Map?) ?? {};
       final company = (res['company'] as Map?) ?? {};
       await Session.save(token: '${res['token']}', name: '${user['name'] ?? ''}', company: '${company['name'] ?? ''}');

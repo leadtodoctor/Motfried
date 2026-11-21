@@ -7,6 +7,7 @@ import { User } from '../users/entities/user.entity';
 import { Company } from '../companies/entities/company.entity';
 import { CompanyMembership, MembershipStatus } from '../company-memberships/entities/company-membership.entity';
 import { AuthService } from '../auth/auth.service';
+import { EmailCodesService } from '../auth/email-codes.service';
 import { EntitlementService } from '../subscriptions/entitlement.service';
 import { toCanonicalPhone } from '../../common/phone/phone';
 import { LIVE_STATUSES } from '../../common/phone/user-phone';
@@ -26,6 +27,7 @@ export class MobileAuthService {
     @InjectRepository(CompanyMembership) private readonly memberships: Repository<CompanyMembership>,
     private readonly auth: AuthService,
     private readonly entitlements: EntitlementService,
+    private readonly codes: EmailCodesService,
   ) {}
 
   async login(phone: string, password: string) {
@@ -42,7 +44,31 @@ export class MobileAuthService {
     if (!user.company_id || !membership) {
       throw new ForbiddenException({ message: 'This account is not assigned to a company', code: 'NO_COMPANY' });
     }
-    const company = await this.companies.findOneOrFail({ where: { id: user.company_id } });
+    // As on the dashboard: the password was right, and a code sent to the account's email finishes the sign-in.
+    if (this.codes.loginOtpOn() && user.email) return this.codes.startLogin(user.id);
+    return this.session(user, membership);
+  }
+
+  /** Sign-in, step 2: the emailed code. Right → the same session a plain sign-in returns. */
+  async verifyLogin(otpToken: string, code: unknown) {
+    const userId = await this.codes.verifyLogin(otpToken, code);
+    const user = await this.users.findOne({ where: { id: userId, status: In(LIVE_STATUSES) } });
+    if (!user) throw new UnauthorizedException('Invalid phone or password');
+    const membership = user.company_id
+      ? await this.memberships.findOne({ where: { user_id: user.id, company_id: user.company_id, status: MembershipStatus.ACTIVE } })
+      : null;
+    if (!user.company_id || !membership) {
+      throw new ForbiddenException({ message: 'This account is not assigned to a company', code: 'NO_COMPANY' });
+    }
+    return this.session(user, membership);
+  }
+
+  resendLogin(otpToken: string) {
+    return this.codes.resendLogin(otpToken);
+  }
+
+  private async session(user: User, membership: CompanyMembership) {
+    const company = await this.companies.findOneOrFail({ where: { id: user.company_id as string } });
 
     const { access_token } = await this.auth.generateTokens(user);
     return {
