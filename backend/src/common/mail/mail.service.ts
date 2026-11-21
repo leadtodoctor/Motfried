@@ -4,7 +4,9 @@ import * as nodemailer from 'nodemailer';
 export interface Mail { to: string; subject: string; text: string; html: string }
 
 /**
- * Sends transactional email. SMTP when MAIL_HOST is set (MAIL_PORT, MAIL_USER, MAIL_PASSWORD, MAIL_FROM such as
+ * Sends transactional email. The Brevo HTTP API first when BREVO_API_KEY is set (sender from BREVO_SENDER or MAIL_FROM,
+ * written `Name <address>`; the address must be a verified sender in Brevo). It goes over HTTPS, so it works on Railway
+ * plans that block outbound SMTP. Then SMTP when MAIL_HOST is set (MAIL_PORT, MAIL_USER, MAIL_PASSWORD, MAIL_FROM such as
  * `Motfried <motfried@zohomail.com>`; port 465 is implicit TLS), otherwise the Resend HTTP API (RESEND_API_KEY, EMAIL_FROM,
  * optional EMAIL_FROM_NAME). With neither nothing is sent: production logs an error, other environments log the message so a
  * developer can follow the link.
@@ -19,7 +21,7 @@ export class MailService {
   }
 
   isConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-    return this.smtpConfigured(env) || Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
+    return Boolean(env.BREVO_API_KEY && (env.BREVO_SENDER || env.MAIL_FROM)) || this.smtpConfigured(env) || Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
   }
 
   private smtp(): nodemailer.Transporter {
@@ -40,6 +42,7 @@ export class MailService {
 
   /** True when the server accepted the message. Never throws: a mail problem must not break the request that asked for it. */
   async send(mail: Mail): Promise<boolean> {
+    if (process.env.BREVO_API_KEY && (process.env.BREVO_SENDER || process.env.MAIL_FROM)) return this.brevo(mail);
     if (this.smtpConfigured()) {
       try {
         await this.smtp().sendMail({
@@ -77,6 +80,34 @@ export class MailService {
       return true;
     } catch (e: any) {
       this.logger.error(`Sending mail failed: ${e?.message ?? e}`);
+      return false;
+    }
+  }
+
+  /** `Motfried <a@b.com>` or a bare address. */
+  static parseSender(raw: string): { name?: string; email: string } {
+    const m = raw.trim().match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+    if (m) return m[1].trim() ? { name: m[1].trim(), email: m[2].trim() } : { email: m[2].trim() };
+    return { email: raw.trim() };
+  }
+
+  private async brevo(mail: Mail): Promise<boolean> {
+    const sender = MailService.parseSender(process.env.BREVO_SENDER || process.env.MAIL_FROM || '');
+    try {
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: { 'api-key': process.env.BREVO_API_KEY as string, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ sender, to: [{ email: mail.to }], subject: mail.subject, htmlContent: mail.html, textContent: mail.text }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) {
+        const body = (await res.text().catch(() => '')).slice(0, 300);
+        this.logger.error(`Brevo refused the message (HTTP ${res.status}): ${body}`);
+        return false;
+      }
+      return true;
+    } catch (e: any) {
+      this.logger.error(`Sending mail through Brevo failed: ${e?.message ?? e}`);
       return false;
     }
   }
