@@ -84,6 +84,11 @@ export class MailService {
     }
   }
 
+  static mask(email: string): string {
+    const [user, domain] = String(email).split('@');
+    return domain ? `${user.slice(0, 2)}***@${domain}` : '***';
+  }
+
   /** `Motfried <a@b.com>` or a bare address. */
   static parseSender(raw: string): { name?: string; email: string } {
     const m = raw.trim().match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
@@ -105,6 +110,9 @@ export class MailService {
         this.logger.error(`Brevo refused the message (HTTP ${res.status}): ${body}`);
         return false;
       }
+      const sent = (await res.json().catch(() => null)) as { messageId?: string } | null;
+      // accepted is not delivered: the message id finds it in Brevo's transactional logs (blocked, spam, delivered)
+      this.logger.log(`Brevo accepted "${mail.subject}" for ${MailService.mask(mail.to)} from ${sender.email} (${sent?.messageId ?? 'no id'})`);
       return true;
     } catch (e: any) {
       this.logger.error(`Sending mail through Brevo failed: ${e?.message ?? e}`);

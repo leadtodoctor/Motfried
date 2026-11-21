@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { SeedService } from './seed.service';
 import { DomainDemoSeed } from './domain-demo.seed';
 import { PlatformAdminBootstrap } from './platform-admin.bootstrap';
+import { PlansBootstrap } from './plans.bootstrap';
 import { User } from '../modules/users/entities/user.entity';
 import { Company } from '../modules/companies/entities/company.entity';
 import { CompanyMembership } from '../modules/company-memberships/entities/company-membership.entity';
@@ -25,7 +26,7 @@ import { Subscription } from '../modules/subscriptions/entities/subscription.ent
       Subscription,
     ]),
   ],
-  providers: [SeedService, DomainDemoSeed, PlatformAdminBootstrap],
+  providers: [SeedService, DomainDemoSeed, PlatformAdminBootstrap, PlansBootstrap],
   exports: [SeedService],
 })
 export class SeedModule {}
