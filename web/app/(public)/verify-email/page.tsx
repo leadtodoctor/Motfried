@@ -1,13 +1,27 @@
 import Link from 'next/link';
 import { AuthShell } from '../../../components/auth/AuthShell';
 import '../../../components/pages/register.css';
+import { redirect } from 'next/navigation';
 import { API_URL } from '../../../lib/api';
+import { getSession } from '../../../lib/server-api';
+import { VerifyEmailWait } from '../../../components/auth/VerifyEmailWait';
 
 export const dynamic = 'force-dynamic';
 
 /** The link from the sign-up email: confirms the address on the server, then says so. */
 export default async function VerifyEmailPage({ searchParams }: { searchParams: { token?: string } }) {
   const token = typeof searchParams.token === 'string' ? searchParams.token : '';
+  // No link: the page a new company waits on until its owner confirms the address.
+  if (!token) {
+    const session = await getSession();
+    if (session.kind === 'anonymous') redirect('/login');
+    if (session.kind !== 'user' || session.me.email_verified !== false) redirect('/');
+    return (
+      <AuthShell>
+        <VerifyEmailWait email={session.me.email} />
+      </AuthShell>
+    );
+  }
   let ok = false;
   let message = 'الرابط مش صحيح';
   let email = '';

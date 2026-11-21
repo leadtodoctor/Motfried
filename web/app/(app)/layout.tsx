@@ -40,6 +40,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const { me } = session;
   const access = accessFor(me);
+  // A company that signed itself up opens nothing until its owner confirms the email (accounts an admin made are confirmed).
+  if (me.email_verified === false && !me.view_as && access !== 'platform') redirect('/verify-email');
   // A lapsed or unpaid company: whoever can pay gets a shell with the billing page only, instead of a dead end.
   if (billingOnly(me) && !me.view_as) {
     return (

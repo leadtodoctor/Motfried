@@ -71,6 +71,10 @@ export class User {
   @Column({ name: 'must_change_password', type: 'boolean', default: false })
   must_change_password: boolean;
 
+  /** When the address was proven: the sign-up link, a sign-in code, or set at once for accounts an admin creates. */
+  @Column({ name: 'email_verified_at', type: 'datetime', precision: 3, nullable: true })
+  email_verified_at: Date | null;
+
   @Column({ length: 500, nullable: true })
   address: string;
 

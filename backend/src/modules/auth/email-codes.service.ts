@@ -121,6 +121,8 @@ export class EmailCodesService {
       throw new BadRequestException({ message: left > 0 ? `الكود غلط - فاضل ${left} محاولات` : 'الكود غلط - سجّل دخول من الأول', code: 'OTP_WRONG', left });
     }
     await this.ds.query('UPDATE login_otps SET used_at = CURRENT_TIMESTAMP(3) WHERE id = ?', [row.id]);
+    // the code reached this inbox, which proves the address as well as the confirmation link would
+    await this.ds.query('UPDATE users SET email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP(3)) WHERE id = ?', [row.user_id]);
     return String(row.user_id);
   }
 

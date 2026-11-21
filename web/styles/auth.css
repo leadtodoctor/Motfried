@@ -84,3 +84,8 @@
 @keyframes otp-shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
 @media (prefers-reduced-motion: reduce) { .otp-boxes.invalid input { animation: none; } }
 @media (max-width: 400px) { .otp-boxes { gap: 6px; } .otp-boxes input { width: calc((100% - 30px) / 6); height: 48px; font-size: 20px; } }
+
+/* waiting for the sign-up email to be confirmed */
+.verify-wait { text-align: center; }
+.verify-wait-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 18px; font-size: 13px; }
+.verify-wait .otp-head span b[dir="ltr"] { display: block; margin: 6px 0; font-size: 14px; overflow-wrap: anywhere; }

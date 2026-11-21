@@ -52,7 +52,8 @@ export class UsersService {
     const status = dto.status || UserStatus.ACTIVE;
     if ((phone as any).phone_key && LIVE_STATUSES.includes(status)) await assertPhoneFree(this.repo, (phone as any).phone_key);
     const user = await this.repo
-      .save(this.repo.create({ ...rest, ...phone, company_id, password_hash, status }) as any)
+      // an account an admin creates is vouched for by that admin: only self sign-ups confirm their address first
+      .save(this.repo.create({ ...rest, ...phone, company_id, password_hash, status, email_verified_at: new Date() }) as any)
       .catch(rethrowPhoneConflict) as unknown as User;
     if (company_id) {
       await this.memberships.save(this.memberships.create({ company_id, user_id: user.id, role: role || 'sales' }));

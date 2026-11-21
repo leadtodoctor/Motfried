@@ -54,6 +54,7 @@ export class PlatformAdminBootstrap implements OnModuleInit {
         platform_role: PLATFORM_ADMIN,
         status: UserStatus.ACTIVE,
         must_change_password: false,
+        email_verified_at: new Date(),
       }),
     );
     this.logger.log(`Platform administrator created for ${email}.`);
