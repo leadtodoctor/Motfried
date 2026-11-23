@@ -210,7 +210,7 @@ export function WorksheetView({
             </label>
             <select id="ws-owner" value={filters.owner} onChange={(e) => setFilter('owner', e.target.value)}>
               <option value="">كل {t.reps}</option>
-              <option value="none">في المخزون (مع أحد الموظفين)</option>
+              <option value="none">في {t.pool} (مع أحد الموظفين)</option>
               {reps.map((r) => (
                 <option key={r.user_id} value={r.user_id}>
                   {r.name}

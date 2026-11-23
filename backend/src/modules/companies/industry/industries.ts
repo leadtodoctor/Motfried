@@ -118,7 +118,7 @@ const COMMON = {
   reminder_no_answer: 'لم يرد',
   reminder_cancelled: 'ألغى الحجز',
   reminder_rescheduled: 'طلب التأجيل',
-  attendance_pending: 'لم يُسجَّل بعد',
+  attendance_pending: 'يحتاج تسجيل',
 } as const;
 
 const NO_CLINIC_FEATURES: Features = { plan_followup: false, unit_report: false, unit_portal: false, public_form: false };

@@ -147,7 +147,7 @@ export function FollowupsView({
 
   const extraHeads: Record<FollowupKind, string[]> = {
     scheduled: ['ميعاد المتابعة', 'السبب', `${withAl(t.booking)} باسم`, `حالة ${withAl(t.client)}`],
-    bookings: [`ميعاد ${withAl(t.booking)}`, 'مكالمة التذكير'],
+    bookings: [`ميعاد ${withAl(t.booking)}`, t.reminder],
     untouched: ['استلمه من', `حالة ${withAl(t.client)}`, 'المطلوب الآن'],
     second_day: ['استلمه من', `حالة ${withAl(t.client)}`, 'المطلوب الآن'],
   };
@@ -167,7 +167,7 @@ export function FollowupsView({
       );
     }
     if (kind === 'bookings') {
-      const r = reminderState({ ...(it as unknown as BookingRow), status: 'scheduled', no_answer_count: it.no_answer_count ?? 0, reminder_late: !!it.reminder_late });
+      const r = reminderState({ ...(it as unknown as BookingRow), status: 'scheduled', no_answer_count: it.no_answer_count ?? 0, reminder_late: !!it.reminder_late }, t);
       return (
         <>
           <td className="nowrap">

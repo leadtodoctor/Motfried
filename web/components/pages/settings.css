@@ -24,7 +24,10 @@
 .term-row .what strong { display: block; font-size: 14px; font-weight: 600; }
 .term-row .what span { display: block; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 .term-row input { width: 100%; min-width: 0; }
-.term-row input.span-2 { grid-column: span 2; }
+.term-row input.span-2, .term-row.head .span-2 { grid-column: span 2; }
+.terms-group + .terms-group { margin-top: 22px; }
+.terms-group h4 { margin: 0 0 2px; font-size: 15px; font-weight: 700; color: var(--heading, inherit); }
+.terms-group > .hint { margin: 0 0 10px; }
 
 .feature-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; cursor: pointer; }
 .feature-row:first-child { padding-top: 0; }

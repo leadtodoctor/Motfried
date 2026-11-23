@@ -1,5 +1,7 @@
 'use client';
 
+import { useTerms } from '../shell/TermsProvider';
+import { withAl } from '../../lib/terms';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatDate } from '../../lib/billing';
@@ -34,6 +36,7 @@ function samples(raw: Raw, header: string): string[] {
 
 /** رفع الشيتات: a file or Google Sheet link in three steps (upload, map the columns, confirm) on /api/campaigns/:id/upload. */
 export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite: boolean }) {
+  const t = useTerms();
   const [doctorId, setDoctorId] = useState('');
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [campaignId, setCampaignId] = useState('');
@@ -173,9 +176,9 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
         <h3>اختار الحملة</h3>
         <div className="up-pick">
           <label className="up-field">
-            <span>الدكتور</span>
+            <span>{withAl(t.unit)}</span>
             <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
-              <option value="">اختر الدكتور…</option>
+              <option value="">اختر {withAl(t.unit)}…</option>
               {doctors.filter((d) => d.active).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           </label>
@@ -263,7 +266,7 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
           </div>
           {preview.noLinkedReps && (
             <p className="up-msg info">
-              مفيش موظف مربوط بالدكتور ده لسه، فالعملاء هيتحفظوا في المخزن لحد ما تربط موظف من <Link href="/distribution">صفحة التوزيع</Link> ويسحب منهم. تقدر تكمّل عادي.
+              مفيش موظف مربوط بـ{withAl(t.unit)} ده لسه، فـ{t.clients} هيتحفظوا في {t.pool} لحد ما تربط موظف من <Link href="/distribution">صفحة التوزيع</Link> ويسحب منهم. تقدر تكمّل عادي.
             </p>
           )}
           {sourceUrl && (

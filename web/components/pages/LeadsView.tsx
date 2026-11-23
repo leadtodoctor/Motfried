@@ -218,7 +218,7 @@ export function LeadsView({
         </label>
         <select id="leads-owner" value={filters.owner} onChange={(e) => setFilter('owner', e.target.value)}>
           <option value="">كل {t.reps}</option>
-          <option value="none">في المخزون (مع أحد الموظفين)</option>
+          <option value="none">في {t.pool} (مع أحد الموظفين)</option>
           {reps.map((r) => (
             <option key={r.user_id} value={r.user_id}>
               {r.name}
@@ -262,7 +262,7 @@ export function LeadsView({
       </div>
       {counts.unassigned_live > 0 && (
         <p className="hint">
-          {counts.unassigned_live} {t.client} جديد أو لم يرد بعد، وهو في المخزون بانتظار من يسحبه.
+          {counts.unassigned_live} {t.client} جديد أو لم يرد بعد، وهو في {t.pool} بانتظار من يسحبه.
         </p>
       )}
 
@@ -354,7 +354,7 @@ export function LeadsView({
                       {statusLabel(lead.status, t)}
                     </span>
                   </td>
-                  <td>{lead.owner_name ?? <span style={{ color: 'var(--text-muted)' }}>في المخزون</span>}</td>
+                  <td>{lead.owner_name ?? <span style={{ color: 'var(--text-muted)' }}>في {t.pool}</span>}</td>
                   <td>{lead.doctor_name}</td>
                   <td>{lead.campaign_name}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>

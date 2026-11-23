@@ -3,26 +3,14 @@
  * for each status.
  */
 import { formatDate } from './billing';
-import { withAl, type Terms } from './terms';
+import { outcomeLabel, type Terms } from './terms';
 
 export const LEAD_STATUSES = ['new', 'no_answer', 'interested', 'very_interested', 'follow_up', 'booked', 'examined', 'no_show', 'not_interested', 'unreachable'] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
-/** The original's STATUS_LABELS; "تم الكشف" follows the company's word for attending. */
+/** The company's own word for each status (settings → المصطلحات → الحالات). */
 export function statusLabel(s: string, t: Terms): string {
-  const labels: Record<string, string> = {
-    new: 'لم يُتصل به بعد',
-    no_answer: 'لم يرد',
-    very_interested: 'مهتم جداً',
-    interested: 'مهتم',
-    not_interested: 'غير مهتم',
-    booked: `تم ${withAl(t.booking)}`,
-    examined: t.attended === 'اتكشف' ? 'تم الكشف' : t.attended,
-    no_show: 'لم يحضر',
-    follow_up: 'متابعة لاحقة',
-    unreachable: 'مغلق - لا يرد',
-  };
-  return labels[s] ?? s;
+  return outcomeLabel(s, t);
 }
 
 /** The original's STATUS_COLORS. */

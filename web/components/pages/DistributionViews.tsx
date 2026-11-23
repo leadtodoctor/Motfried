@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cairoToday } from '../../lib/bookings';
 import { formatDate } from '../../lib/billing';
 import { apiRequest } from '../../lib/http';
+import { useTerms } from '../shell/TermsProvider';
+import { withAl } from '../../lib/terms';
 
 interface WorkRep { id: string; name: string; active: boolean; primaryDoctorName: string | null; activeCount: number; todayCount: number; totalCount: number }
 interface PoolDoctor { id: number; name: string; unowned: number; oldestCreatedAt: string | null; linkedReps: { id: string; name: string; rank: string }[] }
@@ -38,6 +40,7 @@ const Warn = ({ n }: { n: number }) => (n > 0 ? <span className="pill warn">{n}<
 
 /** الشغل المستني: what each rep still owes on a day, the app's own tabs counted per rep (GET /api/followups/counts). */
 function BacklogTable() {
+  const t = useTerms();
   const [date, setDate] = useState(cairoToday());
   const { data, error } = useLoad<Counts>(`/followups/counts?date=${date}`);
   const reps = useMemo(() => [...(data?.reps ?? [])].sort((a, b) => b.total - a.total), [data]);
@@ -51,7 +54,7 @@ function BacklogTable() {
       {error && <p className="hint" role="alert">{error}</p>}
       <div className="table-wrap">
         <table className="ops-table">
-          <thead><tr><th>السيلز</th><th>متابعة لاحقة</th><th>الحجوزات</th><th>محدش كلمها</th><th>عدّى ميعادها</th><th>تم الكشف</th><th>الإجمالي</th></tr></thead>
+          <thead><tr><th>{t.reps}</th><th>{t.status_follow_up}</th><th>{t.bookings}</th><th>محدش كلمها</th><th>عدّى ميعادها</th><th>{t.status_examined}</th><th>الإجمالي</th></tr></thead>
           <tbody>
             {data && reps.length === 0 && <tr><td colSpan={8} className="hint">مفيش سيلز.</td></tr>}
             {reps.map((r) => (
@@ -78,6 +81,7 @@ function BacklogTable() {
 
 /** حمل الشغل: the backlog per rep on a day, then each rep's open leads, today's claims and total (GET /api/distribution/workload). */
 export function WorkloadView() {
+  const t = useTerms();
   const { data, error } = useLoad<{ reps: WorkRep[] }>('/distribution/workload');
   const max = Math.max(1, ...(data?.reps ?? []).map((r) => r.activeCount));
   return (
@@ -89,7 +93,7 @@ export function WorkloadView() {
         {data && (
           <div className="table-wrap">
             <table className="ops-table">
-              <thead><tr><th>الموظف</th><th>الدكتور الأساسي</th><th>شغال الآن</th><th>سُحب اليوم</th><th>الإجمالي</th></tr></thead>
+              <thead><tr><th>الموظف</th><th>{withAl(t.unit)} الأساسي</th><th>شغال الآن</th><th>سُحب اليوم</th><th>الإجمالي</th></tr></thead>
               <tbody>
                 {data.reps.length === 0 && <tr><td colSpan={5} className="hint">لا يوجد Setter.</td></tr>}
                 {data.reps.map((r) => (
@@ -120,6 +124,7 @@ export function WorkloadView() {
  * with the last week's calls and bookings. A rep draws the leads of these doctors, primary first.
  */
 function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () => void }) {
+  const t = useTerms();
   const { data, error, reload } = useLoad<Assignments>('/distribution/assignments');
   const [doctors, setDoctors] = useState<DoctorOpt[]>([]);
   const [saving, setSaving] = useState<string | null>(null);
@@ -193,21 +198,21 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
         {canEdit && <button type="button" onClick={suggest}>اقترح الربط من الأحجام</button>}
       </div>
       <p className="hint">
-        كل موظف بيسحب ليدز الدكتور الأساسي بتاعه الأول، ولو خلصت يسحب من الاحتياطي. لو اخترت حملة تحت الدكتور، السحب بيبقى من الحملة دي بس؛ «كل الحملات» يعني الدكتور كله. أرقام آخر {data?.windowDays ?? 7} أيام{data?.windowFrom ? ` (من ${data.windowFrom})` : ''} للعلم بس.
+        كل موظف بيسحب {t.leads} {withAl(t.unit)} الأساسي بتاعه الأول، ولو خلصت يسحب من الاحتياطي. لو اخترت {t.campaign} تحت {withAl(t.unit)}، السحب بيبقى من {withAl(t.campaign)} دي بس؛ «كل {t.campaigns}» يعني {withAl(t.unit)} كله. أرقام آخر {data?.windowDays ?? 7} أيام{data?.windowFrom ? ` (من ${data.windowFrom})` : ''} للعلم بس.
         اللي متسجل غياب أو إجازة النهارده مابياخدش ليدز.
       </p>
       {error && <p className="hint" role="alert">{error}</p>}
       {msg && <p className={`ops-msg${msg.bad ? ' bad' : ''}`} role="status">{msg.text}</p>}
       <div className="table-wrap">
         <table className="ops-table links-table">
-          <thead><tr><th>الموظف</th><th>الدكتور الأساسي</th><th>الدكتور الاحتياطي ١</th><th>الدكتور الاحتياطي ٢</th><th>مكالمات آخر {data?.windowDays ?? 7} أيام</th><th>حجوزات آخر {data?.windowDays ?? 7} أيام</th><th>عملاء النهارده</th></tr></thead>
+          <thead><tr><th>الموظف</th><th>{withAl(t.unit)} الأساسي</th><th>{withAl(t.unit)} الاحتياطي ١</th><th>{withAl(t.unit)} الاحتياطي ٢</th><th>مكالمات آخر {data?.windowDays ?? 7} أيام</th><th>حجوزات آخر {data?.windowDays ?? 7} أيام</th><th>عملاء النهارده</th></tr></thead>
           <tbody>
-            {data && data.reps.length === 0 && <tr><td colSpan={7} className="hint">مفيش Setter لسه - ضيفهم من صفحة الحسابات.</td></tr>}
+            {data && data.reps.length === 0 && <tr><td colSpan={7} className="hint">مفيش {t.reps} لسه - ضيفهم من صفحة الحسابات.</td></tr>}
             {data?.reps.map((r) => (
               <tr key={r.id}>
                 <td>{r.name}{r.away && <span className="pill warn" style={{ marginInlineStart: 6 }}>غايب</span>}</td>
                 
-                <td>{select(r, 'primaryDoctorId', 'الدكتور الأساسي')}</td>
+                <td>{select(r, 'primaryDoctorId', `${withAl(t.unit)} الأساسي`)}</td>
                 <td>{select(r, 'secondaryDoctorId', 'الاحتياطي ١')}</td>
                 <td>{select(r, 'tertiaryDoctorId', 'الاحتياطي ٢')}</td>
                 <td>{r.recentCalls}</td><td>{r.recentBookings}</td><td>{r.leadsToday}</td>
@@ -222,16 +227,17 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
 
 /** What waits unowned in each doctor's pool and who can draw from it (GET /api/distribution/pool). */
 function PoolTable({ version }: { version: number }) {
+  const t = useTerms();
   const { data, error, reload } = useLoad<{ doctors: PoolDoctor[] }>('/distribution/pool');
   useEffect(() => { if (version) reload(); }, [version, reload]);
   return (
     <section className="card ops-card">
-      <h3>المخزن لكل دكتور</h3>
+      <h3>{t.pool} لكل {t.unit}</h3>
       {error && <p className="hint" role="alert">{error}</p>}
       {data && (
         <div className="table-wrap">
           <table className="ops-table">
-            <thead><tr><th>الدكتور</th><th>مستني توزيع</th><th>أقدم واحد</th><th>الموظفين المربوطين</th></tr></thead>
+            <thead><tr><th>{withAl(t.unit)}</th><th>مستني توزيع</th><th>أقدم واحد</th><th>الموظفين المربوطين</th></tr></thead>
             <tbody>
               {data.doctors.length === 0 && <tr><td colSpan={4} className="hint">لا يوجد أطباء.</td></tr>}
               {data.doctors.map((d) => (

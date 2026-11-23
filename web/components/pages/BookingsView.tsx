@@ -1,5 +1,6 @@
 'use client';
 
+import { useTerms } from '../shell/TermsProvider';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ATTENDANCE_CHOICES,
@@ -106,7 +107,7 @@ export function BookingsView({
         ? `${data.total} ${t.booking} فات موعده ولم تُسجَّل نتيجته بعد.${lateResults ? ` ${lateResults} منهم مضى عليهم أكثر من ${RESULT_GRACE_DAYS} أيام - اتصل ب${withAl(t.unit)}.` : ''}`
         : `لا يوجد ${B} محتاجة تسجيل نتيجة.`
       : rows.length
-        ? `${data.total} ${t.booking} — ${owed} لم تُجرَ لهم مكالمة التذكير بعد${late ? ` (${late} تأخّر عن موعد التذكير)` : ''}.`
+        ? `${data.total} ${t.booking} — ${owed} لم تُجرَ لهم ${t.reminder} بعد${late ? ` (${late} تأخّر عن موعد التذكير)` : ''}.`
         : filtered
           ? `لا يوجد ${B} في هذه المدة.`
           : `لا يوجد ${B} بعد. أول ما ${withAl(t.rep)} يحجز من التطبيق سيظهر هنا.`;
@@ -118,7 +119,7 @@ export function BookingsView({
       toast(`لا يوجد ${t.booking} متحدد قابل لتسجيل الحضور`, 'warning');
       return false;
     }
-    const label = attendanceLabel(choice, t.attended);
+    const label = attendanceLabel(choice, t.attended, false, t);
     if (ask) {
       const ok = await confirmDialog(`تسجيل "${label}" لـ ${live.length} ${t.booking}`, {
         sub: `تدخل هذه النتيجة في الحسابات. لن يتغيّر ما سُجِّل سابقًا، وما سُجِّل بالخطأ يمكنك التراجع عنه من عمود الحضور.`,
@@ -315,7 +316,7 @@ export function BookingsView({
         <div className="bulk-bar" role="region" aria-label="إجراءات على المتحدد">
           <span className="count">{selected.size} متحدد</span>
           <button type="button" onClick={() => record([...selected], 'examined', { ask: true })}>
-            سجّل: {attendanceLabel('examined', t.attended)}
+            سجّل: {attendanceLabel('examined', t.attended, false, t)}
           </button>
           <button type="button" onClick={() => record([...selected], 'no_show', { ask: true })}>
             سجّل: لم يحضروا
@@ -370,7 +371,7 @@ export function BookingsView({
             ) : (
               rows.map((b) => {
                 const when = splitWall(b.scheduled_for);
-                const reminder = reminderState(b);
+                const reminder = reminderState(b, t);
                 const overdue = filters.needs_attendance && resultOverdue(b, today);
                 const recorded = b.status === 'examined' || b.status === 'no_show';
                 const current: AttendanceChoice = recorded ? (b.status as AttendanceChoice) : '';
@@ -467,7 +468,7 @@ export function BookingsView({
                       >
                         {ATTENDANCE_CHOICES.map((c) => (
                           <option key={c} value={c}>
-                            {attendanceLabel(c, t.attended, recorded)}
+                            {attendanceLabel(c, t.attended, recorded, t)}
                           </option>
                         ))}
                       </select>
@@ -521,6 +522,7 @@ export function BookingsView({
 
 /** Moves a live visit (the reminder call starts over), or corrects the day a recorded one happened. */
 function MoveVisit({ booking: b, today, onClose, onSaved }: { booking: BookingRow; today: string; onClose: () => void; onSaved: (msg: string) => void }) {
+  const t = useTerms();
   const recorded = b.status !== 'scheduled';
   const [day, setDay] = useState(b.scheduled_for?.slice(0, 10) ?? today);
   const [time, setTime] = useState(b.scheduled_for?.slice(11, 16) ?? '12:00');
@@ -547,7 +549,7 @@ function MoveVisit({ booking: b, today, onClose, onSaved }: { booking: BookingRo
         <p className="hint">
           {recorded
             ? `اليوم الذي حدثت فيه الحالة فعلًا - ويجب أن يكون قد مضى.`
-            : `ستعود مكالمة التذكير إلى حالة "مطلوبة" ليتم إجراؤها للموعد الجديد.`}
+            : `ستعود ${t.reminder} إلى حالة "مطلوبة" ليتم إجراؤها للموعد الجديد.`}
         </p>
         <div className="lead-form-row">
           <div className="field">

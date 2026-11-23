@@ -7,6 +7,11 @@
 export const TERM_KEYS = [
   'unit', 'units', 'campaign', 'campaigns', 'client', 'clients', 'service', 'services',
   'booking', 'bookings', 'attended', 'rep', 'reps', 'team_lead', 'plan',
+  'lead', 'leads', 'place', 'places', 'visit', 'visits', 'case', 'cases', 'followup', 'followups', 'reminder', 'pool', 'media_buyer',
+  'act_book', 'act_follow', 'act_call', 'act_whatsapp', 'act_close',
+  'status_new', 'status_no_answer', 'status_very_interested', 'status_interested', 'status_not_interested',
+  'status_booked', 'status_examined', 'status_no_show', 'status_follow_up', 'status_unreachable',
+  'reminder_confirmed', 'reminder_no_answer', 'reminder_cancelled', 'reminder_rescheduled', 'attendance_pending',
 ] as const;
 export type TermKey = (typeof TERM_KEYS)[number];
 export type Terms = Record<TermKey, string>;
@@ -20,8 +25,24 @@ export const CLINIC_TERMS: Terms = {
   unit: 'دكتور', units: 'الأطباء', campaign: 'حملة', campaigns: 'الحملات', client: 'عميل', clients: 'العملاء',
   service: 'خدمة', services: 'الخدمات', booking: 'حجز', bookings: 'الحجوزات', attended: 'اتكشف',
   rep: 'Setter', reps: 'Setter', team_lead: 'رئيس فريق', plan: 'الخطة العلاجية',
+  lead: 'ليد', leads: 'الليدز', place: 'عيادة', places: 'العيادات', visit: 'كشف', visits: 'الكشوفات',
+  case: 'حالة', cases: 'الحالات', followup: 'متابعة', followups: 'المتابعات', reminder: 'مكالمة التذكير',
+  pool: 'المخزون', media_buyer: 'ميديا باير',
+  act_book: 'احجز', act_follow: 'تابع', act_call: 'اتصل', act_whatsapp: 'واتساب', act_close: 'أغلق الليد',
+  status_new: 'لم يُتصل به بعد', status_no_answer: 'لم يرد', status_very_interested: 'مهتم جداً', status_interested: 'مهتم',
+  status_not_interested: 'غير مهتم', status_booked: 'تم الحجز', status_examined: 'تم الكشف', status_no_show: 'لم يحضر',
+  status_follow_up: 'متابعة لاحقة', status_unreachable: 'مغلق - لا يرد',
+  reminder_confirmed: 'أكّد الحضور', reminder_no_answer: 'لم يرد', reminder_cancelled: 'ألغى الحجز',
+  reminder_rescheduled: 'طلب التأجيل', attendance_pending: 'يحتاج تسجيل',
 };
 export const ALL_FEATURES: Features = { plan_followup: true, unit_report: true, unit_portal: true, public_form: true };
+
+/** The company's word for a stored lead status or reminder outcome; an unknown value shows as it is. */
+export function outcomeLabel(value: string | null | undefined, t: Terms): string {
+  if (!value) return '';
+  const key = (value.startsWith('reminder_') ? value : `status_${value}`) as TermKey;
+  return t[key] ?? value;
+}
 
 const AL = 'ال';
 

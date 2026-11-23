@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/http';
 import type { Doctor } from '../../lib/types';
+import { useTerms } from '../shell/TermsProvider';
+import { withAl } from '../../lib/terms';
 import { ClinicBoard, type ClinicData } from './ClinicBoard';
 
 interface Preview extends ClinicData { portal: { slug: string; url: string; enabled: boolean; lastSeenAt: string | null } | null }
@@ -14,6 +16,7 @@ interface Preview extends ClinicData { portal: { slug: string; url: string; enab
  * became of each, and the bookings coming up), with the link to send them.
  */
 export function ClinicPagesView({ doctors, canManage }: { doctors: Doctor[]; canManage: boolean }) {
+  const t = useTerms();
   const [doctorId, setDoctorId] = useState(doctors[0] ? String(doctors[0].id) : '');
   const [data, setData] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,15 +42,15 @@ export function ClinicPagesView({ doctors, canManage }: { doctors: Doctor[]; can
     <div style={{ display: 'grid', gap: 14 }}>
       <section className="cr-card cr-pick">
         <label className="cr-pick-doctor">
-          <span>الدكتور</span>
+          <span>{withAl(t.unit)}</span>
           <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
-            {doctors.length === 0 && <option value="">مفيش أطباء</option>}
+            {doctors.length === 0 && <option value="">لا يوجد {t.units}</option>}
             {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </label>
         {data?.portal?.enabled && (
           <div className="cr-link">
-            <span>لينك الدكتور</span>
+            <span>لينك {withAl(t.unit)}</span>
             <code dir="ltr">{url}</code>
             <button type="button" className="cr-btn" onClick={copy}>{copied ? 'اتنسخ ✓' : 'انسخ اللينك'}</button>
             <a className="cr-btn" href={url} target="_blank" rel="noreferrer">افتحه</a>
@@ -55,11 +58,11 @@ export function ClinicPagesView({ doctors, canManage }: { doctors: Doctor[]; can
         )}
         {data && !data.portal && (
           <p className="cr-note">
-            الدكتور ده لسه معندوش لينك - مش هيقدر يشوف الصفحة دي لحد ما تعمله لينك وكلمة سر
-            {canManage ? <> من <Link href={`/doctors/${doctorId}`}>صفحة الدكتور</Link></> : ''}.
+            {withAl(t.unit)} ده لسه معندوش لينك - مش هيقدر يشوف الصفحة دي لحد ما تعمله لينك وكلمة سر
+            {canManage ? <> من <Link href={`/doctors/${doctorId}`}>صفحة {withAl(t.unit)}</Link></> : ''}.
           </p>
         )}
-        {data?.portal && !data.portal.enabled && <p className="cr-note">لينك الدكتور ده موقوف - مش هيقدر يفتحه.</p>}
+        {data?.portal && !data.portal.enabled && <p className="cr-note">لينك {withAl(t.unit)} ده موقوف - مش هيقدر يفتحه.</p>}
         {error && <p className="cr-note" role="alert">{error}</p>}
       </section>
       {!data && !error && doctorId && <p className="cr-empty">جاري التحميل…</p>}

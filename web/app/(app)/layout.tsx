@@ -5,6 +5,7 @@ import { ChatWidget } from '../../components/chat/ChatWidget';
 import { VerifyEmailBanner } from '../../components/auth/VerifyEmailBanner';
 import { AppShell } from '../../components/shell/AppShell';
 import { NoAccess } from '../../components/shell/NoAccess';
+import { TermsProvider } from '../../components/shell/TermsProvider';
 import { getSession } from '../../lib/server-api';
 import { accessFor } from '../../lib/me';
 import { headers } from 'next/headers';
@@ -96,6 +97,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     >
       {/* the chat corner button: a company's own people only (not the platform admin viewing a company) */}
       {!me.view_as && <ChatWidget />}
+      <TermsProvider terms={me.company?.terms}>
       {open ? children : (
         <div className="forbidden">
           <span className="material-symbols-outlined" aria-hidden="true">lock</span>
@@ -104,6 +106,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Link href={base ?? '/'} className="btn">رجوع للوحة</Link>
         </div>
       )}
+      </TermsProvider>
     </AppShell>
   );
 }

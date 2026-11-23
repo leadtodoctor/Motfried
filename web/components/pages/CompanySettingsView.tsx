@@ -8,17 +8,83 @@ import { TERM_KEYS, withAl, type FeatureKey, type TermKey, type Terms } from '..
 import type { CompanyProfileDetails, IndustryTemplate } from '../../lib/types';
 import { useToasts } from '../ui/useToasts';
 
-/** The words a company can rename, as pairs where the screens use both the singular and the plural. */
-const TERM_ROWS: { label: string; hint?: string; one: TermKey; many?: TermKey }[] = [
-  { label: 'الجهة', hint: 'الذي العملاء المحتملين والحملات تابعة لها: دكتور، فرع، مشروع…', one: 'unit', many: 'units' },
-  { label: 'الحملة', one: 'campaign', many: 'campaigns' },
-  { label: 'العميل', one: 'client', many: 'clients' },
-  { label: 'الخدمة', hint: 'الذي الشركة تقدّمه: خدمة، منتج، وحدة…', one: 'service', many: 'services' },
-  { label: 'الحجز', hint: 'الميعاد الذي العميل يحضر فيه', one: 'booking', many: 'bookings' },
-  { label: 'Setter', one: 'rep', many: 'reps' },
-  { label: 'رئيس الفريق', one: 'team_lead' },
-  { label: 'العميل حضر', hint: 'تظهر عندما يحضر العميل: كُشف عليه، أُجريت المعاينة…', one: 'attended' },
-  { label: 'متابعة ما بعد الحجز', hint: 'في العيادات: الخطة العلاجية', one: 'plan' },
+type TermRow = { label: string; hint?: string; one: TermKey; many?: TermKey };
+
+/**
+ * Everything a company can rename, grouped as the original dashboard uses it. The stored values (statuses,
+ * outcomes) never change: only the word every screen, export and the Setter app shows.
+ */
+const TERM_GROUPS: { title: string; hint: string; single?: boolean; rows: TermRow[] }[] = [
+  {
+    title: 'الكيانات',
+    hint: 'أسماء الأشياء التي يدور حولها العمل.',
+    rows: [
+      { label: 'الجهة', hint: 'التي تتبعها الليدز والحملات: دكتور، فرع، مشروع…', one: 'unit', many: 'units' },
+      { label: 'مقر الجهة', hint: 'عيادة، معرض، فرع…', one: 'place', many: 'places' },
+      { label: 'الحملة', one: 'campaign', many: 'campaigns' },
+      { label: 'الليد', hint: 'العميل المحتمل القادم من الإعلان', one: 'lead', many: 'leads' },
+      { label: 'العميل', one: 'client', many: 'clients' },
+      { label: 'الحالة', hint: 'العميل الذي حجز: حالة، صفقة…', one: 'case', many: 'cases' },
+      { label: 'الخدمة', hint: 'ما تقدّمه الشركة: خدمة، منتج، وحدة…', one: 'service', many: 'services' },
+      { label: 'الحجز', hint: 'الميعاد الذي يحضر فيه العميل', one: 'booking', many: 'bookings' },
+      { label: 'الزيارة', hint: 'ما يحدث في الميعاد: كشف، معاينة، زيارة…', one: 'visit', many: 'visits' },
+      { label: 'المتابعة', one: 'followup', many: 'followups' },
+      { label: 'مكالمة التذكير', hint: 'المكالمة قبل ميعاد الحجز', one: 'reminder' },
+      { label: 'المخزون', hint: 'الليدز التي لم يسحبها أحد بعد', one: 'pool' },
+      { label: 'متابعة ما بعد الحجز', hint: 'في العيادات: الخطة العلاجية', one: 'plan' },
+    ],
+  },
+  {
+    title: 'الأدوار',
+    hint: 'أسماء الأشخاص في الشركة.',
+    rows: [
+      { label: 'Setter', one: 'rep', many: 'reps' },
+      { label: 'رئيس الفريق', one: 'team_lead' },
+      { label: 'الميديا باير', one: 'media_buyer' },
+    ],
+  },
+  {
+    title: 'حالات الليد',
+    hint: 'اسم كل حالة كما تظهر في الليدز والتقارير والتطبيق. طريقة عمل الحالة لا تتغير، يتغير اسمها فقط.',
+    single: true,
+    rows: [
+      { label: 'جديد', one: 'status_new' },
+      { label: 'لم يرد', one: 'status_no_answer' },
+      { label: 'مهتم جداً', one: 'status_very_interested' },
+      { label: 'مهتم', one: 'status_interested' },
+      { label: 'متابعة لاحقة', one: 'status_follow_up' },
+      { label: 'تم الحجز', one: 'status_booked' },
+      { label: 'العميل حضر', hint: 'تم الكشف، تمت المعاينة…', one: 'status_examined' },
+      { label: 'لم يحضر', one: 'status_no_show' },
+      { label: 'غير مهتم', one: 'status_not_interested' },
+      { label: 'تعذّر الوصول', hint: 'بعد آخر محاولة', one: 'status_unreachable' },
+    ],
+  },
+  {
+    title: 'نتائج مكالمة التذكير والحضور',
+    hint: 'ما يختاره الموظف بعد مكالمة التذكير، وحالة الحجز قبل تسجيل الحضور.',
+    single: true,
+    rows: [
+      { label: 'أكّد الحضور', one: 'reminder_confirmed' },
+      { label: 'لم يرد', one: 'reminder_no_answer' },
+      { label: 'طلب التأجيل', one: 'reminder_rescheduled' },
+      { label: 'ألغى', one: 'reminder_cancelled' },
+      { label: 'العميل حضر', hint: 'الكلمة المختصرة في جدول الحجوزات', one: 'attended' },
+      { label: 'لم يُسجَّل الحضور', one: 'attendance_pending' },
+    ],
+  },
+  {
+    title: 'أزرار الموظف',
+    hint: 'الأفعال على أزرار تطبيق الموظف وصفحة الشغل.',
+    single: true,
+    rows: [
+      { label: 'احجز', one: 'act_book' },
+      { label: 'تابع', one: 'act_follow' },
+      { label: 'اتصل', one: 'act_call' },
+      { label: 'واتساب', one: 'act_whatsapp' },
+      { label: 'أغلق الليد', one: 'act_close' },
+    ],
+  },
 ];
 
 const FEATURE_ROWS: { key: FeatureKey; label: string; hint: (t: Terms) => string }[] = [
@@ -121,27 +187,32 @@ export function CompanySettingsView({ initial, industries, canWrite }: { initial
         </section>
 
         <section>
-          <h3>المصطلحات</h3>
-          <p className="hint">اكتب الكلمة التي شركتك تستخدمها. الخانة الفاضية معناها الكلمة الافتراضية للمجال (المكتوبة باهتة).</p>
-          <div className="card terms-table">
-            <div className="term-row head" aria-hidden="true">
-              <span>المعنى</span>
-              <span>مفرد</span>
-              <span>جمع</span>
-            </div>
-            {TERM_ROWS.map((row) => (
-              <div className="term-row" key={row.one}>
-                <div className="what">
-                  <strong>{row.label}</strong>
-                  {row.hint && <span>{row.hint}</span>}
+          <h3>المصطلحات والحالات</h3>
+          <p className="hint">اكتب الكلمة التي تستخدمها شركتك. الخانة الفارغة تعني الكلمة الافتراضية لمجالك (المكتوبة باهتة). كل كلمة هنا تظهر في كل الصفحات والتقارير وتطبيق الموظف.</p>
+          {TERM_GROUPS.map((group) => (
+            <div className="terms-group" key={group.title}>
+              <h4>{group.title}</h4>
+              <p className="hint">{group.hint}</p>
+              <div className="card terms-table">
+                <div className="term-row head" aria-hidden="true">
+                  <span>المعنى</span>
+                  {group.single ? <span className="span-2">الاسم عند شركتك</span> : (<><span>مفرد</span><span>جمع</span></>)}
                 </div>
-                <input type="text" maxLength={MAX_TERM} className={row.many ? undefined : 'span-2'} aria-label={row.many ? `${row.label}: مفرد` : row.label} placeholder={template.terms[row.one]} value={form.terms[row.one]} onChange={(e) => setTerm(row.one, e.target.value)} />
-                {row.many && (
-                  <input type="text" maxLength={MAX_TERM} aria-label={`${row.label}: جمع`} placeholder={template.terms[row.many]} value={form.terms[row.many]} onChange={(e) => setTerm(row.many!, e.target.value)} />
-                )}
+                {group.rows.map((row) => (
+                  <div className="term-row" key={row.one}>
+                    <div className="what">
+                      <strong>{row.label}</strong>
+                      {row.hint && <span>{row.hint}</span>}
+                    </div>
+                    <input type="text" maxLength={MAX_TERM} className={row.many ? undefined : 'span-2'} aria-label={row.many ? `${row.label}: مفرد` : row.label} placeholder={template.terms[row.one]} value={form.terms[row.one]} onChange={(e) => setTerm(row.one, e.target.value)} />
+                    {row.many && (
+                      <input type="text" maxLength={MAX_TERM} aria-label={`${row.label}: جمع`} placeholder={template.terms[row.many]} value={form.terms[row.many]} onChange={(e) => setTerm(row.many!, e.target.value)} />
+                    )}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </section>
 
         <section>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useTerms } from '../shell/TermsProvider';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/http';
@@ -15,6 +16,7 @@ const STATES: [string, string][] = [['pending', 'قيد المتابعة'], ['st
 
 /** الخطة العلاجية: the chase after an examination until the plan starts or is closed, on GET /api/plan-followups. */
 export function PlanFollowupView({ planWord }: { planWord: string }) {
+  const t = useTerms();
   const [state, setState] = useState('pending');
   const [data, setData] = useState<Resp | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +31,7 @@ export function PlanFollowupView({ planWord }: { planWord: string }) {
     <div style={{ display: 'grid', gap: 16 }}>
       {s && (
         <div className="tiles">
-          <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">تم الكشف عليهم</div><div className="value">{s.examined}</div></div>
+          <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">{t.status_examined}</div><div className="value">{s.examined}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">بدأوا {planWord}</div><div className="value">{s.started}</div><div className="pct">{s.startedAfterFollowup} بعد متابعة</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">قيد المتابعة</div><div className="value">{s.pending}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">مستحق الآن</div><div className="value">{s.due}</div></div>

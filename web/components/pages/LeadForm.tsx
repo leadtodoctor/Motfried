@@ -175,7 +175,7 @@ export function LeadForm({
           <div className="field">
             <label htmlFor="lead-owner">{t.rep}</label>
             <select id="lead-owner" value={form.owner_user_id} onChange={(e) => set('owner_user_id', e.target.value)}>
-              <option value="">في المخزون (يسحبه أي عضو في الشركة)</option>
+              <option value="">في {t.pool} (يسحبه أي عضو في الشركة)</option>
               {repOptions.map((r) => (
                 <option key={r.user_id} value={r.user_id}>
                   {r.name}

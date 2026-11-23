@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { attendanceLabel, attendedValue, bookingQuery, daysSinceVisit, EMPTY_BOOKING_FILTERS, reminderState, resultOverdue, splitWall, type BookingRow } from '../lib/bookings';
+import { CLINIC_TERMS } from '../lib/terms';
 
 const row = (over: Partial<BookingRow> = {}): BookingRow => ({
   id: 1, status: 'scheduled', scheduled_for: '2026-11-05 16:30', contacted_at: null, booked_at: null, reminder_call_at: null, reminder_outcome: null,
@@ -32,6 +33,8 @@ describe('bookings page', () => {
     expect(reminderState(row({ reminder_call_at: 'x', reminder_outcome: 'reminder_no_answer', no_answer_count: 1 })).head).toBe('لم يرد - تبقّت محاولة أخرى');
     expect(reminderState(row({ reminder_call_at: 'x', reminder_outcome: 'reminder_no_answer', no_answer_count: 2 })).head).toBe('لم يرد مرتين');
     expect(reminderState(row({ status: 'cancelled' }))).toMatchObject({ head: 'ملغي', tone: 'muted' });
+    // the company's own words for the reminder outcomes
+    expect(reminderState(row({ reminder_call_at: 'x', reminder_outcome: 'reminder_confirmed' }), { ...CLINIC_TERMS, reminder_confirmed: 'جاي أكيد' }).head).toBe('جاي أكيد');
   });
 
   it('counts days since the visit and flags a result late after three', () => {

@@ -59,7 +59,7 @@ export function DoctorsView({
   async function setActive(d: Doctor, active: boolean) {
     const ok = await confirmDialog(active ? `تفعيل ${d.name} مجددًا` : `إيقاف ${d.name}`, {
       sub: active
-        ? 'سيعود يظهر في الفلاتر والرفع والربط، وعملاءه المحتملين الذين في المخزون تتسحب مجددًا.'
+        ? `سيعود يظهر في الفلاتر والرفع والربط، و${t.leads} التي في ${t.pool} تُسحب مجددًا.`
         : 'سيختفي من الفلاتر والرفع والربط، ومخزونه لن يُسحب. عملاءه المحتملين وحجوزاته وتاريخه يبقون كما هم.',
       confirmLabel: active ? 'فعّل' : 'أوقف',
       danger: !active,

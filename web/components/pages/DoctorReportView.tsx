@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { cairoToday } from '../../lib/bookings';
 import { apiRequest } from '../../lib/http';
 import type { Doctor } from '../../lib/types';
+import { useTerms } from '../shell/TermsProvider';
 
 interface Report {
   period: { from: string; to: string };
@@ -21,6 +22,7 @@ const NO_SERVICE = 'غير محدد';
 
 /** تقرير الدكتور on GET /api/doctors/:id/report: leads by status, bookings, visits and plans started for a period. */
 export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms: { unit: string } }) {
+  const t = useTerms();
   const today = cairoToday();
   const [doctorId, setDoctorId] = useState('');
   const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
@@ -65,11 +67,11 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
             <p>من {r.period.from} إلى {r.period.to} · أُعد في {today}</p>
           </header>
           <div className="tiles">
-            <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">العملاء في المدة</div><div className="value">{r.leads.total}</div><div className="pct">من {r.leads.allTime} إجمالي</div></div>
-            <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">مهتمين</div><div className="value">{r.leads.interested}</div></div>
-            <div className="tile"><span className="bar" style={{ background: 'var(--teal)' }} /><div className="label">حجوزات</div><div className="value">{r.bookings.made}</div><div className="pct">{r.funnel.bookedPct}% من العملاء</div></div>
-            <div className="tile"><span className="bar" style={{ background: 'var(--violet)' }} /><div className="label">تم الكشف</div><div className="value">{r.bookings.visits.examined}</div><div className="pct">{r.funnel.examinedPct}% من الزيارات</div></div>
-            <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">بدأ خطة</div><div className="value">{r.cases.started}</div><div className="pct">{r.funnel.startedPct}% من الذي تم الكشف عليهم</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">{t.clients} في المدة</div><div className="value">{r.leads.total}</div><div className="pct">من {r.leads.allTime} إجمالي</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">{t.status_interested}</div><div className="value">{r.leads.interested}</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--teal)' }} /><div className="label">{t.bookings}</div><div className="value">{r.bookings.made}</div><div className="pct">{r.funnel.bookedPct}% من العملاء</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--violet)' }} /><div className="label">{t.status_examined}</div><div className="value">{r.bookings.visits.examined}</div><div className="pct">{r.funnel.examinedPct}% من {t.visits}</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">بدأ خطة</div><div className="value">{r.cases.started}</div><div className="pct">{r.funnel.startedPct}% من {t.status_examined}</div></div>
           </div>
           <section className="card" style={{ padding: 16 }}>
             <h3>العملاء حسب الحالة</h3>

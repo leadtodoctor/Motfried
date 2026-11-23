@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
+import { useTerms } from '../shell/TermsProvider';
+import { withAl } from '../../lib/terms';
 import { downloadFile } from '../../lib/download';
 import { ApiError, apiRequest } from '../../lib/http';
 
@@ -152,6 +154,7 @@ function AreaChart({ points, xTitle, label, compact = false }: { points: (Tally 
 
 /** The weekly report: the month in four weeks, each with the leads that arrived in it and what became of them by today. */
 function WeeklyReport({ doctorId, doctorName, onClose }: { doctorId: string; doctorName: string; onClose: () => void }) {
+  const t = useTerms();
   const [month, setMonth] = useState('');
   const [data, setData] = useState<WeeklyData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -201,7 +204,7 @@ function WeeklyReport({ doctorId, doctorName, onClose }: { doctorId: string; doc
         <div className="md-table-wrap">
           <table className="md-table md-weeks">
             <thead>
-              <tr><th>الأسبوع</th><th>دخل ليدز</th><th>مهتمين (لسه محجزوش)</th><th>مش مهتمين</th><th>مردّوش</th><th>حجزوا</th><th>كشفوا</th><th>بدأوا الخطة</th><th>التوزيع</th><th /></tr>
+              <tr><th>الأسبوع</th><th>دخل ليدز</th><th>{t.status_interested} (لسه محجزوش)</th><th>{t.status_not_interested}</th><th>{t.status_no_answer}</th><th>{t.status_booked}</th><th>{t.status_examined}</th><th>بدأوا {t.plan}</th><th>التوزيع</th><th /></tr>
             </thead>
             <tbody>
               {!data && !error && <tr><td colSpan={10} className="md-hint">جاري التحميل…</td></tr>}
@@ -261,6 +264,7 @@ function WeeklyReport({ doctorId, doctorName, onClose }: { doctorId: string; doc
 
 /** The old LeadToDoctor "داشبورد الميديا": one doctor's leads, bookings and visits over a period, for the media buyer. */
 export function MediaDashboard({ userName, backHref, embedded = false }: { userName: string; backHref: string | null; embedded?: boolean }) {
+  const t = useTerms();
   const router = useRouter();
   const [doctors, setDoctors] = useState<MediaDoctor[] | null>(null);
   const [doctorId, setDoctorId] = useState('');
@@ -340,7 +344,7 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
         <div className="page-head">
           <div>
             <h1>داشبورد الميديا</h1>
-            <p className="sub">الليدز والحجوزات والكشوفات لكل دكتور، والتقرير الأسبوعي.</p>
+            <p className="sub">{t.leads} و{t.bookings} و{t.visits} لكل {t.unit}، والتقرير الأسبوعي.</p>
           </div>
         </div>
       ) : (
@@ -358,7 +362,7 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
         <section className="md-card md-filters">
           <div className="md-row">
             <label className="md-field">
-              <span>الدكتور</span>
+              <span>{withAl(t.unit)}</span>
               <select value={doctorId} onChange={(e) => pickDoctor(e.target.value)}>
                 {!doctors && <option>جاري التحميل…</option>}
                 {doctors?.map((d) => <option key={d.id} value={d.id}>{d.name}{d.active ? '' : ' (متوقف)'}</option>)}
@@ -383,10 +387,10 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
             <span className="md-label">تصدير</span>
             <select value="xlsx" aria-label="صيغة التصدير" onChange={() => undefined}><option value="xlsx">Excel</option></select>
             <button type="button" className="md-btn" disabled={!data || !!exporting} onClick={() => exportKind('all')}>{exporting === 'all' ? '…' : 'كل الليدز'}</button>
-            <button type="button" className="md-btn" disabled={!data || !!exporting} onClick={() => exportKind('examined')}>{exporting === 'examined' ? '…' : 'اللي كشفوا منهم'}</button>
+            <button type="button" className="md-btn" disabled={!data || !!exporting} onClick={() => exportKind('examined')}>{exporting === 'examined' ? '…' : `${t.status_examined} منهم`}</button>
             <button type="button" className="md-btn" disabled={!data || !!exporting} onClick={() => exportKind('plan')}>{exporting === 'plan' ? '…' : 'اللي بدأوا الخطة العلاجية'}</button>
           </div>
-          {first && <p className="md-hint">أول ليد دخل للدكتور ده يوم {first.split('-').reverse().join('-')} - مينفعش تختار قبله.</p>}
+          {first && <p className="md-hint">أول {t.lead} دخل لـ{withAl(t.unit)} ده يوم {first.split('-').reverse().join('-')} - مينفعش تختار قبله.</p>}
         </section>
 
         {error && <p className="md-error" role="alert">{error}</p>}
@@ -411,7 +415,7 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
             <div className="md-kpis">
               <div className="md-card md-kpi"><span>ليدز دخلت</span><b className="blue">{data.totals.leads}</b><small>متوسط أسبوعي {fmt(data.totals.weekly.leads)}</small></div>
               <div className="md-card md-kpi"><span>حجوزات اتعملت</span><b className="green">{data.totals.bookings}</b><small>متوسط أسبوعي {fmt(data.totals.weekly.bookings)}</small></div>
-              <div className="md-card md-kpi"><span>كشفوا في الفترة</span><b className="red">{data.totals.examined}</b><small>متوسط أسبوعي {fmt(data.totals.weekly.examined)}</small></div>
+              <div className="md-card md-kpi"><span>{t.status_examined} في الفترة</span><b className="red">{data.totals.examined}</b><small>متوسط أسبوعي {fmt(data.totals.weekly.examined)}</small></div>
             </div>
 
             <div className="md-two">
@@ -433,7 +437,7 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
                   ))}
                 </ul>
                 <p className="md-hint">
-                  حالة الـ{data.cohort.leads} ليد اللي دخلوا في الفترة دي النهارده. منهم {data.cohort.booked} حجزوا و{data.cohort.examined} كشفوا (في أي يوم).
+                  حالة الـ{data.cohort.leads} ليد اللي دخلوا في الفترة دي النهارده. منهم {data.cohort.booked} حجزوا و{data.cohort.examined} {t.status_examined} (في أي يوم).
                 </p>
               </section>
               <section className="md-card">
@@ -446,14 +450,14 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
             <section className="md-card">
               <h3>يوم بيوم (عام)</h3>
               <AreaChart label="ليدز وحجوزات وكشوفات يوم بيوم" xTitle="اليوم" points={data.daily.map((d) => ({ ...d, x: dm(d.day) }))} />
-              <p className="md-hint">الكشوفات بتتحسب يوم الكشف نفسه، حتى لو الليد قديم.</p>
+              <p className="md-hint">{t.visits} بتتحسب يوم {withAl(t.visit)} نفسه، حتى لو {withAl(t.lead)} قديم.</p>
             </section>
 
             <section className="md-card">
               <h3>الأرقام اليومية (عام)</h3>
               <div className="md-table-wrap md-scroll">
                 <table className="md-table">
-                  <thead><tr><th>اليوم</th><th>ليدز دخلت</th><th>حجوزات اتعملت (من أي ليد)</th><th>كشفوا اليوم ده (من أي ليد)</th></tr></thead>
+                  <thead><tr><th>اليوم</th><th>ليدز دخلت</th><th>{t.bookings} اتعملت (من أي {t.lead})</th><th>{t.status_examined} اليوم ده (من أي {t.lead})</th></tr></thead>
                   <tbody>
                     {dailyDesc.map((d) => (
                       <tr key={d.day}><td>{d.day}</td><td>{d.leads}</td><td>{d.bookings}</td><td>{d.examined}</td></tr>
@@ -462,7 +466,7 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
                 </table>
               </div>
               <p className="md-hint">
-                الحجوزات والكشوفات هنا هي اللي حصلت في اليوم ده، حتى لو الليد دخل قبلها بأيام - مش نتيجة ليدز اليوم نفسه. نتيجة الليدز (دخلوا وحصل فيهم إيه) في التقرير الأسبوعي فوق.
+                {t.bookings} و{t.visits} هنا هي اللي حصلت في اليوم ده، حتى لو الليد دخل قبلها بأيام - مش نتيجة ليدز اليوم نفسه. نتيجة الليدز (دخلوا وحصل فيهم إيه) في التقرير الأسبوعي فوق.
               </p>
             </section>
           </div>

@@ -2,6 +2,7 @@
  * الحجوزات والتذكيرات (the original's #/bookings) on /api/bookings: the rows, the filters as a query string, and the
  * original's words for the reminder call, the attendance and the visit's day.
  */
+import { CLINIC_TERMS, outcomeLabel, type Terms } from './terms';
 
 /** GET /api/bookings row. Times are Cairo wall time, "2026-11-05 16:30". */
 export interface BookingRow {
@@ -101,12 +102,6 @@ export function daysSinceVisit(b: Pick<BookingRow, 'scheduled_for'>, today = cai
 
 export const resultOverdue = (b: Pick<BookingRow, 'scheduled_for'>, today?: string) => daysSinceVisit(b, today) > RESULT_GRACE_DAYS;
 
-const REMINDER_LABELS: Record<string, string> = {
-  reminder_confirmed: 'أكّد الحضور',
-  reminder_no_answer: 'لم يرد',
-  reminder_cancelled: 'ألغى',
-  reminder_rescheduled: 'أجّل',
-};
 
 /** Still owed a reminder call: none made yet, or the last one reached nobody. */
 export const reminderOwed = (b: BookingRow) => b.status === 'scheduled' && (!b.reminder_call_at || b.reminder_outcome === 'reminder_no_answer');
@@ -115,12 +110,12 @@ export const reminderOwed = (b: BookingRow) => b.status === 'scheduled' && (!b.r
  * The reminder cell, the story the app's card tells: what the call ended in, or that it is still owed (لم يرد is tried
  * twice), when it is due (a day before the visit, at its time) and whether that has passed.
  */
-export function reminderState(b: BookingRow): { head: string; tone: 'done' | 'owed' | 'late' | 'muted'; due: { date: string; time: string } | null } {
+export function reminderState(b: BookingRow, t: Terms = CLINIC_TERMS): { head: string; tone: 'done' | 'owed' | 'late' | 'muted'; due: { date: string; time: string } | null } {
   if (b.status === 'cancelled') return { head: 'ملغي', tone: 'muted', due: null };
   if (b.reminder_call_at && b.reminder_outcome !== 'reminder_no_answer') {
-    return { head: REMINDER_LABELS[b.reminder_outcome ?? ''] ?? b.reminder_outcome ?? 'أُنشئت', tone: 'done', due: null };
+    return { head: b.reminder_outcome ? outcomeLabel(b.reminder_outcome, t) : 'أُنشئت', tone: 'done', due: null };
   }
-  const head = b.reminder_call_at ? (b.no_answer_count >= 2 ? 'لم يرد مرتين' : 'لم يرد - تبقّت محاولة أخرى') : 'لم تُجرَ بعد';
+  const head = b.reminder_call_at ? (b.no_answer_count >= 2 ? `${t.reminder_no_answer} مرتين` : `${t.reminder_no_answer} - تبقّت محاولة أخرى`) : 'لم تُجرَ بعد';
   if (b.status !== 'scheduled') return { head, tone: 'muted', due: null };
   const due = b.reminder_due_at ? splitWall(b.reminder_due_at) : null;
   return { head, tone: b.reminder_late ? 'late' : 'owed', due: due && { date: due.date, time: due.time } };
@@ -130,10 +125,10 @@ export function reminderState(b: BookingRow): { head: string; tone: 'done' | 'ow
 export const ATTENDANCE_CHOICES = ['', 'examined', 'no_show'] as const;
 export type AttendanceChoice = (typeof ATTENDANCE_CHOICES)[number];
 
-export function attendanceLabel(choice: AttendanceChoice, attendedWord: string, recorded = false): string {
-  if (choice === '') return recorded ? 'لم تُسجَّل (أعده إلى حالة «يحتاج تسجيل»)' : 'يحتاج تسجيل';
+export function attendanceLabel(choice: AttendanceChoice, attendedWord: string, recorded = false, t: Terms = CLINIC_TERMS): string {
+  if (choice === '') return recorded ? `لم تُسجَّل (أعده إلى حالة «${t.attendance_pending}»)` : t.attendance_pending;
   if (choice === 'examined') return attendedWord === 'اتكشف' ? 'حضر وكشف' : `حضر (${attendedWord})`;
-  return 'لم يحضر';
+  return t.status_no_show;
 }
 
 /** "" → null (back to needs recording), examined → true, no_show → false: the API's `attended`. */

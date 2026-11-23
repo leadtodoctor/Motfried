@@ -1,5 +1,7 @@
 'use client';
 
+import { useTerms } from '../shell/TermsProvider';
+import { withAl } from '../../lib/terms';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/http';
@@ -15,6 +17,7 @@ const thisMonth = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cai
 
 /** حسابات الموظفين: the accounts' cases (examined, plan started, bonus paid) and the employees behind them, on /api/finance. */
 export function FinanceView({ planWord, canManage = false }: { planWord: string; canManage?: boolean }) {
+  const t = useTerms();
   const [tab, setTab] = useState<'cases' | 'employees' | 'payroll'>('cases');
   const [pay, setPay] = useState<Payroll | null>(null);
   const [tick, setTick] = useState(0);
@@ -47,7 +50,7 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card" style={{ padding: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" className={tab === 'cases' ? 'primary' : ''} onClick={() => setTab('cases')}>الحالات</button>
+        <button type="button" className={tab === 'cases' ? 'primary' : ''} onClick={() => setTab('cases')}>{t.cases}</button>
         <button type="button" className={tab === 'employees' ? 'primary' : ''} onClick={() => setTab('employees')}>الموظفين</button>
         <button type="button" className={tab === 'payroll' ? 'primary' : ''} onClick={() => setTab('payroll')}>المرتبات</button>
         {tab === 'payroll' && <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="الشهر" />}
@@ -68,7 +71,7 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
           </div>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>اليوم</th><th>الحالة</th><th>الجوال</th><th>العيادة</th><th>الموظف</th><th>حضر</th><th>{planWord}</th></tr></thead>
+              <thead><tr><th>اليوم</th><th>{withAl(t.case)}</th><th>الجوال</th><th>{withAl(t.place)}</th><th>الموظف</th><th>حضر</th><th>{planWord}</th></tr></thead>
               <tbody>
                 {cases.length === 0 && <tr><td colSpan={7} className="hint">لا يوجد حالات في هذا الشهر.</td></tr>}
                 {cases.map((c) => (

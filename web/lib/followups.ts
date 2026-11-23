@@ -49,10 +49,10 @@ export interface FollowupTab {
 
 export function followupTabs(t: Terms): FollowupTab[] {
   return [
-    { kind: 'scheduled', label: 'متابعة لاحقة', dated: true },
+    { kind: 'scheduled', label: t.status_follow_up, dated: true },
     { kind: 'bookings', label: t.bookings, dated: true },
     { kind: 'untouched', label: 'لم يتصل بها أحد', dated: false },
-    { kind: 'second_day', label: 'لم يرد أمس', dated: false },
+    { kind: 'second_day', label: `${t.status_no_answer} أمس`, dated: false },
   ];
 }
 

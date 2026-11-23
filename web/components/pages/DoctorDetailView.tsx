@@ -6,6 +6,8 @@ import { formatDate } from '../../lib/billing';
 import { apiRequest } from '../../lib/http';
 import { DEFAULT_SYNC, formatDateTime, syncLabel, validSync } from '../../lib/sheet-sync';
 import { SyncInterval } from '../ui/SyncInterval';
+import { useTerms } from '../shell/TermsProvider';
+import { withAl } from '../../lib/terms';
 
 interface Message { id: number; title: string; body: string }
 interface Sheet { id: number; label: string; sheetUrl: string; intervalMinutes: number; enabled: boolean; nextPollAt: string | null; lastPolledAt: string | null; lastStatus: string | null; lastMessage: string | null; totalAdded: number; lastAdded: number }
@@ -51,6 +53,7 @@ function SheetRow({ s, run }: { s: Sheet; run: (fn: () => Promise<unknown>, ok: 
 
 /** Everything about one doctor/clinic in one place: the setup checklist, ready messages, linked Google Sheets, and the clinic's own page. */
 export function DoctorDetailView({ id, features }: { id: number; features: { unit_portal: boolean } }) {
+  const t = useTerms();
   const [steps, setSteps] = useState<Step[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [sheets, setSheets] = useState<Sheet[]>([]);
@@ -138,10 +141,10 @@ export function DoctorDetailView({ id, features }: { id: number; features: { uni
 
       {features.unit_portal && portal !== undefined && (
         <section className="card" style={{ padding: 16, display: 'grid', gap: 10 }}>
-          <h3 style={{ margin: 0 }}>صفحة العيادة</h3>
+          <h3 style={{ margin: 0 }}>صفحة {withAl(t.place)}</h3>
           {portal && <p dir="ltr" style={{ margin: 0, textAlign: 'start' }}><a href={clinicLink(portal.slug)} target="_blank" rel="noreferrer">{clinicLink(portal.slug)}</a> <span className="hint">({portal.enabled ? 'شغالة' : 'موقوفة'} · آخر دخول {formatDate(portal.lastSeenAt)})</span></p>}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <input type="password" autoComplete="new-password" placeholder={portal ? 'باسورد جديد (اختياري)' : 'باسورد العيادة'} value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input type="password" autoComplete="new-password" placeholder={portal ? 'باسورد جديد (اختياري)' : `باسورد ${withAl(t.place)}`} value={password} onChange={(e) => setPassword(e.target.value)} />
             <button type="button" className="primary" disabled={!portal && !password} onClick={() => run(async () => { await apiRequest(`/doctors/${id}/portal`, { method: 'PUT', body: password ? { password } : {} }); setPassword(''); }, portal ? 'اتحدّث' : 'أُنشئ الرابط')}>{portal ? 'تحديث' : 'إنشاء الرابط'}</button>
             {portal && <button type="button" onClick={() => run(() => apiRequest(`/doctors/${id}/portal`, { method: 'PUT', body: { enabled: !portal.enabled } }), portal.enabled ? 'أُوقف' : 'فُعِّل')}>{portal.enabled ? 'إيقاف' : 'تشغيل'}</button>}
             {portal && <button type="button" onClick={() => window.confirm('سيتوقف الرابط القديم عن العمل. هل تريد المتابعة؟') && run(() => apiRequest(`/doctors/${id}/portal/rotate`, { method: 'POST', body: {} }), 'اتغيّر الرابط')}>رابط جديد</button>}
