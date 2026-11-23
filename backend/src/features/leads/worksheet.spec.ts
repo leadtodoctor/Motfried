@@ -83,7 +83,7 @@ describe('worksheet', () => {
   it('speaks the company\'s words: a kitchen has a visit, not an appointment', () => {
     const kitchen = PRESETS.kitchens.terms;
     const r = one(lead({ status: 'examined' }), [call('2026-11-03T07:00:00Z')], [], new Map(), kitchen);
-    expect(r.status).toBe('اتعملت المعاينة');
+    expect(r.status).toBe('تمت المعاينة');
     const headers = exportColumns(kitchen).map(([h]) => h);
     expect(headers).toContain('معاينة؟');
     expect(headers).toContain('الفرع');
