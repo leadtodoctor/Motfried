@@ -11,6 +11,7 @@ import { EmailCodesService } from '../auth/email-codes.service';
 import { EntitlementService } from '../subscriptions/entitlement.service';
 import { toCanonicalPhone } from '../../common/phone/phone';
 import { LIVE_STATUSES } from '../../common/phone/user-phone';
+import { effectiveProfile } from '../companies/industry/industries';
 
 /**
  * Mobile sign-in, keeping the contract the Android app already speaks (`{token, user:{name}}`)
@@ -82,11 +83,19 @@ export class MobileAuthService {
         crm_manager_label: company.crm_manager_label,
         phone_whatsapp: company.phone_whatsapp,
         phone_telephone: company.phone_telephone,
+        // The company's own words and status names, so every screen in the app reads like its dashboard.
+        terms: effectiveProfile(company.industry, company.terms, company.features).terms,
       },
       must_change_password: !!user.must_change_password,
       // Login stays possible in every state so the app can explain a restriction (D6).
       entitlement: await this.entitlements.resolve(company.id, membership.role),
     };
+  }
+
+  /** The company's current words, for the app to refresh on resume (an owner may rename a status at any time). */
+  async terms(companyId: string | null) {
+    const company = companyId ? await this.companies.findOne({ where: { id: companyId } }) : null;
+    return { terms: effectiveProfile(company?.industry, company?.terms, company?.features).terms };
   }
 
   async logout(userId: string) {

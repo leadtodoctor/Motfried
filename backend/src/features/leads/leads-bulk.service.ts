@@ -13,7 +13,7 @@ import { CallResult } from '../../domain/history/call-result.entity';
 import { LeadHandover } from '../../domain/history/lead-handover.entity';
 import { Reminder } from '../../domain/history/reminder.entity';
 import { Company } from '../../modules/companies/entities/company.entity';
-import { effectiveProfile, Terms } from '../../modules/companies/industry/industries';
+import { effectiveProfile, statusLabelsOf, Terms } from '../../modules/companies/industry/industries';
 import { CompanyMembership, MembershipStatus } from '../../modules/company-memberships/entities/company-membership.entity';
 import { LeadListQuery } from './dto/leads.dto';
 import { LeadsService } from './leads.service';
@@ -26,11 +26,7 @@ const cairoStamp = (d: Date) =>
     .format(d)
     .replace(',', '');
 
-const STATUS_AR = (t: Terms): Record<string, string> => ({
-  new: 'جديد', no_answer: 'لم يرد', very_interested: 'مهتم جداً', interested: 'مهتم', not_interested: 'غير مهتم',
-  booked: `تم ${t.booking.startsWith('ال') ? t.booking : `ال${t.booking}`}`, examined: t.attended === 'اتكشف' ? 'تم الكشف' : t.attended,
-  no_show: 'محضرش', follow_up: 'متابعة لاحقة', unreachable: 'مقفول - مبيردش',
-});
+const STATUS_AR = (t: Terms): Record<string, string> => statusLabelsOf(t);
 
 interface Target {
   id: number;

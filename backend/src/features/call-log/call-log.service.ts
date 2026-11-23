@@ -5,6 +5,7 @@ import { DataSource } from 'typeorm';
 import { addDays, cairoDay, cairoDateTime, cairoWallStamp } from '../../common/clock/cairo-clock';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { MAX_EXPORT_ROWS } from '../leads/leads-bulk.service';
+import { companyTerms, outcomeLabelsOf } from '../../common/terms/company-wording';
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const CALL_LOG_PAGE_MAX = 200;
@@ -15,10 +16,6 @@ const KIND_SQL: Record<string, string> = {
   missed: "e.direction = 'missed'",
 };
 export const CALL_KIND_LABELS: Record<string, string> = { ring: 'رنّة - مردّش', answered: 'رد', inbound: 'واردة', missed: 'فايتة' };
-const STATUS_AR: Record<string, string> = {
-  new: 'جديد', no_answer: 'لم يرد', very_interested: 'مهتم جداً', interested: 'مهتم', not_interested: 'غير مهتم',
-  booked: 'تم الحجز', examined: 'تم الكشف', no_show: 'محضرش', follow_up: 'متابعة لاحقة', unreachable: 'مقفول - مبيردش',
-};
 const callKindOf = (row: { direction: string; durationSeconds: number }) =>
   row.direction === 'outbound' ? (Number(row.durationSeconds) > 0 ? 'answered' : 'ring') : row.direction;
 
@@ -114,6 +111,7 @@ export class CallLogService {
     const [{ c }] = await this.ds.query(`SELECT COUNT(*) AS c ${FROM_ONLY} WHERE ${f.where}`, f.params);
     if (Number(c) > MAX_EXPORT_ROWS) throw new BadRequestException({ message: `التصدير أكبر من ${MAX_EXPORT_ROWS} صف - ضيّق الفلتر وحاول تاني`, code: 'EXPORT_TOO_BIG', rows: Number(c) });
     const rows: any[] = await this.ds.query(`${SELECT} WHERE ${f.where} ORDER BY e.occurred_at DESC, e.id DESC`, f.params);
+    const statusAr = outcomeLabelsOf(await companyTerms(this.ds, tenantScope(user) as string));
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Calls', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
     const heads = ['الوقت', 'الموظف', 'النوع', 'المدة (ثواني)', 'الرقم', 'العميل', 'حالة الليد', 'الدكتور'];
@@ -122,7 +120,7 @@ export class CallLogService {
     for (const r of rows) {
       ws.addRow([
         cairoWallStamp(new Date(Number(r.occurredAt))), r.repName, CALL_KIND_LABELS[callKindOf(r)], Number(r.durationSeconds), r.phoneNumber,
-        r.leadName || r.cachedName || '', r.leadStatus ? STATUS_AR[r.leadStatus] || r.leadStatus : '', r.doctorName || '',
+        r.leadName || r.cachedName || '', r.leadStatus ? statusAr[r.leadStatus] || r.leadStatus : '', r.doctorName || '',
       ]);
     }
     return { file: Buffer.from(await wb.xlsx.writeBuffer()), name: `calls-${f.from}-${f.to}.xlsx` };

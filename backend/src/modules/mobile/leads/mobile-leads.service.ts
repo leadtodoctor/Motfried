@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource, EntityManager, In } from 'typeorm';
+import { companyTerms, outcomeLabelsOf } from '../../../common/terms/company-wording';
 import { cairoDay, cairoDayRange } from '../../../common/clock/cairo-clock';
 import { escapeLike, foldSql, foldText } from '../../../common/text/arabic-fold';
 import { Lead } from '../../../domain/core/lead.entity';
@@ -178,12 +179,13 @@ export class MobileLeadsService {
       .addOrderBy('cr.id', 'ASC')
       .getMany();
 
+    const outcomeLabels = outcomeLabelsOf(await companyTerms(this.dataSource, companyId));
     const events: { type: string; time: string | null; label: string; repName: string | null; status?: string }[] = [];
     for (const call of calls) {
       events.push({
         type: call.kind === 'reminder' ? 'reminder_call' : call.kind === 'manual' ? 'status_update' : 'call',
         time: stamp(call.created_at),
-        label: ACTIVITY_OUTCOME_LABELS[call.outcome] || call.outcome,
+        label: outcomeLabels[call.outcome] || ACTIVITY_OUTCOME_LABELS[call.outcome] || call.outcome,
         repName: call.user?.user?.name ?? null,
       });
     }

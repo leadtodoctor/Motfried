@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import * as ExcelJS from 'exceljs';
 import { DataSource } from 'typeorm';
 import { addDays, cairoDay, cairoDayOfStamp, cairoDayRange, sqlStamp } from '../../common/clock/cairo-clock';
-import { REPORT_STATUS_LABELS } from '../doctor-report/doctor-report.service';
+import { companyTerms, outcomeLabelsOf } from '../../common/terms/company-wording';
 
 /** One lead that arrived in a period, with what became of it (in any later day). */
 export interface LeadFact {
@@ -217,6 +217,7 @@ export class MediaService {
     const daily = [];
     for (let d = from; d <= to; d = addDays(d, 1)) daily.push({ day: d, ...(days.get(d) ?? { leads: 0, bookings: 0, examined: 0 }) });
 
+    const labels = outcomeLabelsOf(await companyTerms(this.ds, companyId));
     return {
       doctor,
       from,
@@ -226,8 +227,8 @@ export class MediaService {
       verdict,
       totals: { ...totals, weekly: { leads: perWeek(totals.leads), bookings: perWeek(totals.bookings), examined: perWeek(totals.examined) } },
       interest,
-      statuses: MEDIA_STATUS_ORDER.map((s) => ({ status: s, label: REPORT_STATUS_LABELS[s] ?? s, n: statuses[s] ?? 0 }))
-        .concat(Object.keys(statuses).filter((s) => !MEDIA_STATUS_ORDER.includes(s)).map((s) => ({ status: s, label: REPORT_STATUS_LABELS[s] ?? s, n: statuses[s] }))),
+      statuses: MEDIA_STATUS_ORDER.map((s) => ({ status: s, label: labels[s] ?? s, n: statuses[s] ?? 0 }))
+        .concat(Object.keys(statuses).filter((s) => !MEDIA_STATUS_ORDER.includes(s)).map((s) => ({ status: s, label: labels[s] ?? s, n: statuses[s] }))),
       cohort: { leads: facts.length, booked: facts.filter((f) => f.booked).length, examined: facts.filter((f) => f.examined).length },
       weeks,
       daily,
@@ -326,12 +327,13 @@ export class MediaService {
       { header: 'الموظف', key: 'owner', width: 20 },
     ];
     ws.getRow(1).font = { bold: true };
+    const labels = outcomeLabelsOf(await companyTerms(this.ds, companyId));
     const yes = (b: boolean) => (b ? 'آه' : '');
     for (const f of facts.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id))) {
       const r = detail.get(f.id) ?? {};
       ws.addRow({
         name: r.name ?? '', phone: r.phone ?? '', whatsapp: r.whatsapp_phone ?? '', doctor: r.doctor ?? '', campaign: r.campaign ?? '',
-        service: r.service ?? '', day: f.day, status: REPORT_STATUS_LABELS[f.status] ?? f.status, booked: yes(f.booked), examined: yes(f.examined),
+        service: r.service ?? '', day: f.day, status: labels[f.status] ?? f.status, booked: yes(f.booked), examined: yes(f.examined),
         plan: yes(f.plan), owner: r.owner ?? '',
       });
     }

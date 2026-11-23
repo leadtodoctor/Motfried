@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { addDays, cairoDay, cairoDayRange, cairoWallStamp, sqlStamp } from '../../common/clock/cairo-clock';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
-import { effectiveProfile } from '../../modules/companies/industry/industries';
+import { effectiveProfile, statusLabelsOf } from '../../modules/companies/industry/industries';
 import { ReportAi } from './report-ai';
 import { summariseNotes } from './report-notes';
 
@@ -12,6 +12,7 @@ export const REPORT_STATUS_LABELS: Record<string, string> = {
   booked: 'تم الحجز', examined: 'تم الكشف', no_show: 'محضرش', follow_up: 'متابعة لاحقة', unreachable: 'مقفول - مبيردش',
 };
 export const REPORT_STATUS_ORDER = ['very_interested', 'interested', 'follow_up', 'booked', 'examined', 'no_show', 'not_interested', 'no_answer', 'unreachable', 'new'];
+/** Fallback words for a status, when no company is in hand; a company's own words come from statusLabelsOf. */
 /** A lead or a visit with no service written on it. Neutral on purpose: the platform serves many industries. */
 export const UNSPECIFIED_SERVICE = 'غير محدد';
 
@@ -31,7 +32,9 @@ export class DoctorReportService {
   async build(user: TenantPrincipal, doctorId: number, q: { from?: unknown; to?: unknown; ai?: unknown }) {
     const companyId = tenantScope(user) as string;
     const [c] = await this.ds.query('SELECT industry, terms, features FROM companies WHERE id = ?', [companyId]);
-    if (!effectiveProfile(c?.industry, parseJson(c?.terms), parseJson(c?.features)).features.unit_report) {
+    const profile = effectiveProfile(c?.industry, parseJson(c?.terms), parseJson(c?.features));
+    const statusLabels = statusLabelsOf(profile.terms) as Record<string, string>;
+    if (!profile.features.unit_report) {
       throw new ForbiddenException('تقرير الدكتور مش مفعّل للشركة دي');
     }
     const today = cairoDay();
@@ -136,7 +139,7 @@ export class DoctorReportService {
       doctor: { id: Number(d.id), name: d.name, city: d.city, phone: d.phone, whatsapp: d.whatsapp, address: d.address, hours: d.hours, active: Boolean(Number(d.active)), services: offered },
       leads: {
         total, allTime: Number(all.n),
-        byStatus: REPORT_STATUS_ORDER.map((s) => ({ status: s, label: REPORT_STATUS_LABELS[s], n: byStatus[s] || 0, pct: pct(byStatus[s] || 0, total) })),
+        byStatus: REPORT_STATUS_ORDER.map((s) => ({ status: s, label: statusLabels[s] ?? REPORT_STATUS_LABELS[s], n: byStatus[s] || 0, pct: pct(byStatus[s] || 0, total) })),
         interested: (byStatus.interested || 0) + (byStatus.very_interested || 0),
         notInterested: byStatus.not_interested || 0,
         bySource,

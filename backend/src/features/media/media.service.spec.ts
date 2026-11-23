@@ -16,6 +16,7 @@ function fakeDs(data: { leads: { id: number; at: string; status: string; booked?
       if (sql.includes('SELECT l.created_at AS at')) return data.leads.filter((l) => inRange(l.at, args)).map((l) => ({ at: l.at }));
       if (sql.includes('SELECT b.created_at AS at')) return data.made.filter((at) => inRange(at, args)).map((at) => ({ at }));
       if (sql.includes('b.scheduled_for AS at')) return data.visits.filter((at) => inRange(at, args)).map((at) => ({ at }));
+      if (sql.includes('FROM companies WHERE id')) return [{ industry: 'clinic', terms: null, features: null }];
       throw new Error(`unexpected query: ${sql}`);
     },
   } as any;

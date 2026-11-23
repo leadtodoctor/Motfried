@@ -68,4 +68,11 @@ export class MobileAuthController {
   entitlement(@Tenant() user: TenantPrincipal) {
     return this.entitlements.resolve(user.company_id, user.role);
   }
+
+  /** The company's words and status names (GET /api/mobile/my/terms), refreshed by the app on resume. */
+  @Get('my/terms')
+  @UseGuards(JwtAuthGuard)
+  terms(@Tenant() user: TenantPrincipal) {
+    return this.service.terms(user.company_id);
+  }
 }

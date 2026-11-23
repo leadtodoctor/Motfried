@@ -1,4 +1,4 @@
-import { applyFeatureChanges, applyTermChanges, effectiveProfile, FEATURE_KEYS, INDUSTRIES, PRESETS, TERM_KEYS, TERM_MAX_LENGTH } from './industries';
+import { applyFeatureChanges, applyTermChanges, effectiveProfile, FEATURE_KEYS, INDUSTRIES, LEAD_STATUS_KEYS, PRESETS, statusLabelsOf, TERM_KEYS, TERM_MAX_LENGTH } from './industries';
 
 describe('industry templates', () => {
   it('every template defines every word and every feature', () => {
@@ -59,5 +59,30 @@ describe('applying an owner\'s changes', () => {
     expect(applyFeatureChanges({ public_form: true }, { public_form: null })).toEqual({ ok: true, value: null });
     expect(applyFeatureChanges(null, { payroll: true }).ok).toBe(false);
     expect(applyFeatureChanges(null, { public_form: 'on' }).ok).toBe(false);
+  });
+});
+
+describe('status names per company', () => {
+  it('every template names every lead status and every reminder outcome', () => {
+    for (const i of INDUSTRIES) {
+      const labels = statusLabelsOf(PRESETS[i].terms);
+      for (const k of LEAD_STATUS_KEYS) expect(labels[k]).toBeTruthy();
+      for (const k of ['reminder_confirmed', 'reminder_no_answer', 'reminder_cancelled', 'reminder_rescheduled', 'attendance_pending'] as const) expect(PRESETS[i].terms[k]).toBeTruthy();
+    }
+    expect(statusLabelsOf(PRESETS.clinic.terms).examined).toBe('تم الكشف');
+    expect(statusLabelsOf(PRESETS.kitchens.terms).examined).toBe('تمت المعاينة');
+  });
+
+  it('a company renames a status; the stored key stays the same and null brings the template word back', () => {
+    const a = applyTermChanges(null, { status_no_answer: 'ما ردّش', status_booked: 'اتحجز' });
+    expect(a.ok).toBe(true);
+    const p = effectiveProfile('clinic', (a as any).value, null);
+    expect(statusLabelsOf(p.terms)).toMatchObject({ no_answer: 'ما ردّش', booked: 'اتحجز', interested: 'مهتم' });
+    const b = applyTermChanges((a as any).value, { status_no_answer: null });
+    expect(statusLabelsOf(effectiveProfile('clinic', (b as any).value, null).terms).no_answer).toBe('لم يرد');
+  });
+
+  it('refuses a status that does not exist (a company renames statuses, it does not invent new ones)', () => {
+    expect(applyTermChanges(null, { status_vip: 'VIP' }).ok).toBe(false);
   });
 });

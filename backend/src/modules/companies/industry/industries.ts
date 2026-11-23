@@ -12,6 +12,10 @@ export const INDUSTRIES = ['clinic', 'kitchens', 'real_estate', 'sales', 'genera
 export type Industry = (typeof INDUSTRIES)[number];
 export const DEFAULT_INDUSTRY: Industry = 'clinic';
 
+/** The lead statuses the whole system runs on (leads.status). A company renames them; it cannot add or remove one. */
+export const LEAD_STATUS_KEYS = ['new', 'no_answer', 'very_interested', 'interested', 'not_interested', 'booked', 'examined', 'no_show', 'follow_up', 'unreachable'] as const;
+export type LeadStatusKey = (typeof LEAD_STATUS_KEYS)[number];
+
 /** Every word the dashboard takes from the company, singular and plural where the screens need both. */
 export const TERM_KEYS = [
   'unit', // the level leads and campaigns belong to: the original's doctor
@@ -29,6 +33,43 @@ export const TERM_KEYS = [
   'reps',
   'team_lead',
   'plan', // the follow-up after a booking: the original's treatment plan
+  // The rest of the original's nouns (read from dashboard.leadtodoctor.com's app.js).
+  'lead', // ليد
+  'leads',
+  'place', // the unit's premises: the original's clinic (صفحات العيادات، حسابات العيادات)
+  'places',
+  'visit', // what happens at the booking, as a noun: the original's "الكشف"
+  'visits',
+  'case', // a client who booked: the original's "حالة" (ملاحظات الحالات، بونص الحالة)
+  'cases',
+  'followup', // متابعة
+  'followups',
+  'reminder', // the call before the booking: مكالمة التذكير
+  'pool', // leads nobody has pulled yet: المخزون
+  'media_buyer',
+  // The verbs on the rep's buttons.
+  'act_book', // احجز
+  'act_follow', // تابع
+  'act_call', // اتصل
+  'act_whatsapp', // واتساب
+  'act_close', // اقفل الليد
+  // Lead statuses: the stored key never changes (the flow runs on it), only the word a person reads.
+  'status_new',
+  'status_no_answer',
+  'status_very_interested',
+  'status_interested',
+  'status_not_interested',
+  'status_booked',
+  'status_examined',
+  'status_no_show',
+  'status_follow_up',
+  'status_unreachable',
+  // Outcomes of the reminder call, and a booking whose attendance is not recorded yet.
+  'reminder_confirmed',
+  'reminder_no_answer',
+  'reminder_cancelled',
+  'reminder_rescheduled',
+  'attendance_pending',
 ] as const;
 export type TermKey = (typeof TERM_KEYS)[number];
 export type Terms = Record<TermKey, string>;
@@ -53,6 +94,31 @@ const COMMON = {
   rep: 'Setter',
   reps: 'Setter',
   team_lead: 'رئيس فريق',
+  lead: 'ليد',
+  leads: 'الليدز',
+  followup: 'متابعة',
+  followups: 'المتابعات',
+  reminder: 'مكالمة التذكير',
+  pool: 'المخزون',
+  media_buyer: 'ميديا باير',
+  act_book: 'احجز',
+  act_follow: 'تابع',
+  act_call: 'اتصل',
+  act_whatsapp: 'واتساب',
+  act_close: 'أغلق الليد',
+  status_new: 'لم يُتصل به بعد',
+  status_no_answer: 'لم يرد',
+  status_very_interested: 'مهتم جداً',
+  status_interested: 'مهتم',
+  status_not_interested: 'غير مهتم',
+  status_no_show: 'لم يحضر',
+  status_follow_up: 'متابعة لاحقة',
+  status_unreachable: 'مغلق - لا يرد',
+  reminder_confirmed: 'أكّد الحضور',
+  reminder_no_answer: 'لم يرد',
+  reminder_cancelled: 'ألغى الحجز',
+  reminder_rescheduled: 'طلب التأجيل',
+  attendance_pending: 'لم يُسجَّل بعد',
 } as const;
 
 const NO_CLINIC_FEATURES: Features = { plan_followup: false, unit_report: false, unit_portal: false, public_form: false };
@@ -61,27 +127,27 @@ export const PRESETS: Record<Industry, { label: string; terms: Terms; features: 
   clinic: {
     label: 'عيادات ومراكز طبية',
     // The original dashboard's own words, so an existing clinic sees no change.
-    terms: { ...COMMON, unit: 'دكتور', units: 'الأطباء', service: 'خدمة', services: 'الخدمات', booking: 'حجز', bookings: 'الحجوزات', attended: 'اتكشف', plan: 'الخطة العلاجية' },
+    terms: { ...COMMON, unit: 'دكتور', units: 'الأطباء', service: 'خدمة', services: 'الخدمات', booking: 'حجز', bookings: 'الحجوزات', attended: 'اتكشف', plan: 'الخطة العلاجية', place: 'عيادة', places: 'العيادات', visit: 'كشف', visits: 'الكشوفات', case: 'حالة', cases: 'الحالات', status_booked: 'تم الحجز', status_examined: 'تم الكشف' },
     features: { plan_followup: true, unit_report: true, unit_portal: true, public_form: true },
   },
   kitchens: {
     label: 'مطابخ وأثاث',
-    terms: { ...COMMON, unit: 'فرع', units: 'الفروع', service: 'منتج', services: 'المنتجات', booking: 'معاينة', bookings: 'المعاينات', attended: 'اتعملت المعاينة', plan: 'متابعة التعاقد' },
+    terms: { ...COMMON, unit: 'فرع', units: 'الفروع', service: 'منتج', services: 'المنتجات', booking: 'معاينة', bookings: 'المعاينات', attended: 'اتعملت المعاينة', plan: 'متابعة التعاقد', place: 'معرض', places: 'المعارض', visit: 'معاينة', visits: 'المعاينات', case: 'صفقة', cases: 'الصفقات', status_booked: 'تم حجز المعاينة', status_examined: 'تمت المعاينة' },
     features: NO_CLINIC_FEATURES,
   },
   real_estate: {
     label: 'عقارات',
-    terms: { ...COMMON, unit: 'مشروع', units: 'المشاريع', service: 'وحدة', services: 'الوحدات', booking: 'معاينة', bookings: 'المعاينات', attended: 'اتعملت المعاينة', plan: 'متابعة التعاقد' },
+    terms: { ...COMMON, unit: 'مشروع', units: 'المشاريع', service: 'وحدة', services: 'الوحدات', booking: 'معاينة', bookings: 'المعاينات', attended: 'اتعملت المعاينة', plan: 'متابعة التعاقد', place: 'موقع', places: 'المواقع', visit: 'معاينة', visits: 'المعاينات', case: 'صفقة', cases: 'الصفقات', status_booked: 'تم حجز المعاينة', status_examined: 'تمت المعاينة' },
     features: NO_CLINIC_FEATURES,
   },
   sales: {
     label: 'مبيعات وخدمات',
-    terms: { ...COMMON, unit: 'مشروع', units: 'المشاريع', service: 'خدمة', services: 'الخدمات', booking: 'ميعاد', bookings: 'المواعيد', attended: 'حضر الميعاد', plan: 'متابعة التعاقد' },
+    terms: { ...COMMON, unit: 'مشروع', units: 'المشاريع', service: 'خدمة', services: 'الخدمات', booking: 'ميعاد', bookings: 'المواعيد', attended: 'حضر الميعاد', plan: 'متابعة التعاقد', place: 'فرع', places: 'الفروع', visit: 'زيارة', visits: 'الزيارات', case: 'صفقة', cases: 'الصفقات', status_booked: 'تم تحديد ميعاد', status_examined: 'حضر الميعاد' },
     features: NO_CLINIC_FEATURES,
   },
   general: {
     label: 'مجال تاني',
-    terms: { ...COMMON, unit: 'قسم', units: 'الأقسام', service: 'خدمة', services: 'الخدمات', booking: 'ميعاد', bookings: 'المواعيد', attended: 'حضر الميعاد', plan: 'متابعة التعاقد' },
+    terms: { ...COMMON, unit: 'قسم', units: 'الأقسام', service: 'خدمة', services: 'الخدمات', booking: 'ميعاد', bookings: 'المواعيد', attended: 'حضر الميعاد', plan: 'متابعة التعاقد', place: 'فرع', places: 'الفروع', visit: 'زيارة', visits: 'الزيارات', case: 'حالة', cases: 'الحالات', status_booked: 'تم تحديد ميعاد', status_examined: 'حضر الميعاد' },
     features: NO_CLINIC_FEATURES,
   },
 };
@@ -143,6 +209,10 @@ export function applyFeatureChanges(current: unknown, change: Record<string, unk
   }
   return { ok: true, value: Object.keys(next).length ? next : null };
 }
+
+/** A company's word for each lead status, read from its effective terms. */
+export const statusLabelsOf = (terms: Terms): Record<LeadStatusKey, string> =>
+  Object.fromEntries(LEAD_STATUS_KEYS.map((k) => [k, terms[`status_${k}` as TermKey]])) as Record<LeadStatusKey, string>;
 
 /** The template list for a sign-up or settings screen. */
 export const industryList = () => INDUSTRIES.map((key) => ({ key, label: PRESETS[key].label, terms: PRESETS[key].terms, features: PRESETS[key].features }));
