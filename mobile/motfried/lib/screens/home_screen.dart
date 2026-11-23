@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'shell.dart';
 import '../core/api.dart';
 import '../core/device_calls.dart';
 import '../core/helpers.dart';
@@ -164,7 +165,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final maxWeek = _week.fold<int>(1, (a, b) => b > a ? b : a);
     return SafeArea(
       child: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () async {
+          // also pick up any word the company renamed in its dashboard
+          context.findAncestorStateOfType<ShellState>()?.refreshCompany();
+          await _load();
+        },
         child: ListView(padding: const EdgeInsets.all(16), children: staggered([
           Row(children: [
             Expanded(

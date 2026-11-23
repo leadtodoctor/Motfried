@@ -17,7 +17,7 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => ShellState();
 }
 
-class ShellState extends State<Shell> {
+class ShellState extends State<Shell> with WidgetsBindingObserver {
   int _tab = 0;
   int _badge = 0;
   final _followKey = GlobalKey<FollowUpsScreenState>();
@@ -27,9 +27,29 @@ class ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refreshEntitlement();
     _loadBadge();
   }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Back in the app (after a call, WhatsApp, or the owner renaming a word in the dashboard): fetch the
+  /// subscription and the company's words again, so a renamed status shows without signing out.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshEntitlement();
+      _loadBadge();
+    }
+  }
+
+  /// Pull-to-refresh on any tab also brings the company's latest words.
+  Future<void> refreshCompany() => _refreshEntitlement();
 
   /// The server is the authority on the subscription; refresh it whenever the shell appears.
   Future<void> _refreshEntitlement() async {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'shell.dart';
 import '../core/api.dart';
 import '../core/helpers.dart';
 import '../core/models.dart';
@@ -123,7 +124,11 @@ class _LeadsScreenState extends State<LeadsScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: RefreshIndicator(
-          onRefresh: _load,
+          onRefresh: () async {
+          // also pick up any word the company renamed in its dashboard
+          context.findAncestorStateOfType<ShellState>()?.refreshCompany();
+          await _load();
+        },
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
             Row(children: [
               const Expanded(child: Text('شغلي', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800))),

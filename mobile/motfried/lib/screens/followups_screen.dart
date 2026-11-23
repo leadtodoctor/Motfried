@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'shell.dart';
 import '../core/api.dart';
 import '../core/helpers.dart';
 import '../core/models.dart';
@@ -183,7 +184,11 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
   Widget build(BuildContext context) {
     return SafeArea(
       child: RefreshIndicator(
-        onRefresh: reload,
+        onRefresh: () async {
+          // also pick up any word the company renamed in its dashboard
+          context.findAncestorStateOfType<ShellState>()?.refreshCompany();
+          await reload();
+        },
         child: ListView(padding: const EdgeInsets.all(16), children: [
           Text(Session.terms.followups, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 12),
