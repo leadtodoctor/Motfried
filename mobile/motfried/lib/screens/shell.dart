@@ -38,6 +38,10 @@ class ShellState extends State<Shell> {
       await Session.updateEntitlement(ent);
       if (mounted) setState(() {});
     } catch (_) {}
+    try {
+      await Session.saveTerms(await Api.fetchTerms());
+      if (mounted) setState(() {});
+    } catch (_) {}
   }
 
   Future<void> _loadBadge() async {
@@ -70,8 +74,8 @@ class ShellState extends State<Shell> {
         },
         items: [
           const NavItem(Icons.dashboard_outlined, Icons.dashboard, 'الرئيسية'),
-          const NavItem(Icons.groups_outlined, Icons.groups, 'الليدز'),
-          NavItem(Icons.event_note_outlined, Icons.event_note, 'المتابعات', badge: _badge),
+          NavItem(Icons.groups_outlined, Icons.groups, Session.terms.leads),
+          NavItem(Icons.event_note_outlined, Icons.event_note, Session.terms.followups, badge: _badge),
         ],
       ),
     );

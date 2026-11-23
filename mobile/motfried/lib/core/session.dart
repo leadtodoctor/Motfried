@@ -2,6 +2,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import 'api.dart';
 import 'models.dart';
+import 'terms.dart';
 
 /// What the phone remembers between launches: the token, the rep's name, and the chosen work line.
 class Session {
@@ -10,6 +11,16 @@ class Session {
     _p = await SharedPreferences.getInstance();
     Api.token = _p.getString('token');
     _entitlement = _loadEntitlement();
+    _terms = Terms.fromJson(_p.getString('terms'));
+  }
+
+  // The company's words ---------------
+  static Terms _terms = Terms();
+  static Terms get terms => _terms;
+  static Future<void> saveTerms(Map<String, dynamic>? raw) async {
+    if (raw == null) return;
+    _terms = Terms(raw);
+    await _p.setString('terms', _terms.toJson());
   }
 
   static String? get token => _p.getString('token');

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/terms.dart';
 import '../core/api.dart';
 import '../core/device_calls.dart';
 import '../core/helpers.dart';
@@ -104,7 +105,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
       return;
     }
     if (outcome == 'follow_up' && _remindAt == null) {
-      toast(context, 'اختر موعد المتابعة');
+      toast(context, 'اختر موعد ${Terms.al(Session.terms["followup"])}');
       return;
     }
     setState(() => _busy = true);
@@ -247,7 +248,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
                       padding: const EdgeInsets.all(14),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [Avatar(l.displayName), const SizedBox(width: 12), Expanded(child: Text(l.phone, style: mono.copyWith(fontSize: 17))), StatusChip(l.status)]),
-                        if (l.doctorName != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('الدكتور: ${l.doctorName}', style: const TextStyle(color: Pal.muted))),
+                        if (l.doctorName != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${Terms.al(Session.terms.unit)}: ${l.doctorName}', style: const TextStyle(color: Pal.muted))),
                         if (l.chasing || l.nextAction != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 8),
@@ -277,12 +278,12 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
                   if (l.lastStep)
                     GreenButton('كلّمه واتساب', Icons.chat, () => messageOnWhatsapp(context, l), color: Pal.whatsapp, fg: Colors.black)
                   else if (l.chasing)
-                    GreenButton('اتصال', Icons.call, () => _call(l.phone))
+                    GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone))
                   else
                     Row(children: [
-                      Expanded(child: GreenButton('اتصال', Icons.call, () => _call(l.phone))),
+                      Expanded(child: GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone))),
                       const SizedBox(width: 10),
-                      Expanded(child: GreenButton('واتساب', Icons.chat, () => messageOnWhatsapp(context, l), color: Pal.whatsapp, fg: Colors.black)),
+                      Expanded(child: GreenButton(Session.terms['act_whatsapp'], Icons.chat, () => messageOnWhatsapp(context, l), color: Pal.whatsapp, fg: Colors.black)),
                     ]),
                   if (_messages.isNotEmpty && (l.lastStep || !l.chasing)) ...[
                     const SectionTitle('رسائل جاهزة'),
@@ -319,14 +320,14 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
                   ),
                   if (_outcome == 'follow_up') ...[
                     const SizedBox(height: 10),
-                    OutlinedButton.icon(onPressed: _pickRemind, icon: const Icon(Icons.event), label: Text(_remindAt == null ? 'اختر موعد المتابعة' : prettyDate(_remindAt!))),
+                    OutlinedButton.icon(onPressed: _pickRemind, icon: const Icon(Icons.event), label: Text(_remindAt == null ? 'اختر موعد ${Terms.al(Session.terms["followup"])}' : prettyDate(_remindAt!))),
                   ],
                   const SizedBox(height: 12),
                   TextField(controller: _notes, maxLines: 3, onEditingComplete: _saveNotes, decoration: const InputDecoration(labelText: 'ملاحظات')),
                   const SizedBox(height: 12),
-                  FilledButton(onPressed: (_busy || _outcome == null) ? null : _submit, child: Text(_busy ? 'جارٍ التسجيل…' : (_outcome == 'booked' ? 'سجّل الحجز' : 'تم'))),
+                  FilledButton(onPressed: (_busy || _outcome == null) ? null : _submit, child: Text(_busy ? 'جارٍ التسجيل…' : (_outcome == 'booked' ? Session.terms['act_book'] : 'تم'))),
                   const SizedBox(height: 8),
-                  TextButton(onPressed: _closeLead, child: const Text('إغلاق الليد', style: TextStyle(color: Pal.error))),
+                  TextButton(onPressed: _closeLead, child: Text(Session.terms['act_close'], style: const TextStyle(color: Pal.error))),
                   if (_events.isNotEmpty) ...[
                     const SectionTitle('السجل'),
                     for (final e in _events)

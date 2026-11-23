@@ -8,12 +8,13 @@ import '../widgets/common.dart';
 import '../widgets/motion.dart';
 import 'lead_work_screen.dart';
 
-const _tabs = <(String, String)>[
-  ('scheduled', 'متابعة لاحقة'),
-  ('bookings', 'الحجوزات'),
-  ('untouched', 'لم يتم التواصل معها'),
-  ('examined', 'تم الكشف'),
-];
+/// The tabs, in the company's own words.
+List<(String, String)> get _tabs => [
+      ('scheduled', Session.terms.outcome('follow_up')),
+      ('bookings', Session.terms.bookings),
+      ('untouched', 'لم يتم التواصل معها'),
+      ('examined', Session.terms.outcome('examined')),
+    ];
 
 /// Everything the rep promised to do: reminders, booked visits to confirm, untouched leads, examined patients.
 class FollowUpsScreen extends StatefulWidget {
@@ -81,9 +82,9 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
       backgroundColor: Pal.card,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Padding(padding: EdgeInsets.all(16), child: Text('نتيجة مكالمة التذكير', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
-          for (final o in const [('reminder_confirmed', 'أكد الحضور'), ('reminder_no_answer', 'لم يرد'), ('reminder_rescheduled', 'يرغب بالتأجيل'), ('reminder_cancelled', 'ألغى الحجز')])
-            ListTile(title: Text(o.$2), onTap: () => Navigator.pop(c, o.$1)),
+          Padding(padding: const EdgeInsets.all(16), child: Text('نتيجة ${Session.terms.reminder}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+          for (final o in const ['reminder_confirmed', 'reminder_no_answer', 'reminder_rescheduled', 'reminder_cancelled'])
+            ListTile(title: Text(Session.terms.outcome(o)), onTap: () => Navigator.pop(c, o)),
         ]),
       ),
     );
@@ -184,7 +185,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
       child: RefreshIndicator(
         onRefresh: reload,
         child: ListView(padding: const EdgeInsets.all(16), children: [
-          const Text('المتابعات', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+          Text(Session.terms.followups, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 12),
           SizedBox(
             height: 40,

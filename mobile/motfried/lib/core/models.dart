@@ -1,3 +1,4 @@
+import 'session.dart';
 /// Lead outcomes the rep can record, with the server's keys and the original Arabic labels.
 class Outcome {
   const Outcome(this.key, this.label);
@@ -5,27 +6,14 @@ class Outcome {
   final String label;
 }
 
-const callOutcomes = <Outcome>[
-  Outcome('no_answer', 'لم يرد'),
-  Outcome('very_interested', 'مهتم جداً'),
-  Outcome('interested', 'مهتم'),
-  Outcome('not_interested', 'غير مهتم'),
-  Outcome('booked', 'تم الحجز'),
-  Outcome('follow_up', 'متابعة لاحقة'),
-];
+/// The outcomes a rep records after a call, in the company's own words.
+List<Outcome> get callOutcomes => [
+      for (final k in const ['no_answer', 'very_interested', 'interested', 'not_interested', 'booked', 'follow_up'])
+        Outcome(k, Session.terms.outcome(k)),
+    ];
 
-const statusLabels = <String, String>{
-  'new': 'جديد',
-  'no_answer': 'لم يرد',
-  'very_interested': 'مهتم جداً',
-  'interested': 'مهتم',
-  'not_interested': 'غير مهتم',
-  'booked': 'تم الحجز',
-  'examined': 'تم الكشف',
-  'no_show': 'لم يحضر',
-  'follow_up': 'متابعة لاحقة',
-  'unreachable': 'مغلق - لا يردّ',
-};
+/// A lead status in the company's own words.
+String statusLabelOf(String status) => Session.terms.outcome(status);
 
 String? _s(dynamic v) {
   if (v == null) return null;
@@ -107,7 +95,7 @@ class Lead {
   bool get unnamed => name.trim().isEmpty || name == 'بدون اسم';
   String get displayName => unnamed ? 'بدون اسم' : name;
   String get messagingPhone => whatsappPhone ?? phone;
-  String get statusLabel => statusLabels[status] ?? status;
+  String get statusLabel => statusLabelOf(status);
 }
 
 class ClaimStatus {

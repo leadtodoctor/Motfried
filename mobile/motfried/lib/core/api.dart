@@ -100,6 +100,13 @@ class Api {
       request('PATCH', path, body: body);
   static Future<Map<String, dynamic>> delete(String path) => request('DELETE', path);
 
+  /// The company's words and status names; an owner may rename them at any time.
+  static Future<Map<String, dynamic>?> fetchTerms() async {
+    final j = await get('/my/terms');
+    final t = j['terms'];
+    return t is Map ? Map<String, dynamic>.from(t) : null;
+  }
+
   /// Called on resume and after any 402/403 to keep the UI in sync.
   static Future<Entitlement> fetchEntitlement() async {
     final j = await get('/my/entitlement');
