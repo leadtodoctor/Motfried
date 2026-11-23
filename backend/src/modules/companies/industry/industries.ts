@@ -137,7 +137,7 @@ export const PRESETS: Record<Industry, { label: string; terms: Terms; features: 
   },
   real_estate: {
     label: 'عقارات',
-    terms: { ...COMMON, unit: 'مشروع', units: 'المشاريع', service: 'وحدة', services: 'الوحدات', booking: 'معاينة', bookings: 'المعاينات', attended: 'اتعملت المعاينة', plan: 'متابعة التعاقد', place: 'موقع', places: 'المواقع', visit: 'معاينة', visits: 'المعاينات', case: 'صفقة', cases: 'الصفقات', status_booked: 'تم حجز المعاينة', status_examined: 'تمت المعاينة' },
+    terms: { ...COMMON, unit: 'مشروع', units: 'المشاريع', service: 'وحدة', services: 'الوحدات', booking: 'معاينة', bookings: 'المعاينات', attended: 'اتعملت المعاينة', plan: 'متابعة التعاقد', place: 'موقع', places: 'المواقع', visit: 'معاينة', visits: 'المعاينات', case: 'صفقة', cases: 'الصفقات', status_booked: 'حجز معاينة', status_examined: 'عاين', status_no_show: 'لم يعاين', status_very_interested: 'متفق', status_not_interested: 'غير متفق' },
     features: NO_CLINIC_FEATURES,
   },
   sales: {
