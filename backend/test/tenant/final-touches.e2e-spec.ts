@@ -83,7 +83,7 @@ describe('Final touches', () => {
     });
 
     it('labels the flags and the export columns with them too', async () => {
-      expect((await h.get('adminK', '/finance/cases')).body.flagLabels).toMatchObject({ unknown_clinic: 'فرع مش في النظام', attendance_cleared: 'الحضور اتلغى' });
+      expect((await h.get('adminK', '/finance/cases')).body.flagLabels).toMatchObject({ unknown_clinic: 'فرع مش في النظام', attendance_cleared: 'المعاينة اتلغى' });
       expect((await h.get('admin', '/finance/cases')).body.flagLabels).toMatchObject({ unknown_clinic: 'دكتور مش في النظام', attendance_cleared: 'الكشف اتلغى' });
       expect((await h.get('adminK', '/finance/settings')).body.flagLabels.unknown_clinic).toBe('فرع مش في النظام');
       expect((await h.post('adminK', '/finance/cases', { day: today, clinicName: 'فرع الهرم', caseName: 'عميل' })).status).toBe(201);
@@ -94,7 +94,7 @@ describe('Final touches', () => {
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(res.body as any);
       const header = (wb.worksheets[0].getRow(1).values as any[]).filter(Boolean);
-      expect(header).toEqual(expect.arrayContaining(['تاريخ الحضور', 'فرع', 'بدأت متابعة التعاقد؟']));
+      expect(header).toEqual(expect.arrayContaining(['تاريخ المعاينة', 'فرع', 'بدأت متابعة التعاقد؟']));
       expect(header).not.toContain('العيادة');
     });
   });
