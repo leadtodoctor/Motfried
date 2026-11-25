@@ -7,7 +7,11 @@ import { useToasts } from '../ui/useToasts';
 import { Select } from '../ui/Select';
 
 const HOURS = Array.from({ length: 25 }, (_, h) => h);
-const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`;
+/** 12-hour clock in Arabic: 0 and 24 are midnight, 12 is noon. */
+const hourLabel = (h: number) => {
+  const period = h === 0 || h === 24 ? 'منتصف الليل' : h < 12 ? 'صباحًا' : h === 12 ? 'ظهرًا' : 'مساءً';
+  return `${h % 12 || 12}:00 ${period}`;
+};
 
 const toForm = (s: CallPolicySettings): CallPolicyForm => ({
   callsPerDay: String(s.callsPerDay),
