@@ -28,23 +28,6 @@ export class MobileAuthController {
     return this.service.login(dto.phone, dto.password);
   }
 
-  /** Sign-in, step 2: the six-digit code from the email (when the first step answered otp_required). */
-  @Post('login/verify')
-  @HttpCode(200)
-  @AllowFields('token')
-  @Throttle({ default: { ttl: 60000, limit: 20 } })
-  loginVerify(@Body() body: { otp_token?: string; code?: string }) {
-    return this.service.verifyLogin(String(body?.otp_token ?? ''), body?.code);
-  }
-
-  /** "أرسل الرمز مرة أخرى". */
-  @Post('login/resend')
-  @HttpCode(200)
-  @Throttle({ default: { ttl: 60000, limit: 5 } })
-  loginResend(@Body() body: { otp_token?: string }) {
-    return this.service.resendLogin(String(body?.otp_token ?? ''));
-  }
-
   @Post('logout')
   @HttpCode(200)
   @AllowPasswordChange()
