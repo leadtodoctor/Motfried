@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
 import { withoutAl, type Terms } from '../../lib/terms';
 import type { Membership } from '../../lib/types';
+import { memberChanges, memberCheck, memberFields } from '../../lib/member-edit';
 import { useDialogs, type DialogValues } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 
@@ -141,22 +142,32 @@ export function AccountsView({
     });
   }
 
-  /** Moves an account to another role (PATCH /company-memberships/:id); the owner role is the platform's to give. */
-  async function changeRole(m: Membership) {
-    const options = [
+  /**
+   * Edits everything about an employee in one form: name, phone, WhatsApp, email, a new password and the role
+   * (PATCH /users/:id, then PATCH /company-memberships/:id for the role). The CRM Admin's own role stays as it is.
+   */
+  async function editAccount(m: Membership) {
+    const u = m.user!;
+    const roleOptions = [
       { value: 'sales', label: labels.sales },
       { value: 'media_buyer', label: labels.media_buyer },
       ...customRoles.map((r) => ({ value: r.key, label: r.name })),
     ];
+    const withRole = m.role !== 'owner' && m.user_id !== currentUserId;
     await openDialog({
-      title: `دور ${m.user!.name}`,
-      sub: 'الدور يحدد ما يستطيع الموظف فعله. يُطبَّق التغيير منذ أول طلب يرسله بعد ذلك.',
+      title: `تعديل بيانات ${u.name}`,
+      sub: 'غيّر أي بيان من بيانات الموظف. كلمة المرور الجديدة تُطبَّق من أول دخول بعد الحفظ.',
       confirmLabel: 'حفظ',
-      fields: [{ name: 'role', label: 'الدور', type: 'select', value: m.role, options }],
+      fields: [
+        ...memberFields(u, m.role === 'sales'),
+        ...(withRole ? [{ name: 'role', label: 'الدور', type: 'select' as const, value: m.role, options: roleOptions }] : []),
+      ],
+      validate: memberCheck,
       submit: async (v) => {
-        if (v.role === m.role) return;
-        await apiRequest(`/company-memberships/${m.id}`, { method: 'PATCH', body: { role: v.role } });
-        toast(`${m.user!.name} أصبح ${roleLabel(v.role)}`, 'good');
+        const body = memberChanges(u, v);
+        if (Object.keys(body).length) await apiRequest(`/users/${m.user_id}`, { method: 'PATCH', body });
+        if (withRole && v.role && v.role !== m.role) await apiRequest(`/company-memberships/${m.id}`, { method: 'PATCH', body: { role: v.role } });
+        toast(`حُفظت بيانات ${v.name.trim() || u.name}`, 'good');
         await reload();
       },
     });
@@ -194,12 +205,13 @@ export function AccountsView({
               <tr>
                 <th>الاسم</th>
                 <th>الهاتف</th>
+                {canAddSales && <th />}
               </tr>
             </thead>
             <tbody id="accounts-tbody">
               {reps.length === 0 ? (
                 <tr>
-                  <td colSpan={2} className="empty-row">
+                  <td colSpan={canAddSales ? 3 : 2} className="empty-row">
                     لا يوجد حسابات {withoutAl(terms.reps)} بعد
                   </td>
                 </tr>
@@ -208,6 +220,13 @@ export function AccountsView({
                   <tr key={m.id}>
                     <td>{m.user!.name}</td>
                     <td>{m.user!.phone ? <span dir="ltr">{m.user!.phone}</span> : '—'}</td>
+                    {canAddSales && (
+                      <td>
+                        <button type="button" onClick={() => editAccount(m)}>
+                          تعديل
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -272,11 +291,9 @@ export function AccountsView({
                           ) : (
                             m.user_id !== currentUserId && (
                               <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
-                                {m.role !== 'owner' && (
-                                  <button type="button" onClick={() => changeRole(m)}>
-                                    الدور
-                                  </button>
-                                )}
+                                <button type="button" onClick={() => editAccount(m)}>
+                                  تعديل
+                                </button>
                                 <button type="button" style={{ color: 'var(--critical)' }} onClick={() => deactivate(m)}>
                                   حذف
                                 </button>

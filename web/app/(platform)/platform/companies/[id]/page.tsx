@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { CompanyExtendSubscription } from '../../../../../components/pages/CompanyExtendSubscription';
-import { CompanyServicesEditor, DeleteCompanyButton, DeleteMemberButton, DeleteSubscriptionButton, EditCompanyButton, ViewAsLink } from '../../../../../components/pages/CompanyAdminActions';
+import { CompanyServicesEditor, DeleteCompanyButton, DeleteMemberButton, DeleteSubscriptionButton, EditCompanyButton, EditMemberButton, ViewAsLink } from '../../../../../components/pages/CompanyAdminActions';
 import { CompanyStatusAction } from '../../../../../components/pages/CompanyStatusAction';
 import { EmptyState } from '../../../../../components/ui/EmptyState';
 import { formatDate, formatMoney, REQUEST_STATUS, type Plan } from '../../../../../lib/billing';
@@ -139,7 +139,12 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
                       {m.user!.email}
                     </td>
                     <td>{ROLE_NAMES[m.role] ?? m.role}</td>
-                    <td><DeleteMemberButton userId={m.user!.id} name={m.user!.name} /></td>
+                    <td>
+                      <span style={{ display: 'inline-flex', gap: 6 }}>
+                        <EditMemberButton userId={m.user!.id} user={m.user!} isSetter={m.role === 'sales'} />
+                        <DeleteMemberButton userId={m.user!.id} name={m.user!.name} />
+                      </span>
+                    </td>
                   </tr>
                 ))
               )}

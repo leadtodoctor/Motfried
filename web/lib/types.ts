@@ -42,6 +42,7 @@ export interface Membership {
     name: string;
     email: string;
     phone: string | null;
+    whatsapp_phone?: string | null;
     status: UserStatus;
   } | null;
 }

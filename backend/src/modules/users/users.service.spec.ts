@@ -14,6 +14,9 @@ import { CompanyMembership } from '../company-memberships/entities/company-membe
 import { RbacService } from '../rbac/rbac.service';
 import { NotFoundException, ConflictException } from '@nestjs/common';
 
+// argon2 is a native module; hashing is not what these tests check.
+jest.mock('argon2', () => ({ hash: jest.fn(async (p: string) => `hashed:${p}`), verify: jest.fn(async () => true) }));
+
 describe('UsersService', () => {
   let service: UsersService;
   let repo: Repository<User>;
@@ -146,6 +149,38 @@ describe('UsersService', () => {
       mockRepo.findOne.mockResolvedValue(null);
 
       await expect(service.update('non-existent', updateDto, admin)).rejects.toThrow(NotFoundException);
+    });
+
+    const crmAdmin = { id: 'owner-id', company_id: 'test-company-id', role: 'owner', permissions: ['accounts.manage'] } as any;
+
+    it("a company's CRM Admin changes a member's email and password, not only the name", async () => {
+      mockMemberships.findOne = jest.fn().mockResolvedValue({ role: 'sales' });
+      mockRepo.findOne.mockReset();
+      mockRepo.findOne
+        .mockResolvedValueOnce(mockUser) // the member, inside the company
+        .mockResolvedValueOnce(null) // nobody else has the new email
+        .mockResolvedValueOnce({ ...mockUser, email: 'new@example.com' });
+      mockRepo.update.mockResolvedValue({ affected: 1, raw: [] });
+      await service.update('test-user-id', { name: 'N', email: ' new@example.com ', password: 'newpass123' }, crmAdmin);
+      const [, updates] = mockRepo.update.mock.calls.at(-1);
+      expect(updates).toMatchObject({ name: 'N', email: 'new@example.com' });
+      expect(typeof updates.password_hash).toBe('string');
+      expect(updates.password).toBeUndefined();
+    });
+
+    it("refuses an email another account already uses", async () => {
+      mockMemberships.findOne = jest.fn().mockResolvedValue({ role: 'sales' });
+      mockRepo.findOne.mockReset();
+      mockRepo.findOne.mockResolvedValueOnce(mockUser).mockResolvedValueOnce({ ...mockUser, id: 'someone-else' });
+      await expect(service.update('test-user-id', { email: 'taken@example.com' }, crmAdmin)).rejects.toThrow(ConflictException);
+    });
+
+    it('a member still cannot change their own email or password through the profile update', async () => {
+      mockRepo.findOne.mockReset();
+      mockRepo.findOne.mockResolvedValue(mockUser);
+      const self = { id: 'test-user-id', company_id: 'test-company-id', role: 'sales', permissions: [] } as any;
+      await expect(service.update('test-user-id', { password: 'newpass123' }, self)).rejects.toThrow();
+      await expect(service.update('test-user-id', { email: 'x@example.com' }, self)).rejects.toThrow();
     });
   });
 

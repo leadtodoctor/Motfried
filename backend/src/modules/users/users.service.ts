@@ -10,8 +10,10 @@ import { LIVE_STATUSES, assertPhoneFree, phoneFields, rethrowPhoneConflict } fro
 import { PLATFORM_ADMIN, TenantPrincipal, hasPermission, isPlatformAdmin, tenantScope } from '../../common/tenant/tenant-scope';
 import { RbacService } from '../rbac/rbac.service';
 
-/** Profile fields a user may change on themselves or an account manager may change on a company member. */
+/** Profile fields a user may change on themselves (their password has its own change-password route). */
 const PROFILE_FIELDS = ['name', 'phone', 'address', 'social_links', 'whatsapp_phone'];
+/** What a company's account manager (CRM Admin) may change on another member: everything except role, company and status. */
+const MEMBER_FIELDS = [...PROFILE_FIELDS, 'email', 'password'];
 
 @Injectable()
 export class UsersService {
@@ -107,17 +109,25 @@ export class UsersService {
         await this.rbac.assertCanAssign(actor, tenantScope(actor) as string, membership?.role ?? 'sales', { mustExist: false });
       }
 
-      // Role, tenant, status and credentials never change through a generic profile update.
+      // Role, tenant and status never change here (they have their own routes). A manager may also reset another
+      // member's email and password; on themselves a user changes the profile only (the password has its own route).
+      const allowed = isSelf ? PROFILE_FIELDS : MEMBER_FIELDS;
       const forbidden = [...Object.keys(rest), ...(password ? ['password'] : [])].filter(
-        (k) => rest[k] !== undefined && !PROFILE_FIELDS.includes(k),
+        (k) => (k === 'password' || rest[k] !== undefined) && !allowed.includes(k),
       );
-      if (password) forbidden.push('password');
       if (forbidden.length) {
         throw new ForbiddenException(`Not allowed to change: ${[...new Set(forbidden)].join(', ')}`);
       }
     }
 
     const updates: any = { ...rest };
+    if (rest.email !== undefined) {
+      const email = String(rest.email).trim();
+      if (!email) throw new BadRequestException('البريد الإلكتروني مطلوب');
+      const taken = await this.repo.findOne({ where: { email } });
+      if (taken && taken.id !== id) throw new ConflictException('هذا البريد مستخدم في حساب آخر');
+      updates.email = email;
+    }
     if (password) {
       updates.password_hash = await argon2.hash(password);
     }

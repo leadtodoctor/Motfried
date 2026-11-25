@@ -61,7 +61,7 @@ export interface PlatformMember {
   company_id: string;
   role: string;
   status: 'active' | 'inactive' | 'suspended';
-  user: { id: string; name: string; email: string; phone: string | null; status: string } | null;
+  user: { id: string; name: string; email: string; phone: string | null; whatsapp_phone?: string | null; status: string } | null;
 }
 
 export const COMPANY_STATUS: Record<CompanyStatus, { label: string; tone: Tone }> = {

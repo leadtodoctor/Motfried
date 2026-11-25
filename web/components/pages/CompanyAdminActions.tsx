@@ -7,6 +7,7 @@ import { ApiError, apiRequest } from '../../lib/http';
 import { viewBase } from '../../lib/view';
 import type { Service } from '../../lib/types';
 import { useDialogs } from '../ui/useDialogs';
+import { memberChanges, memberCheck, memberFields, type EditableUser } from '../../lib/member-edit';
 import { useToasts } from '../ui/useToasts';
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى');
@@ -115,6 +116,34 @@ export function DeleteSubscriptionButton({ id }: { id: string }) {
 }
 
 /** Removes one employee from the database. Refused (with the reason) while leads or bookings still point at them. */
+/** The platform admin edits any detail of a company's employee: name, phones, email and a new password. */
+export function EditMemberButton({ userId, user, isSetter }: { userId: string; user: EditableUser; isSetter: boolean }) {
+  const router = useRouter();
+  const { toast, toasts } = useToasts();
+  const { openDialog, dialog } = useDialogs();
+  async function edit() {
+    await openDialog({
+      title: `تعديل بيانات ${user.name}`,
+      confirmLabel: 'حفظ',
+      fields: memberFields(user, isSetter),
+      validate: memberCheck,
+      submit: async (v) => {
+        const body = memberChanges(user, v);
+        if (Object.keys(body).length) await apiRequest(`/users/${encodeURIComponent(userId)}`, { method: 'PATCH', body });
+        toast(`حُفظت بيانات ${v.name.trim() || user.name}`, 'good');
+        router.refresh();
+      },
+    });
+  }
+  return (
+    <>
+      <button type="button" onClick={edit}>تعديل</button>
+      {dialog}
+      {toasts}
+    </>
+  );
+}
+
 export function DeleteMemberButton({ userId, name }: { userId: string; name: string }) {
   const router = useRouter();
   const { toast, toasts } = useToasts();
