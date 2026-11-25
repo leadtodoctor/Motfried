@@ -20,6 +20,10 @@ export class CampaignsController {
   @Get('message-sources') @RequirePermission('dashboard.view')
   messageSources(@Tenant() u: TenantPrincipal) { return this.service.messageSources(u); }
 
+  /** The general-leads campaign (no doctor), made on first use: for uploads and sheets that belong to no campaign. */
+  @Post('general') @HttpCode(200) @RequirePermission('uploads.manage')
+  general(@Tenant() u: TenantPrincipal) { return this.service.general(u); }
+
   @Post('messages/copy') @HttpCode(200) @RequirePermission('doctors.manage')
   copy(@Body() dto: CopyMessagesDto, @Tenant() u: TenantPrincipal) { return this.service.copySource(u, dto); }
 

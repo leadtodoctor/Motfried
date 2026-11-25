@@ -70,9 +70,30 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
       .catch(() => setServices([]));
   }, []);
 
+  /** Campaigns of several doctors: picked here on their own, without a doctor. */
+  const [multi, setMulti] = useState<{ id: number; name: string }[]>([]);
+  useEffect(() => {
+    apiRequest<{ id: number; name: string; doctorId: number | null }[]>('/campaigns')
+      .then((all) => setMulti(all.filter((c) => c.doctorId === null)))
+      .catch(() => setMulti([]));
+  }, []);
+  /** The source is a doctor (its campaigns follow), a several-doctor campaign ("camp:<id>"), or the general leads ("general"). */
+  const byDoctor = /^\d+$/.test(doctorId);
+
   useEffect(() => {
     setCampaigns([]); setCampaignId('');
-    if (doctorId) apiRequest<Doctor>(`/doctors/${doctorId}`).then((d) => setCampaigns(d.campaigns ?? [])).catch(fail);
+    if (!doctorId) return;
+    if (doctorId === 'general') {
+      apiRequest<{ id: number; name: string }>('/campaigns/general', { method: 'POST', body: {} })
+        .then((c) => { setCampaigns([c as unknown as Campaign]); setCampaignId(String(c.id)); })
+        .catch(fail);
+    } else if (doctorId.startsWith('camp:')) {
+      const c = multi.find((x) => `camp:${x.id}` === doctorId);
+      if (c) { setCampaigns([c as unknown as Campaign]); setCampaignId(String(c.id)); }
+    } else {
+      apiRequest<Doctor>(`/doctors/${doctorId}`).then((d) => setCampaigns(d.campaigns ?? [])).catch(fail);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doctorId]);
 
   const loadHistory = useCallback(async () => {
@@ -123,14 +144,16 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
   /** Keeps the sheet in sync: a sheet already linked for this doctor only gets its schedule updated, so a second import never links it twice. */
   async function enableSync(url: string, columns: Record<string, string>, minutes: number): Promise<string | null> {
     try {
-      const linked = await apiRequest<{ id: number; sheetUrl: string }[]>(`/doctors/${doctorId}/sheets`);
+      const linked = await apiRequest<{ id: number; sheetUrl: string }[]>(byDoctor ? `/doctors/${doctorId}/sheets` : `/campaigns/${campaignId}/sheets`);
       const same = linked.find((x) => x.sheetUrl.trim() === url);
       if (same) {
         await apiRequest(`/sheets/${same.id}`, { method: 'PATCH', body: { enabled: true, intervalMinutes: minutes } });
         return null;
       }
       const label = campaigns.find((c) => String(c.id) === campaignId)?.name ?? 'شيت';
-      await apiRequest(`/doctors/${doctorId}/sheets`, { method: 'POST', body: { sheetUrl: url, label, columns, campaignId: Number(campaignId), intervalMinutes: minutes, ...(serviceId ? { serviceId: Number(serviceId) } : {}) } });
+      const body = { sheetUrl: url, label, columns, intervalMinutes: minutes, ...(serviceId ? { serviceId: Number(serviceId) } : {}) };
+      if (byDoctor) await apiRequest(`/doctors/${doctorId}/sheets`, { method: 'POST', body: { ...body, campaignId: Number(campaignId) } });
+      else await apiRequest(`/campaigns/${campaignId}/sheets`, { method: 'POST', body });
       return null;
     } catch (e) { return e instanceof Error ? e.message : 'حدث خطأ'; }
   }
@@ -174,18 +197,23 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
       </ol>
 
       <section className="card up-card">
-        <h3>اختار الحملة</h3>
+        <h3>اختر مصدر الليدز</h3>
+        <p className="hint" style={{ margin: '0 0 10px' }}>
+          ارفع الشيت على {t.unit} وحملة من حملاته، أو على حملة تشمل أكثر من {t.unit}، أو كليدز عامة بدون {t.unit} يُحدَّد {withAl(t.unit)} فيها عند الحجز.
+        </p>
         <div className="up-pick">
           <label className="up-field">
-            <span>{withAl(t.unit)}</span>
+            <span>{withAl(t.unit)} أو الحملة</span>
             <Select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
-              <option value="">اختر {withAl(t.unit)}…</option>
+              <option value="">اختر…</option>
+              <option value="general">ليدز عامة (بدون {t.unit})</option>
+              {multi.map((c) => <option key={`c${c.id}`} value={`camp:${c.id}`}>حملة: {c.name}</option>)}
               {doctors.filter((d) => d.active).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </Select>
           </label>
           <label className="up-field">
             <span>الحملة</span>
-            <Select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} disabled={!campaigns.length}>
+            <Select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} disabled={!campaigns.length || !byDoctor}>
               <option value="">{doctorId && !campaigns.length ? 'لا يوجد حملات' : 'اختر الحملة…'}</option>
               {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>

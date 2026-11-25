@@ -110,6 +110,23 @@ export class CampaignsService {
     };
   }
 
+  /**
+   * The company's "general leads" campaign: leads uploaded or pulled from a sheet without a doctor or a campaign of their
+   * own. It covers every doctor (the doctor is picked at booking) and is created the first time it is needed.
+   */
+  async general(user: TenantPrincipal) {
+    const companyId = tenantScope(user) as string;
+    const name = 'ليدز عامة (بدون طبيب)';
+    const id = await this.ds.transaction(async (em) => {
+      await em.query('SELECT id FROM companies WHERE id = ? FOR UPDATE', [companyId]); // two first uploads make one campaign
+      const [found] = await em.query('SELECT id FROM campaigns WHERE company_id = ? AND name = ? AND doctor_id IS NULL ORDER BY id LIMIT 1', [companyId, name]);
+      if (found) return Number(found.id);
+      const repo = em.getRepository(Campaign);
+      return Number((await repo.save(repo.create({ company_id: companyId, doctor_id: null, name, service_id: null, all_doctors: true }))).id);
+    });
+    return { id, name };
+  }
+
   // ───────────────────────────── step 1: name and service ─────────────────────────────
 
   async create(user: TenantPrincipal, dto: CreateCampaignDto) {
