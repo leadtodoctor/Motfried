@@ -49,6 +49,19 @@ export class CampaignsController {
 
   @Post(':id/portal/rotate') @HttpCode(200) @RequirePermission('doctors.manage')
   rotate(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.rotatePortal(u, id); }
+
+  @Get(':id/doctor-links') @RequirePermission('doctors.manage')
+  doctorLinks(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.doctorLinks(u, id); }
+
+  @Put(':id/doctor-links/:doctorId') @RequirePermission('doctors.manage')
+  setDoctorLink(@Param('id', ParseIntPipe) id: number, @Param('doctorId', ParseIntPipe) doctorId: number, @Body() dto: CampaignPortalDto, @Tenant() u: TenantPrincipal) {
+    return this.service.setDoctorLink(u, id, doctorId, dto);
+  }
+
+  @Post(':id/doctor-links/:doctorId/rotate') @HttpCode(200) @RequirePermission('doctors.manage')
+  rotateDoctorLink(@Param('id', ParseIntPipe) id: number, @Param('doctorId', ParseIntPipe) doctorId: number, @Tenant() u: TenantPrincipal) {
+    return this.service.rotateDoctorLink(u, id, doctorId);
+  }
 }
 
 /** The campaign's results page (/campaign/:slug): a password, then counts only. */

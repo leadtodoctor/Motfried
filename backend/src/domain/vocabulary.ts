@@ -8,7 +8,7 @@ export const BOOKING_STATUSES = ['scheduled', 'examined', 'no_show', 'cancelled'
 export const CALL_RESULT_KINDS = ['lead', 'manual', 'reminder'] as const;
 
 /** Lead outcomes a rep may record, plus the four reminder-call outcomes. */
-export const LEAD_OUTCOMES = ['no_answer', 'unreachable', 'very_interested', 'interested', 'follow_up', 'not_interested', 'booked'] as const;
+export const LEAD_OUTCOMES = ['no_answer', 'unreachable', 'very_interested', 'interested', 'follow_up', 'not_interested', 'booked', 'won'] as const;
 export const REMINDER_OUTCOMES = ['reminder_confirmed', 'reminder_no_answer', 'reminder_cancelled', 'reminder_rescheduled'] as const;
 
 export const CALL_DIRECTIONS = ['outbound', 'inbound', 'missed'] as const;

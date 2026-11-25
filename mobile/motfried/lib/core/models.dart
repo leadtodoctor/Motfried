@@ -1,19 +1,49 @@
 import 'session.dart';
 /// Lead outcomes the rep can record, with the server's keys and the original Arabic labels.
 class Outcome {
-  const Outcome(this.key, this.label);
+  const Outcome(this.key, this.label, {String? kind, this.statusId, this.color}) : kind = kind ?? key;
+  /// Unique on the screen: a company status is "s<id>", a system outcome its own key.
   final String key;
   final String label;
+  /// What it means to the system (no_answer, follow_up, won, booked…).
+  final String kind;
+  /// The company's own status (lead_statuses.id), sent with the result.
+  final int? statusId;
+  /// "#rrggbb" chosen by the company, if any.
+  final String? color;
 }
 
-/// The outcomes a rep records after a call, in the company's own words.
-List<Outcome> get callOutcomes => [
+/// One of the company's own statuses (GET /api/mobile/my/terms → statuses).
+class CompanyStatus {
+  CompanyStatus(Map<String, dynamic> j)
+      : id = _i(j['id']),
+        label = '${j['label'] ?? ''}',
+        kind = '${j['kind'] ?? ''}',
+        color = _s(j['color']);
+  final int id;
+  final String label;
+  final String kind;
+  final String? color;
+}
+
+/// The outcomes a rep records after a call: the company's own statuses (its words, its order), then the booking.
+/// Until the company's list arrives, the system outcomes in the company's words.
+List<Outcome> get callOutcomes {
+  final own = Session.statuses;
+  if (own.isEmpty) {
+    return [
       for (final k in const ['no_answer', 'very_interested', 'interested', 'not_interested', 'booked', 'follow_up'])
         Outcome(k, Session.terms.outcome(k)),
     ];
+  }
+  return [
+    for (final s in own) Outcome('s${s.id}', s.label, kind: s.kind, statusId: s.id, color: s.color),
+    Outcome('booked', Session.terms.outcome('booked')),
+  ];
+}
 
 /// A lead status in the company's own words.
-String statusLabelOf(String status) => Session.terms.outcome(status);
+String statusLabelOf(String status) => status == 'won' && Session.terms.outcome(status) == 'won' ? 'تم بنجاح' : Session.terms.outcome(status);
 
 String? _s(dynamic v) {
   if (v == null) return null;

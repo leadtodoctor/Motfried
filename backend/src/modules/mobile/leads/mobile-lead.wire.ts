@@ -3,7 +3,7 @@ import { Lead } from '../../../domain/core/lead.entity';
 import { leadDoctor } from '../../../domain/core/lead-doctor';
 
 /** Statuses with nothing left for the rep to do: a lead in one of these leaves the working list after a week. */
-export const TERMINAL_LEAD_STATUSES = ['not_interested', 'unreachable', 'examined', 'no_show'];
+export const TERMINAL_LEAD_STATUSES = ['not_interested', 'unreachable', 'examined', 'no_show', 'won'];
 /** A finished lead leaves the rep's list at the end of the day it was worked: the call center keeps no lead data past the day. */
 export const LEAD_LIST_RECENT_DAYS = 1;
 export const HISTORY_PAGE_SIZE_MAX = 200;

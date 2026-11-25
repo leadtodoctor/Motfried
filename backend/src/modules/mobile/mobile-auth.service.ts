@@ -11,6 +11,7 @@ import { EntitlementService } from '../subscriptions/entitlement.service';
 import { toCanonicalPhone } from '../../common/phone/phone';
 import { LIVE_STATUSES } from '../../common/phone/user-phone';
 import { effectiveProfile } from '../companies/industry/industries';
+import { LeadStatusesService } from '../../features/lead-statuses/lead-statuses.service';
 
 /**
  * Mobile sign-in, keeping the contract the Android app already speaks (`{token, user:{name}}`)
@@ -27,6 +28,7 @@ export class MobileAuthService {
     @InjectRepository(CompanyMembership) private readonly memberships: Repository<CompanyMembership>,
     private readonly auth: AuthService,
     private readonly entitlements: EntitlementService,
+    private readonly statuses: LeadStatusesService,
   ) {}
 
   async login(phone: string, password: string) {
@@ -74,7 +76,8 @@ export class MobileAuthService {
   /** The company's current words, for the app to refresh on resume (an owner may rename a status at any time). */
   async terms(companyId: string | null) {
     const company = companyId ? await this.companies.findOne({ where: { id: companyId } }) : null;
-    return { terms: effectiveProfile(company?.industry, company?.terms, company?.features).terms };
+    const statuses = companyId ? (await this.statuses.active(companyId)).map((s) => ({ id: s.id, label: s.label, kind: s.kind, color: s.color })) : [];
+    return { terms: effectiveProfile(company?.industry, company?.terms, company?.features).terms, statuses };
   }
 
   async logout(userId: string) {

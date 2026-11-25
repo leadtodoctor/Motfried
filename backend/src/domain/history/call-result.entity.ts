@@ -47,6 +47,10 @@ export class CallResult {
   @Column({ length: 30 })
   outcome: string;
 
+  /** The company's own status the rep picked (lead_statuses.id); `outcome` is what it means to the system. */
+  @Column({ type: 'bigint', unsigned: true, name: 'status_id', nullable: true, transformer: { to: (v?: number | null) => v, from: (v?: string | null) => (v == null ? v : Number(v)) } } as any)
+  status_id: number | null;
+
   @UtcNow('created_at')
   created_at: Date;
 

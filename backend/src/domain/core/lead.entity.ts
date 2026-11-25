@@ -9,7 +9,7 @@ import { Upload } from './upload.entity';
 
 /** The ten statuses of the original product. */
 export const LEAD_STATUSES = [
-  'new', 'no_answer', 'interested', 'very_interested', 'follow_up', 'booked', 'examined', 'no_show', 'not_interested', 'unreachable',
+  'new', 'no_answer', 'interested', 'very_interested', 'follow_up', 'booked', 'examined', 'no_show', 'not_interested', 'unreachable', 'won',
 ] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
@@ -78,6 +78,10 @@ export class Lead {
   /** The doctor chosen at booking, for a lead of a several-doctor campaign; NULL = the campaign's own doctor. */
   @IdRef('doctor_id', true)
   doctor_id: number | null;
+
+  /** The company's own status the last call ended on (lead_statuses.id); `status` holds what it means to the system. */
+  @IdRef('status_id', true)
+  status_id: number | null;
 
   @ManyToOne(() => Doctor, { onDelete: 'RESTRICT', nullable: true })
   @JoinColumn([

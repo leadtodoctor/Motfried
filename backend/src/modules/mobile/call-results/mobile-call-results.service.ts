@@ -15,6 +15,7 @@ import { MobileLeadsService } from '../leads/mobile-leads.service';
 import { stamp } from '../leads/mobile-lead.wire';
 import { str } from '../leads/mobile-lead-writes.service';
 import { CallResultDto, CreateReminderDto } from './dto/mobile-call-result.dto';
+import { LeadStatusesService } from '../../../features/lead-statuses/lead-statuses.service';
 
 const MAX_LEAD_NOTES = 2000;
 export const NEEDS_NEW_CALL_CODE = 'NEEDS_NEW_CALL';
@@ -25,7 +26,7 @@ const DOUBLE_TAP_WINDOW_MS = 30 * 1000;
 /** How long after writing an outcome the rep may change their mind about it (a wrong tap is a correction, not a second call). */
 export const OUTCOME_CORRECTION_WINDOW_MS = 30 * 60 * 1000;
 /** Outcomes that claim the client responded: never accepted on trust, always backed by a connected call or written contact. */
-export const REQUIRES_REAL_CALL_OUTCOMES = ['very_interested', 'interested', 'not_interested', 'follow_up'];
+export const REQUIRES_REAL_CALL_OUTCOMES = ['very_interested', 'interested', 'not_interested', 'follow_up', 'won'];
 const REP_RESULT_KINDS = ['lead', 'manual'];
 
 /** A reminder time as a Date, or null when it is not a real date. A stamp without a zone is UTC (how the app stores it). */
@@ -50,6 +51,7 @@ export class MobileCallResultsService {
     private readonly dataSource: DataSource,
     private readonly reads: MobileLeadsService,
     private readonly evidence: EvidenceService,
+    private readonly statuses: LeadStatusesService,
   ) {}
 
   /** The rep's own last outcome on the lead, if it is still young enough to correct. */
@@ -130,7 +132,17 @@ export class MobileCallResultsService {
 
   // ───────────────────────────── POST /mobile/call-results ─────────────────────────────
   async record(companyId: string, userId: string, dto: CallResultDto) {
-    const { outcome } = dto;
+    // The company's own status names the outcome: its kind is what the system does with the lead. An app that still sends
+    // a bare outcome gets the company's first status of that kind, so the results count it either way.
+    let outcome = dto.outcome;
+    let statusId: number | null = null;
+    if (dto.statusId !== undefined && dto.statusId !== null && dto.statusId !== '') {
+      const picked = await this.statuses.pick(companyId, dto.statusId);
+      outcome = picked.kind;
+      statusId = picked.id;
+    } else if (outcome) {
+      statusId = (await this.statuses.active(companyId)).find((s) => s.kind === outcome)?.id ?? null;
+    }
     if (!dto.leadId || !outcome) throw new BadRequestException('leadId and outcome required');
     // The call screen saves the notes with the outcome: absent leaves them alone, an empty string clears them.
     const hasNotes = dto.notes !== undefined;
@@ -204,7 +216,7 @@ export class MobileCallResultsService {
     let reminder: { id: number; updated: boolean; remindAt: string | null } | null = null;
     await this.dataSource.transaction(async (em) => {
       if (correcting) {
-        await em.getRepository(CallResult).update({ id: correcting.id, company_id: companyId }, { outcome: String(outcome) });
+        await em.getRepository(CallResult).update({ id: correcting.id, company_id: companyId }, { outcome: String(outcome), status_id: statusId });
         // A promise made under the old answer is withdrawn unless the new one renews it below.
         if (correcting.outcome === 'follow_up' && outcome !== 'follow_up') {
           await em.getRepository(Reminder).delete({ company_id: companyId, lead_id: leadId, user_id: userId });
@@ -216,6 +228,7 @@ export class MobileCallResultsService {
           lead_id: leadId,
           user_id: userId,
           outcome: String(outcome),
+          status_id: statusId,
           kind: onWrittenContact ? 'manual' : resultKind,
           direction: onWrittenContact ? null : safeDirection,
           duration_seconds: onWrittenContact ? null : safeDuration,
@@ -223,14 +236,14 @@ export class MobileCallResultsService {
         id = Number(inserted.identifiers[0].id);
       }
       if (written.via) await this.evidence.recordWrittenContact(em, companyId, leadId, written);
-      await em.getRepository(Lead).update({ id: leadId, company_id: companyId }, { status: outcome as Lead['status'], ...(hasNotes ? { notes: cleanNotes } : {}) });
+      await em.getRepository(Lead).update({ id: leadId, company_id: companyId }, { status: outcome as Lead['status'], status_id: statusId, ...(hasNotes ? { notes: cleanNotes } : {}) });
       if (remindWhen) {
         const saved = await upsertReminder(em, companyId, leadId, userId, remindWhen);
         reminder = { ...saved, remindAt: stamp(remindWhen) };
       }
     });
 
-    return { id, leadId, outcome, reminder, contactedVia: written.via || null, corrected: correcting ? (correcting as CallResult).outcome : null };
+    return { id, leadId, outcome, statusId, reminder, contactedVia: written.via || null, corrected: correcting ? (correcting as CallResult).outcome : null };
   }
 
   // ───────────────────────────── POST /mobile/reminders ─────────────────────────────

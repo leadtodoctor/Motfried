@@ -128,7 +128,7 @@ function Board({ data, range, onRange, busy, error }: { data: CampaignStats; ran
     <div className="cr-board">
       <motion.header className="cr-head" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: EASE }}>
         <div>
-          <small>نتائج الحملة</small>
+          <small>{data.doctor ? `نتائج ${data.doctor.name} في الحملة` : 'نتائج الحملة'}</small>
           <h1>{data.campaign.name}</h1>
           <p>
             {data.campaign.service ? `${data.campaign.service} · ` : ''}من {dayLabel(data.period.from)} إلى {dayLabel(data.period.to)}
@@ -150,12 +150,21 @@ function Board({ data, range, onRange, busy, error }: { data: CampaignStats; ran
         </div>
       </motion.header>
       {error && <p className="cw-error" role="alert">{error}</p>}
+      {data.campaignTotals && (
+        <p className="cr-context">
+          إجمالي الحملة في نفس الفترة: <b>{fmt(data.campaignTotals.leads)}</b> ليد و<b>{fmt(data.campaignTotals.booked)}</b> حجز لكل الأطباء. الأرقام أدناه تخصّك أنت.
+        </p>
+      )}
 
       <div className="cr-kpis">
-        <Kpi label="إجمالي الليدز" value={T.leads} i={0} />
+        <Kpi label={data.doctor ? 'ليدز حُجزت أو تابعة لك' : 'إجمالي الليدز'} value={T.leads} i={0} />
         <Kpi label="الحجوزات" value={T.booked} sub={`${R.booked}% من الليدز`} i={1} tone="violet" />
         <Kpi label="الحضور" value={T.attended} sub={`${R.attended}% من الحجوزات`} i={2} tone="teal" />
-        <Kpi label="بدأوا خطة علاج" value={T.plans} sub={`${R.plans}% من الحضور`} i={3} tone="amber" />
+        {T.won > 0 && T.plans === 0 ? (
+          <Kpi label="تمّوا بنجاح" value={T.won} sub={`${R.won}% من الليدز`} i={3} tone="amber" />
+        ) : (
+          <Kpi label="بدأوا خطة علاج" value={T.plans} sub={`${R.plans}% من الحضور`} i={3} tone="amber" />
+        )}
       </div>
 
       <div className="cr-grid">
@@ -187,6 +196,8 @@ function Board({ data, range, onRange, busy, error }: { data: CampaignStats; ran
         </section>
       </div>
 
+      {data.statuses.some((s) => s.count > 0) && <StatusesCard statuses={data.statuses} total={T.leads} />}
+
       {data.doctors.length > 0 && (
         <section className="card cr-card">
           <h3>الحجوزات حسب الطبيب</h3>
@@ -206,6 +217,30 @@ function Board({ data, range, onRange, busy, error }: { data: CampaignStats; ran
       )}
       <p className="cr-foot">تُحدَّث الأرقام تلقائيًا كل دقيقتين · آخر تحديث {new Date(data.generatedAt).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}</p>
     </div>
+  );
+}
+
+/** How the last call ended, in the company's own statuses (its words, its colours, its order). */
+function StatusesCard({ statuses, total }: { statuses: CampaignStats['statuses']; total: number }) {
+  const max = Math.max(1, ...statuses.map((s) => s.count));
+  return (
+    <section className="card cr-card">
+      <h3>نتيجة آخر مكالمة</h3>
+      <div className="cr-statuses">
+        {statuses.map((s, i) => (
+          <div key={s.id} className="cr-status-row" style={{ ['--c' as string]: s.color ?? undefined }}>
+            <span className="cr-status-name"><i />{s.label}</span>
+            <div className="cr-funnel-bar">
+              <motion.span initial={{ width: 0 }} animate={{ width: `${s.count ? Math.max(2, (s.count / max) * 100) : 0}%` }} transition={{ duration: 0.7, delay: 0.1 + i * 0.06, ease: EASE }} />
+            </div>
+            <b>
+              {fmt(s.count)}
+              <small>{total ? `${Math.round((s.count / total) * 100)}%` : ''}</small>
+            </b>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

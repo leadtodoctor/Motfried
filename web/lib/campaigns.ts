@@ -39,14 +39,24 @@ export interface CampaignSheet {
 }
 
 export interface CampaignStats {
+  /** Set on a doctor's own link: the page shows that doctor's results. */
+  doctor: { name: string } | null;
+  campaignTotals: { leads: number; booked: number } | null;
+  /** The company's own statuses, with how many leads ended their last call on each. */
+  statuses: { id: number; label: string; kind: string; color: string | null; count: number }[];
   campaign: { name: string; service: string | null; firstDay: string };
   period: { from: string; to: string };
-  totals: { leads: number; called: number; reached: number; booked: number; attended: number; noShow: number; cancelled: number; plans: number; waiting: number; unreachable: number; notInterested: number };
-  rates: { reached: number; booked: number; attended: number; plans: number };
+  totals: { leads: number; called: number; reached: number; booked: number; attended: number; noShow: number; cancelled: number; plans: number; waiting: number; unreachable: number; notInterested: number; won: number };
+  rates: { reached: number; booked: number; attended: number; plans: number; won: number };
   series: { day: string; leads: number; booked: number; attended: number }[];
   doctors: { name: string; booked: number; attended: number }[];
   generatedAt: string;
 }
+
+export interface CampaignDoctorLink { doctorId: number; name: string; link: { url: string; enabled: boolean; lastSeenAt: string | null } | null }
+
+export interface LeadStatus { id: number | null; label: string; kind: string; color: string | null; active: boolean; sortOrder?: number }
+export interface StatusKindInfo { key: string; label: string; help: string }
 
 /** What each {{placeholder}} stands for, shown on the chips the wizard inserts. */
 export const PLACEHOLDER_LABELS: Record<string, string> = {

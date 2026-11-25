@@ -9,6 +9,7 @@ import {
   PLACEHOLDER_LABELS,
   randomPassword,
   type CampaignDetail,
+  type CampaignDoctorLink,
   type CampaignMessageDraft,
   type CampaignSetter,
   type CampaignSheet,
@@ -1019,7 +1020,96 @@ function LinkStep({ t, campaign, onSaved, onBack, onFinish }: { t: Terms; campai
         </motion.div>
       )}
       <ErrorLine text={error} />
+
+      <DoctorLinks t={t} campaign={campaign} />
+
       <Footer onBack={onBack} primary={`إنهاء وحفظ ${withAl(t.campaign)}`} />
     </form>
+  );
+}
+
+/** A personal results link for each doctor of the campaign: each sees only the leads booked with him. */
+function DoctorLinks({ t, campaign }: { t: Terms; campaign: CampaignDetail }) {
+  const [rows, setRows] = useState<CampaignDoctorLink[] | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [fresh, setFresh] = useState<Record<number, string>>({});
+  const [copied, setCopied] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    apiRequest<{ doctors: CampaignDoctorLink[] }>(`/campaigns/${campaign.id}/doctor-links`).then((r) => setRows(r.doctors)).catch((e) => { setRows([]); setError(errText(e)); });
+  }, [campaign.id]);
+
+  async function run(doctorId: number, action: () => Promise<{ doctors: CampaignDoctorLink[] }>, password?: string) {
+    setBusy(doctorId);
+    setError(null);
+    try {
+      setRows((await action()).doctors);
+      if (password) setFresh((f) => ({ ...f, [doctorId]: password }));
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+  const create = (id: number) => { const p = randomPassword(); return run(id, () => apiRequest(`/campaigns/${campaign.id}/doctor-links/${id}`, { method: 'PUT', body: { password: p } }), p); };
+  const newPass = (id: number) => { const p = randomPassword(); return run(id, () => apiRequest(`/campaigns/${campaign.id}/doctor-links/${id}`, { method: 'PUT', body: { password: p } }), p); };
+  const toggle = (id: number, enabled: boolean) => run(id, () => apiRequest(`/campaigns/${campaign.id}/doctor-links/${id}`, { method: 'PUT', body: { enabled } }));
+  async function copy(text: string, what: string) {
+    try { await navigator.clipboard.writeText(text); setCopied(what); setTimeout(() => setCopied(null), 1600); } catch { setError('تعذّر النسخ، انسخ النص يدويًا'); }
+  }
+  const allMissing = rows?.filter((r) => !r.link) ?? [];
+
+  return (
+    <div className="cw-box" style={{ marginTop: 18 }}>
+      <div className="cw-step-head" style={{ marginBottom: 4 }}>
+        <h3 style={{ fontSize: 16 }}>روابط {withAl(t.units)}</h3>
+        <p>لكل {t.unit} رابط شخصي وكلمة مرور خاصة به، يرى منه نتائجه هو في {withAl(t.campaign)} فقط.</p>
+      </div>
+      {rows === null ? (
+        <div className="cw-skeleton"><span /><span /></div>
+      ) : rows.length === 0 ? (
+        <p className="cw-note">اختر {withAl(t.units)} في الخطوة الثانية أولًا.</p>
+      ) : (
+        <div className="cw-docs">
+          {allMissing.length > 1 && (
+            <button type="button" className="cw-btn-ghost" style={{ justifySelf: 'start' }} disabled={busy !== null} onClick={async () => { for (const r of allMissing) await create(r.doctorId); }}>
+              إنشاء روابط لكل {withAl(t.units)} ({allMissing.length})
+            </button>
+          )}
+          {rows.map((r, i) => {
+            const pass = fresh[r.doctorId];
+            const share = r.link && pass ? `نتائج ${withAl(t.campaign)} «${campaign.name}»\nالرابط: ${r.link.url}\nكلمة المرور: ${pass}` : null;
+            return (
+              <motion.div key={r.doctorId} className="cw-doclink" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 10) * 0.04 }}>
+                <div>
+                  <b>{r.name}</b>
+                  <small>{!r.link ? 'لا يوجد رابط بعد' : !r.link.enabled ? 'الرابط متوقف' : r.link.lastSeenAt ? `آخر دخول: ${new Date(r.link.lastSeenAt).toLocaleString('ar-EG')}` : 'لم يُفتح بعد'}</small>
+                </div>
+                <div className="cw-doclink-actions">
+                  {!r.link ? (
+                    <button type="button" className="primary" disabled={busy !== null} onClick={() => create(r.doctorId)}>{busy === r.doctorId ? 'جارٍ الإنشاء…' : 'إنشاء رابط'}</button>
+                  ) : (
+                    <>
+                      {share ? (
+                        <button type="button" className="primary" onClick={() => copy(share, `s${r.doctorId}`)}>{copied === `s${r.doctorId}` ? 'تم النسخ ✓' : 'نسخ الرابط وكلمة المرور'}</button>
+                      ) : (
+                        <button type="button" onClick={() => copy(r.link!.url, `u${r.doctorId}`)}>{copied === `u${r.doctorId}` ? 'تم النسخ ✓' : 'نسخ الرابط'}</button>
+                      )}
+                      <button type="button" className="cw-btn-ghost" disabled={busy !== null} onClick={() => newPass(r.doctorId)}>كلمة مرور جديدة</button>
+                      <button type="button" className="cw-btn-ghost" disabled={busy !== null} onClick={() => toggle(r.doctorId, !r.link!.enabled)}>{r.link.enabled ? 'إيقاف' : 'تفعيل'}</button>
+                    </>
+                  )}
+                </div>
+                <Reveal show={!!pass}>
+                  <p className="cw-note cw-reveal">كلمة المرور: <code dir="ltr">{pass}</code> — تظهر مرة واحدة، انسخها الآن.</p>
+                </Reveal>
+              </motion.div>
+            );
+          })}
+        </div>
+      )}
+      <ErrorLine text={error} />
+    </div>
   );
 }

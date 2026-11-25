@@ -63,6 +63,7 @@ export const NAV: NavItem[] = [
 export const SAAS_NAV: NavItem[] = [
   item('company-settings', 'إعدادات الشركة', null, { href: '/settings/company', permission: 'settings.manage' }),
   item('call-policy', 'سياسة المكالمات', null, { href: '/settings/call-policy', permission: 'settings.manage' }),
+  item('lead-statuses', 'حالات العملاء', null, { href: '/settings/lead-statuses', permission: 'settings.manage' }),
   item('roles', 'الأدوار والصلاحيات', null, { href: '/settings/roles', permission: 'roles.view' }),
   item('billing', 'الاشتراك والدفع', null, { permission: 'billing.view' }),
   item('recordings', 'تسجيلات المكالمات', null, { permission: 'recordings.manage' }),
@@ -166,7 +167,7 @@ export const NAV_ICON: Record<string, string> = {
   overview: 'query_stats', leads: 'group', worksheet: 'fact_check', bookings: 'event', reminders: 'notifications_active',
   'plan-start': 'healing', overdue: 'alarm', calls: 'call', reps: 'groups', distribution: 'hub', workload: 'balance',
   attendance: 'event_available', upload: 'database', doctors: 'stethoscope', 'doctor-report': 'summarize', campaigns: 'ads_click', 'clinic-pages': 'storefront', media: 'campaign', finance: 'payments',
-  services: 'tune', templates: 'chat', accounts: 'manage_accounts', 'company-settings': 'settings', 'call-policy': 'phone_in_talk', roles: 'admin_panel_settings',
+  services: 'tune', templates: 'chat', accounts: 'manage_accounts', 'company-settings': 'settings', 'call-policy': 'phone_in_talk', 'lead-statuses': 'label', roles: 'admin_panel_settings',
   billing: 'receipt_long', platform: 'dashboard', 'platform-companies': 'apartment',
   'platform-payments': 'fact_check', 'platform-plans': 'sell', 'platform-app-release': 'system_update', 'platform-recordings': 'graphic_eq', 'platform-support': 'support_agent',
 };

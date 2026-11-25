@@ -45,6 +45,9 @@ export interface LeadRow {
   alt_name: string | null;
   alt_phone: string | null;
   status: LeadStatus;
+  /** The company's own status the last call ended on (its word), when one was picked. */
+  status_label?: string | null;
+  status_color?: string | null;
   source: string | null;
   owner_user_id: string | null;
   owner_name: string | null;

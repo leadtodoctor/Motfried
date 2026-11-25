@@ -337,14 +337,88 @@ export class CampaignsService {
     return { portal: await this.portalView(companyId, id) };
   }
 
+  // ───────────────────────────── each doctor's own results link ─────────────────────────────
+
+  /** The doctors a campaign books for: its own doctor, its listed doctors, or every active doctor. */
+  private async doctorsOf(companyId: string, c: Campaign): Promise<{ id: number; name: string }[]> {
+    const rows: any[] = c.doctor_id != null
+      ? await this.ds.query('SELECT id, name FROM doctors WHERE company_id = ? AND id = ?', [companyId, c.doctor_id])
+      : c.all_doctors
+        ? await this.ds.query('SELECT id, name FROM doctors WHERE company_id = ? AND active = 1 ORDER BY name', [companyId])
+        : await this.ds.query(
+            'SELECT d.id, d.name FROM campaign_doctors cd JOIN doctors d ON d.company_id = cd.company_id AND d.id = cd.doctor_id WHERE cd.company_id = ? AND cd.campaign_id = ? ORDER BY d.name',
+            [companyId, c.id],
+          );
+    return rows.map((r) => ({ id: Number(r.id), name: r.name }));
+  }
+
+  async doctorLinks(user: TenantPrincipal, id: number) {
+    const companyId = tenantScope(user) as string;
+    const c = await this.campaignOf(companyId, id);
+    const links: any[] = await this.ds.query('SELECT doctor_id, slug, enabled, last_seen_at FROM campaign_doctor_portals WHERE company_id = ? AND campaign_id = ?', [companyId, id]);
+    const byDoctor = new Map(links.map((l) => [Number(l.doctor_id), l]));
+    return {
+      doctors: (await this.doctorsOf(companyId, c)).map((d) => {
+        const l = byDoctor.get(d.id);
+        return { doctorId: d.id, name: d.name, link: l ? { url: `${this.webBase()}/campaign/${l.slug}`, enabled: !!Number(l.enabled), lastSeenAt: iso(l.last_seen_at) } : null };
+      }),
+    };
+  }
+
+  /** Creates a doctor's link (a password is needed then), or changes its password / switches it on or off. */
+  async setDoctorLink(user: TenantPrincipal, id: number, doctorId: number, dto: CampaignPortalDto) {
+    const companyId = tenantScope(user) as string;
+    const c = await this.campaignOf(companyId, id);
+    if (!(await this.doctorsOf(companyId, c)).some((d) => d.id === doctorId)) throw new BadRequestException('هذا الطبيب ليس ضمن أطباء الحملة');
+    const [existing] = await this.ds.query('SELECT doctor_id FROM campaign_doctor_portals WHERE company_id = ? AND campaign_id = ? AND doctor_id = ?', [companyId, id, doctorId]);
+    if (!existing) {
+      if (!dto.password) throw new BadRequestException('يُرجى تحديد كلمة مرور لرابط الطبيب');
+      await this.ds.query(
+        'INSERT INTO campaign_doctor_portals (company_id, campaign_id, doctor_id, slug, password_hash, enabled, updated_by) VALUES (?,?,?,?,?,?,?)',
+        [companyId, id, doctorId, newSlug(), await argon2.hash(dto.password), dto.enabled === false ? 0 : 1, user.id],
+      );
+    } else {
+      const sets: string[] = ['updated_by = ?'];
+      const args: unknown[] = [user.id];
+      if (dto.password) { sets.push('password_hash = ?', 'token_version = token_version + 1'); args.push(await argon2.hash(dto.password)); }
+      if (dto.enabled !== undefined) { sets.push('enabled = ?'); args.push(dto.enabled ? 1 : 0); if (!dto.enabled) sets.push('token_version = token_version + 1'); }
+      await this.ds.query(`UPDATE campaign_doctor_portals SET ${sets.join(', ')} WHERE company_id = ? AND campaign_id = ? AND doctor_id = ?`, [...args, companyId, id, doctorId]);
+    }
+    return this.doctorLinks(user, id);
+  }
+
+  async rotateDoctorLink(user: TenantPrincipal, id: number, doctorId: number) {
+    const companyId = tenantScope(user) as string;
+    const res: any = await this.ds.query(
+      'UPDATE campaign_doctor_portals SET slug = ?, token_version = token_version + 1, updated_by = ? WHERE company_id = ? AND campaign_id = ? AND doctor_id = ?',
+      [newSlug(), user.id, companyId, id, doctorId],
+    );
+    if (!n(res?.affectedRows)) throw new NotFoundException('لا يوجد رابط لهذا الطبيب بعد');
+    return this.doctorLinks(user, id);
+  }
+
   // ───────────────────────────── the public results page ─────────────────────────────
 
+  /** The link an address names: the campaign's own, or one doctor's (doctorId set). */
   private async bySlug(slug: string) {
+    const s = String(slug || '').slice(0, 64);
     const [p] = await this.ds.query(
-      'SELECT p.*, c.name AS campaignName FROM campaign_portals p JOIN campaigns c ON c.company_id = p.company_id AND c.id = p.campaign_id WHERE p.slug = ?',
-      [String(slug || '').slice(0, 64)],
+      'SELECT p.*, NULL AS doctor_id, NULL AS doctorName, c.name AS campaignName FROM campaign_portals p JOIN campaigns c ON c.company_id = p.company_id AND c.id = p.campaign_id WHERE p.slug = ?',
+      [s],
     );
-    return p ?? null;
+    if (p) return p;
+    const [d] = await this.ds.query(
+      `SELECT p.*, d.name AS doctorName, d.active AS doctorActive, c.name AS campaignName FROM campaign_doctor_portals p
+         JOIN campaigns c ON c.company_id = p.company_id AND c.id = p.campaign_id
+         JOIN doctors d ON d.company_id = p.company_id AND d.id = p.doctor_id
+        WHERE p.slug = ?`,
+      [s],
+    );
+    return d && Number(d.doctorActive) ? d : null;
+  }
+
+  private portalTable(p: any) {
+    return p.doctor_id == null ? 'campaign_portals' : 'campaign_doctor_portals';
   }
 
   async login(slug: string, password: unknown) {
@@ -355,9 +429,13 @@ export class CampaignsService {
     this.dummyHash ??= argon2.hash('not-a-real-campaign-password');
     const matches = await argon2.verify(ok ? p.password_hash : await this.dummyHash, password).catch(() => false);
     if (!ok || !matches) throw new UnauthorizedException(NOT_USABLE);
-    await this.ds.query('UPDATE campaign_portals SET last_seen_at = CURRENT_TIMESTAMP(3) WHERE company_id = ? AND campaign_id = ?', [p.company_id, p.campaign_id]);
-    const token = await this.jwt.signAsync({ kind: 'campaign', companyId: p.company_id, campaignId: Number(p.campaign_id), tv: Number(p.token_version) }, { expiresIn: TOKEN_TTL });
-    return { token, campaign: { name: p.campaignName } };
+    await this.ds.query(
+      `UPDATE ${this.portalTable(p)} SET last_seen_at = CURRENT_TIMESTAMP(3) WHERE company_id = ? AND campaign_id = ?${p.doctor_id == null ? '' : ' AND doctor_id = ?'}`,
+      p.doctor_id == null ? [p.company_id, p.campaign_id] : [p.company_id, p.campaign_id, p.doctor_id],
+    );
+    const doctorId = p.doctor_id == null ? null : Number(p.doctor_id);
+    const token = await this.jwt.signAsync({ kind: 'campaign', companyId: p.company_id, campaignId: Number(p.campaign_id), doctorId, tv: Number(p.token_version) }, { expiresIn: TOKEN_TTL });
+    return { token, campaign: { name: p.campaignName }, doctor: doctorId === null ? null : { name: p.doctorName } };
   }
 
   private async session(slug: string, authorization: string | undefined) {
@@ -367,10 +445,14 @@ export class CampaignsService {
     try { payload = await this.jwt.verifyAsync(token); } catch { throw new UnauthorizedException('انتهت الجلسة. يُرجى تسجيل الدخول من جديد.'); }
     if (payload?.kind !== 'campaign') throw new UnauthorizedException('هذه الجلسة لا تخص صفحة الحملة');
     const p = await this.bySlug(slug);
-    if (!p || !Number(p.enabled) || p.company_id !== payload.companyId || Number(p.campaign_id) !== Number(payload.campaignId) || Number(p.token_version) !== Number(payload.tv)) {
+    const doctorId = p?.doctor_id == null ? null : Number(p.doctor_id);
+    if (
+      !p || !Number(p.enabled) || p.company_id !== payload.companyId || Number(p.campaign_id) !== Number(payload.campaignId) ||
+      (payload.doctorId ?? null) !== doctorId || Number(p.token_version) !== Number(payload.tv)
+    ) {
       throw new UnauthorizedException(CHANGED);
     }
-    return { companyId: p.company_id as string, campaignId: Number(p.campaign_id), name: p.campaignName as string };
+    return { companyId: p.company_id as string, campaignId: Number(p.campaign_id), name: p.campaignName as string, doctorId, doctorName: (p.doctorName ?? null) as string | null };
   }
 
   /**
@@ -380,6 +462,7 @@ export class CampaignsService {
   async stats(slug: string, authorization: string | undefined, q: { from?: string; to?: string }) {
     const s = await this.session(slug, authorization);
     const [first] = await this.ds.query('SELECT MIN(created_at) AS at FROM leads WHERE company_id = ? AND campaign_id = ?', [s.companyId, s.campaignId]);
+    // a doctor sees only his own doctors-table row: the table is for the campaign's own link
     const today = cairoDay();
     const firstDay = first?.at ? (cairoDayOfStamp(first.at) as string) : today;
     const from = isDay(q.from) && q.from >= firstDay ? q.from : firstDay;
@@ -387,7 +470,7 @@ export class CampaignsService {
     const range = [sqlStamp(cairoDayRange(from).start), sqlStamp(cairoDayRange(to).end)];
 
     const facts: any[] = await this.ds.query(
-      `SELECT l.id, l.created_at AS at, l.status, COALESCE(l.doctor_id, c.doctor_id) AS doctorId,
+      `SELECT l.id, l.created_at AS at, l.status, l.status_id AS statusId, COALESCE(l.doctor_id, c.doctor_id) AS doctorId,
               EXISTS (SELECT 1 FROM call_results r WHERE r.company_id = l.company_id AND r.lead_id = l.id) AS called,
               EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id) AS booked,
               EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id AND b.status = 'examined') AS attended,
@@ -397,11 +480,12 @@ export class CampaignsService {
               EXISTS (SELECT 1 FROM fin_cases f JOIN bookings b ON b.company_id = f.company_id AND b.id = f.booking_id
                        WHERE f.company_id = l.company_id AND b.lead_id = l.id AND f.plan_started = 1) AS plan
          FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
-        WHERE l.company_id = ? AND l.campaign_id = ? AND l.created_at >= ? AND l.created_at < ?`,
-      [s.companyId, s.campaignId, ...range],
+        WHERE l.company_id = ? AND l.campaign_id = ? AND l.created_at >= ? AND l.created_at < ?${s.doctorId === null ? '' : ' AND COALESCE(l.doctor_id, c.doctor_id) = ?'}`,
+      [s.companyId, s.campaignId, ...range, ...(s.doctorId === null ? [] : [s.doctorId])],
     );
-    const REACHED = new Set(['interested', 'very_interested', 'follow_up', 'not_interested', 'booked', 'examined', 'no_show']);
-    const totals = { leads: 0, called: 0, reached: 0, booked: 0, attended: 0, noShow: 0, cancelled: 0, plans: 0, waiting: 0, unreachable: 0, notInterested: 0 };
+    const REACHED = new Set(['interested', 'very_interested', 'follow_up', 'not_interested', 'booked', 'examined', 'no_show', 'won']);
+    const totals = { leads: 0, called: 0, reached: 0, booked: 0, attended: 0, noShow: 0, cancelled: 0, plans: 0, waiting: 0, unreachable: 0, notInterested: 0, won: 0 };
+    const byStatus = new Map<number, number>();
     const days = new Map<string, { day: string; leads: number; booked: number; attended: number }>();
     const byDoctor = new Map<number, { booked: number; attended: number }>();
     for (const f of facts) {
@@ -419,6 +503,8 @@ export class CampaignsService {
       if (f.status === 'new') totals.waiting++;
       if (f.status === 'unreachable') totals.unreachable++;
       if (f.status === 'not_interested') totals.notInterested++;
+      if (f.status === 'won') totals.won++;
+      if (f.statusId != null) byStatus.set(Number(f.statusId), (byStatus.get(Number(f.statusId)) ?? 0) + 1);
       const d = days.get(day) ?? { day, leads: 0, booked: 0, attended: 0 };
       d.leads++; if (booked) d.booked++; if (attended) d.attended++;
       days.set(day, d);
@@ -438,13 +524,32 @@ export class CampaignsService {
     );
     const [svc] = await this.ds.query('SELECT s.name FROM campaigns c JOIN services s ON s.company_id = c.company_id AND s.id = c.service_id WHERE c.company_id = ? AND c.id = ?', [s.companyId, s.campaignId]);
     const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0);
+    // the company's own statuses, in its order: what each lead's last call ended on (switched-off ones still count)
+    const defs: any[] = await this.ds.query('SELECT id, label, kind, color, active FROM lead_statuses WHERE company_id = ? ORDER BY sort_order, id', [s.companyId]);
+    const statuses = defs
+      .map((d) => ({ id: Number(d.id), label: d.label, kind: d.kind, color: d.color ?? null, count: byStatus.get(Number(d.id)) ?? 0, active: !!Number(d.active) }))
+      .filter((d) => d.active || d.count > 0)
+      .map(({ active, ...d }) => d);
+    // a doctor's page also shows the whole campaign in two numbers, for scale
+    let campaignTotals: { leads: number; booked: number } | null = null;
+    if (s.doctorId !== null) {
+      const [ct] = await this.ds.query(
+        `SELECT COUNT(*) AS leads, SUM(EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id)) AS booked
+           FROM leads l WHERE l.company_id = ? AND l.campaign_id = ? AND l.created_at >= ? AND l.created_at < ?`,
+        [s.companyId, s.campaignId, ...range],
+      );
+      campaignTotals = { leads: n(ct?.leads), booked: n(ct?.booked) };
+    }
     return {
+      doctor: s.doctorId === null ? null : { name: s.doctorName },
+      campaignTotals,
+      statuses,
       campaign: { name: s.name, service: svc?.name ?? null, firstDay },
       period: { from, to },
       totals,
-      rates: { reached: pct(totals.reached, totals.leads), booked: pct(totals.booked, totals.leads), attended: pct(totals.attended, totals.booked), plans: pct(totals.plans, totals.attended) },
+      rates: { reached: pct(totals.reached, totals.leads), booked: pct(totals.booked, totals.leads), attended: pct(totals.attended, totals.booked), plans: pct(totals.plans, totals.attended), won: pct(totals.won, totals.leads) },
       series,
-      doctors: [...byDoctor.entries()].map(([id, v]) => ({ name: names.get(id) ?? '—', ...v })).sort((a, b) => b.booked - a.booked),
+      doctors: s.doctorId !== null ? [] : [...byDoctor.entries()].map(([id, v]) => ({ name: names.get(id) ?? '—', ...v })).sort((a, b) => b.booked - a.booked),
       generatedAt: new Date().toISOString(),
     };
   }

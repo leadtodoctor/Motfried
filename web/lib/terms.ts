@@ -41,7 +41,7 @@ export const ALL_FEATURES: Features = { plan_followup: true, unit_report: true, 
 export function outcomeLabel(value: string | null | undefined, t: Terms): string {
   if (!value) return '';
   const key = (value.startsWith('reminder_') ? value : `status_${value}`) as TermKey;
-  return t[key] ?? value;
+  return t[key] ?? (value === 'won' ? 'تم بنجاح' : value);
 }
 
 const AL = 'ال';

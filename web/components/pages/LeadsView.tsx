@@ -352,7 +352,7 @@ export function LeadsView({
                   <td>{lead.whatsapp_phone ? <span dir="ltr">{lead.whatsapp_phone}</span> : <span style={{ color: 'var(--text-muted)' }}>نفس الرقم</span>}</td>
                   <td>
                     <span className="lead-status" style={{ color: STATUS_COLOR[lead.status] }}>
-                      {statusLabel(lead.status, t)}
+                      {lead.status_label && !['booked', 'examined', 'no_show', 'new'].includes(lead.status) ? lead.status_label : statusLabel(lead.status, t)}
                     </span>
                   </td>
                   <td>{lead.owner_name ?? <span style={{ color: 'var(--text-muted)' }}>في {t.pool}</span>}</td>

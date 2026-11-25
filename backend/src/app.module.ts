@@ -29,6 +29,7 @@ import { PerformanceModule } from './features/performance/performance.module';
 import { PlanFollowupModule } from './features/plan-followup/plan-followup.module';
 import { ClinicPortalModule } from './features/clinic-portal/clinic-portal.module';
 import { CampaignsModule } from './features/campaigns/campaigns.module';
+import { LeadStatusesModule } from './features/lead-statuses/lead-statuses.module';
 import { AppReleaseModule } from './features/app-release/app-release.module';
 import { MessagesAdminModule } from './features/messages-admin/messages-admin.module';
 import { AccountExitModule } from './features/account-exit/account-exit.module';
@@ -162,6 +163,7 @@ import { SensitiveDataInterceptor } from './common/interceptors/sensitive-data.i
     FinanceModule,
     ClinicPortalModule,
     CampaignsModule,
+    LeadStatusesModule,
     DoctorReportModule,
     MediaModule,
     ChatModule,

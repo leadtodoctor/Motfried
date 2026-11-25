@@ -63,6 +63,8 @@ export class LeadsService {
       .createQueryBuilder('l')
       .innerJoin(Campaign, 'c', 'c.id = l.campaign_id AND c.company_id = l.company_id')
       .leftJoin(Doctor, 'd', 'd.id = COALESCE(l.doctor_id, c.doctor_id) AND d.company_id = l.company_id')
+      // the company's own word for the last call's result
+      .leftJoin('lead_statuses', 'ls', 'ls.id = l.status_id AND ls.company_id = l.company_id')
       .where('l.company_id = :company', { company: s.companyId });
     if (!s.all) qb.andWhere(s.teamId === null ? '1 = 0' : 'd.team_id = :team', { team: s.teamId });
     return qb;
@@ -115,7 +117,7 @@ export class LeadsService {
         'l.id AS id', 'l.name AS name', 'l.phone AS phone', 'l.whatsapp_phone AS whatsapp_phone', 'l.alt_name AS alt_name',
         'l.alt_phone AS alt_phone', 'l.status AS status', 'l.source AS source', 'l.owner_user_id AS owner_user_id',
         'l.campaign_id AS campaign_id', 'l.service_id AS service_id', 'l.notes AS notes', 'l.created_at AS created_at',
-        'c.name AS campaign_name', 'd.id AS doctor_id', 'd.name AS doctor_name', 'u.name AS owner_name',
+        'c.name AS campaign_name', 'd.id AS doctor_id', 'd.name AS doctor_name', 'u.name AS owner_name', 'ls.label AS status_label', 'ls.color AS status_color',
       ])
       .orderBy('l.id', 'DESC')
       .limit(limit)

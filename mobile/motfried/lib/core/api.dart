@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'models.dart';
+import 'session.dart';
 
 /// The backend's mobile API. Override at build time: --dart-define=API_BASE=https://host/api/mobile
 const apiBase = String.fromEnvironment(
@@ -103,6 +104,7 @@ class Api {
   /// The company's words and status names; an owner may rename them at any time.
   static Future<Map<String, dynamic>?> fetchTerms() async {
     final j = await get('/my/terms');
+    await Session.saveStatuses(j['statuses']);
     final t = j['terms'];
     return t is Map ? Map<String, dynamic>.from(t) : null;
   }

@@ -23,6 +23,24 @@ class Session {
     await _p.setString('terms', _terms.toJson());
   }
 
+  // The company's own lead statuses (the end-of-call buttons) ---------------
+  static List<CompanyStatus>? _statuses;
+  static List<CompanyStatus> get statuses => _statuses ??= _loadStatuses();
+  static List<CompanyStatus> _loadStatuses() {
+    final s = _p.getString('statuses');
+    if (s == null) return const [];
+    try {
+      return [for (final e in jsonDecode(s) as List) CompanyStatus(Map<String, dynamic>.from(e as Map))];
+    } catch (_) {
+      return const [];
+    }
+  }
+  static Future<void> saveStatuses(dynamic raw) async {
+    if (raw is! List) return;
+    _statuses = [for (final e in raw) if (e is Map) CompanyStatus(Map<String, dynamic>.from(e))];
+    await _p.setString('statuses', jsonEncode(raw));
+  }
+
   static String? get token => _p.getString('token');
   static String get name => _p.getString('name') ?? '';
   static String get companyName => _p.getString('company') ?? '';

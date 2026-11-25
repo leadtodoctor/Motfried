@@ -24,6 +24,22 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
   List<Map<String, dynamic>> _messages = [];
   String? _error;
   String? _outcome;
+  /// The outcome button chosen (a company status or the booking).
+  Outcome? get _picked {
+    for (final o in callOutcomes) {
+      if (o.key == _outcome) return o;
+    }
+    return null;
+  }
+
+  Color _colorOf(Outcome o) {
+    final c = o.color;
+    if (c != null && c.length == 7 && c.startsWith('#')) {
+      final v = int.tryParse(c.substring(1), radix: 16);
+      if (v != null) return Color(0xFF000000 | v);
+    }
+    return statusColor(o.kind);
+  }
   DateTime? _remindAt;
   bool _busy = false;
   DateTime _openedAt = DateTime.now();
@@ -97,8 +113,9 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
   Future<void> _submit() async {
     if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً لتسجيل النتيجة'); return; }
     final l = _lead;
-    final outcome = _outcome;
-    if (l == null || outcome == null) return;
+    final picked = _picked;
+    if (l == null || picked == null) return;
+    final outcome = picked.kind;
     if (outcome == 'booked') {
       await Navigator.push(context, MaterialPageRoute(builder: (_) => BookingScreen(lead: l)));
       _load();
@@ -112,6 +129,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
     final body = <String, dynamic>{
       'leadId': l.id,
       'outcome': outcome,
+      if (picked.statusId != null) 'statusId': picked.statusId,
       'notes': _notes.text,
       if (outcome == 'follow_up') 'remindAt': _remindAt!.toUtc().toIso8601String(),
       ...await _evidence(l),
@@ -306,26 +324,28 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
                         InkWell(
                           onTap: () => setState(() => _outcome = o.key),
                           borderRadius: BorderRadius.circular(10),
-                          child: Container(
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
                             alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
                             decoration: BoxDecoration(
-                              color: _outcome == o.key ? statusColor(o.key).withValues(alpha: 0.2) : Pal.card,
-                              border: Border.all(color: _outcome == o.key ? statusColor(o.key) : Pal.border),
+                              color: _outcome == o.key ? _colorOf(o).withValues(alpha: 0.2) : Pal.card,
+                              border: Border.all(color: _outcome == o.key ? _colorOf(o) : Pal.border),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: Text(o.label, style: TextStyle(fontWeight: FontWeight.w700, color: _outcome == o.key ? statusColor(o.key) : Pal.text)),
+                            child: Text(o.label, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, color: _outcome == o.key ? _colorOf(o) : Pal.text)),
                           ),
                         ),
                     ],
                   ),
-                  if (_outcome == 'follow_up') ...[
+                  if (_picked?.kind == 'follow_up') ...[
                     const SizedBox(height: 10),
                     OutlinedButton.icon(onPressed: _pickRemind, icon: const Icon(Icons.event), label: Text(_remindAt == null ? 'اختر موعد ${Terms.al(Session.terms["followup"])}' : prettyDate(_remindAt!))),
                   ],
                   const SizedBox(height: 12),
                   TextField(controller: _notes, maxLines: 3, onEditingComplete: _saveNotes, decoration: const InputDecoration(labelText: 'ملاحظات')),
                   const SizedBox(height: 12),
-                  FilledButton(onPressed: (_busy || _outcome == null) ? null : _submit, child: Text(_busy ? 'جارٍ التسجيل…' : (_outcome == 'booked' ? Session.terms['act_book'] : 'تم'))),
+                  FilledButton(onPressed: (_busy || _outcome == null) ? null : _submit, child: Text(_busy ? 'جارٍ التسجيل…' : (_picked?.kind == 'booked' ? Session.terms['act_book'] : 'تم'))),
                   const SizedBox(height: 8),
                   TextButton(onPressed: _closeLead, child: Text(Session.terms['act_close'], style: const TextStyle(color: Pal.error))),
                   if (_events.isNotEmpty) ...[

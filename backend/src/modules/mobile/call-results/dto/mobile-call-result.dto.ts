@@ -8,6 +8,8 @@ import { IsOptional } from 'class-validator';
 export class CallResultDto {
   @IsOptional() leadId?: unknown;
   @IsOptional() outcome?: unknown;
+  /** The company's own status (lead_statuses.id); when given, its kind is the outcome. */
+  @IsOptional() statusId?: unknown;
   @IsOptional() kind?: unknown;
   @IsOptional() direction?: unknown;
   @IsOptional() durationSeconds?: unknown;
