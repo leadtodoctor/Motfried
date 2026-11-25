@@ -23,7 +23,7 @@ export default async function VerifyEmailPage({ searchParams }: { searchParams: 
     );
   }
   let ok = false;
-  let message = 'الرابط مش صحيح';
+  let message = 'رابط التأكيد غير صالح.';
   let email = '';
   if (token) {
     try {
@@ -38,19 +38,19 @@ export default async function VerifyEmailPage({ searchParams }: { searchParams: 
       email = String(body?.email ?? '');
       if (!ok && typeof body?.message === 'string') message = body.message;
     } catch {
-      message = 'مقدرناش نوصل للسيرفر - حاول تاني بعد شوية';
+      message = 'تعذّر الاتصال بالخادم. يُرجى المحاولة بعد قليل.';
     }
   }
   return (
     <AuthShell>
       <div className="login-card">
-        <h2>{ok ? 'اتأكد الإيميل ✓' : 'مقدرناش نأكد الإيميل'}</h2>
+        <h2>{ok ? 'تم تأكيد بريدك الإلكتروني' : 'تعذّر تأكيد البريد الإلكتروني'}</h2>
         {ok ? (
-          <p>الإيميل <b dir="ltr">{email}</b> اتأكد. تقدر تكمّل شغلك.</p>
+          <p>تم تأكيد البريد <b dir="ltr">{email}</b> بنجاح، ويمكنك الآن الدخول إلى لوحة التحكم.</p>
         ) : (
           <p>{message}</p>
         )}
-        <Link href="/" className="btn primary" style={{ width: '100%', justifyContent: 'center' }}>{ok ? 'افتح الداشبورد' : 'رجوع'}</Link>
+        <Link href="/" className="btn primary" style={{ width: '100%', justifyContent: 'center' }}>{ok ? 'الانتقال إلى لوحة التحكم' : 'العودة'}</Link>
       </div>
     </AuthShell>
   );

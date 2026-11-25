@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { loginErrorMessage, loginIdentifier } from '../../lib/me';
 import { safeNext } from '../../lib/redirect';
+import { MailIcon } from './MailIcon';
 
 interface OtpStep { token: string; email: string; minutes: number }
 
@@ -181,7 +182,7 @@ export function LoginForm({ next }: { next?: string }) {
     return (
       <form onSubmit={verify} noValidate>
         <div className="otp-head">
-          <span className="otp-icon material-symbols-outlined" aria-hidden="true">mark_email_read</span>
+          <MailIcon />
           <b>اكتب كود الدخول</b>
           <span>بعتنا كود من 6 أرقام على <b dir="ltr">{otp.email}</b></span>
         </div>

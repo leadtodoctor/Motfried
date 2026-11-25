@@ -6,6 +6,7 @@ import { createHash, randomInt, randomUUID, timingSafeEqual } from 'crypto';
 import { DataSource } from 'typeorm';
 import { resolveJwtSecret } from '../../common/config/jwt-secret';
 import { MailService } from '../../common/mail/mail.service';
+import { escapeHtml, letter } from '../../common/mail/mail-template';
 
 const LOGIN_PURPOSE = 'login-otp';
 const VERIFY_PURPOSE = 'verify-email';
@@ -14,24 +15,11 @@ const OTP_MAX_ATTEMPTS = 5;
 const OTP_RESEND_GAP_MS = 30_000;
 const VERIFY_HOURS = 48;
 
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 /** a••••@domain: enough for the owner to recognise, not enough to learn the address. */
 export const maskEmail = (email: string) => {
   const [local, domain] = String(email).split('@');
   return domain ? `${local.slice(0, Math.min(2, local.length))}${'•'.repeat(Math.max(2, local.length - 2))}@${domain}` : email;
 };
-
-/** The look every system email shares (right-to-left, the brand's indigo). */
-function letter(title: string, lines: string[], action?: { label: string; href: string }, code?: string) {
-  const body = lines.map((l) => `<p style="margin:0 0 12px">${l}</p>`).join('');
-  const button = action
-    ? `<p style="margin:20px 0"><a href="${escapeHtml(action.href)}" style="display:inline-block;background:#2d1b69;color:#fff;padding:12px 26px;border-radius:10px;text-decoration:none;font-weight:700">${action.label}</a></p>`
-    : '';
-  const big = code ? `<p style="margin:18px 0;font-size:32px;letter-spacing:8px;font-weight:700;color:#2d1b69;direction:ltr;text-align:center">${code}</p>` : '';
-  return `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;line-height:1.8;color:#1a1433;max-width:520px;margin:auto;padding:24px;border:1px solid #ede9fe;border-radius:14px">
-<h2 style="margin:0 0 14px;color:#2d1b69;font-size:20px">${title}</h2>${body}${big}${button}
-<p style="margin:18px 0 0;color:#6f6a8f;font-size:12px">متفرّد - Motfried</p></div>`;
-}
 
 /**
  * The codes and links sent by email: a one-time code to finish signing in on the dashboard (after the right password), and
@@ -77,14 +65,20 @@ export class EmailCodesService {
     await this.ds.query('INSERT INTO login_otps (id, user_id, code_hash, expires_at) VALUES (?, ?, ?, DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL ? MINUTE))', [id, userId, this.hash(code), OTP_MINUTES]);
     const sent = await this.mail.send({
       to: u.email,
-      subject: `كود الدخول: ${code} - متفرّد`,
-      text: `مرحبًا ${u.name || ''}،\n\nكود الدخول بتاعك: ${code}\nصالح ${OTP_MINUTES} دقايق ولمرة واحدة. لو انت ما حاولتش تدخل، غيّر كلمة السر.`,
-      html: letter('كود الدخول', [`مرحبًا ${escapeHtml(u.name || '')}،`, `اكتب الكود ده في صفحة الدخول. صالح ${OTP_MINUTES} دقايق ولمرة واحدة.`], undefined, code)
-        + '<p dir="rtl" style="font-family:Tahoma,Arial,sans-serif;color:#6f6a8f;font-size:12px;text-align:center">لو انت ما حاولتش تدخل، غيّر كلمة السر.</p>',
+      subject: `رمز الدخول إلى حسابك في متفرّد: ${code}`,
+      text: `مرحبًا ${u.name || ''}،\n\nرمز الدخول إلى حسابك في متفرّد هو: ${code}\n\nأدخل هذا الرمز في صفحة تسجيل الدخول. الرمز صالح لمدة ${OTP_MINUTES} دقائق ويُستخدم مرة واحدة فقط.\n\nإذا لم تحاول تسجيل الدخول، فيُرجى تغيير كلمة السر الخاصة بحسابك.\n\nمع التحية،\nفريق متفرّد\n\nوصلتك هذه الرسالة لأن أحدهم طلب تسجيل الدخول إلى حسابك في متفرّد.`,
+      html: letter({
+        title: 'رمز تسجيل الدخول',
+        preview: `رمز الدخول صالح لمدة ${OTP_MINUTES} دقائق.`,
+        lines: [`مرحبًا ${escapeHtml(u.name || '')}،`, `أدخل الرمز التالي في صفحة تسجيل الدخول لإكمال الدخول إلى حسابك. الرمز صالح لمدة ${OTP_MINUTES} دقائق ويُستخدم مرة واحدة فقط.`],
+        code,
+        note: 'إذا لم تحاول تسجيل الدخول، فيُرجى تغيير كلمة السر الخاصة بحسابك.',
+        reason: 'وصلتك هذه الرسالة لأن أحدهم طلب تسجيل الدخول إلى حسابك في متفرّد.',
+      }),
     });
     if (!sent) {
       await this.ds.query('DELETE FROM login_otps WHERE id = ?', [id]);
-      throw new ServiceUnavailableException('مقدرناش نبعت كود الدخول على الإيميل - حاول تاني بعد شوية');
+      throw new ServiceUnavailableException('تعذّر إرسال رمز الدخول إلى بريدك الإلكتروني. يُرجى المحاولة بعد قليل.');
     }
     return this.ticket(u, id);
   }
@@ -100,7 +94,7 @@ export class EmailCodesService {
       if (p?.purpose !== LOGIN_PURPOSE || !p.sub || !p.jti) throw new Error('bad');
       return p;
     } catch {
-      throw new UnauthorizedException({ message: 'انتهت صلاحية الكود - سجّل دخول من الأول', code: 'OTP_EXPIRED' });
+      throw new UnauthorizedException({ message: 'انتهت صلاحية الرمز. يُرجى تسجيل الدخول من جديد.', code: 'OTP_EXPIRED' });
     }
   }
 
@@ -110,7 +104,7 @@ export class EmailCodesService {
     const code = String(codeRaw ?? '').replace(/\D/g, '');
     const [row] = await this.ds.query('SELECT * FROM login_otps WHERE id = ? AND user_id = ?', [t.jti, t.sub]);
     if (!row || row.used_at || new Date(row.expires_at).getTime() <= Date.now()) {
-      throw new UnauthorizedException({ message: 'انتهت صلاحية الكود - سجّل دخول من الأول', code: 'OTP_EXPIRED' });
+      throw new UnauthorizedException({ message: 'انتهت صلاحية الرمز. يُرجى تسجيل الدخول من جديد.', code: 'OTP_EXPIRED' });
     }
     if (Number(row.attempts) >= OTP_MAX_ATTEMPTS) throw new UnauthorizedException({ message: 'محاولات كتير - سجّل دخول من الأول', code: 'OTP_LOCKED' });
     const a = Buffer.from(this.hash(code));
@@ -143,9 +137,16 @@ export class EmailCodesService {
     const link = `${this.webBase()}/verify-email?token=${encodeURIComponent(token)}`;
     const ok = await this.mail.send({
       to: u.email,
-      subject: 'أكّد إيميلك - متفرّد',
-      text: `مرحبًا ${u.name || ''}،\n\nأهلاً بيك في متفرّد. افتح الرابط ده عشان تأكّد إيميلك (صالح ${VERIFY_HOURS} ساعة):\n${link}`,
-      html: letter('أكّد إيميلك', [`مرحبًا ${escapeHtml(u.name || '')}،`, `أهلاً بيك في متفرّد. دوس على الزرار عشان تأكّد إن الإيميل ده بتاعك (الرابط صالح ${VERIFY_HOURS} ساعة).`], { label: 'تأكيد الإيميل', href: link }),
+      subject: 'تأكيد البريد الإلكتروني لحسابك في متفرّد',
+      text: `مرحبًا ${u.name || ''}،\n\nشكرًا لتسجيلك في متفرّد. لإكمال إنشاء حسابك، يُرجى تأكيد بريدك الإلكتروني بفتح الرابط التالي:\n${link}\n\nالرابط صالح لمدة ${VERIFY_HOURS} ساعة.\n\nإذا لم تُنشئ حسابًا في متفرّد، فيمكنك تجاهل هذه الرسالة بأمان.\n\nمع التحية،\nفريق متفرّد\n\nوصلتك هذه الرسالة لأن هذا البريد استُخدم لإنشاء حساب في متفرّد.`,
+      html: letter({
+        title: 'تأكيد البريد الإلكتروني',
+        preview: 'خطوة أخيرة لتفعيل حسابك في متفرّد.',
+        lines: [`مرحبًا ${escapeHtml(u.name || '')}،`, 'شكرًا لتسجيلك في متفرّد. لإكمال إنشاء حسابك والدخول إلى لوحة التحكم، يُرجى تأكيد بريدك الإلكتروني بالضغط على الزر التالي.', `الرابط صالح لمدة ${VERIFY_HOURS} ساعة.`],
+        action: { label: 'تأكيد البريد الإلكتروني', href: link },
+        note: 'إذا لم تُنشئ حسابًا في متفرّد، فيمكنك تجاهل هذه الرسالة بأمان.',
+        reason: 'وصلتك هذه الرسالة لأن هذا البريد استُخدم لإنشاء حساب في متفرّد.',
+      }),
     });
     if (!ok) this.logger.warn(`verification mail for ${u.id} was not sent`);
     return ok;
@@ -156,11 +157,11 @@ export class EmailCodesService {
     try {
       p = this.jwt.verify(String(token ?? ''), { secret: this.secret(VERIFY_PURPOSE) });
     } catch (e: any) {
-      throw new BadRequestException({ message: e?.name === 'TokenExpiredError' ? 'الرابط انتهت صلاحيته - اطلب رابط جديد من الداشبورد' : 'الرابط مش صحيح', code: 'VERIFY_INVALID' });
+      throw new BadRequestException({ message: e?.name === 'TokenExpiredError' ? 'انتهت صلاحية رابط التأكيد. يُرجى طلب رابط جديد بعد تسجيل الدخول.' : 'رابط التأكيد غير صالح.', code: 'VERIFY_INVALID' });
     }
-    if (p?.purpose !== VERIFY_PURPOSE || !p.sub || !p.email) throw new BadRequestException({ message: 'الرابط مش صحيح', code: 'VERIFY_INVALID' });
+    if (p?.purpose !== VERIFY_PURPOSE || !p.sub || !p.email) throw new BadRequestException({ message: 'رابط التأكيد غير صالح.', code: 'VERIFY_INVALID' });
     const res: any = await this.ds.query('UPDATE users SET email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP(3)) WHERE id = ? AND LOWER(email) = LOWER(?)', [p.sub, p.email]);
-    if (!Number(res?.affectedRows)) throw new BadRequestException({ message: 'الإيميل ده اتغيّر - اطلب رابط جديد', code: 'VERIFY_INVALID' });
+    if (!Number(res?.affectedRows)) throw new BadRequestException({ message: 'تغيّر البريد الإلكتروني لهذا الحساب. يُرجى طلب رابط تأكيد جديد.', code: 'VERIFY_INVALID' });
     return { ok: true, email: maskEmail(p.email) };
   }
 
