@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
 import { callPolicyProblem, describePolicy, type CallPolicyForm, type CallPolicySettings } from '../../lib/call-policy';
 import { useToasts } from '../ui/useToasts';
+import { Select } from '../ui/Select';
 
 const HOURS = Array.from({ length: 25 }, (_, h) => h);
 const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`;
@@ -70,23 +71,23 @@ export function CallPolicyView({ initial, canWrite }: { initial: CallPolicySetti
           <div className="card settings-card policy-hours">
             <div className="field">
               <label htmlFor="cp-open">يبدأ السحب من</label>
-              <select id="cp-open" value={form.openHour} onChange={(e) => set('openHour', e.target.value)}>
+              <Select id="cp-open" value={form.openHour} onChange={(e) => set('openHour', e.target.value)}>
                 {HOURS.slice(0, 24).map((h) => (
                   <option key={h} value={h}>
                     {hourLabel(h)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className="field">
               <label htmlFor="cp-close">ينتهي السحب عند</label>
-              <select id="cp-close" value={form.closeHour} onChange={(e) => set('closeHour', e.target.value)}>
+              <Select id="cp-close" value={form.closeHour} onChange={(e) => set('closeHour', e.target.value)}>
                 {HOURS.slice(1).map((h) => (
                   <option key={h} value={h}>
                     {hourLabel(h)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className="settings-hint">بتوقيت القاهرة. بعد ساعة الانتهاء لا يستطيع أي موظف سحب ليدز جديدة.</div>
           </div>

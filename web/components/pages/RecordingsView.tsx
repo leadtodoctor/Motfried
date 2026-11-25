@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
 import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
+import { Select } from '../ui/Select';
 
 export interface RecordingRow {
   id: number;
@@ -79,10 +80,10 @@ export function RecordingsView({ initial, total, companyId }: { initial: Recordi
       <div className="card" style={{ padding: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <label className="hint">
           الموظف{' '}
-          <select value={rep} onChange={(e) => setRep(e.target.value)}>
+          <Select value={rep} onChange={(e) => setRep(e.target.value)}>
             <option value="">كل الموظفين</option>
             {reps.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
+          </Select>
         </label>
         <span className="hint">{shown.length} تسجيل{total > rows.length ? ` (آخر ${rows.length} من ${total})` : ''}</span>
       </div>

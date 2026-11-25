@@ -5,6 +5,7 @@ import { cairoToday } from '../../lib/bookings';
 import { apiRequest } from '../../lib/http';
 import type { Doctor } from '../../lib/types';
 import { useTerms } from '../shell/TermsProvider';
+import { Select } from '../ui/Select';
 
 interface Report {
   period: { from: string; to: string };
@@ -51,10 +52,10 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
   return (
     <div className="report-root" style={{ display: 'grid', gap: 16 }}>
       <div className="card no-print" style={{ padding: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)} aria-label={terms.unit}>
+        <Select value={doctorId} onChange={(e) => setDoctorId(e.target.value)} aria-label={terms.unit}>
           <option value="">اختر {terms.unit}…</option>
           {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-        </select>
+        </Select>
         <label className="hint">من <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="hint">إلى <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
         {r && <button type="button" onClick={print}>طباعة</button>}

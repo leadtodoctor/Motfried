@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { SYNC_MAX, SYNC_MIN, SYNC_PRESETS, validSync } from '../../lib/sheet-sync';
+import { Select } from './Select';
 
 const CUSTOM = 'custom';
 
@@ -10,7 +11,7 @@ export function SyncInterval({ value, onChange, disabled, label = 'مدة الم
   const [custom, setCustom] = useState(!SYNC_PRESETS.some((p) => p.minutes === value));
   return (
     <span className="sync-int">
-      <select
+      <Select
         aria-label={label}
         value={custom ? CUSTOM : String(value)}
         disabled={disabled}
@@ -22,7 +23,7 @@ export function SyncInterval({ value, onChange, disabled, label = 'مدة الم
       >
         {SYNC_PRESETS.map((p) => <option key={p.minutes} value={p.minutes}>{p.label}</option>)}
         <option value={CUSTOM}>مدة أخرى…</option>
-      </select>
+      </Select>
       {custom && (
         <label className="sync-custom">
           <input type="number" inputMode="numeric" min={SYNC_MIN} max={SYNC_MAX} step={1} value={Number.isFinite(value) && value > 0 ? value : ''} disabled={disabled} aria-label="عدد الدقايق" aria-invalid={!validSync(value)} onChange={(e) => onChange(Number(e.target.value))} />

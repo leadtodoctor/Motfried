@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { apiRequest } from '../../lib/http';
 import { LEAD_STATUSES, statusLabel } from '../../lib/leads';
 import type { Terms } from '../../lib/terms';
+import { Select } from '../ui/Select';
 
 /** Status + notes of one lead: PATCH /api/leads/:id. */
 export function LeadStatusEditor({ id, status, notes, terms }: { id: number; status: string; notes: string; terms: Terms }) {
@@ -31,11 +32,11 @@ export function LeadStatusEditor({ id, status, notes, terms }: { id: number; sta
   return (
     <div style={{ display: 'grid', gap: 10 }}>
       <label className="hint" htmlFor="lead-status">الحالة</label>
-      <select id="lead-status" value={st} onChange={(e) => setSt(e.target.value)}>
+      <Select id="lead-status" value={st} onChange={(e) => setSt(e.target.value)}>
         {LEAD_STATUSES.map((s) => (
           <option key={s} value={s}>{statusLabel(s, terms)}</option>
         ))}
-      </select>
+      </Select>
       <label className="hint" htmlFor="lead-notes">ملاحظات</label>
       <textarea id="lead-notes" rows={4} value={note} onChange={(e) => setNote(e.target.value)} />
       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>

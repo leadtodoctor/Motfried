@@ -19,6 +19,7 @@ import { withAl, type Terms } from '../../lib/terms';
 import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 import type { Rep } from './LeadForm';
+import { Select } from '../ui/Select';
 
 const PAGE_SIZE = 50;
 export type FollowupLists = Record<FollowupKind, FollowupItem[]>;
@@ -221,14 +222,14 @@ export function FollowupsView({
               <label htmlFor="followups-rep" className="sr-only">
                 {t.rep}
               </label>
-              <select id="followups-rep" value={filters.owner} onChange={(e) => setFilters((f) => ({ ...f, owner: e.target.value }))}>
+              <Select id="followups-rep" value={filters.owner} onChange={(e) => setFilters((f) => ({ ...f, owner: e.target.value }))}>
                 <option value="">كل {t.reps}</option>
                 {reps.map((r) => (
                   <option key={r.user_id} value={r.user_id}>
                     {r.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </>
           )}
         </div>
@@ -290,14 +291,14 @@ export function FollowupsView({
               <label className="sr-only" htmlFor="followups-target">
                 {t.rep} الذي سيستلم
               </label>
-              <select id="followups-target" value={target} onChange={(e) => setTarget(e.target.value)}>
+              <Select id="followups-target" value={target} onChange={(e) => setTarget(e.target.value)}>
                 <option value="">اختر {t.rep}</option>
                 {reps.map((r) => (
                   <option key={r.user_id} value={r.user_id}>
                     {r.name}
                   </option>
                 ))}
-              </select>
+              </Select>
               <button type="button" className="primary" disabled={!target || moving} onClick={transfer}>
                 {moving ? 'بيحوّل…' : 'حوّل'}
               </button>

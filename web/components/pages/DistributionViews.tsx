@@ -6,6 +6,7 @@ import { formatDate } from '../../lib/billing';
 import { apiRequest } from '../../lib/http';
 import { useTerms } from '../shell/TermsProvider';
 import { withAl } from '../../lib/terms';
+import { Select } from '../ui/Select';
 
 interface WorkRep { id: string; name: string; active: boolean; primaryDoctorName: string | null; activeCount: number; todayCount: number; totalCount: number }
 interface PoolDoctor { id: number; name: string; unowned: number; oldestCreatedAt: string | null; linkedReps: { id: string; name: string; rank: string }[] }
@@ -171,21 +172,21 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
     const campaignId = rep[CAMPAIGN_OF[slot]] ?? null;
     return (
       <div className="link-slot">
-        <select
+        <Select
           value={rep[slot] ?? ''} disabled={!canEdit || saving === rep.id} aria-label={`${empty} ${rep.name}`}
           onChange={(e) => setSlot(rep, slot, e.target.value)}
         >
           <option value="">— {slot === 'primaryDoctorId' ? 'مش محدد' : 'بدون'} —</option>
           {optionsFor(rep).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-        </select>
+        </Select>
         {rep[slot] && camps.length > 0 && (
-          <select
+          <Select
             className="link-campaign" value={campaignId ?? ''} disabled={!canEdit || saving === rep.id} aria-label={`حملة ${empty} ${rep.name}`}
             onChange={(e) => setCampaign(rep, slot, e.target.value)}
           >
             <option value="">كل الحملات</option>
             {camps.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.waiting} مستني)</option>)}
-          </select>
+          </Select>
         )}
       </div>
     );

@@ -8,6 +8,7 @@ import type { Doctor } from '../../lib/types';
 import { useTerms } from '../shell/TermsProvider';
 import { withAl } from '../../lib/terms';
 import { ClinicBoard, type ClinicData } from './ClinicBoard';
+import { Select } from '../ui/Select';
 
 interface Preview extends ClinicData { portal: { slug: string; url: string; enabled: boolean; lastSeenAt: string | null } | null }
 
@@ -43,10 +44,10 @@ export function ClinicPagesView({ doctors, canManage }: { doctors: Doctor[]; can
       <section className="cr-card cr-pick">
         <label className="cr-pick-doctor">
           <span>{withAl(t.unit)}</span>
-          <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
+          <Select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
             {doctors.length === 0 && <option value="">لا يوجد {t.units}</option>}
             {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
+          </Select>
         </label>
         {data?.portal?.enabled && (
           <div className="cr-link">

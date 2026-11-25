@@ -5,7 +5,7 @@
 .bk-check input { accent-color: var(--brand); width: 15px; height: 15px; }
 .bk-ranges { gap: 10px 16px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; font-size: 13px; }
 .bk-ranges .spacer { flex: 1; }
-.bk-ranges select { max-width: 200px; min-width: 0; }
+.bk-ranges .mf-select { max-width: 200px; min-width: 0; }
 /* A labelled pair of days. Disabled as a whole while a search or the worklist overrides it, so it is visibly off. */
 .bk-range { display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
 .bk-range legend { float: inline-start; padding: 0; margin-inline-end: 4px; font-weight: 650; color: var(--text-secondary); }
@@ -20,7 +20,7 @@
 #bookings-table tbody tr.selected .bk-name { background: var(--brand-soft); }
 #bookings-table .lead-note { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 280px; }
 #bookings-table .bk-name .cell-sub { padding-inline-start: 23px; }
-#bookings-table select { max-width: 170px; padding: 6px 8px; font-size: 13px; }
+#bookings-table .mf-select { max-width: 170px; padding: 6px 8px; font-size: 13px; }
 .bk-rename { font-size: 11.5px; padding: 0; margin-inline-start: 23px; }
 .bk-actions { white-space: nowrap; }
 .bk-actions button + button, .bk-actions .badge { margin-inline-start: 6px; }
@@ -39,6 +39,6 @@ tbody tr.warn-row:hover { background: var(--warning-soft); }
 @media (max-width: 560px) {
   .bk-range { flex-wrap: wrap; width: 100%; }
   .bk-range input { flex: 1 1 8em; }
-  .bk-ranges select { flex: 1 1 100%; max-width: none; }
+  .bk-ranges .mf-select { flex: 1 1 100%; max-width: none; }
   #bookings-table .bk-name { min-width: 140px; max-width: 48vw; }
 }

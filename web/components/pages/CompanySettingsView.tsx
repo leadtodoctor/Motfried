@@ -7,6 +7,7 @@ import { buildChanges, fromProfile } from '../../lib/company-settings';
 import { TERM_KEYS, withAl, type FeatureKey, type TermKey, type Terms } from '../../lib/terms';
 import type { CompanyProfileDetails, IndustryTemplate } from '../../lib/types';
 import { useToasts } from '../ui/useToasts';
+import { Select } from '../ui/Select';
 
 type TermRow = { label: string; hint?: string; one: TermKey; many?: TermKey };
 
@@ -172,13 +173,13 @@ export function CompanySettingsView({ initial, industries, canWrite }: { initial
           <div className="card settings-card">
             <div className="field">
               <label htmlFor="company-industry">المجال</label>
-              <select id="company-industry" value={form.industry} onChange={(e) => chooseIndustry(e.target.value)} aria-describedby="company-industry-hint">
+              <Select id="company-industry" value={form.industry} onChange={(e) => chooseIndustry(e.target.value)} aria-describedby="company-industry-hint">
                 {industries.map((i) => (
                   <option key={i.key} value={i.key}>
                     {i.label}
                   </option>
                 ))}
-              </select>
+              </Select>
               <div className="settings-hint" id="company-industry-hint">
                 المجال يحدد الكلمات والمميزات الافتراضية. الكلمات التي كتبتها بنفسك تحت تبقى كما هي.
               </div>

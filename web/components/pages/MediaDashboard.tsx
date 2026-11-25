@@ -7,6 +7,7 @@ import { useTerms } from '../shell/TermsProvider';
 import { withAl } from '../../lib/terms';
 import { downloadFile } from '../../lib/download';
 import { ApiError, apiRequest } from '../../lib/http';
+import { Select } from '../ui/Select';
 
 interface MediaDoctor { id: number; name: string; active: boolean; firstLeadDay: string | null }
 interface Tally { leads: number; bookings: number; examined: number }
@@ -188,10 +189,10 @@ function WeeklyReport({ doctorId, doctorName, onClose }: { doctorId: string; doc
       <div className="md-modal" role="dialog" aria-modal="true" aria-label="التقرير الأسبوعي" onClick={(e) => e.stopPropagation()}>
         <div className="md-modal-head">
           <h2>التقرير الأسبوعي - {doctorName}</h2>
-          <select value={data?.month ?? month} onChange={(e) => setMonth(e.target.value)} aria-label="الشهر">
+          <Select value={data?.month ?? month} onChange={(e) => setMonth(e.target.value)} aria-label="الشهر">
             {(data?.months ?? []).map((m) => <option key={m} value={m}>{m}</option>)}
-          </select>
-          <select value="xlsx" aria-label="صيغة التصدير" onChange={() => undefined}><option value="xlsx">Excel</option></select>
+          </Select>
+          <Select value="xlsx" aria-label="صيغة التصدير" onChange={() => undefined}><option value="xlsx">Excel</option></Select>
           <button type="button" className="md-close" onClick={onClose} aria-label="إغلاق">×</button>
         </div>
         <div className="md-keys">
@@ -363,10 +364,10 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
           <div className="md-row">
             <label className="md-field">
               <span>{withAl(t.unit)}</span>
-              <select value={doctorId} onChange={(e) => pickDoctor(e.target.value)}>
+              <Select value={doctorId} onChange={(e) => pickDoctor(e.target.value)}>
                 {!doctors && <option>جاري التحميل…</option>}
                 {doctors?.map((d) => <option key={d.id} value={d.id}>{d.name}{d.active ? '' : ' (متوقف)'}</option>)}
-              </select>
+              </Select>
             </label>
             <label className="md-field">
               <span>من</span>
@@ -385,7 +386,7 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
           </div>
           <div className="md-row md-export">
             <span className="md-label">تصدير</span>
-            <select value="xlsx" aria-label="صيغة التصدير" onChange={() => undefined}><option value="xlsx">Excel</option></select>
+            <Select value="xlsx" aria-label="صيغة التصدير" onChange={() => undefined}><option value="xlsx">Excel</option></Select>
             <button type="button" className="md-btn" disabled={!data || !!exporting} onClick={() => exportKind('all')}>{exporting === 'all' ? '…' : 'كل الليدز'}</button>
             <button type="button" className="md-btn" disabled={!data || !!exporting} onClick={() => exportKind('examined')}>{exporting === 'examined' ? '…' : `${t.status_examined} منهم`}</button>
             <button type="button" className="md-btn" disabled={!data || !!exporting} onClick={() => exportKind('plan')}>{exporting === 'plan' ? '…' : 'اللي بدأوا الخطة العلاجية'}</button>

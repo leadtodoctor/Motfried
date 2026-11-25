@@ -33,11 +33,10 @@
 .md-filters { display: grid; gap: 12px; }
 .md-export { border-top: 1px solid var(--md-line); padding-top: 12px; align-items: center; }
 .md-field { display: grid; gap: 4px; font-size: 12px; color: var(--md-muted); }
-.md-field select, .md-field input, .md select {
-  font: inherit; font-size: 13px; color: var(--md-ink); background: var(--surface-1);
-  border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 7px 10px; min-height: 36px;
+.md-field .mf-select, .md-field input, .md .mf-select {
+  font: inherit; font-size: 13px; color: var(--md-ink);
 }
-.md-field select { min-width: 190px; }
+.md-field .mf-select { min-width: 190px; }
 .md-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
 .md-label { font-size: 12px; color: var(--md-muted); }
 .md-btn {
@@ -122,5 +121,5 @@
   .md-top { padding: 10px 14px; }
   .md-top h1 { font-size: 16px; }
   .md-field { flex: 1 1 140px; }
-  .md-field select { min-width: 0; width: 100%; }
+  .md-field .mf-select { min-width: 0; width: 100%; }
 }

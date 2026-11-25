@@ -3,6 +3,7 @@ import { RecordingsView, type RecordingRow } from '../../../../components/pages/
 import { EmptyState } from '../../../../components/ui/EmptyState';
 import type { PlatformCompany } from '../../../../lib/platform';
 import { serverGet } from '../../../../lib/server-api';
+import { Select } from '../../../../components/ui/Select';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,9 +23,9 @@ export default async function PlatformRecordingsPage({ searchParams }: { searchP
       <form method="get" className="card" style={{ padding: 14, display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <label className="hint" style={{ display: 'grid', gap: 4 }}>
           الشركة
-          <select name="company" defaultValue={companyId} style={{ minWidth: 240 }}>
+          <Select name="company" defaultValue={companyId} style={{ minWidth: 240 }}>
             {list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          </Select>
         </label>
         <button type="submit" className="primary">اعرض تسجيلاتها</button>
       </form>

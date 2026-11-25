@@ -6,6 +6,7 @@ import { LEAD_STATUSES, statusLabel, type LeadRow } from '../../lib/leads';
 import { withAl, type Terms } from '../../lib/terms';
 import type { Campaign, Doctor, Service } from '../../lib/types';
 import { ModalShell } from '../ui/ModalShell';
+import { Select } from '../ui/Select';
 
 export interface Rep {
   user_id: string;
@@ -150,43 +151,43 @@ export function LeadForm({
         <div className="lead-form-row">
           <div className="field">
             <label htmlFor="lead-unit">{t.unit}</label>
-            <select id="lead-unit" value={doctorId} onChange={(e) => setDoctorId(e.target.value ? Number(e.target.value) : '')}>
+            <Select id="lead-unit" value={doctorId} onChange={(e) => setDoctorId(e.target.value ? Number(e.target.value) : '')}>
               <option value="">— اختر —</option>
               {active.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div className="field">
             <label htmlFor="lead-campaign">{t.campaign}</label>
-            <select id="lead-campaign" value={form.campaign_id} onChange={(e) => set('campaign_id', e.target.value)} disabled={!doctorId || campaigns === null}>
+            <Select id="lead-campaign" value={form.campaign_id} onChange={(e) => set('campaign_id', e.target.value)} disabled={!doctorId || campaigns === null}>
               <option value="">{campaigns === null ? 'جارٍ التحميل…' : campaigns.length ? '— اختر —' : `لا يوجد ${withAl(t.campaigns)}`}</option>
               {(campaigns ?? []).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
         <div className="lead-form-row">
           <div className="field">
             <label htmlFor="lead-owner">{t.rep}</label>
-            <select id="lead-owner" value={form.owner_user_id} onChange={(e) => set('owner_user_id', e.target.value)}>
+            <Select id="lead-owner" value={form.owner_user_id} onChange={(e) => set('owner_user_id', e.target.value)}>
               <option value="">في {t.pool} (يسحبه أي عضو في الشركة)</option>
               {repOptions.map((r) => (
                 <option key={r.user_id} value={r.user_id}>
                   {r.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           {services.length > 0 && (
             <div className="field">
               <label htmlFor="lead-service">{t.service}</label>
-              <select id="lead-service" value={form.service_id} onChange={(e) => set('service_id', e.target.value)}>
+              <Select id="lead-service" value={form.service_id} onChange={(e) => set('service_id', e.target.value)}>
                 <option value="">—</option>
                 {services
                   .filter((s) => s.active || String(s.id) === form.service_id)
@@ -195,20 +196,20 @@ export function LeadForm({
                       {s.name}
                     </option>
                   ))}
-              </select>
+              </Select>
             </div>
           )}
         </div>
         {lead && (
           <div className="field">
             <label htmlFor="lead-status">الحالة</label>
-            <select id="lead-status" value={form.status} onChange={(e) => set('status', e.target.value)}>
+            <Select id="lead-status" value={form.status} onChange={(e) => set('status', e.target.value)}>
               {LEAD_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {statusLabel(s, t)}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
         <div className="field">

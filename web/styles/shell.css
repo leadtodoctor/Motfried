@@ -69,7 +69,7 @@
   width: 100%; height: 32px; padding: 0 34px 0 12px; border-radius: var(--radius); border: none;
   background: var(--surface-2); color: var(--text-primary); font: inherit; font-size: 13px;
 }
-.topbar .search input:focus { outline: none; box-shadow: 0 0 0 2px var(--accent); }
+.topbar .search input:focus { outline: none; background: #fff; box-shadow: var(--field-focus); }
 .topbar .search svg { position: absolute; inset-inline-start: auto; inset-inline-end: 10px; top: 8px; color: var(--text-muted); pointer-events: none; }
 [dir="rtl"] .topbar .search svg { inset-inline-start: 10px; inset-inline-end: auto; }
 .topbar .avatar {

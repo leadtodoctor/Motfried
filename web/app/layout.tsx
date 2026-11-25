@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import '../styles/tokens.css';
 import '../styles/base.css';
 import '../styles/components.css';
+import '../styles/fields.css';
 import '../styles/shell.css';
 import '../styles/upload.css';
 import '../styles/ops.css';

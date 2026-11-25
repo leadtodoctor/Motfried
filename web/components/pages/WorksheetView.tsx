@@ -20,6 +20,7 @@ import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 import { runLeadBulk, type LeadBulkKind } from './lead-bulk';
 import type { Rep } from './LeadForm';
+import { Select } from '../ui/Select';
 
 const PAGE_SIZE = 50;
 
@@ -180,27 +181,27 @@ export function WorksheetView({
         <label className="sr-only" htmlFor="ws-doctor">
           {t.unit}
         </label>
-        <select id="ws-doctor" value={filters.doctor_id} onChange={(e) => setFilter('doctor_id', e.target.value)}>
+        <Select id="ws-doctor" value={filters.doctor_id} onChange={(e) => setFilter('doctor_id', e.target.value)}>
           <option value="">كل {t.units}</option>
           {doctors.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}
             </option>
           ))}
-        </select>
+        </Select>
         {filters.doctor_id && (
           <>
             <label className="sr-only" htmlFor="ws-campaign">
               {t.campaign}
             </label>
-            <select id="ws-campaign" value={filters.campaign_id} onChange={(e) => setFilter('campaign_id', e.target.value)}>
+            <Select id="ws-campaign" value={filters.campaign_id} onChange={(e) => setFilter('campaign_id', e.target.value)}>
               <option value="">كل {t.campaigns}</option>
               {campaigns.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </>
         )}
         {reps.length > 0 && (
@@ -208,7 +209,7 @@ export function WorksheetView({
             <label className="sr-only" htmlFor="ws-owner">
               {t.rep}
             </label>
-            <select id="ws-owner" value={filters.owner} onChange={(e) => setFilter('owner', e.target.value)}>
+            <Select id="ws-owner" value={filters.owner} onChange={(e) => setFilter('owner', e.target.value)}>
               <option value="">كل {t.reps}</option>
               <option value="none">في {t.pool} (مع أحد الموظفين)</option>
               {reps.map((r) => (
@@ -216,7 +217,7 @@ export function WorksheetView({
                   {r.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </>
         )}
         {filtered && (

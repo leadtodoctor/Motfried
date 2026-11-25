@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { cairoToday } from '../../lib/bookings';
 import { apiRequest } from '../../lib/http';
+import { Select } from '../ui/Select';
 
 interface Rec { kind: string; fromTime: string | null; toTime: string | null; approved: boolean; note: string | null }
 interface Rep {
@@ -58,9 +59,9 @@ function RecordDialog({ rep, date, onClose, onSaved }: { rep: Rep; date: string;
         <h3>تسجيل لـ {rep.name}</h3>
         <p className="hint" style={{ marginTop: 0 }}>{date}</p>
         <label className="ops-field"><span>النوع</span>
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+          <Select value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="absent">غايب</option><option value="leave">إجازة</option><option value="permission">إذن (جزء من اليوم)</option>
-          </select>
+          </Select>
         </label>
         {kind === 'permission' && (
           <div style={{ display: 'flex', gap: 10 }}>
@@ -110,10 +111,10 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="اليوم" />
             {canEdit && data && data.reps.length > 0 && (
               picking ? (
-                <select autoFocus aria-label="اختار الموظف" defaultValue="" onChange={(e) => { const r = data.reps.find((x) => x.id === e.target.value); setPicking(false); if (r) setEditing(r); }} onBlur={() => setPicking(false)}>
+                <Select autoFocus aria-label="اختار الموظف" defaultValue="" onChange={(e) => { const r = data.reps.find((x) => x.id === e.target.value); setPicking(false); if (r) setEditing(r); }} onBlur={() => setPicking(false)}>
                   <option value="" disabled>اختار الموظف…</option>
                   {data.reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                </select>
+                </Select>
               ) : <button type="button" onClick={() => setPicking(true)}>+ سجّل غياب أو إذن</button>
             )}
             {data?.weeklyOff && <span className="pill muted">إجازة أسبوعية</span>}

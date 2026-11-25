@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { cairoToday } from '../../lib/bookings';
 import { apiRequest } from '../../lib/http';
+import { Select } from '../ui/Select';
 
 interface CallRow {
   id: number;
@@ -57,9 +58,9 @@ export function CallsView() {
       <div className="card" style={{ padding: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <label className="hint">من <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="hint">إلى <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-        <select value={type} onChange={(e) => setType(e.target.value)} aria-label="نوع المكالمة">
+        <Select value={type} onChange={(e) => setType(e.target.value)} aria-label="نوع المكالمة">
           {KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
+        </Select>
       </div>
       {error && <p className="hint" role="alert">{error}</p>}
       {t && (

@@ -10,6 +10,7 @@ import { DEFAULT_SYNC, syncLabel, validSync } from '../../lib/sheet-sync';
 import type { Campaign, Doctor, Service } from '../../lib/types';
 import { FileDrop } from '../ui/FileDrop';
 import { SyncInterval } from '../ui/SyncInterval';
+import { Select } from '../ui/Select';
 
 interface Raw { rawToken: string; headers: string[]; totalRows: number; sampleRows: Record<string, unknown>[] | unknown[][]; sheetWarning: string | null }
 interface Preview { batchToken: string; columnsUsed: Record<string, string>; totalRows: number; validCount: number; duplicateCount: number; invalidCount: number; linkedRepCount: number; noLinkedReps: boolean; warning: string | null }
@@ -177,24 +178,24 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
         <div className="up-pick">
           <label className="up-field">
             <span>{withAl(t.unit)}</span>
-            <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
+            <Select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
               <option value="">اختر {withAl(t.unit)}…</option>
               {doctors.filter((d) => d.active).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
+            </Select>
           </label>
           <label className="up-field">
             <span>الحملة</span>
-            <select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} disabled={!campaigns.length}>
+            <Select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} disabled={!campaigns.length}>
               <option value="">{doctorId && !campaigns.length ? 'لا يوجد حملات' : 'اختر الحملة…'}</option>
               {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            </Select>
           </label>
           <label className="up-field">
             <span>الخدمة</span>
-            <select value={serviceId} onChange={(e) => setServiceId(e.target.value)} disabled={!!raw}>
+            <Select value={serviceId} onChange={(e) => setServiceId(e.target.value)} disabled={!!raw}>
               <option value="">بدون خدمة</option>
               {services.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </select>
+            </Select>
           </label>
         </div>
       </section>
@@ -237,10 +238,10 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
                     {f.label}{f.required && <b className="up-req" aria-label="مطلوب">*</b>}
                   </span>
                   <span role="cell">
-                    <select aria-label={`عمود ${f.label}`} value={v} onChange={(e) => setMap({ ...map, [f.key]: e.target.value })} className={f.required && !v ? 'missing' : undefined}>
+                    <Select aria-label={`عمود ${f.label}`} value={v} onChange={(e) => setMap({ ...map, [f.key]: e.target.value })} className={f.required && !v ? 'missing' : undefined}>
                       <option value="">{f.required ? 'اختر العمود…' : 'مش موجود'}</option>
                       {raw.headers.map((h) => <option key={h} value={h} disabled={used.has(h) && h !== v}>{h}</option>)}
-                    </select>
+                    </Select>
                   </span>
                   <span className="up-ex" role="cell">
                     {ex.length ? ex.map((x, i) => <bdi key={i} className="up-ex-val" title={x}>{x}</bdi>) : <span className="hint">—</span>}

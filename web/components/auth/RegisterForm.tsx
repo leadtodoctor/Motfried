@@ -6,6 +6,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
 import { CLINIC_SPECIALTIES, INDUSTRY_LABEL_MAX_LENGTH } from '../../lib/specialties';
 import type { IndustryTemplate } from '../../lib/types';
+import { Select } from '../ui/Select';
 
 const MIN_PASSWORD = 8;
 const digitsOf = (s: string) => s.replace(/\D/g, '');
@@ -128,14 +129,14 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
           {values.industry === 'clinic' && (
             <div className="field">
               <label htmlFor="reg-specialty">نوع العيادة</label>
-              <select id="reg-specialty" value={values.specialty} onChange={(e) => set('specialty', e.target.value)} aria-invalid={!!errors.specialty} aria-describedby={describedBy('specialty')}>
+              <Select id="reg-specialty" value={values.specialty} onChange={(e) => set('specialty', e.target.value)} aria-invalid={!!errors.specialty} aria-describedby={describedBy('specialty')}>
                 <option value="">اختر نوع العيادة</option>
                 {CLINIC_SPECIALTIES.map((s) => (
                   <option key={s.key} value={s.key}>
                     {s.label}
                   </option>
                 ))}
-              </select>
+              </Select>
               {fieldError('specialty')}
               <p className="register-note">ستُضاف إلى حساب شركتك خدمات جاهزة لهذا النوع من العيادات، ويمكن تعديلها من صفحة الخدمات.</p>
             </div>

@@ -27,6 +27,7 @@ import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 import { runLeadBulk, type LeadBulkKind } from './lead-bulk';
 import { LeadForm, type Rep } from './LeadForm';
+import { Select } from '../ui/Select';
 
 /**
  * قائمة العملاء (the original's #/leads) on /api/leads: search by name or number, filters, status counts, a page of
@@ -190,33 +191,33 @@ export function LeadsView({
         <label className="sr-only" htmlFor="leads-doctor">
           {t.unit}
         </label>
-        <select id="leads-doctor" value={filters.doctor_id} onChange={(e) => setFilter('doctor_id', e.target.value)}>
+        <Select id="leads-doctor" value={filters.doctor_id} onChange={(e) => setFilter('doctor_id', e.target.value)}>
           <option value="">كل {t.units}</option>
           {doctors.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}
             </option>
           ))}
-        </select>
+        </Select>
         {filters.doctor_id && (
           <>
             <label className="sr-only" htmlFor="leads-campaign">
               {t.campaign}
             </label>
-            <select id="leads-campaign" value={filters.campaign_id} onChange={(e) => setFilter('campaign_id', e.target.value)}>
+            <Select id="leads-campaign" value={filters.campaign_id} onChange={(e) => setFilter('campaign_id', e.target.value)}>
               <option value="">كل {t.campaigns}</option>
               {campaigns.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </>
         )}
         <label className="sr-only" htmlFor="leads-owner">
           {t.rep}
         </label>
-        <select id="leads-owner" value={filters.owner} onChange={(e) => setFilter('owner', e.target.value)}>
+        <Select id="leads-owner" value={filters.owner} onChange={(e) => setFilter('owner', e.target.value)}>
           <option value="">كل {t.reps}</option>
           <option value="none">في {t.pool} (مع أحد الموظفين)</option>
           {reps.map((r) => (
@@ -224,18 +225,18 @@ export function LeadsView({
               {r.name}
             </option>
           ))}
-        </select>
+        </Select>
         <label className="sr-only" htmlFor="leads-source">
           المصدر
         </label>
-        <select id="leads-source" value={filters.source} onChange={(e) => setFilter('source', e.target.value)} title={`من أين جه ${withAl(t.client)}`}>
+        <Select id="leads-source" value={filters.source} onChange={(e) => setFilter('source', e.target.value)} title={`من أين جه ${withAl(t.client)}`}>
           <option value="">كل المصادر</option>
           {Object.entries(SOURCE_LABEL).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
             </option>
           ))}
-        </select>
+        </Select>
         {filtered && (
           <button
             type="button"

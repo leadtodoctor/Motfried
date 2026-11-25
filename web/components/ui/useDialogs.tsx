@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Select } from './Select';
 
 export interface DialogField {
   name: string;
@@ -160,13 +161,13 @@ function Dialog({ title, sub, fields = [], confirmLabel = 'تأكيد', cancelLa
             <div className="field" key={field.name}>
               <label htmlFor={id}>{field.label}</label>
               {field.type === 'select' ? (
-                <select id={id} name={field.name} defaultValue={field.value}>
+                <Select id={id} name={field.name} defaultValue={field.value}>
                   {(field.options ?? []).map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
                     </option>
                   ))}
-                </select>
+                </Select>
               ) : field.type === 'textarea' ? (
                 <textarea id={id} name={field.name} rows={3} defaultValue={field.value} placeholder={field.placeholder} />
               ) : (

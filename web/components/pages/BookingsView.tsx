@@ -28,6 +28,7 @@ import { ModalShell } from '../ui/ModalShell';
 import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 import type { Rep } from './LeadForm';
+import { Select } from '../ui/Select';
 
 const failed = (e: unknown) => (e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى');
 
@@ -271,14 +272,14 @@ export function BookingsView({
             <label className="sr-only" htmlFor="bookings-doctor">
               {t.unit}
             </label>
-            <select id="bookings-doctor" value={filters.doctor_id} onChange={(e) => set('doctor_id', e.target.value)}>
+            <Select id="bookings-doctor" value={filters.doctor_id} onChange={(e) => set('doctor_id', e.target.value)}>
               <option value="">كل {t.units}</option>
               {doctors.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </>
         )}
         <span className="spacer" />
@@ -421,7 +422,7 @@ export function BookingsView({
                     <td className="nowrap">{splitWall(b.booked_at).date}</td>
                     <td>{b.booked_by_name || '—'}</td>
                     <td>
-                      <select
+                      <Select
                         aria-label={`مسؤول تذكير ${b.lead_name}`}
                         value={b.reminder_owner_id ?? ''}
                         disabled={ownerLocked || busy === b.id}
@@ -438,7 +439,7 @@ export function BookingsView({
                             {r.name}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </td>
                     <td>
                       <span className={`bk-reminder ${reminder.tone}`}>{reminder.head}</span>
@@ -456,7 +457,7 @@ export function BookingsView({
                       )}
                     </td>
                     <td>
-                      <select
+                      <Select
                         aria-label={`حضور ${b.lead_name}`}
                         value={current}
                         disabled={!canManage || b.status === 'cancelled' || busy === b.id}
@@ -471,7 +472,7 @@ export function BookingsView({
                             {attendanceLabel(c, t.attended, recorded, t)}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </td>
                     <td className="bk-actions">
                       <button type="button" onClick={() => copySummary(b)} title={`نسخ بيانات ${withAl(t.booking)}`}>
