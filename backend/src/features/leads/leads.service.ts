@@ -62,7 +62,7 @@ export class LeadsService {
     const qb = this.leads
       .createQueryBuilder('l')
       .innerJoin(Campaign, 'c', 'c.id = l.campaign_id AND c.company_id = l.company_id')
-      .innerJoin(Doctor, 'd', 'd.id = c.doctor_id AND d.company_id = l.company_id')
+      .leftJoin(Doctor, 'd', 'd.id = COALESCE(l.doctor_id, c.doctor_id) AND d.company_id = l.company_id')
       .where('l.company_id = :company', { company: s.companyId });
     if (!s.all) qb.andWhere(s.teamId === null ? '1 = 0' : 'd.team_id = :team', { team: s.teamId });
     return qb;
@@ -181,7 +181,7 @@ export class LeadsService {
   private async campaignInScope(s: Scope, campaignId: number): Promise<{ campaign: Campaign; teamId: number | null }> {
     const row = await this.campaigns
       .createQueryBuilder('c')
-      .innerJoin(Doctor, 'd', 'd.id = c.doctor_id AND d.company_id = c.company_id')
+      .leftJoin(Doctor, 'd', 'd.id = c.doctor_id AND d.company_id = c.company_id')
       .where('c.company_id = :company AND c.id = :id', { company: s.companyId, id: campaignId })
       .addSelect('d.team_id', 'team_id')
       .addSelect('d.active', 'doctor_active')
@@ -189,8 +189,8 @@ export class LeadsService {
     const campaign = row.entities[0];
     const teamId = row.raw[0]?.team_id == null ? null : Number(row.raw[0].team_id);
     if (!campaign) throw new BadRequestException({ message: 'الكامبين ده مش موجود', code: 'CAMPAIGN_NOT_FOUND' });
-    if (!s.all && teamId !== s.teamId) throw new ForbiddenException({ message: 'تقدر تضيف عملاء لكامبينات فريقك بس', code: 'OTHER_TEAM' });
-    if (row.raw[0] && !Number(row.raw[0].doctor_active)) throw new BadRequestException({ message: 'الجهة دي متوقفة، فعّلها الأول', code: 'UNIT_STOPPED' });
+    if (!s.all && campaign.doctor_id != null && teamId !== s.teamId) throw new ForbiddenException({ message: 'تقدر تضيف عملاء لكامبينات فريقك بس', code: 'OTHER_TEAM' });
+    if (campaign.doctor_id != null && row.raw[0] && !Number(row.raw[0].doctor_active)) throw new BadRequestException({ message: 'الجهة دي متوقفة، فعّلها الأول', code: 'UNIT_STOPPED' });
     return { campaign, teamId };
   }
 

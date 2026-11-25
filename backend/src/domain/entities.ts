@@ -4,6 +4,7 @@ import { ClinicPortal } from './clinic-portal/clinic-portal.entity';
 import { Team } from './core/team.entity';
 import { Doctor } from './core/doctor.entity';
 import { Campaign } from './core/campaign.entity';
+import { CampaignDoctor, CampaignMessage, CampaignPortal } from './core/campaign-extras.entity';
 import { Service } from './core/service.entity';
 import { Upload } from './core/upload.entity';
 import { Lead } from './core/lead.entity';
@@ -27,7 +28,7 @@ import { CallRecording } from './history/call-recording.entity';
 export const DOMAIN_ENTITIES = [
   Team, Doctor, Campaign, Service, Upload, Lead, LeadPhone, UserDoctor, DoctorMessage, DoctorSheet,
   Booking, CallResult, CallLogEntry, Reminder, BookingEvent, LeadHandover, ClaimAttempt, CallRecording,
-  ClinicPortal,
+  ClinicPortal, CampaignDoctor, CampaignMessage, CampaignPortal,
   ...PERFORMANCE_ENTITIES,
   ...FINANCE_ENTITIES,
 ];

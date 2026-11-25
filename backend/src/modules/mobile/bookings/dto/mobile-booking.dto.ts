@@ -10,6 +10,8 @@ export class BookingDto {
   @IsOptional() caseName?: unknown;
   @IsOptional() contactedVia?: unknown;
   @IsOptional() contactNote?: unknown;
+  /** Required for a lead of a several-doctor campaign: the doctor (branch) the client chose. */
+  @IsOptional() doctorId?: unknown;
 }
 
 export class ReminderCallDto {

@@ -18,6 +18,8 @@ import { stamp, wallTime } from '../leads/mobile-lead.wire';
 import { str } from '../leads/mobile-lead-writes.service';
 import { DEFAULT_TEMPLATES, NO_BOOKING_BLANKS, buildContext, renderTemplate } from '../messages/templates';
 import { AttendanceDto, BookingDto, CaseNameDto, ReminderCallDto } from './dto/mobile-booking.dto';
+import { leadDoctor } from '../../../domain/core/lead-doctor';
+import { Campaign } from '../../../domain/core/campaign.entity';
 
 /** The reminder-call outcomes that only make sense if the client picked up. "No answer" is exactly what nobody answering reports. */
 const REMINDER_OUTCOMES_NEEDING_A_CALL = ['reminder_confirmed', 'reminder_cancelled', 'reminder_rescheduled'];
@@ -56,6 +58,7 @@ export class MobileBookingsService {
       .createQueryBuilder('l')
       .leftJoinAndSelect('l.campaign', 'c')
       .leftJoinAndSelect('c.doctor', 'd')
+      .leftJoinAndSelect('l.doctor', 'ld')
       .leftJoinAndSelect('l.owner', 'm')
       .leftJoinAndSelect('m.user', 'owner')
       .where('l.company_id = :companyId AND l.id = :leadId', { companyId, leadId })
@@ -87,7 +90,7 @@ export class MobileBookingsService {
     }
     const context = {
       ...buildContext({
-        lead: { name: lead.name, phone: lead.phone, whatsapp_phone: lead.whatsapp_phone, rep_name: lead.owner?.user?.name ?? null, doctor_name: lead.campaign?.doctor?.name ?? null },
+        lead: { name: lead.name, phone: lead.phone, whatsapp_phone: lead.whatsapp_phone, rep_name: lead.owner?.user?.name ?? null, doctor_name: leadDoctor(lead)?.name ?? null },
         booking,
       }),
       ...(booking ? {} : NO_BOOKING_BLANKS),
@@ -127,6 +130,9 @@ export class MobileBookingsService {
       throw new BadRequestException({ message: `الليد ده عنده حجز قايم بالفعل (${wallTime(live.scheduled_for)}) - الغيه الأول أو أجّله من مكالمة التذكير`, bookingId: Number(live.id) });
     }
 
+    // A several-doctor campaign leaves the doctor to this moment: the client picks the doctor (branch) and the lead keeps it.
+    const doctorId = await this.bookingDoctor(companyId, lead, dto.doctorId);
+
     let serviceId: number | null = null;
     if (dto.serviceId) {
       const service = await this.dataSource.getRepository(Service).findOne({ where: { company_id: companyId, id: Number(dto.serviceId), active: true } });
@@ -156,7 +162,7 @@ export class MobileBookingsService {
           company_id: companyId, lead_id: leadId, user_id: userId, outcome: 'booked', kind: bookedOnWrittenContact ? 'manual' : 'lead', booking_id: bookingId,
         });
         if (written.via) await this.evidence.recordWrittenContact(em, companyId, leadId, written);
-        await em.getRepository(Lead).update({ id: leadId, company_id: companyId }, { status: 'booked' });
+        await em.getRepository(Lead).update({ id: leadId, company_id: companyId }, doctorId === null ? { status: 'booked' } : { status: 'booked', doctor_id: doctorId });
         // A new appointment is what the no-show call was for.
         await dropAutoReminders(em, companyId, leadId);
       });
@@ -166,6 +172,38 @@ export class MobileBookingsService {
     }
     // Returned with the booking so the rep can copy it straight away.
     return { id: bookingId, leadId, scheduledFor: scheduled.wall, summary: await this.render(companyId, 'booking_summary', leadId, bookingId) };
+  }
+
+  /** The doctors a lead may be booked with: its campaign's doctor list (or every active doctor for an all-doctors campaign). */
+  async doctorsForLead(companyId: string, userId: string, leadId: number) {
+    const lead = await this.dataSource.getRepository(Lead).findOne({ where: { company_id: companyId, id: leadId, owner_user_id: userId } });
+    if (!lead) throw new NotFoundException('Lead not found for this user');
+    const campaign = await this.dataSource.getRepository(Campaign).findOne({ where: { company_id: companyId, id: lead.campaign_id } });
+    const rows: any[] = campaign?.doctor_id != null
+      ? await this.dataSource.query('SELECT id, name, city FROM doctors WHERE company_id = ? AND id = ?', [companyId, campaign.doctor_id])
+      : campaign?.all_doctors
+        ? await this.dataSource.query('SELECT id, name, city FROM doctors WHERE company_id = ? AND active = 1 ORDER BY name', [companyId])
+        : await this.dataSource.query(
+            'SELECT d.id, d.name, d.city FROM campaign_doctors cd JOIN doctors d ON d.company_id = cd.company_id AND d.id = cd.doctor_id WHERE cd.company_id = ? AND cd.campaign_id = ? AND d.active = 1 ORDER BY d.name',
+            [companyId, lead.campaign_id],
+          );
+    return { needsDoctor: campaign?.doctor_id == null && lead.doctor_id == null, currentDoctorId: lead.doctor_id ?? campaign?.doctor_id ?? null, doctors: rows.map((d) => ({ id: Number(d.id), name: d.name, city: d.city ?? null })) };
+  }
+
+  /** null when the campaign has its own doctor; otherwise the chosen doctor, checked against the campaign's list. */
+  private async bookingDoctor(companyId: string, lead: Lead, raw: unknown): Promise<number | null> {
+    const campaign = await this.dataSource.getRepository(Campaign).findOne({ where: { company_id: companyId, id: lead.campaign_id } });
+    if (!campaign || campaign.doctor_id != null) return null;
+    const id = raw === undefined || raw === null || raw === '' ? Number(lead.doctor_id ?? NaN) : Number(raw);
+    if (!Number.isInteger(id) || id <= 0) throw new BadRequestException({ message: 'اختر الطبيب الذي سيتم الحجز عنده', code: 'DOCTOR_REQUIRED' });
+    const [ok] = campaign.all_doctors
+      ? await this.dataSource.query('SELECT id FROM doctors WHERE company_id = ? AND id = ? AND active = 1', [companyId, id])
+      : await this.dataSource.query(
+          'SELECT d.id FROM campaign_doctors cd JOIN doctors d ON d.company_id = cd.company_id AND d.id = cd.doctor_id WHERE cd.company_id = ? AND cd.campaign_id = ? AND d.id = ? AND d.active = 1',
+          [companyId, campaign.id, id],
+        );
+    if (!ok) throw new BadRequestException({ message: 'هذا الطبيب ليس ضمن أطباء الحملة', code: 'DOCTOR_NOT_IN_CAMPAIGN' });
+    return id;
   }
 
   // ───────────────────────────── GET /mobile/bookings/today ─────────────────────────────
@@ -178,6 +216,7 @@ export class MobileBookingsService {
       .innerJoinAndSelect('b.lead', 'l')
       .leftJoinAndSelect('l.campaign', 'c')
       .leftJoinAndSelect('c.doctor', 'd')
+      .leftJoinAndSelect('l.doctor', 'ld')
       .leftJoinAndSelect('b.service', 's')
       .leftJoinAndSelect('b.booked_by', 'bm')
       .leftJoinAndSelect('bm.user', 'booker')
@@ -198,7 +237,7 @@ export class MobileBookingsService {
         leadName: b.lead.name,
         leadPhone: b.lead.phone,
         serviceName: b.service?.name ?? null,
-        doctorName: b.lead.campaign?.doctor?.name ?? null,
+        doctorName: leadDoctor(b.lead)?.name ?? null,
         bookedById: b.booked_by_user_id,
         bookedByName: b.booked_by?.user?.name ?? null,
         // Flagged so a rep handed someone else's reminders can tell which calls are not from their own book.

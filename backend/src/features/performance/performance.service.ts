@@ -245,7 +245,7 @@ export class PerformanceService {
     let arrived = 0;
     if (doctorIds.length) {
       const [row] = await this.ds.query(
-        `SELECT COUNT(*) AS c FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id WHERE l.company_id = ? AND c.doctor_id IN (${doctorIds.map(() => '?').join(',')}) AND l.created_at >= ? AND l.created_at < ?`,
+        `SELECT COUNT(*) AS c FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id WHERE l.company_id = ? AND COALESCE(l.doctor_id, c.doctor_id) IN (${doctorIds.map(() => '?').join(',')}) AND l.created_at >= ? AND l.created_at < ?`,
         [companyId, ...doctorIds, new Date(presses[0].created_at), end],
       );
       arrived = Number(row.c);

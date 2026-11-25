@@ -19,6 +19,8 @@ import { ContextBooking, DEFAULT_TEMPLATES, NO_BOOKING_BLANKS, buildContext, fil
 import { CreateMobileLeadDto, UpdateMobileLeadDto, WrittenContactDto } from './dto/mobile-lead-write.dto';
 import { MobileLeadsService } from './mobile-leads.service';
 import { LEAD_GONE_MESSAGE, TERMINAL_LEAD_STATUSES, stamp, wallTime } from './mobile-lead.wire';
+import { leadDoctor } from '../../../domain/core/lead-doctor';
+import { CampaignMessage } from '../../../domain/core/campaign-extras.entity';
 
 const MAX_LEAD_NOTES = 2000;
 export const MAX_CONTACT_NOTE = 300;
@@ -331,26 +333,30 @@ export class MobileLeadWritesService {
 
   private contextFor(lead: Lead, booking: ContextBooking | null) {
     return buildContext({
-      lead: { name: lead.name, phone: lead.phone, whatsapp_phone: lead.whatsapp_phone, rep_name: lead.owner?.user?.name ?? null, doctor_name: lead.campaign?.doctor?.name ?? null },
+      lead: { name: lead.name, phone: lead.phone, whatsapp_phone: lead.whatsapp_phone, rep_name: lead.owner?.user?.name ?? null, doctor_name: leadDoctor(lead)?.name ?? null },
       booking,
     });
   }
 
   async doctorMessagesFor(companyId: string, userId: string, leadId: number) {
     const lead = await this.reads.ownLead(companyId, userId, leadId, true);
-    const doctor = lead.campaign?.doctor;
-    if (!doctor) return { doctorId: null, doctorName: null, messages: [] as unknown[] };
+    const doctor = leadDoctor(lead);
+    // a campaign's own messages (written in the campaign wizard) come before its doctor's
+    const own = lead.campaign_id == null ? [] : await this.dataSource.getRepository(CampaignMessage).find({ where: { company_id: companyId, campaign_id: Number(lead.campaign_id) }, order: { sort_order: 'ASC', id: 'ASC' } });
+    if (!doctor && !own.length) return { doctorId: null, doctorName: null, messages: [] as unknown[] };
 
     // The live booking is the one meant; a lead whose booking is over falls back to its most recent. With no booking at all,
     // a message that quotes the appointment keeps each blank as a visible bracketed word the rep overwrites before sending.
     const booking = await this.bookingFor(this.dataSource.manager, companyId, Number(lead.id), true);
     const context = { ...this.contextFor(lead, booking), ...(booking ? {} : NO_BOOKING_BLANKS) };
-    const rows = await this.dataSource.getRepository(DoctorMessage).find({ where: { company_id: companyId, doctor_id: doctor.id }, order: { sort_order: 'ASC', id: 'ASC' } });
+    const rows: { id: number; title: string; body: string }[] = own.length
+      ? own
+      : await this.dataSource.getRepository(DoctorMessage).find({ where: { company_id: companyId, doctor_id: doctor!.id }, order: { sort_order: 'ASC', id: 'ASC' } });
     const messages = rows.map((m) => {
       const text = fill(m.body, context);
       return { id: Number(m.id), title: m.title, text, whatsappUrl: `https://wa.me/${toInternational(lead.whatsapp_phone || lead.phone)}?text=${encodeURIComponent(text)}` };
     });
-    return { doctorId: Number(doctor.id), doctorName: doctor.name, messages };
+    return { doctorId: doctor ? Number(doctor.id) : null, doctorName: doctor?.name ?? null, messages };
   }
 
   async messageFor(companyId: string, userId: string, leadId: number, key: string) {

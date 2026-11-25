@@ -1,0 +1,77 @@
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+
+export class CreateCampaignDto {
+  @IsString() @IsNotEmpty() @MaxLength(255)
+  name: string;
+
+  /** An existing service of the company… */
+  @IsOptional() @IsInt() @Min(1)
+  serviceId?: number | null;
+
+  /** …or a new one typed by hand ("another service"): created with the company's services when it does not exist yet. */
+  @IsOptional() @IsString() @MaxLength(255)
+  newServiceName?: string;
+}
+
+export class UpdateCampaignDto {
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(255)
+  name?: string;
+
+  @IsOptional() @IsInt() @Min(1)
+  serviceId?: number | null;
+
+  @IsOptional() @IsString() @MaxLength(255)
+  newServiceName?: string;
+}
+
+export class CampaignDoctorsDto {
+  @IsOptional() @IsBoolean()
+  allDoctors?: boolean;
+
+  @IsArray() @ArrayMaxSize(500) @IsInt({ each: true })
+  doctorIds: number[];
+}
+
+export class CampaignMessageDto {
+  @IsString() @IsNotEmpty() @MaxLength(60)
+  title: string;
+
+  @IsString() @IsNotEmpty() @MaxLength(4000)
+  body: string;
+}
+
+export class CampaignMessagesDto {
+  @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => CampaignMessageDto)
+  messages: CampaignMessageDto[];
+}
+
+export class CopyMessagesDto {
+  @IsOptional() @IsInt() @Min(1)
+  fromDoctorId?: number;
+
+  @IsOptional() @IsInt() @Min(1)
+  fromCampaignId?: number;
+}
+
+export class CampaignSettersDto {
+  @IsArray() @ArrayMaxSize(500) @IsString({ each: true })
+  userIds: string[];
+}
+
+export class CampaignPortalDto {
+  @IsOptional() @IsString() @MinLength(4) @MaxLength(128)
+  password?: string;
+
+  @IsOptional() @IsBoolean()
+  enabled?: boolean;
+}
+
+export class PortalStatsQuery {
+  @IsOptional() @IsString() @MaxLength(10)
+  from?: string;
+
+  @IsOptional() @IsString() @MaxLength(10)
+  to?: string;
+}
+

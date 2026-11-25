@@ -62,7 +62,7 @@ export class BookingsService {
       .createQueryBuilder('b')
       .innerJoin(Lead, 'l', 'l.id = b.lead_id AND l.company_id = b.company_id')
       .innerJoin(Campaign, 'c', 'c.id = l.campaign_id AND c.company_id = b.company_id')
-      .innerJoin(Doctor, 'd', 'd.id = c.doctor_id AND d.company_id = b.company_id')
+      .leftJoin(Doctor, 'd', 'd.id = COALESCE(l.doctor_id, c.doctor_id) AND d.company_id = b.company_id')
       .where('b.company_id = :company', { company: s.companyId });
     if (!s.all) qb.andWhere(s.teamId === null ? '1 = 0' : 'd.team_id = :team', { team: s.teamId });
     return qb;

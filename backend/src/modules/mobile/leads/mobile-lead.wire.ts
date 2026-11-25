@@ -1,5 +1,6 @@
 import { cairoWallStamp, sqlStamp, toInstant } from '../../../common/clock/cairo-clock';
 import { Lead } from '../../../domain/core/lead.entity';
+import { leadDoctor } from '../../../domain/core/lead-doctor';
 
 /** Statuses with nothing left for the rep to do: a lead in one of these leaves the working list after a week. */
 export const TERMINAL_LEAD_STATUSES = ['not_interested', 'unreachable', 'examined', 'no_show'];
@@ -50,8 +51,11 @@ export function toWireLead(l: Lead, outcomeCount: number, booking: LiveBooking |
     clientContactAt: stamp(l.client_contact_at),
     clientContactVia: l.client_contact_via ?? null,
     source: wireSource(l.source),
-    doctorId: l.campaign?.doctor?.id == null ? null : Number(l.campaign.doctor.id),
-    doctorName: l.campaign?.doctor?.name ?? null,
+    doctorId: leadDoctor(l)?.id == null ? null : Number(leadDoctor(l)!.id),
+    doctorName: leadDoctor(l)?.name ?? null,
+    campaignId: l.campaign_id == null ? null : Number(l.campaign_id),
+    // a lead of a several-doctor campaign gets its doctor at booking: the booking form must then ask for one
+    needsDoctor: l.campaign != null && l.campaign.doctor_id == null && l.doctor_id == null,
     serviceName: l.service?.name ?? null,
     caseName: booking?.case_name ?? null,
     callCount: outcomeCount,

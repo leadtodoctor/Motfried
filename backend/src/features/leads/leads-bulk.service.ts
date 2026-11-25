@@ -55,7 +55,7 @@ export class LeadsBulkService {
     const qb = this.leadRepo
       .createQueryBuilder('l')
       .innerJoin(Campaign, 'c', 'c.id = l.campaign_id AND c.company_id = l.company_id')
-      .innerJoin(Doctor, 'd', 'd.id = c.doctor_id AND d.company_id = l.company_id')
+      .leftJoin(Doctor, 'd', 'd.id = COALESCE(l.doctor_id, c.doctor_id) AND d.company_id = l.company_id')
       .where('l.company_id = :company AND l.id IN (:...ids)', { company: companyId, ids: [...new Set(ids)] });
     if (!hasPermission(user, 'scope.all_teams')) qb.andWhere(user.team_id == null ? '1 = 0' : 'd.team_id = :team', { team: user.team_id });
     const rows = await qb.select(['l.id AS id', 'l.status AS status', 'l.owner_user_id AS owner_user_id', 'd.team_id AS team_id']).getRawMany();

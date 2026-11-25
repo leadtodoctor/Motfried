@@ -1,0 +1,67 @@
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseIntPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { AllowFields } from '../../common/decorators/allow-fields.decorator';
+import { Tenant } from '../../common/decorators/current-user.decorator';
+import { RequirePermission } from '../../common/decorators/require-permission.decorator';
+import { TenantApi } from '../../common/decorators/tenant-api.decorator';
+import { TenantPrincipal } from '../../common/tenant/tenant-scope';
+import { CampaignDoctorsDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto } from './campaigns.dto';
+import { CampaignsService } from './campaigns.service';
+
+/** The campaign wizard's steps. Reading needs the dashboard; every change needs `doctors.manage`. */
+@Controller('campaigns')
+@TenantApi()
+export class CampaignsController {
+  constructor(private readonly service: CampaignsService) {}
+
+  @Get() @RequirePermission('dashboard.view')
+  list(@Tenant() u: TenantPrincipal) { return this.service.list(u); }
+
+  @Get('message-sources') @RequirePermission('dashboard.view')
+  messageSources(@Tenant() u: TenantPrincipal) { return this.service.messageSources(u); }
+
+  @Post('messages/copy') @HttpCode(200) @RequirePermission('doctors.manage')
+  copy(@Body() dto: CopyMessagesDto, @Tenant() u: TenantPrincipal) { return this.service.copySource(u, dto); }
+
+  @Post() @RequirePermission('doctors.manage')
+  create(@Body() dto: CreateCampaignDto, @Tenant() u: TenantPrincipal) { return this.service.create(u, dto); }
+
+  @Get(':id') @RequirePermission('dashboard.view')
+  detail(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.detail(u, id); }
+
+  @Patch(':id/info') @RequirePermission('doctors.manage')
+  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateCampaignDto, @Tenant() u: TenantPrincipal) { return this.service.update(u, id, dto); }
+
+  @Put(':id/doctors') @RequirePermission('doctors.manage')
+  doctors(@Param('id', ParseIntPipe) id: number, @Body() dto: CampaignDoctorsDto, @Tenant() u: TenantPrincipal) { return this.service.setDoctors(u, id, dto); }
+
+  @Put(':id/messages') @RequirePermission('doctors.manage')
+  messages(@Param('id', ParseIntPipe) id: number, @Body() dto: CampaignMessagesDto, @Tenant() u: TenantPrincipal) { return this.service.setMessages(u, id, dto); }
+
+  @Get(':id/setters') @RequirePermission('dashboard.view')
+  setters(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.setters(u, id); }
+
+  @Put(':id/setters') @RequirePermission('doctors.manage')
+  setSetters(@Param('id', ParseIntPipe) id: number, @Body() dto: CampaignSettersDto, @Tenant() u: TenantPrincipal) { return this.service.setSetters(u, id, dto); }
+
+  @Put(':id/portal') @RequirePermission('doctors.manage')
+  portal(@Param('id', ParseIntPipe) id: number, @Body() dto: CampaignPortalDto, @Tenant() u: TenantPrincipal) { return this.service.setPortal(u, id, dto); }
+
+  @Post(':id/portal/rotate') @HttpCode(200) @RequirePermission('doctors.manage')
+  rotate(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.rotatePortal(u, id); }
+}
+
+/** The campaign's results page (/campaign/:slug): a password, then counts only. */
+@Controller('campaign-results/:slug')
+export class CampaignResultsController {
+  constructor(private readonly service: CampaignsService) {}
+
+  @Post('login') @HttpCode(200) @AllowFields('token')
+  @Throttle({ default: { limit: 10, ttl: 15 * 60 * 1000 } })
+  login(@Param('slug') slug: string, @Body() body: Record<string, any>) { return this.service.login(slug, body?.password); }
+
+  @Get('stats')
+  stats(@Param('slug') slug: string, @Query() q: Record<string, string>, @Headers('authorization') authorization?: string) {
+    return this.service.stats(slug, authorization, { from: q?.from, to: q?.to });
+  }
+}

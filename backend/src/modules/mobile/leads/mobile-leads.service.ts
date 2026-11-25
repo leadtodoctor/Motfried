@@ -45,6 +45,7 @@ export class MobileLeadsService {
       .createQueryBuilder('l')
       .leftJoinAndSelect('l.campaign', 'c')
       .leftJoinAndSelect('c.doctor', 'd')
+      .leftJoinAndSelect('l.doctor', 'ld')
       .leftJoinAndSelect('l.service', 's');
   }
 

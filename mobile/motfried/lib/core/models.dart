@@ -46,6 +46,7 @@ class Lead {
         maxAttempts = _i(j['maxAttempts']),
         whatsappCount = _i(j['whatsappCount']),
         doctorName = _s(j['doctorName']),
+        needsDoctor = _b(j['needsDoctor']),
         serviceName = _s(j['serviceName']),
         notes = _s(j['notes']),
         altName = _s(j['altName']),
@@ -73,6 +74,8 @@ class Lead {
   final int maxAttempts;
   final int whatsappCount;
   final String? doctorName;
+  /** A lead of a several-doctor campaign: the booking form asks which doctor the client chose. */
+  final bool needsDoctor;
   final String? serviceName;
   final String? notes;
   final String? altName;

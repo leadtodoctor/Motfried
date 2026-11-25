@@ -31,7 +31,7 @@ const SELECT = `
   JOIN users u ON u.id = e.user_id
   LEFT JOIN leads l ON l.company_id = e.company_id AND l.id = e.lead_id
   LEFT JOIN campaigns camp ON camp.company_id = l.company_id AND camp.id = l.campaign_id
-  LEFT JOIN doctors doc ON doc.company_id = camp.company_id AND doc.id = camp.doctor_id`;
+  LEFT JOIN doctors doc ON doc.company_id = camp.company_id AND doc.id = COALESCE(l.doctor_id, camp.doctor_id)`;
 const FROM_ONLY = `FROM call_log_entries e
   JOIN company_memberships cm ON cm.company_id = e.company_id AND cm.user_id = e.user_id
   JOIN users u ON u.id = e.user_id

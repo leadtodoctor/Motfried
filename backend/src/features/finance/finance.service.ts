@@ -120,7 +120,7 @@ export class FinanceService {
   async syncCases(companyId: string) {
     return this.ds.transaction(async (em) => {
       const examined: any[] = await em.query(
-        `SELECT b.id, b.scheduled_for, b.case_name, b.booked_by_user_id, l.name AS lead_name, l.phone, c.doctor_id
+        `SELECT b.id, b.scheduled_for, b.case_name, b.booked_by_user_id, l.name AS lead_name, l.phone, COALESCE(l.doctor_id, c.doctor_id) AS doctor_id
          FROM bookings b
          JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id
          LEFT JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id

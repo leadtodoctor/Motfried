@@ -3,6 +3,7 @@ import { Company } from '../../modules/companies/entities/company.entity';
 import { CompanyMembership } from '../../modules/company-memberships/entities/company-membership.entity';
 import { CompanyRef, IdPk, IdRef, UserRef, Utc, UtcNow } from '../columns';
 import { Campaign } from './campaign.entity';
+import { Doctor } from './doctor.entity';
 import { Service } from './service.entity';
 import { Upload } from './upload.entity';
 
@@ -73,6 +74,17 @@ export class Lead {
 
   @IdRef('campaign_id')
   campaign_id: number;
+
+  /** The doctor chosen at booking, for a lead of a several-doctor campaign; NULL = the campaign's own doctor. */
+  @IdRef('doctor_id', true)
+  doctor_id: number | null;
+
+  @ManyToOne(() => Doctor, { onDelete: 'RESTRICT', nullable: true })
+  @JoinColumn([
+    { name: 'company_id', referencedColumnName: 'company_id', foreignKeyConstraintName: 'FK_leads_doctor' },
+    { name: 'doctor_id', referencedColumnName: 'id' },
+  ])
+  doctor: Doctor | null;
 
   @ManyToOne(() => Campaign, { onDelete: 'RESTRICT' })
   @JoinColumn([

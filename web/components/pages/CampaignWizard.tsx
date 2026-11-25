@@ -1,0 +1,1025 @@
+'use client';
+
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  guessColumns,
+  PLACEHOLDER_LABELS,
+  randomPassword,
+  type CampaignDetail,
+  type CampaignMessageDraft,
+  type CampaignSetter,
+  type CampaignSheet,
+} from '../../lib/campaigns';
+import { ApiError, apiRequest, errorMessage } from '../../lib/http';
+import { DEFAULT_SYNC, syncLabel } from '../../lib/sheet-sync';
+import { withAl, type Terms } from '../../lib/terms';
+import type { Doctor, Service } from '../../lib/types';
+import { FileDrop } from '../ui/FileDrop';
+import { Select } from '../ui/Select';
+import { SyncInterval } from '../ui/SyncInterval';
+import { useToasts } from '../ui/useToasts';
+
+const EASE = [0.23, 1, 0.32, 1] as const;
+const OTHER = '__other__';
+const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'حدث خطأ، يُرجى المحاولة مرة أخرى');
+
+interface Props {
+  terms: Terms;
+  doctors: Doctor[];
+  services: Service[];
+  initial: CampaignDetail | null;
+}
+
+/**
+ * The campaign wizard: six steps, each saved on "التالي", so a campaign left half-way keeps what was done and can be
+ * finished later from the campaigns page. Steps after the first need the campaign to exist, so the first creates it.
+ */
+export function CampaignWizard({ terms: t, doctors, services: initialServices, initial }: Props) {
+  const router = useRouter();
+  const reduce = useReducedMotion();
+  const { toast, toasts } = useToasts();
+  const [campaign, setCampaign] = useState<CampaignDetail | null>(initial);
+  const [step, setStep] = useState(0);
+  const [dir, setDir] = useState(1);
+  const [services, setServices] = useState(initialServices);
+
+  const STEPS = [
+    { key: 'basics', title: `بيانات ${withAl(t.campaign)}`, hint: 'الاسم والخدمة' },
+    { key: 'doctors', title: t.units, hint: 'من يستقبل الحجوزات' },
+    { key: 'messages', title: 'الرسائل', hint: 'نصوص واتساب الجاهزة' },
+    { key: 'setters', title: 'Setters', hint: 'اختياري' },
+    { key: 'leads', title: 'مصدر الليدز', hint: 'الشيت ومدة السحب' },
+    { key: 'link', title: 'رابط النتائج', hint: 'بكلمة مرور' },
+  ];
+
+  const go = (to: number) => {
+    setDir(to > step ? 1 : -1);
+    setStep(Math.max(0, Math.min(STEPS.length - 1, to)));
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+  };
+  const next = () => go(step + 1);
+  const back = () => go(step - 1);
+  const saved = (c: CampaignDetail) => setCampaign(c);
+
+  const variants = {
+    enter: (d: number) => (reduce ? { opacity: 0 } : { opacity: 0, x: d * -40 }),
+    center: { opacity: 1, x: 0 },
+    exit: (d: number) => (reduce ? { opacity: 0 } : { opacity: 0, x: d * 40 }),
+  };
+
+  return (
+    <div className="cw">
+      <div className="cw-head">
+        <div>
+          <Link href="/campaigns" className="cw-back-link">← {t.campaigns}</Link>
+          <h2>{initial ? `تعديل ${withAl(t.campaign)}: ${initial.name}` : `إنشاء ${t.campaign} جديدة`}</h2>
+        </div>
+      </div>
+
+      <Stepper steps={STEPS} current={step} reachable={(i) => i === 0 || !!campaign} onPick={go} />
+
+      <div className="cw-stage">
+        <AnimatePresence mode="wait" custom={dir} initial={false}>
+          <motion.div
+            key={STEPS[step].key}
+            custom={dir}
+            variants={variants}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: 0.32, ease: EASE }}
+            className="cw-panel card"
+          >
+            {step === 0 && <BasicsStep t={t} campaign={campaign} services={services} onServices={setServices} onSaved={(c) => { saved(c); next(); }} />}
+            {step === 1 && campaign && <DoctorsStep t={t} campaign={campaign} doctors={doctors} onSaved={(c) => { saved(c); next(); }} onBack={back} />}
+            {step === 2 && campaign && <MessagesStep t={t} campaign={campaign} onSaved={(c) => { saved(c); next(); }} onBack={back} />}
+            {step === 3 && campaign && <SettersStep t={t} campaign={campaign} onDone={next} onBack={back} />}
+            {step === 4 && campaign && <LeadsStep t={t} campaign={campaign} onDone={next} onBack={back} />}
+            {step === 5 && campaign && (
+              <LinkStep
+                t={t}
+                campaign={campaign}
+                onSaved={saved}
+                onBack={back}
+                onFinish={() => {
+                  toast(`تم حفظ ${withAl(t.campaign)} «${campaign.name}»`, 'good');
+                  router.push('/campaigns');
+                  router.refresh();
+                }}
+              />
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+      {toasts}
+    </div>
+  );
+}
+
+// ───────────────────────────── stepper ─────────────────────────────
+
+function Stepper({ steps, current, reachable, onPick }: { steps: { key: string; title: string; hint: string }[]; current: number; reachable: (i: number) => boolean; onPick: (i: number) => void }) {
+  const reduce = useReducedMotion();
+  return (
+    <LayoutGroup>
+      <ol className="cw-steps" aria-label="خطوات إنشاء الحملة">
+        <div className="cw-steps-track" aria-hidden="true">
+          <motion.div className="cw-steps-fill" initial={false} animate={{ scaleX: current / (steps.length - 1) }} transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 140, damping: 22 }} />
+        </div>
+        {steps.map((s, i) => {
+          const state = i < current ? 'done' : i === current ? 'current' : 'todo';
+          return (
+            <li key={s.key} className={`cw-step ${state}`} aria-current={i === current ? 'step' : undefined}>
+              <button type="button" onClick={() => onPick(i)} disabled={!reachable(i) || i === current}>
+                <span className="cw-step-dot">
+                  {i === current && <motion.span layoutId="cw-step-ring" className="cw-step-ring" transition={{ type: 'spring', stiffness: 380, damping: 30 }} />}
+                  <AnimatePresence mode="wait" initial={false}>
+                    {state === 'done' ? (
+                      <motion.svg key="ok" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.4, opacity: 0 }}>
+                        <path d="M3.5 8.5l3 3 6-7" />
+                      </motion.svg>
+                    ) : (
+                      <motion.span key="n" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }}>
+                        {i + 1}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </span>
+                <span className="cw-step-text">
+                  <b>{s.title}</b>
+                  <small>{s.hint}</small>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </LayoutGroup>
+  );
+}
+
+// ───────────────────────────── shared bits ─────────────────────────────
+
+function StepHead({ title, lead }: { title: string; lead: ReactNode }) {
+  return (
+    <div className="cw-step-head">
+      <h3>{title}</h3>
+      <p>{lead}</p>
+    </div>
+  );
+}
+
+function Footer({ onBack, primary, busy, disabled, extra }: { onBack?: () => void; primary: string; busy?: boolean; disabled?: boolean; extra?: ReactNode }) {
+  return (
+    <div className="cw-foot">
+      {onBack ? (
+        <button type="button" className="cw-btn-ghost" onClick={onBack} disabled={busy}>
+          السابق
+        </button>
+      ) : (
+        <span />
+      )}
+      <div className="cw-foot-end">
+        {extra}
+        <motion.button type="submit" className="primary cw-btn-main" disabled={busy || disabled} whileTap={{ scale: 0.97 }}>
+          {busy ? <span className="cw-spin" aria-hidden="true" /> : null}
+          {busy ? 'جارٍ الحفظ…' : primary}
+        </motion.button>
+      </div>
+    </div>
+  );
+}
+
+function ErrorLine({ text }: { text: string | null }) {
+  return (
+    <AnimatePresence>
+      {text && (
+        <motion.p className="cw-error" role="alert" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
+          {text}
+        </motion.p>
+      )}
+    </AnimatePresence>
+  );
+}
+
+const Reveal = ({ show, children }: { show: boolean; children: ReactNode }) => (
+  <AnimatePresence initial={false}>
+    {show && (
+      <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28, ease: EASE }} style={{ overflow: 'hidden' }}>
+        {children}
+      </motion.div>
+    )}
+  </AnimatePresence>
+);
+
+// ───────────────────────────── step 1 ─────────────────────────────
+
+function BasicsStep({ t, campaign, services, onServices, onSaved }: { t: Terms; campaign: CampaignDetail | null; services: Service[]; onServices: (s: Service[]) => void; onSaved: (c: CampaignDetail) => void }) {
+  const [name, setName] = useState(campaign?.name ?? '');
+  const [serviceId, setServiceId] = useState(campaign?.service ? String(campaign.service.id) : '');
+  const [newService, setNewService] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const active = services.filter((s) => s.active);
+  const other = serviceId === OTHER;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (name.trim().length < 2) return setError(`يُرجى إدخال اسم ${withAl(t.campaign)}`);
+    if (other && newService.trim().length < 2) return setError(`يُرجى كتابة اسم ${withAl(t.service)} الجديدة`);
+    setBusy(true);
+    setError(null);
+    try {
+      const body = { name: name.trim(), ...(other ? { newServiceName: newService.trim() } : { serviceId: serviceId ? Number(serviceId) : null }) };
+      const c = campaign
+        ? await apiRequest<CampaignDetail>(`/campaigns/${campaign.id}/info`, { method: 'PATCH', body })
+        : await apiRequest<CampaignDetail>('/campaigns', { method: 'POST', body });
+      if (other) onServices(await apiRequest<Service[]>('/services').catch(() => services));
+      onSaved(c);
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <StepHead title={`بيانات ${withAl(t.campaign)}`} lead={`اختر اسمًا واضحًا ل${withAl(t.campaign)} و${withAl(t.service)} التي تُعلن عنها.`} />
+      <div className="cw-grid-2">
+        <div className="field">
+          <label htmlFor="cw-name">اسم {withAl(t.campaign)}</label>
+          <input id="cw-name" type="text" maxLength={255} value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: حملة زراعة الأسنان - نوفمبر" autoFocus />
+        </div>
+        <div className="field">
+          <label htmlFor="cw-service">{t.service}</label>
+          <Select id="cw-service" value={serviceId} onChange={(e) => setServiceId(e.target.value)} placeholder={`اختر ${withAl(t.service)}`}>
+            <option value="">بدون {t.service} محددة</option>
+            {active.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+            <option value={OTHER}>{t.service} أخرى…</option>
+          </Select>
+        </div>
+      </div>
+      <Reveal show={other}>
+        <div className="field cw-new-service">
+          <label htmlFor="cw-new-service">اسم {withAl(t.service)} الجديدة</label>
+          <input id="cw-new-service" type="text" maxLength={255} value={newService} onChange={(e) => setNewService(e.target.value)} placeholder={`اكتب اسم ${withAl(t.service)}`} />
+          <p className="cw-note">ستُضاف إلى قائمة {t.services} في الشركة إن لم تكن موجودة من قبل.</p>
+        </div>
+      </Reveal>
+      <ErrorLine text={error} />
+      <Footer primary={campaign ? 'حفظ ومتابعة' : `إنشاء ${withAl(t.campaign)} ومتابعة`} busy={busy} />
+    </form>
+  );
+}
+
+// ───────────────────────────── step 2 ─────────────────────────────
+
+function DoctorsStep({ t, campaign, doctors, onSaved, onBack }: { t: Terms; campaign: CampaignDetail; doctors: Doctor[]; onSaved: (c: CampaignDetail) => void; onBack: () => void }) {
+  const active = doctors.filter((d) => d.active);
+  const [all, setAll] = useState(campaign.allDoctors);
+  const [picked, setPicked] = useState<Set<number>>(new Set(campaign.doctorIds));
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const shown = q ? active.filter((d) => `${d.name} ${d.city ?? ''}`.includes(q.trim())) : active;
+
+  const toggle = (id: number) =>
+    setPicked((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!all && !picked.size) return setError(`يُرجى اختيار ${t.unit} واحد على الأقل، أو تفعيل «جميع ${withAl(t.units)}»`);
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await apiRequest<CampaignDetail>(`/campaigns/${campaign.id}/doctors`, { method: 'PUT', body: { allDoctors: all, doctorIds: all ? [] : [...picked] } }));
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <StepHead title={`ربط ${withAl(t.units)}`} lead={`عند وجود أكثر من ${t.unit}، يختار الـ Setter ${withAl(t.unit)} وقت الحجز حسب رغبة العميل.`} />
+      <label className={`cw-all${all ? ' on' : ''}`}>
+        <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
+        <span>
+          <b>جميع {withAl(t.units)} (تلقائيًا)</b>
+          <small>يشمل كل {t.unit} نشط الآن، وأي {t.unit} يُضاف لاحقًا.</small>
+        </span>
+      </label>
+      <Reveal show={!all}>
+        <div className="cw-doc-tools">
+          {active.length > 8 && <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`ابحث عن ${t.unit}…`} aria-label={`بحث في ${withAl(t.units)}`} />}
+          <span className="cw-count">{picked.size} من {active.length} محدد</span>
+          <button type="button" className="cw-btn-ghost" onClick={() => setPicked(new Set(active.map((d) => d.id)))}>تحديد الكل</button>
+          {picked.size > 0 && <button type="button" className="cw-btn-ghost" onClick={() => setPicked(new Set())}>إلغاء التحديد</button>}
+        </div>
+        {active.length === 0 ? (
+          <div className="empty"><strong>لا يوجد {t.units} نشطون</strong>أضف {t.unit} من صفحة {withAl(t.units)} أولًا.</div>
+        ) : (
+          <motion.div className="cw-doc-grid" layout>
+            {shown.map((d, i) => {
+              const on = picked.has(d.id);
+              return (
+                <motion.label
+                  key={d.id}
+                  className={`cw-doc${on ? ' on' : ''}`}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.25, delay: Math.min(i, 12) * 0.025, ease: EASE }}
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.98 }}
+                >
+                  <input type="checkbox" checked={on} onChange={() => toggle(d.id)} />
+                  <span>
+                    <b>{d.name}</b>
+                    {d.city && <small>{d.city}</small>}
+                  </span>
+                </motion.label>
+              );
+            })}
+          </motion.div>
+        )}
+      </Reveal>
+      <ErrorLine text={error} />
+      <Footer onBack={onBack} primary="حفظ ومتابعة" busy={busy} />
+    </form>
+  );
+}
+
+// ───────────────────────────── step 3 ─────────────────────────────
+
+interface Sources { doctors: { id: number; name: string; count: number }[]; campaigns: { id: number; name: string; count: number }[] }
+
+function MessagesStep({ t, campaign, onSaved, onBack }: { t: Terms; campaign: CampaignDetail; onSaved: (c: CampaignDetail) => void; onBack: () => void }) {
+  const [list, setList] = useState<CampaignMessageDraft[]>(campaign.messages.length ? campaign.messages : []);
+  const [sources, setSources] = useState<Sources | null>(null);
+  const [source, setSource] = useState('');
+  const [copying, setCopying] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const focused = useRef<{ index: number; el: HTMLTextAreaElement } | null>(null);
+  const keySeq = useRef(0);
+  const [keys, setKeys] = useState<number[]>(() => list.map(() => keySeq.current++));
+
+  useEffect(() => {
+    apiRequest<Sources>('/campaigns/message-sources').then(setSources).catch(() => setSources({ doctors: [], campaigns: [] }));
+  }, []);
+
+  const replace = (msgs: CampaignMessageDraft[]) => {
+    setList(msgs);
+    setKeys(msgs.map(() => keySeq.current++));
+  };
+
+  async function copy() {
+    if (!source) return;
+    if (list.length && !window.confirm('سيتم استبدال الرسائل الحالية بالرسائل المنسوخة. هل تريد المتابعة؟')) return;
+    setCopying(true);
+    setError(null);
+    try {
+      const [kind, id] = source.split(':');
+      const r = await apiRequest<{ messages: CampaignMessageDraft[] }>('/campaigns/messages/copy', { method: 'POST', body: kind === 'd' ? { fromDoctorId: Number(id) } : { fromCampaignId: Number(id) } });
+      if (!r.messages.length) setError('لا توجد رسائل في المصدر المختار');
+      else replace(r.messages);
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setCopying(false);
+    }
+  }
+
+  const update = (i: number, patch: Partial<CampaignMessageDraft>) => setList((l) => l.map((m, j) => (j === i ? { ...m, ...patch } : m)));
+  const remove = (i: number) => {
+    setList((l) => l.filter((_, j) => j !== i));
+    setKeys((k) => k.filter((_, j) => j !== i));
+  };
+  const add = () => {
+    setList((l) => [...l, { title: '', body: '' }]);
+    setKeys((k) => [...k, keySeq.current++]);
+  };
+
+  /** Puts {{key}} where the caret is in the last message box used. */
+  function insert(key: string) {
+    const f = focused.current;
+    if (!f || !list[f.index]) return;
+    const token = `{{${key}}}`;
+    const el = f.el;
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+    const body = el.value.slice(0, start) + token + el.value.slice(end);
+    update(f.index, { body });
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + token.length, start + token.length);
+    });
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const clean = list.map((m) => ({ title: m.title.trim(), body: m.body.trim() })).filter((m) => m.title || m.body);
+    if (clean.some((m) => !m.title || !m.body)) return setError('كل رسالة تحتاج عنوانًا ونصًا');
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await apiRequest<CampaignDetail>(`/campaigns/${campaign.id}/messages`, { method: 'PUT', body: { messages: clean } }));
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const hasSources = !!sources && (sources.doctors.length > 0 || sources.campaigns.filter((c) => c.id !== campaign.id).length > 0);
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <StepHead title={`رسائل ${withAl(t.campaign)}`} lead="الرسائل التي يرسلها الـ Setter للعميل على واتساب. انسخها من مصدر جاهز ثم عدّلها، أو اكتبها من البداية." />
+
+      <div className="cw-copy">
+        <Select value={source} onChange={(e) => setSource(e.target.value)} placeholder="انسخ الرسائل من…" disabled={!hasSources} aria-label="مصدر الرسائل">
+          <option value="" disabled>
+            {sources === null ? 'جارٍ التحميل…' : hasSources ? 'انسخ الرسائل من…' : 'لا توجد رسائل محفوظة للنسخ'}
+          </option>
+          {sources?.doctors.map((d) => (
+            <option key={`d${d.id}`} value={`d:${d.id}`}>
+              {t.unit}: {d.name} ({d.count})
+            </option>
+          ))}
+          {sources?.campaigns
+            .filter((c) => c.id !== campaign.id)
+            .map((c) => (
+              <option key={`c${c.id}`} value={`c:${c.id}`}>
+                {t.campaign}: {c.name} ({c.count})
+              </option>
+            ))}
+        </Select>
+        <button type="button" onClick={copy} disabled={!source || copying}>
+          {copying ? 'جارٍ النسخ…' : 'نسخ الرسائل'}
+        </button>
+      </div>
+
+      <div className="cw-chips" aria-label="المتغيرات المتاحة">
+        <span className="cw-chips-label">أدرج متغيرًا في الرسالة المحددة:</span>
+        {campaign.placeholders.map((k) => (
+          <motion.button key={k} type="button" className="cw-chip" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(k)} whileTap={{ scale: 0.93 }} title={`{{${k}}}`}>
+            {PLACEHOLDER_LABELS[k] ?? k}
+          </motion.button>
+        ))}
+      </div>
+
+      <div className="cw-msgs">
+        <AnimatePresence initial={false}>
+          {list.map((m, i) => (
+            <motion.div key={keys[i]} className="cw-msg" layout initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 30, height: 0, marginBottom: 0 }} transition={{ duration: 0.28, ease: EASE }}>
+              <div className="cw-msg-top">
+                <input value={m.title} maxLength={60} onChange={(e) => update(i, { title: e.target.value })} placeholder="عنوان الرسالة (مثال: تأكيد الحجز)" aria-label={`عنوان الرسالة ${i + 1}`} />
+                <button type="button" className="cw-icon-btn danger" onClick={() => remove(i)} aria-label={`حذف الرسالة ${i + 1}`} title="حذف">
+                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>
+                </button>
+              </div>
+              <textarea
+                value={m.body}
+                rows={6}
+                maxLength={4000}
+                onChange={(e) => update(i, { body: e.target.value })}
+                onFocus={(e) => (focused.current = { index: i, el: e.currentTarget })}
+                placeholder={'السلام عليكم يا {{case_name}}\nتم تأكيد حجز حضرتك مع {{doctor_name}}…'}
+                aria-label={`نص الرسالة ${i + 1}`}
+              />
+            </motion.div>
+          ))}
+        </AnimatePresence>
+        {list.length === 0 && <div className="empty"><strong>لا توجد رسائل بعد</strong>انسخ الرسائل من مصدر جاهز، أو أضف رسالة جديدة. يمكنك أيضًا المتابعة دون رسائل.</div>}
+        <button type="button" className="cw-add" onClick={add}>+ إضافة رسالة</button>
+      </div>
+      <ErrorLine text={error} />
+      <Footer onBack={onBack} primary="حفظ ومتابعة" busy={busy} />
+    </form>
+  );
+}
+
+// ───────────────────────────── step 4 ─────────────────────────────
+
+function SettersStep({ t, campaign, onDone, onBack }: { t: Terms; campaign: CampaignDetail; onDone: () => void; onBack: () => void }) {
+  const [setters, setSetters] = useState<CampaignSetter[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    apiRequest<{ setters: CampaignSetter[] }>(`/campaigns/${campaign.id}/setters`)
+      .then((r) => {
+        setSetters(r.setters);
+        setPicked(new Set(r.setters.filter((s) => s.linked).map((s) => s.id)));
+      })
+      .catch((e) => {
+        setSetters([]);
+        setError(errText(e));
+      });
+  }, [campaign.id]);
+
+  const toggle = (id: string) =>
+    setPicked((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!setters?.length) return onDone();
+    setBusy(true);
+    setError(null);
+    try {
+      await apiRequest(`/campaigns/${campaign.id}/setters`, { method: 'PUT', body: { userIds: [...picked] } });
+      onDone();
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <StepHead title="تعيين الـ Setters" lead={`خطوة اختيارية: الـ Setter المختار يسحب ليدز ${withAl(t.campaign)} من التطبيق. يمكن تعديل ذلك لاحقًا من صفحة التوزيع.`} />
+      {setters === null ? (
+        <div className="cw-skeleton" aria-busy="true">
+          {[0, 1, 2].map((i) => <span key={i} />)}
+        </div>
+      ) : setters.length === 0 ? (
+        <div className="empty">
+          <strong>لا يوجد Setters في الشركة بعد</strong>يمكنك تخطي هذه الخطوة، وإضافة الموظفين لاحقًا من صفحة الحسابات.
+        </div>
+      ) : (
+        <div className="cw-doc-grid">
+          {setters.map((s, i) => {
+            const on = picked.has(s.id);
+            return (
+              <motion.label
+                key={s.id}
+                className={`cw-doc${on ? ' on' : ''}${s.full ? ' muted' : ''}`}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.25, delay: Math.min(i, 12) * 0.025, ease: EASE }}
+                whileHover={s.full ? undefined : { y: -2 }}
+              >
+                <input type="checkbox" checked={on} disabled={s.full && !on} onChange={() => toggle(s.id)} />
+                <span>
+                  <b>{s.name}</b>
+                  <small>{s.full && !on ? 'لديه ثلاثة مصادر بالفعل' : s.phone ?? ''}</small>
+                </span>
+              </motion.label>
+            );
+          })}
+        </div>
+      )}
+      <ErrorLine text={error} />
+      <Footer onBack={onBack} primary={setters?.length ? 'حفظ ومتابعة' : 'متابعة'} busy={busy} extra={setters?.length ? <button type="button" className="cw-btn-ghost" onClick={onDone}>تخطي</button> : null} />
+    </form>
+  );
+}
+
+// ───────────────────────────── step 5 ─────────────────────────────
+
+type Mode = 'sheet' | 'file';
+interface Cols { phone: string; name: string; whatsapp: string }
+
+function ColumnPicker({ headers, cols, onChange }: { headers: string[]; cols: Cols; onChange: (c: Cols) => void }) {
+  const row = (key: keyof Cols, label: string, required = false) => (
+    <div className="field">
+      <label>
+        {label}
+        {required && <span className="cw-req"> *</span>}
+      </label>
+      <Select value={cols[key]} onChange={(e) => onChange({ ...cols, [key]: e.target.value })} aria-label={label}>
+        <option value="">{required ? 'اختر العمود…' : 'غير موجود'}</option>
+        {headers.map((h) => (
+          <option key={h} value={h}>
+            {h}
+          </option>
+        ))}
+      </Select>
+    </div>
+  );
+  return (
+    <div className="cw-grid-3">
+      {row('phone', 'عمود رقم الهاتف', true)}
+      {row('name', 'عمود الاسم')}
+      {row('whatsapp', 'عمود الواتساب')}
+    </div>
+  );
+}
+
+const colsBody = (c: Cols) => ({ phone: c.phone, ...(c.name ? { name: c.name } : {}), ...(c.whatsapp ? { whatsapp: c.whatsapp } : {}) });
+
+function LeadsStep({ t, campaign, onDone, onBack }: { t: Terms; campaign: CampaignDetail; onDone: () => void; onBack: () => void }) {
+  const [mode, setMode] = useState<Mode>('sheet');
+  const [sheets, setSheets] = useState<CampaignSheet[] | null>(null);
+  const reload = () => apiRequest<CampaignSheet[]>(`/campaigns/${campaign.id}/sheets`).then(setSheets).catch(() => setSheets([]));
+  useEffect(() => {
+    void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [campaign.id]);
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onDone();
+      }}
+      noValidate
+    >
+      <StepHead title={`مصدر ليدز ${withAl(t.campaign)}`} lead="اربط رابط Google Sheet ليُسحب منه تلقائيًا كل فترة تحددها، أو ارفع ملفًا مرة واحدة." />
+
+      <div className="cw-seg" role="tablist" aria-label="طريقة إضافة الليدز">
+        {(
+          [
+            ['sheet', 'رابط Google Sheet'],
+            ['file', 'رفع ملف Excel أو CSV'],
+          ] as [Mode, string][]
+        ).map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={mode === k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}>
+            {mode === k && <motion.span layoutId="cw-seg-pill" className="cw-seg-pill" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
+
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={mode} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22, ease: EASE }}>
+          {mode === 'sheet' ? <SheetLink campaign={campaign} onAdded={reload} /> : <FileUpload campaign={campaign} />}
+        </motion.div>
+      </AnimatePresence>
+
+      {sheets && sheets.length > 0 && (
+        <div className="cw-sheets">
+          <h4>الشيتات المرتبطة</h4>
+          {sheets.map((s) => (
+            <SheetRow key={s.id} sheet={s} onChange={reload} />
+          ))}
+        </div>
+      )}
+
+      <Footer onBack={onBack} primary="متابعة" />
+    </form>
+  );
+}
+
+function SheetLink({ campaign, onAdded }: { campaign: CampaignDetail; onAdded: () => void }) {
+  const [url, setUrl] = useState('');
+  const [headers, setHeaders] = useState<string[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [cols, setCols] = useState<Cols>({ phone: '', name: '', whatsapp: '' });
+  const [interval, setIntervalMin] = useState(DEFAULT_SYNC);
+  const [busy, setBusy] = useState<'read' | 'save' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+
+  async function read() {
+    if (!/^https?:\/\//i.test(url.trim())) return setError('يُرجى لصق رابط Google Sheet كاملًا');
+    setBusy('read');
+    setError(null);
+    setDone(null);
+    try {
+      const r = await apiRequest<{ headers: string[]; totalRows: number; guess: Partial<Cols> }>('/sheet-headers', { method: 'POST', body: { sheetUrl: url.trim() } });
+      setHeaders(r.headers);
+      setTotal(r.totalRows);
+      const g = { ...guessColumns(r.headers), ...r.guess };
+      setCols({ phone: g.phone ?? '', name: g.name ?? '', whatsapp: g.whatsapp ?? '' });
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function save() {
+    if (!cols.phone) return setError('يُرجى اختيار عمود رقم الهاتف');
+    setBusy('save');
+    setError(null);
+    try {
+      const r = await apiRequest<{ firstPoll: { status: string; added: number; message: string | null } }>(`/campaigns/${campaign.id}/sheets`, {
+        method: 'POST',
+        body: { label: campaign.name.slice(0, 255), sheetUrl: url.trim(), columns: colsBody(cols), intervalMinutes: interval },
+      });
+      setDone(r.firstPoll.status === 'ok' ? `تم ربط الشيت وسحب ${r.firstPoll.added} ليد جديد. سيُسحب تلقائيًا ${syncLabel(interval)}.` : `تم ربط الشيت، لكن السحب الأول لم ينجح: ${r.firstPoll.message ?? ''}`);
+      setUrl('');
+      setHeaders(null);
+      onAdded();
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="cw-box">
+      <div className="cw-url">
+        <input type="url" dir="ltr" value={url} onChange={(e) => { setUrl(e.target.value); setHeaders(null); }} placeholder="https://docs.google.com/spreadsheets/d/…" aria-label="رابط Google Sheet" />
+        <button type="button" onClick={read} disabled={!url.trim() || busy !== null}>
+          {busy === 'read' ? 'جارٍ القراءة…' : 'قراءة الأعمدة'}
+        </button>
+      </div>
+      <p className="cw-note">يجب أن يكون الشيت متاحًا لأي شخص لديه الرابط (عرض فقط)، والصف الأول عناوين الأعمدة.</p>
+      <Reveal show={!!headers}>
+        {headers && (
+          <div className="cw-map">
+            <p className="cw-note">وُجد {total} صفًا. حدّد الأعمدة:</p>
+            <ColumnPicker headers={headers} cols={cols} onChange={setCols} />
+            <div className="cw-interval">
+              <span>سحب الليدز تلقائيًا</span>
+              <SyncInterval value={interval} onChange={setIntervalMin} label="مدة سحب الليدز" />
+            </div>
+            <motion.button type="button" className="primary cw-pull" onClick={save} disabled={busy !== null} whileTap={{ scale: 0.97 }}>
+              {busy === 'save' ? <span className="cw-spin" aria-hidden="true" /> : <PullIcon />}
+              {busy === 'save' ? 'جارٍ الربط والسحب…' : 'ربط الشيت وسحب الليدز الآن'}
+            </motion.button>
+          </div>
+        )}
+      </Reveal>
+      <ErrorLine text={error} />
+      <AnimatePresence>{done && <motion.p className="cw-ok" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>{done}</motion.p>}</AnimatePresence>
+    </div>
+  );
+}
+
+const PullIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 3v12" />
+    <path d="m7 10 5 5 5-5" />
+    <path d="M5 21h14" />
+  </svg>
+);
+
+function SheetRow({ sheet, onChange }: { sheet: CampaignSheet; onChange: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [interval, setIntervalMin] = useState(sheet.intervalMinutes);
+
+  async function pull() {
+    setBusy(true);
+    setNote(null);
+    try {
+      const r = await apiRequest<{ status: string; added: number; message: string | null }>(`/sheets/${sheet.id}/poll`, { method: 'POST', body: {} });
+      setNote(r.status === 'ok' ? { text: r.added ? `تم سحب ${r.added} ليد جديد` : 'لا توجد ليدز جديدة في الشيت' } : { text: r.message ?? 'تعذّر السحب', bad: true });
+      onChange();
+    } catch (e) {
+      setNote({ text: errText(e), bad: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function changeInterval(m: number) {
+    setIntervalMin(m);
+    if (m < 10 || m > 1440) return;
+    try {
+      await apiRequest(`/sheets/${sheet.id}`, { method: 'PATCH', body: { intervalMinutes: m } });
+      setNote({ text: `سيُسحب ${syncLabel(m)}` });
+    } catch (e) {
+      setNote({ text: errText(e), bad: true });
+    }
+  }
+
+  return (
+    <motion.div className="cw-sheet" layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+      <div className="cw-sheet-main">
+        <span className={`cw-dot ${sheet.lastStatus === 'error' ? 'bad' : 'good'}`} aria-hidden="true" />
+        <div>
+          <b>{sheet.label}</b>
+          <small>
+            إجمالي ما سُحب: {sheet.totalAdded}
+            {sheet.lastStatus === 'error' && sheet.lastMessage ? ` · آخر خطأ: ${sheet.lastMessage}` : ''}
+          </small>
+        </div>
+      </div>
+      <div className="cw-sheet-actions">
+        <SyncInterval value={interval} onChange={changeInterval} label="مدة سحب الليدز" />
+        <motion.button type="button" className="primary" onClick={pull} disabled={busy} whileTap={{ scale: 0.96 }}>
+          {busy ? <span className="cw-spin" aria-hidden="true" /> : <PullIcon />}
+          {busy ? 'جارٍ السحب…' : 'سحب الليدز الآن'}
+        </motion.button>
+      </div>
+      <AnimatePresence>{note && <motion.p className={note.bad ? 'cw-error' : 'cw-ok'} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>{note.text}</motion.p>}</AnimatePresence>
+    </motion.div>
+  );
+}
+
+function FileUpload({ campaign }: { campaign: CampaignDetail }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [raw, setRaw] = useState<{ token: string; headers: string[]; total: number } | null>(null);
+  const [cols, setCols] = useState<Cols>({ phone: '', name: '', whatsapp: '' });
+  const [preview, setPreview] = useState<{ token: string; valid: number; duplicates: number; invalid: number; warning: string | null } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+
+  async function start(f: File | null) {
+    setFile(f);
+    setRaw(null);
+    setPreview(null);
+    setDone(null);
+    setError(null);
+    if (!f) return;
+    setBusy('read');
+    try {
+      const fd = new FormData();
+      fd.append('file', f);
+      const res = await fetch(`/api/campaigns/${campaign.id}/upload`, { method: 'POST', body: fd });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(errorMessage(res.status, body));
+      setRaw({ token: body.rawToken, headers: body.headers, total: body.totalRows });
+      const g = guessColumns(body.headers);
+      setCols({ phone: g.phone ?? '', name: g.name ?? '', whatsapp: g.whatsapp ?? '' });
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function check() {
+    if (!raw || !cols.phone) return setError('يُرجى اختيار عمود رقم الهاتف');
+    setBusy('check');
+    setError(null);
+    try {
+      const r = await apiRequest<{ batchToken: string; validCount: number; duplicateCount: number; invalidCount: number; warning: string | null }>(
+        `/campaigns/${campaign.id}/upload/${raw.token}/columns`,
+        { method: 'POST', body: colsBody(cols) },
+      );
+      setPreview({ token: r.batchToken, valid: r.validCount, duplicates: r.duplicateCount, invalid: r.invalidCount, warning: r.warning });
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function confirm() {
+    if (!preview) return;
+    setBusy('save');
+    setError(null);
+    try {
+      const r = await apiRequest<{ validCount: number }>(`/campaigns/${campaign.id}/upload/${preview.token}/confirm`, { method: 'POST', body: { force: true } });
+      setDone(`تم حفظ ${r.validCount} ليد في ${campaign.name}`);
+      setFile(null);
+      setRaw(null);
+      setPreview(null);
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="cw-box">
+      <FileDrop file={file} onFile={start} accept=".xlsx,.xls,.csv" title="اسحب الملف هنا أو اضغط للاختيار" hint="Excel أو CSV، والصف الأول عناوين الأعمدة" disabled={busy !== null} />
+      <Reveal show={!!raw}>
+        {raw && (
+          <div className="cw-map">
+            <p className="cw-note">وُجد {raw.total} صفًا. حدّد الأعمدة:</p>
+            <ColumnPicker headers={raw.headers} cols={cols} onChange={(c) => { setCols(c); setPreview(null); }} />
+            {!preview ? (
+              <button type="button" onClick={check} disabled={busy !== null}>
+                {busy === 'check' ? 'جارٍ الفحص…' : 'فحص الملف'}
+              </button>
+            ) : (
+              <div className="cw-preview">
+                <span><b>{preview.valid}</b> ليد جديد</span>
+                <span><b>{preview.duplicates}</b> مكرر</span>
+                <span><b>{preview.invalid}</b> غير صالح</span>
+                {preview.warning && <p className="cw-note">{preview.warning}</p>}
+                <motion.button type="button" className="primary" onClick={confirm} disabled={busy !== null || preview.valid === 0} whileTap={{ scale: 0.97 }}>
+                  {busy === 'save' ? 'جارٍ الحفظ…' : `حفظ ${preview.valid} ليد`}
+                </motion.button>
+              </div>
+            )}
+          </div>
+        )}
+      </Reveal>
+      <ErrorLine text={error} />
+      <AnimatePresence>{done && <motion.p className="cw-ok" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>{done}</motion.p>}</AnimatePresence>
+    </div>
+  );
+}
+
+// ───────────────────────────── step 6 ─────────────────────────────
+
+function LinkStep({ t, campaign, onSaved, onBack, onFinish }: { t: Terms; campaign: CampaignDetail; onSaved: (c: CampaignDetail) => void; onBack: () => void; onFinish: () => void }) {
+  const portal = campaign.portal;
+  const [password, setPassword] = useState(() => (portal ? '' : randomPassword()));
+  const [shownPassword, setShownPassword] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const apply = (p: CampaignDetail['portal']) => onSaved({ ...campaign, portal: p });
+
+  async function save(body: { password?: string; enabled?: boolean }, kind: string) {
+    if (body.password !== undefined && body.password.length < 4) return setError('كلمة المرور يجب ألا تقل عن 4 أحرف');
+    setBusy(kind);
+    setError(null);
+    try {
+      const r = await apiRequest<{ portal: CampaignDetail['portal'] }>(`/campaigns/${campaign.id}/portal`, { method: 'PUT', body });
+      apply(r.portal);
+      if (body.password) {
+        setShownPassword(body.password);
+        setPassword('');
+      }
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+  async function rotate() {
+    if (!window.confirm('سيتوقف الرابط الحالي فورًا ويُنشأ رابط جديد. هل تريد المتابعة؟')) return;
+    setBusy('rotate');
+    try {
+      apply((await apiRequest<{ portal: CampaignDetail['portal'] }>(`/campaigns/${campaign.id}/portal/rotate`, { method: 'POST', body: {} })).portal);
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+  async function copy(text: string, what: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(what);
+      setTimeout(() => setCopied(null), 1800);
+    } catch {
+      setError('تعذّر النسخ، انسخ النص يدويًا');
+    }
+  }
+
+  const shareText = portal && shownPassword ? `نتائج ${withAl(t.campaign)} «${campaign.name}»\nالرابط: ${portal.url}\nكلمة المرور: ${shownPassword}` : null;
+
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); onFinish(); }} noValidate>
+      <StepHead title="رابط نتائج الحملة" lead="أي شخص لديه الرابط وكلمة المرور يرى أرقام الحملة من بدايتها: الليدز والتواصل والحجوزات والحضور، دون أسماء العملاء أو أرقامهم." />
+
+      {!portal ? (
+        <div className="cw-box">
+          <div className="field">
+            <label htmlFor="cw-pass">كلمة مرور الرابط</label>
+            <div className="cw-url">
+              <input id="cw-pass" type="text" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" />
+              <button type="button" className="cw-btn-ghost" onClick={() => setPassword(randomPassword())}>توليد كلمة مرور</button>
+            </div>
+          </div>
+          <motion.button type="button" className="primary cw-pull" onClick={() => save({ password }, 'create')} disabled={busy !== null} whileTap={{ scale: 0.97 }}>
+            {busy === 'create' ? 'جارٍ الإنشاء…' : 'إنشاء رابط النتائج'}
+          </motion.button>
+        </div>
+      ) : (
+        <motion.div className="cw-box cw-link-box" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }}>
+          <div className="cw-link-row">
+            <code dir="ltr">{portal.url}</code>
+            <button type="button" onClick={() => copy(portal.url, 'url')}>{copied === 'url' ? 'تم النسخ ✓' : 'نسخ الرابط'}</button>
+          </div>
+          {shownPassword && (
+            <div className="cw-link-row">
+              <code dir="ltr">{shownPassword}</code>
+              <button type="button" onClick={() => copy(shownPassword, 'pass')}>{copied === 'pass' ? 'تم النسخ ✓' : 'نسخ كلمة المرور'}</button>
+            </div>
+          )}
+          {shareText && (
+            <button type="button" className="cw-btn-ghost" onClick={() => copy(shareText, 'all')}>{copied === 'all' ? 'تم النسخ ✓' : 'نسخ الرابط وكلمة المرور معًا'}</button>
+          )}
+          <label className={`cw-all compact${portal.enabled ? ' on' : ''}`}>
+            <input type="checkbox" checked={portal.enabled} onChange={(e) => save({ enabled: e.target.checked }, 'toggle')} disabled={busy !== null} />
+            <span><b>{portal.enabled ? 'الرابط مفعّل' : 'الرابط متوقف'}</b><small>{portal.lastSeenAt ? `آخر دخول: ${new Date(portal.lastSeenAt).toLocaleString('ar-EG')}` : 'لم يُفتح بعد'}</small></span>
+          </label>
+          <div className="cw-url">
+            <input type="text" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="كلمة مرور جديدة" aria-label="كلمة مرور جديدة" autoComplete="off" />
+            <button type="button" onClick={() => save({ password }, 'pass')} disabled={!password || busy !== null}>تغيير كلمة المرور</button>
+            <button type="button" className="cw-btn-ghost" onClick={rotate} disabled={busy !== null}>رابط جديد</button>
+          </div>
+          <a className="cw-open" href={portal.url} target="_blank" rel="noreferrer">فتح صفحة النتائج ↗</a>
+        </motion.div>
+      )}
+      <ErrorLine text={error} />
+      <Footer onBack={onBack} primary={`إنهاء وحفظ ${withAl(t.campaign)}`} />
+    </form>
+  );
+}

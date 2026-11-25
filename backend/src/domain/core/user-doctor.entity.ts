@@ -36,10 +36,11 @@ export class UserDoctor {
   ])
   member: CompanyMembership;
 
-  @IdRef('doctor_id')
-  doctor_id: number;
+  /** NULL for a link to a several-doctor campaign (campaign_id then names it). */
+  @IdRef('doctor_id', true)
+  doctor_id: number | null;
 
-  @ManyToOne(() => Doctor, { onDelete: 'RESTRICT' })
+  @ManyToOne(() => Doctor, { onDelete: 'RESTRICT', nullable: true })
   @JoinColumn([
     { name: 'company_id', referencedColumnName: 'company_id', foreignKeyConstraintName: 'FK_user_doctors_doctor' },
     { name: 'doctor_id', referencedColumnName: 'id' },

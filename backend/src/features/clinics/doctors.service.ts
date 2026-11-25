@@ -173,7 +173,7 @@ export class DoctorsService {
     const companyId = tenantScope(user) as string;
     const campaign = await this.campaigns.findOne({ where: { id: campaignId, company_id: companyId } });
     if (!campaign) throw new NotFoundException(`Campaign ${campaignId} not found`);
-    await this.findInScope(user, campaign.doctor_id); // the doctor must be one the caller may manage
+    if (campaign.doctor_id != null) await this.findInScope(user, campaign.doctor_id); // the doctor must be one the caller may manage
     await this.campaigns.update({ id: campaignId, company_id: companyId }, { name: dto.name });
     return this.campaignView(await this.campaigns.findOneByOrFail({ id: campaignId, company_id: companyId }));
   }

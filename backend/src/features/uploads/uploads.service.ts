@@ -111,15 +111,22 @@ export class UploadsService {
     const companyId = tenantScope(user) as string;
     const campaign = await this.ds.getRepository(Campaign).findOne({ where: { id: campaignId, company_id: companyId } });
     if (!campaign) throw new NotFoundException('الحملة دي مش موجودة');
+    // a campaign of several doctors has no doctor of its own: the whole company's reach is needed for it
+    if (campaign.doctor_id == null) {
+      if (!hasPermission(user, 'scope.all_teams')) throw new NotFoundException('الحملة دي مش موجودة');
+      return { companyId, campaign, doctor: null as Doctor | null };
+    }
     const doctor = await this.ds.getRepository(Doctor).findOne({ where: { id: campaign.doctor_id, company_id: companyId } });
     const all = hasPermission(user, 'scope.all_teams');
     if (!doctor || (!all && (user.team_id === null || doctor.team_id !== user.team_id))) throw new NotFoundException('الحملة دي مش موجودة');
     if (opts.needActive && !doctor.active) throw new BadRequestException({ message: 'الدكتور ده متوقف - فعّله من صفحة الدكاترة الأول', code: 'DOCTOR_INACTIVE' });
-    return { companyId, campaign, doctor };
+    return { companyId, campaign, doctor: doctor as Doctor | null };
   }
 
-  private linkedReps(companyId: string, doctorId: number) {
-    return this.ds.getRepository(UserDoctor).count({ where: { company_id: companyId, doctor_id: doctorId } });
+  /** Setters who can draw this campaign's leads: linked to its doctor, or (several doctors) to the campaign itself. */
+  private linkedReps(companyId: string, campaign: Campaign) {
+    if (campaign.doctor_id == null) return this.ds.getRepository(UserDoctor).count({ where: { company_id: companyId, campaign_id: Number(campaign.id) } });
+    return this.ds.getRepository(UserDoctor).count({ where: { company_id: companyId, doctor_id: Number(campaign.doctor_id) } });
   }
 
   /** Step 1: read the file or sheet link; the rows wait in memory and the caller gets the headers and a sample. */
@@ -146,7 +153,7 @@ export class UploadsService {
 
   /** Step 2: apply the column mapping and preview what would be saved. */
   async columns(user: TenantPrincipal, campaignId: number, rawToken: string, dto: ColumnsDto) {
-    const { companyId, doctor } = await this.campaignFor(user, campaignId, { needActive: true });
+    const { companyId, campaign } = await this.campaignFor(user, campaignId, { needActive: true });
     const raw = this.pending.get(rawToken, 'raw', companyId, campaignId) as RawPending | null;
     if (!raw) throw new NotFoundException({ message: 'الرفع ده انتهت صلاحيته - ارفع الملف تاني', code: 'UPLOAD_EXPIRED' });
     if (!dto.phone) throw new BadRequestException('لازم تختار عمود الرقم');
@@ -157,6 +164,8 @@ export class UploadsService {
       const svc = await this.ds.getRepository(Service).findOne({ where: { id: dto.serviceId, company_id: companyId } });
       if (!svc || !svc.active) throw new BadRequestException('الخدمة دي مش موجودة أو متوقفة');
       serviceId = Number(svc.id);
+    } else if (campaign.service_id != null) {
+      serviceId = Number(campaign.service_id); // the campaign's own service, when the upload names none
     }
 
     // which numbers the company already has: one lookup for every candidate phone in the file
@@ -175,7 +184,7 @@ export class UploadsService {
       duplicateCount: cleaned.duplicateCount, invalidCount: cleaned.invalidCount, serviceId, rejected: cleaned.rejected,
     });
     if (!batchToken) throw new HttpException('فيه رفعات كتير شغالة دلوقتي، جرّب بعد دقايق', HttpStatus.TOO_MANY_REQUESTS);
-    const linkedRepCount = await this.linkedReps(companyId, Number(doctor.id));
+    const linkedRepCount = await this.linkedReps(companyId, campaign);
     return {
       batchToken,
       columnsUsed: map,
@@ -192,10 +201,10 @@ export class UploadsService {
 
   /** Step 3: save. Without any linked rep the leads would sit unclaimable, so that needs `force`. */
   async confirm(user: TenantPrincipal, campaignId: number, token: string, force: boolean) {
-    const { companyId, doctor } = await this.campaignFor(user, campaignId, { needActive: true });
+    const { companyId, campaign } = await this.campaignFor(user, campaignId, { needActive: true });
     const batch = this.pending.get(token, 'batch', companyId, campaignId) as BatchPending | null;
     if (!batch) throw new NotFoundException({ message: 'الرفع ده انتهت صلاحيته - ارفع الملف تاني', code: 'UPLOAD_EXPIRED' });
-    if (!force && (await this.linkedReps(companyId, Number(doctor.id))) === 0) {
+    if (!force && (await this.linkedReps(companyId, campaign)) === 0) {
       throw new ConflictException({ message: NO_LINKED_REPS_WARNING, code: 'NO_LINKED_REPS' });
     }
     this.pending.delete(token); // a double tap on "confirm" must not save twice

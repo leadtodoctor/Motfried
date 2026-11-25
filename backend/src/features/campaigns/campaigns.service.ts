@@ -1,0 +1,451 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { InjectDataSource } from '@nestjs/typeorm';
+import * as argon2 from 'argon2';
+import { randomBytes } from 'crypto';
+import { DataSource, EntityManager } from 'typeorm';
+import { addDays, cairoDay, cairoDayOfStamp, cairoDayRange, sqlStamp } from '../../common/clock/cairo-clock';
+import { TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
+import { Campaign } from '../../domain/core/campaign.entity';
+import { CampaignMessage } from '../../domain/core/campaign-extras.entity';
+import { DoctorMessage } from '../../domain/core/doctor-message.entity';
+import { Service } from '../../domain/core/service.entity';
+import { UserDoctor } from '../../domain/core/user-doctor.entity';
+import { PLACEHOLDER_KEYS, unknownPlaceholders } from '../../modules/mobile/messages/templates';
+import { CampaignDoctorsDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto } from './campaigns.dto';
+
+const RANKS = ['primary', 'secondary', 'tertiary'] as const;
+const TOKEN_TTL = '30d';
+const NOT_USABLE = 'كلمة المرور غير صحيحة أو الرابط غير مفعّل';
+const CHANGED = 'تغيّر رابط الحملة أو أُوقف. يُرجى طلب الرابط الجديد من الشركة.';
+const newSlug = () => randomBytes(9).toString('base64url');
+const iso = (v: unknown) => (v ? new Date(v as any).toISOString() : null);
+const n = (v: unknown) => Number(v ?? 0);
+const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/**
+ * The campaign wizard: a campaign with its service, its doctors (one, several, or all), its own ready-made messages, the
+ * Setters who draw it, its sheets (through DoctorSheetsService) and a password-protected results page that shows counts
+ * only. A campaign of one doctor keeps that doctor in campaigns.doctor_id, exactly like every campaign before the wizard;
+ * several doctors leave it NULL and each lead gets its doctor at booking.
+ */
+@Injectable()
+export class CampaignsService {
+  private dummyHash: Promise<string> | null = null;
+
+  constructor(
+    @InjectDataSource() private readonly ds: DataSource,
+    private readonly jwt: JwtService,
+  ) {}
+
+  private webBase() {
+    return (process.env.PUBLIC_BASE_URL || process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  }
+
+  private async campaignOf(companyId: string, id: number, em: EntityManager = this.ds.manager) {
+    const c = await em.getRepository(Campaign).findOne({ where: { company_id: companyId, id } });
+    if (!c) throw new NotFoundException('الحملة غير موجودة');
+    return c;
+  }
+
+  /** The service a campaign advertises: an existing one, or a new name (reused when the company already has it). */
+  private async resolveService(em: EntityManager, companyId: string, serviceId?: number | null, newName?: string): Promise<number | null | undefined> {
+    const name = String(newName ?? '').trim();
+    if (name) {
+      const repo = em.getRepository(Service);
+      const found = await repo.createQueryBuilder('s').where('s.company_id = :c AND LOWER(TRIM(s.name)) = LOWER(:n)', { c: companyId, n: name }).getOne();
+      if (found) {
+        if (!found.active) await repo.update({ company_id: companyId, id: found.id }, { active: true });
+        return Number(found.id);
+      }
+      return Number((await repo.save(repo.create({ company_id: companyId, name, active: true }))).id);
+    }
+    if (serviceId === undefined) return undefined;
+    if (serviceId === null) return null;
+    const svc = await em.getRepository(Service).findOne({ where: { company_id: companyId, id: serviceId } });
+    if (!svc || !svc.active) throw new BadRequestException('الخدمة المختارة غير موجودة أو متوقفة');
+    return Number(svc.id);
+  }
+
+  // ───────────────────────────── list & detail ─────────────────────────────
+
+  async list(user: TenantPrincipal) {
+    const companyId = tenantScope(user) as string;
+    const rows: any[] = await this.ds.query(
+      `SELECT c.id, c.name, c.doctor_id AS doctorId, c.all_doctors AS allDoctors, c.created_at AS createdAt, s.name AS serviceName, d.name AS doctorName,
+              (SELECT COUNT(*) FROM campaign_doctors cd WHERE cd.company_id = c.company_id AND cd.campaign_id = c.id) AS doctorCount,
+              (SELECT COUNT(*) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id) AS leads,
+              (SELECT COUNT(*) FROM doctor_sheets ds WHERE ds.company_id = c.company_id AND ds.campaign_id = c.id) AS sheets,
+              (SELECT p.enabled FROM campaign_portals p WHERE p.company_id = c.company_id AND p.campaign_id = c.id) AS portalEnabled
+         FROM campaigns c
+         LEFT JOIN services s ON s.company_id = c.company_id AND s.id = c.service_id
+         LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
+        WHERE c.company_id = ?
+        ORDER BY c.id DESC`,
+      [companyId],
+    );
+    return rows.map((r) => ({
+      id: Number(r.id), name: r.name, serviceName: r.serviceName ?? null, createdAt: iso(r.createdAt),
+      doctorId: r.doctorId == null ? null : Number(r.doctorId), doctorName: r.doctorName ?? null, allDoctors: !!Number(r.allDoctors),
+      doctorCount: r.doctorId != null ? 1 : n(r.doctorCount), leads: n(r.leads), sheets: n(r.sheets), portal: r.portalEnabled == null ? 'none' : Number(r.portalEnabled) ? 'on' : 'off',
+    }));
+  }
+
+  async detail(user: TenantPrincipal, id: number) {
+    const companyId = tenantScope(user) as string;
+    const c = await this.campaignOf(companyId, id);
+    const doctorIds = c.doctor_id != null
+      ? [Number(c.doctor_id)]
+      : (await this.ds.query('SELECT doctor_id FROM campaign_doctors WHERE company_id = ? AND campaign_id = ? ORDER BY doctor_id', [companyId, id])).map((r: any) => Number(r.doctor_id));
+    const messages = await this.ds.getRepository(CampaignMessage).find({ where: { company_id: companyId, campaign_id: id }, order: { sort_order: 'ASC', id: 'ASC' } });
+    const [service] = c.service_id == null ? [] : await this.ds.query('SELECT id, name FROM services WHERE company_id = ? AND id = ?', [companyId, c.service_id]);
+    return {
+      id: Number(c.id), name: c.name, createdAt: iso(c.created_at),
+      service: service ? { id: Number(service.id), name: service.name } : null,
+      allDoctors: !!c.all_doctors, doctorIds,
+      messages: messages.map((m) => ({ id: Number(m.id), title: m.title, body: m.body })),
+      setters: await this.setterIds(companyId, c),
+      portal: await this.portalView(companyId, id),
+      placeholders: PLACEHOLDER_KEYS,
+    };
+  }
+
+  // ───────────────────────────── step 1: name and service ─────────────────────────────
+
+  async create(user: TenantPrincipal, dto: CreateCampaignDto) {
+    const companyId = tenantScope(user) as string;
+    const name = dto.name.trim();
+    if (!name) throw new BadRequestException('يُرجى إدخال اسم الحملة');
+    const id = await this.ds.transaction(async (em) => {
+      const serviceId = await this.resolveService(em, companyId, dto.serviceId, dto.newServiceName);
+      const repo = em.getRepository(Campaign);
+      // no doctor yet: the doctors step decides between one doctor of its own and several
+      const saved = await repo.save(repo.create({ company_id: companyId, doctor_id: null, name, service_id: serviceId ?? null, all_doctors: false }));
+      return Number(saved.id);
+    });
+    return this.detail(user, id);
+  }
+
+  async update(user: TenantPrincipal, id: number, dto: UpdateCampaignDto) {
+    const companyId = tenantScope(user) as string;
+    await this.ds.transaction(async (em) => {
+      const c = await this.campaignOf(companyId, id, em);
+      const serviceId = await this.resolveService(em, companyId, dto.serviceId, dto.newServiceName);
+      const patch: Partial<Campaign> = {};
+      if (dto.name !== undefined) {
+        if (!dto.name.trim()) throw new BadRequestException('يُرجى إدخال اسم الحملة');
+        patch.name = dto.name.trim();
+      }
+      if (serviceId !== undefined) patch.service_id = serviceId;
+      if (Object.keys(patch).length) await em.getRepository(Campaign).update({ company_id: companyId, id: c.id }, patch);
+    });
+    return this.detail(user, id);
+  }
+
+  // ───────────────────────────── step 2: doctors ─────────────────────────────
+
+  /**
+   * One doctor makes it a classic campaign (the doctor on the campaign itself); several, or "all doctors", leave the
+   * campaign without one. Leads, sheets and Setter links follow the switch so nothing already drawn loses its doctor.
+   */
+  async setDoctors(user: TenantPrincipal, id: number, dto: CampaignDoctorsDto) {
+    const companyId = tenantScope(user) as string;
+    const all = !!dto.allDoctors;
+    const ids = [...new Set((dto.doctorIds ?? []).map(Number).filter((x) => Number.isInteger(x) && x > 0))];
+    if (!all && !ids.length) throw new BadRequestException('يُرجى اختيار طبيب واحد على الأقل، أو اختيار جميع الأطباء');
+    if (ids.length) {
+      const found: any[] = await this.ds.query(`SELECT id FROM doctors WHERE company_id = ? AND active = 1 AND id IN (${ids.map(() => '?').join(',')})`, [companyId, ...ids]);
+      if (found.length !== ids.length) throw new BadRequestException('أحد الأطباء المختارين غير موجود أو متوقف');
+    }
+    await this.ds.transaction(async (em) => {
+      const c = await this.campaignOf(companyId, id, em);
+      const single = !all && ids.length === 1 ? ids[0] : null;
+      const was = c.doctor_id == null ? null : Number(c.doctor_id);
+      if (was !== null && single === null) {
+        // one doctor → several: the leads already in keep the doctor they had
+        await em.query('UPDATE leads SET doctor_id = ? WHERE company_id = ? AND campaign_id = ? AND doctor_id IS NULL', [was, companyId, id]);
+      }
+      await em.getRepository(Campaign).update({ company_id: companyId, id }, { doctor_id: single, all_doctors: all });
+      await em.query('DELETE FROM campaign_doctors WHERE company_id = ? AND campaign_id = ?', [companyId, id]);
+      if (single === null && !all) {
+        for (const d of ids) await em.query('INSERT INTO campaign_doctors (company_id, campaign_id, doctor_id) VALUES (?,?,?)', [companyId, id, d]);
+      }
+      await em.query('UPDATE doctor_sheets SET doctor_id = ? WHERE company_id = ? AND campaign_id = ?', [single, companyId, id]);
+      // links narrowed to this campaign carry its doctor (or none)
+      await em.query('UPDATE user_doctors SET doctor_id = ? WHERE company_id = ? AND campaign_id = ?', [single, companyId, id]);
+    });
+    return this.detail(user, id);
+  }
+
+  // ───────────────────────────── step 3: messages ─────────────────────────────
+
+  /** Another doctor's or campaign's messages, to start from; nothing is saved until the wizard saves the edited list. */
+  async copySource(user: TenantPrincipal, dto: CopyMessagesDto) {
+    const companyId = tenantScope(user) as string;
+    if (dto.fromCampaignId) {
+      const rows = await this.ds.getRepository(CampaignMessage).find({ where: { company_id: companyId, campaign_id: dto.fromCampaignId }, order: { sort_order: 'ASC', id: 'ASC' } });
+      return { messages: rows.map((m) => ({ title: m.title, body: m.body })) };
+    }
+    if (dto.fromDoctorId) {
+      const rows = await this.ds.getRepository(DoctorMessage).find({ where: { company_id: companyId, doctor_id: dto.fromDoctorId }, order: { sort_order: 'ASC', id: 'ASC' } });
+      return { messages: rows.map((m) => ({ title: m.title, body: m.body })) };
+    }
+    throw new BadRequestException('يُرجى اختيار طبيب أو حملة للنسخ منها');
+  }
+
+  /** Where messages can be copied from: doctors and campaigns that have some. */
+  async messageSources(user: TenantPrincipal) {
+    const companyId = tenantScope(user) as string;
+    const doctors: any[] = await this.ds.query(
+      'SELECT d.id, d.name, COUNT(m.id) AS n FROM doctors d JOIN doctor_messages m ON m.company_id = d.company_id AND m.doctor_id = d.id WHERE d.company_id = ? GROUP BY d.id, d.name ORDER BY d.name',
+      [companyId],
+    );
+    const campaigns: any[] = await this.ds.query(
+      'SELECT c.id, c.name, COUNT(m.id) AS n FROM campaigns c JOIN campaign_messages m ON m.company_id = c.company_id AND m.campaign_id = c.id WHERE c.company_id = ? GROUP BY c.id, c.name ORDER BY c.id DESC',
+      [companyId],
+    );
+    return {
+      doctors: doctors.map((d) => ({ id: Number(d.id), name: d.name, count: n(d.n) })),
+      campaigns: campaigns.map((c) => ({ id: Number(c.id), name: c.name, count: n(c.n) })),
+    };
+  }
+
+  /** Replaces the campaign's messages with the edited list; every {{placeholder}} must be one the system knows. */
+  async setMessages(user: TenantPrincipal, id: number, dto: CampaignMessagesDto) {
+    const companyId = tenantScope(user) as string;
+    await this.campaignOf(companyId, id);
+    const list = (dto.messages ?? []).map((m) => ({ title: m.title.trim(), body: m.body.replace(/\r\n/g, '\n').trim() }));
+    for (const m of list) {
+      if (!m.title || !m.body) throw new BadRequestException('كل رسالة تحتاج عنوانًا ونصًا');
+      const unknown = unknownPlaceholders(m.body);
+      if (unknown.length) throw new BadRequestException(`في رسالة «${m.title}» متغير غير معروف: ${unknown.map((k) => `{{${k}}}`).join('، ')}`);
+    }
+    await this.ds.transaction(async (em) => {
+      await em.getRepository(CampaignMessage).delete({ company_id: companyId, campaign_id: id });
+      for (const [i, m] of list.entries()) await em.getRepository(CampaignMessage).insert({ company_id: companyId, campaign_id: id, title: m.title, body: m.body, sort_order: i });
+    });
+    return this.detail(user, id);
+  }
+
+  // ───────────────────────────── step 4: Setters (optional) ─────────────────────────────
+
+  /** Setters who already draw this campaign: linked to it by name, or (one-doctor campaign) to its whole doctor. */
+  private async setterIds(companyId: string, c: Campaign): Promise<string[]> {
+    const rows: any[] = c.doctor_id == null
+      ? await this.ds.query('SELECT DISTINCT user_id FROM user_doctors WHERE company_id = ? AND campaign_id = ?', [companyId, c.id])
+      : await this.ds.query('SELECT DISTINCT user_id FROM user_doctors WHERE company_id = ? AND doctor_id = ? AND (campaign_id IS NULL OR campaign_id = ?)', [companyId, c.doctor_id, c.id]);
+    return rows.map((r) => r.user_id);
+  }
+
+  /** The company's active Setters, each with whether they draw this campaign and whether a free slot is left. */
+  async setters(user: TenantPrincipal, id: number) {
+    const companyId = tenantScope(user) as string;
+    const c = await this.campaignOf(companyId, id);
+    const linked = new Set(await this.setterIds(companyId, c));
+    const rows: any[] = await this.ds.query(
+      `SELECT u.id, u.name, u.phone, COUNT(ud.id) AS slots
+         FROM company_memberships cm JOIN users u ON u.id = cm.user_id
+         LEFT JOIN user_doctors ud ON ud.company_id = cm.company_id AND ud.user_id = cm.user_id
+        WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active'
+        GROUP BY u.id, u.name, u.phone ORDER BY u.name`,
+      [companyId],
+    );
+    return {
+      setters: rows.map((r) => ({ id: r.id, name: r.name, phone: r.phone ?? null, linked: linked.has(r.id), full: !linked.has(r.id) && n(r.slots) >= RANKS.length })),
+    };
+  }
+
+  /**
+   * The chosen Setters draw this campaign through a link of its own, in their first free slot (each Setter has three).
+   * Setters left out lose only this campaign's own link; a link to a whole doctor is never touched here.
+   */
+  async setSetters(user: TenantPrincipal, id: number, dto: CampaignSettersDto) {
+    const companyId = tenantScope(user) as string;
+    const c = await this.campaignOf(companyId, id);
+    if (c.doctor_id == null && !c.all_doctors) {
+      const [{ k }] = await this.ds.query('SELECT COUNT(*) AS k FROM campaign_doctors WHERE company_id = ? AND campaign_id = ?', [companyId, id]);
+      if (!n(k)) throw new BadRequestException('يُرجى اختيار أطباء الحملة أولًا');
+    }
+    const wanted = [...new Set(dto.userIds ?? [])];
+    const members: any[] = wanted.length
+      ? await this.ds.query(`SELECT user_id FROM company_memberships WHERE company_id = ? AND role = 'sales' AND status = 'active' AND user_id IN (${wanted.map(() => '?').join(',')})`, [companyId, ...wanted])
+      : [];
+    if (members.length !== wanted.length) throw new BadRequestException('أحد الموظفين المختارين غير موجود أو ليس Setter');
+    const already = new Set(await this.setterIds(companyId, c));
+    const full: string[] = [];
+    await this.ds.transaction(async (em) => {
+      await em.query(
+        `DELETE FROM user_doctors WHERE company_id = ? AND campaign_id = ?${wanted.length ? ` AND user_id NOT IN (${wanted.map(() => '?').join(',')})` : ''}`,
+        [companyId, id, ...wanted],
+      );
+      for (const userId of wanted) {
+        if (already.has(userId)) continue;
+        const taken = new Set((await em.query('SELECT `rank` FROM user_doctors WHERE company_id = ? AND user_id = ?', [companyId, userId])).map((r: any) => r.rank));
+        const rank = RANKS.find((r) => !taken.has(r));
+        if (!rank) { full.push(userId); continue; }
+        await em.getRepository(UserDoctor).insert({ company_id: companyId, user_id: userId, doctor_id: c.doctor_id == null ? null : Number(c.doctor_id), campaign_id: id, rank } as any);
+      }
+    });
+    if (full.length) {
+      const names: any[] = await this.ds.query(`SELECT name FROM users WHERE id IN (${full.map(() => '?').join(',')})`, full);
+      throw new ConflictException({
+        message: `لم يُربط: ${names.map((x) => x.name).join('، ')}؛ لأن لكل منهم ثلاثة مصادر بالفعل. يمكن تحرير مكان من صفحة التوزيع.`,
+        code: 'SETTER_SLOTS_FULL',
+      });
+    }
+    return this.setters(user, id);
+  }
+
+  // ───────────────────────────── step 6: results page ─────────────────────────────
+
+  private async portalView(companyId: string, campaignId: number) {
+    const [p] = await this.ds.query('SELECT * FROM campaign_portals WHERE company_id = ? AND campaign_id = ?', [companyId, campaignId]);
+    if (!p) return null;
+    return { slug: p.slug, url: `${this.webBase()}/campaign/${p.slug}`, enabled: !!Number(p.enabled), lastSeenAt: iso(p.last_seen_at), updatedAt: iso(p.updated_at) };
+  }
+
+  /** Creates the results link on first call (a password is required then); later changes the password or switches it. */
+  async setPortal(user: TenantPrincipal, id: number, dto: CampaignPortalDto) {
+    const companyId = tenantScope(user) as string;
+    await this.campaignOf(companyId, id);
+    const [existing] = await this.ds.query('SELECT campaign_id FROM campaign_portals WHERE company_id = ? AND campaign_id = ?', [companyId, id]);
+    if (!existing) {
+      if (!dto.password) throw new BadRequestException('يُرجى تحديد كلمة مرور لرابط النتائج');
+      await this.ds.query(
+        'INSERT INTO campaign_portals (company_id, campaign_id, slug, password_hash, enabled, updated_by) VALUES (?,?,?,?,?,?)',
+        [companyId, id, newSlug(), await argon2.hash(dto.password), dto.enabled === false ? 0 : 1, user.id],
+      );
+    } else {
+      const sets: string[] = ['updated_by = ?'];
+      const args: unknown[] = [user.id];
+      // a new password or a stop ends every open session on the results page
+      if (dto.password) { sets.push('password_hash = ?', 'token_version = token_version + 1'); args.push(await argon2.hash(dto.password)); }
+      if (dto.enabled !== undefined) { sets.push('enabled = ?'); args.push(dto.enabled ? 1 : 0); if (!dto.enabled) sets.push('token_version = token_version + 1'); }
+      await this.ds.query(`UPDATE campaign_portals SET ${sets.join(', ')} WHERE company_id = ? AND campaign_id = ?`, [...args, companyId, id]);
+    }
+    return { portal: await this.portalView(companyId, id) };
+  }
+
+  /** A new address: the old link stops working at once. */
+  async rotatePortal(user: TenantPrincipal, id: number) {
+    const companyId = tenantScope(user) as string;
+    const res: any = await this.ds.query(
+      'UPDATE campaign_portals SET slug = ?, token_version = token_version + 1, updated_by = ? WHERE company_id = ? AND campaign_id = ?',
+      [newSlug(), user.id, companyId, id],
+    );
+    if (!n(res?.affectedRows)) throw new NotFoundException('لا يوجد رابط نتائج لهذه الحملة بعد');
+    return { portal: await this.portalView(companyId, id) };
+  }
+
+  // ───────────────────────────── the public results page ─────────────────────────────
+
+  private async bySlug(slug: string) {
+    const [p] = await this.ds.query(
+      'SELECT p.*, c.name AS campaignName FROM campaign_portals p JOIN campaigns c ON c.company_id = p.company_id AND c.id = p.campaign_id WHERE p.slug = ?',
+      [String(slug || '').slice(0, 64)],
+    );
+    return p ?? null;
+  }
+
+  async login(slug: string, password: unknown) {
+    if (typeof password !== 'string' || !password) throw new BadRequestException('يُرجى إدخال كلمة المرور');
+    const p = await this.bySlug(slug);
+    const ok = !!p && !!Number(p.enabled);
+    // one answer for a wrong password, an unknown address and a stopped link, timed alike
+    this.dummyHash ??= argon2.hash('not-a-real-campaign-password');
+    const matches = await argon2.verify(ok ? p.password_hash : await this.dummyHash, password).catch(() => false);
+    if (!ok || !matches) throw new UnauthorizedException(NOT_USABLE);
+    await this.ds.query('UPDATE campaign_portals SET last_seen_at = CURRENT_TIMESTAMP(3) WHERE company_id = ? AND campaign_id = ?', [p.company_id, p.campaign_id]);
+    const token = await this.jwt.signAsync({ kind: 'campaign', companyId: p.company_id, campaignId: Number(p.campaign_id), tv: Number(p.token_version) }, { expiresIn: TOKEN_TTL });
+    return { token, campaign: { name: p.campaignName } };
+  }
+
+  private async session(slug: string, authorization: string | undefined) {
+    const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : null;
+    if (!token) throw new UnauthorizedException('يُرجى تسجيل الدخول أولًا');
+    let payload: any;
+    try { payload = await this.jwt.verifyAsync(token); } catch { throw new UnauthorizedException('انتهت الجلسة. يُرجى تسجيل الدخول من جديد.'); }
+    if (payload?.kind !== 'campaign') throw new UnauthorizedException('هذه الجلسة لا تخص صفحة الحملة');
+    const p = await this.bySlug(slug);
+    if (!p || !Number(p.enabled) || p.company_id !== payload.companyId || Number(p.campaign_id) !== Number(payload.campaignId) || Number(p.token_version) !== Number(payload.tv)) {
+      throw new UnauthorizedException(CHANGED);
+    }
+    return { companyId: p.company_id as string, campaignId: Number(p.campaign_id), name: p.campaignName as string };
+  }
+
+  /**
+   * The campaign from its first lead to today, in counts only: leads, reached, booked, attended, no-shows, plans started,
+   * per day and per doctor. No client's name or number ever leaves through this page.
+   */
+  async stats(slug: string, authorization: string | undefined, q: { from?: string; to?: string }) {
+    const s = await this.session(slug, authorization);
+    const [first] = await this.ds.query('SELECT MIN(created_at) AS at FROM leads WHERE company_id = ? AND campaign_id = ?', [s.companyId, s.campaignId]);
+    const today = cairoDay();
+    const firstDay = first?.at ? (cairoDayOfStamp(first.at) as string) : today;
+    const from = isDay(q.from) && q.from >= firstDay ? q.from : firstDay;
+    const to = isDay(q.to) && q.to <= today && q.to >= from ? q.to : today;
+    const range = [sqlStamp(cairoDayRange(from).start), sqlStamp(cairoDayRange(to).end)];
+
+    const facts: any[] = await this.ds.query(
+      `SELECT l.id, l.created_at AS at, l.status, COALESCE(l.doctor_id, c.doctor_id) AS doctorId,
+              EXISTS (SELECT 1 FROM call_results r WHERE r.company_id = l.company_id AND r.lead_id = l.id) AS called,
+              EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id) AS booked,
+              EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id AND b.status = 'examined') AS attended,
+              EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id AND b.status = 'no_show') AS noShow,
+              EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id AND b.status = 'cancelled')
+                AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id AND b.status <> 'cancelled') AS cancelled,
+              EXISTS (SELECT 1 FROM fin_cases f JOIN bookings b ON b.company_id = f.company_id AND b.id = f.booking_id
+                       WHERE f.company_id = l.company_id AND b.lead_id = l.id AND f.plan_started = 1) AS plan
+         FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+        WHERE l.company_id = ? AND l.campaign_id = ? AND l.created_at >= ? AND l.created_at < ?`,
+      [s.companyId, s.campaignId, ...range],
+    );
+    const REACHED = new Set(['interested', 'very_interested', 'follow_up', 'not_interested', 'booked', 'examined', 'no_show']);
+    const totals = { leads: 0, called: 0, reached: 0, booked: 0, attended: 0, noShow: 0, cancelled: 0, plans: 0, waiting: 0, unreachable: 0, notInterested: 0 };
+    const days = new Map<string, { day: string; leads: number; booked: number; attended: number }>();
+    const byDoctor = new Map<number, { booked: number; attended: number }>();
+    for (const f of facts) {
+      const day = cairoDayOfStamp(f.at) as string;
+      const booked = !!n(f.booked);
+      const attended = !!n(f.attended);
+      totals.leads++;
+      if (n(f.called)) totals.called++;
+      if (booked || REACHED.has(f.status)) totals.reached++;
+      if (booked) totals.booked++;
+      if (attended) totals.attended++;
+      if (n(f.noShow)) totals.noShow++;
+      if (n(f.cancelled)) totals.cancelled++;
+      if (n(f.plan)) totals.plans++;
+      if (f.status === 'new') totals.waiting++;
+      if (f.status === 'unreachable') totals.unreachable++;
+      if (f.status === 'not_interested') totals.notInterested++;
+      const d = days.get(day) ?? { day, leads: 0, booked: 0, attended: 0 };
+      d.leads++; if (booked) d.booked++; if (attended) d.attended++;
+      days.set(day, d);
+      if (booked && f.doctorId != null) {
+        const doc = byDoctor.get(Number(f.doctorId)) ?? { booked: 0, attended: 0 };
+        doc.booked++; if (attended) doc.attended++;
+        byDoctor.set(Number(f.doctorId), doc);
+      }
+    }
+    // every day of the range, so the chart has no holes
+    const series: { day: string; leads: number; booked: number; attended: number }[] = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) series.push(days.get(d) ?? { day: d, leads: 0, booked: 0, attended: 0 });
+    const names = new Map<number, string>(
+      byDoctor.size
+        ? (await this.ds.query(`SELECT id, name FROM doctors WHERE company_id = ? AND id IN (${[...byDoctor.keys()].map(() => '?').join(',')})`, [s.companyId, ...byDoctor.keys()])).map((r: any) => [Number(r.id), r.name])
+        : [],
+    );
+    const [svc] = await this.ds.query('SELECT s.name FROM campaigns c JOIN services s ON s.company_id = c.company_id AND s.id = c.service_id WHERE c.company_id = ? AND c.id = ?', [s.companyId, s.campaignId]);
+    const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0);
+    return {
+      campaign: { name: s.name, service: svc?.name ?? null, firstDay },
+      period: { from, to },
+      totals,
+      rates: { reached: pct(totals.reached, totals.leads), booked: pct(totals.booked, totals.leads), attended: pct(totals.attended, totals.booked), plans: pct(totals.plans, totals.attended) },
+      series,
+      doctors: [...byDoctor.entries()].map(([id, v]) => ({ name: names.get(id) ?? '—', ...v })).sort((a, b) => b.booked - a.booked),
+      generatedAt: new Date().toISOString(),
+    };
+  }
+}

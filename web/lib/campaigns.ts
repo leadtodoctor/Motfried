@@ -1,0 +1,84 @@
+/** Shapes of /api/campaigns (the campaign wizard) and its public results page. */
+
+export interface CampaignRow {
+  id: number;
+  name: string;
+  serviceName: string | null;
+  createdAt: string | null;
+  doctorId: number | null;
+  doctorName: string | null;
+  allDoctors: boolean;
+  doctorCount: number;
+  leads: number;
+  sheets: number;
+  portal: 'none' | 'on' | 'off';
+}
+
+export interface CampaignMessageDraft { id?: number; title: string; body: string }
+
+export interface CampaignPortalInfo { slug: string; url: string; enabled: boolean; lastSeenAt: string | null; updatedAt: string | null }
+
+export interface CampaignDetail {
+  id: number;
+  name: string;
+  createdAt: string | null;
+  service: { id: number; name: string } | null;
+  allDoctors: boolean;
+  doctorIds: number[];
+  messages: CampaignMessageDraft[];
+  setters: string[];
+  portal: CampaignPortalInfo | null;
+  placeholders: string[];
+}
+
+export interface CampaignSetter { id: string; name: string; phone: string | null; linked: boolean; full: boolean }
+
+export interface CampaignSheet {
+  id: number; label: string; sheetUrl: string; intervalMinutes: number; enabled: boolean; lastPolledAt: string | null; lastStatus: 'ok' | 'error' | null;
+  lastMessage: string | null; lastAdded: number; totalAdded: number;
+}
+
+export interface CampaignStats {
+  campaign: { name: string; service: string | null; firstDay: string };
+  period: { from: string; to: string };
+  totals: { leads: number; called: number; reached: number; booked: number; attended: number; noShow: number; cancelled: number; plans: number; waiting: number; unreachable: number; notInterested: number };
+  rates: { reached: number; booked: number; attended: number; plans: number };
+  series: { day: string; leads: number; booked: number; attended: number }[];
+  doctors: { name: string; booked: number; attended: number }[];
+  generatedAt: string;
+}
+
+/** What each {{placeholder}} stands for, shown on the chips the wizard inserts. */
+export const PLACEHOLDER_LABELS: Record<string, string> = {
+  lead_name: 'اسم العميل',
+  case_name: 'اسم الحالة',
+  lead_phone: 'رقم العميل',
+  lead_whatsapp: 'واتساب العميل',
+  lead_phone_intl: 'الرقم الدولي',
+  doctor_name: 'اسم الطبيب',
+  rep_name: 'اسم الموظف',
+  service_name: 'الخدمة',
+  scheduled_date: 'تاريخ الموعد',
+  scheduled_time: 'ساعة الموعد',
+  scheduled_weekday: 'يوم الموعد',
+  contacted_date: 'تاريخ التواصل',
+  contacted_time: 'ساعة التواصل',
+  booking_notes: 'ملاحظات الحجز',
+};
+
+/** A readable random password for the results link (no look-alike letters). */
+export function randomPassword(length = 10): string {
+  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint32Array(length);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => chars[b % chars.length]).join('');
+}
+
+/** A guess of which column holds what, from the header names (Arabic and English). */
+export function guessColumns(headers: string[]): { phone?: string; name?: string; whatsapp?: string } {
+  const find = (re: RegExp, not?: string) => headers.find((h) => re.test(h.toLowerCase()) && h !== not);
+  const whatsapp = find(/whats|واتس|واتساب/);
+  const phone = find(/phone|mobile|tel|رقم|موبايل|تليفون|هاتف|جوال/, whatsapp);
+  const name = find(/name|اسم|الاسم/);
+  return { phone, name, whatsapp };
+}

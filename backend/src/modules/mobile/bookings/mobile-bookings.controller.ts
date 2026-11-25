@@ -20,6 +20,12 @@ export class MobileBookingsController {
     return this.service.create(tenantScope(user) as string, user.id, dto);
   }
 
+  /** The doctors a lead can be booked with (a several-doctor campaign asks for one in the booking form). */
+  @Get('leads/:id/booking-doctors')
+  bookingDoctors(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {
+    return this.service.doctorsForLead(tenantScope(user) as string, user.id, id);
+  }
+
   @Get('bookings/today')
   today(@Tenant() user: TenantPrincipal) {
     return this.service.today(tenantScope(user) as string, user.id);

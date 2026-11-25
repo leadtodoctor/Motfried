@@ -21,7 +21,7 @@ const hh = (n: number) => `${String(n).padStart(2, '0')}:00`;
 
 export interface ClaimTier {
   tier: number;
-  doctorId: number;
+  doctorId: number | null;
   doctorName: string | null;
   /** The campaign the link is narrowed to (null = the whole doctor). */
   campaignId: number | null;
@@ -73,8 +73,9 @@ export class ClaimService {
     const links = await em
       .getRepository(UserDoctor)
       .createQueryBuilder('ud')
-      .innerJoinAndSelect('ud.doctor', 'd')
-      .where('ud.company_id = :c AND ud.user_id = :u AND d.active = 1', { c: companyId, u: userId })
+      .leftJoinAndSelect('ud.doctor', 'd')
+      // a link to a several-doctor campaign has no doctor: it stays while the campaign exists
+      .where('ud.company_id = :c AND ud.user_id = :u AND (ud.doctor_id IS NULL OR d.active = 1)', { c: companyId, u: userId })
       .getMany();
     const order = ['primary', 'secondary', 'tertiary'];
     links.sort((a, b) => order.indexOf(a.rank) - order.indexOf(b.rank));
@@ -85,12 +86,14 @@ export class ClaimService {
         .getRepository(Lead)
         .createQueryBuilder('l')
         .innerJoin(Campaign, 'c', 'c.id = l.campaign_id AND c.company_id = l.company_id')
-        .where('l.company_id = :c AND l.owner_user_id IS NULL AND c.doctor_id = :d AND l.status IN (:...pool)', { c: companyId, d: link.doctor_id, pool: POOL_LEAD_STATUSES });
-      // a link narrowed to one campaign draws that campaign only
+        .where('l.company_id = :c AND l.owner_user_id IS NULL AND l.status IN (:...pool)', { c: companyId, pool: POOL_LEAD_STATUSES });
+      if (link.doctor_id != null) qb.andWhere('c.doctor_id = :d', { d: link.doctor_id });
+      // a link narrowed to one campaign draws that campaign only (a link with no doctor always names one)
       if (link.campaign_id) qb.andWhere('l.campaign_id = :camp', { camp: link.campaign_id });
+      else if (link.doctor_id == null) continue;
       const available = await qb.getCount();
       const campaignName = link.campaign_id ? (await em.getRepository(Campaign).findOne({ where: { company_id: companyId, id: link.campaign_id } as any }))?.name ?? null : null;
-      out.push({ tier: i + 1, doctorId: Number(link.doctor_id), doctorName: link.doctor?.name ?? null, campaignId: link.campaign_id ? Number(link.campaign_id) : null, campaignName, available });
+      out.push({ tier: i + 1, doctorId: link.doctor_id == null ? null : Number(link.doctor_id), doctorName: link.doctor?.name ?? null, campaignId: link.campaign_id ? Number(link.campaign_id) : null, campaignName, available });
     }
     return out;
   }
@@ -238,7 +241,8 @@ export class ClaimService {
           .createQueryBuilder('l')
           .innerJoin(Campaign, 'c', 'c.id = l.campaign_id AND c.company_id = l.company_id')
           .select('l.id', 'id')
-          .where('l.company_id = :c AND l.owner_user_id IS NULL AND c.doctor_id = :d AND l.status IN (:...pool)', { c: companyId, d: t.doctorId, pool: POOL_LEAD_STATUSES });
+          .where('l.company_id = :c AND l.owner_user_id IS NULL AND l.status IN (:...pool)', { c: companyId, pool: POOL_LEAD_STATUSES });
+        if (t.doctorId != null) pick.andWhere('c.doctor_id = :d', { d: t.doctorId });
         if (t.campaignId) pick.andWhere('l.campaign_id = :camp', { camp: t.campaignId });
         const rows = await pick
           // a lead mid-chase goes out before a fresh one; then oldest first, id breaking the tie inside one upload

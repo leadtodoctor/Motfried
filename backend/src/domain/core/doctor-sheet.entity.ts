@@ -19,10 +19,11 @@ export class DoctorSheet {
   @JoinColumn({ name: 'company_id', foreignKeyConstraintName: 'FK_doctor_sheets_company' })
   company: Company;
 
-  @IdRef('doctor_id')
-  doctor_id: number;
+  /** NULL for a sheet of a several-doctor campaign. */
+  @IdRef('doctor_id', true)
+  doctor_id: number | null;
 
-  @ManyToOne(() => Doctor, { onDelete: 'CASCADE' })
+  @ManyToOne(() => Doctor, { onDelete: 'CASCADE', nullable: true })
   @JoinColumn([
     { name: 'company_id', referencedColumnName: 'company_id', foreignKeyConstraintName: 'FK_doctor_sheets_doctor' },
     { name: 'doctor_id', referencedColumnName: 'id' },

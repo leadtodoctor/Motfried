@@ -14,7 +14,7 @@ export const ACTIVITY_OUTCOMES = ['very_interested', 'interested', 'follow_up', 
 const OPEN = ['new', 'no_answer', 'interested', 'very_interested', 'follow_up'];
 const SOURCE_KIND: Record<string, string> = { sheet: 'sheet', public_form: 'link', manual_rep: 'rep', upload: 'upload' };
 const marks = (a: unknown[]) => a.map(() => '?').join(',');
-const LEAD_JOIN = 'JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id';
+const LEAD_JOIN = 'JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = COALESCE(l.doctor_id, c.doctor_id)';
 
 export interface OverviewQuery { doctorId?: string; campaignId?: string; repId?: string; date?: string; fromDate?: string; toDate?: string }
 

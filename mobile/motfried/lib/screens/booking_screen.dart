@@ -18,6 +18,9 @@ class BookingScreen extends StatefulWidget {
 class _BookingScreenState extends State<BookingScreen> {
   List<Service> _services = [];
   int? _service;
+  /** The campaign's doctors, when the lead's campaign covers several and the client picks one. */
+  List<Service> _doctors = [];
+  int? _doctor;
   DateTime? _when;
   final _case = TextEditingController();
   final _notes = TextEditingController();
@@ -39,6 +42,18 @@ class _BookingScreenState extends State<BookingScreen> {
       if (mounted) setState(() => _error = errorText(e));
       return null;
     });
+    if (widget.lead.needsDoctor) {
+      Api.get('/leads/${widget.lead.id}/booking-doctors').then((r) {
+        final d = ((r['doctors'] as List?) ?? const []).map((e) => Service(Map<String, dynamic>.from(e as Map))).toList();
+        if (mounted) setState(() {
+              _doctors = d;
+              if (d.length == 1) _doctor = d.first.id;
+            });
+      }).catchError((e) {
+        if (mounted) setState(() => _error = errorText(e));
+        return null;
+      });
+    }
   }
 
   Future<void> _pick() async {
@@ -57,6 +72,10 @@ class _BookingScreenState extends State<BookingScreen> {
       toast(context, 'اختر ${Terms.al(Session.terms.service)} والموعد');
       return;
     }
+    if (widget.lead.needsDoctor && _doctor == null) {
+      toast(context, 'اختر ${Terms.al(Session.terms.unit)} الذي سيُحجز عنده');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -69,6 +88,7 @@ class _BookingScreenState extends State<BookingScreen> {
         'contactedAt': DateTime.now().toUtc().toIso8601String(),
         'caseName': _case.text.trim(),
         'notes': _notes.text.trim(),
+        if (_doctor != null) 'doctorId': _doctor,
       });
       final s = r['summary'];
       setState(() {
@@ -119,6 +139,15 @@ class _BookingScreenState extends State<BookingScreen> {
             ),
           ),
         ),
+        if (widget.lead.needsDoctor) ...[
+          DropdownButtonFormField<int>(
+            value: _doctor,
+            decoration: InputDecoration(labelText: Session.terms.unit),
+            items: [for (final d in _doctors) DropdownMenuItem(value: d.id, child: Text(d.name))],
+            onChanged: readOnly ? null : (v) => setState(() => _doctor = v),
+          ),
+          const SizedBox(height: 12),
+        ],
         DropdownButtonFormField<int>(
           value: _service,
           decoration: InputDecoration(labelText: 'نوع ${Terms.al(Session.terms.service)}'),

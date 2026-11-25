@@ -16,7 +16,7 @@ import { commitLeadBatch, knownPhoneKeys } from './uploads.service';
 const POLL_TICK_MS = 60 * 1000;
 
 const view = (s: DoctorSheet) => ({
-  id: Number(s.id), doctorId: Number(s.doctor_id), campaignId: Number(s.campaign_id), label: s.label, sheetUrl: s.sheet_url,
+  id: Number(s.id), doctorId: s.doctor_id == null ? null : Number(s.doctor_id), campaignId: Number(s.campaign_id), label: s.label, sheetUrl: s.sheet_url,
   columns: JSON.parse(s.columns_json) as ColumnMap, serviceId: s.service_id === null ? null : Number(s.service_id), intervalMinutes: s.interval_minutes,
   enabled: !!s.enabled, nextPollAt: s.next_poll_at, lastPolledAt: s.last_polled_at, lastStatus: s.last_status, lastMessage: s.last_message,
   lastAdded: s.last_added, totalAdded: s.total_added, createdAt: s.created_at,
@@ -56,7 +56,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     const companyId = tenantScope(user) as string;
     const sheet = await this.ds.getRepository(DoctorSheet).findOne({ where: { id, company_id: companyId } });
     if (!sheet) throw new NotFoundException('الشيت ده مش موجود');
-    await this.doctorFor(user, Number(sheet.doctor_id));
+    if (sheet.doctor_id != null) await this.doctorFor(user, Number(sheet.doctor_id));
     return sheet;
   }
 
@@ -110,6 +110,35 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
       repo.create({
         company_id: companyId, doctor_id: doctorId, campaign_id: await this.campaignFor(companyId, doctor, dto.campaignId), label: dto.label, sheet_url: dto.sheetUrl.trim(),
         columns_json: JSON.stringify(map), service_id: dto.serviceId ?? null, interval_minutes: dto.intervalMinutes ?? 30, enabled: true, next_poll_at: new Date(),
+      }),
+    );
+    const firstPoll = await this.poll(await repo.findOneByOrFail({ id: saved.id }), bytes);
+    return { ...view(await repo.findOneByOrFail({ id: saved.id })), firstPoll };
+  }
+
+  /** A campaign's sheets (the campaign wizard's sheet step). */
+  async listForCampaign(user: TenantPrincipal, campaignId: number) {
+    const companyId = tenantScope(user) as string;
+    const rows = await this.ds.getRepository(DoctorSheet).find({ where: { company_id: companyId, campaign_id: campaignId }, order: { id: 'ASC' } });
+    return rows.map(view);
+  }
+
+  /** Adds a sheet straight to a campaign, of one doctor or several; its leads take the campaign's service unless one is named. */
+  async createForCampaign(user: TenantPrincipal, campaignId: number, dto: CreateSheetDto) {
+    const companyId = tenantScope(user) as string;
+    const campaign = await this.ds.getRepository(Campaign).findOne({ where: { id: campaignId, company_id: companyId } });
+    if (!campaign) throw new NotFoundException('الحملة دي مش موجودة');
+    if (campaign.doctor_id != null) await this.doctorFor(user, Number(campaign.doctor_id));
+    const bytes = await this.source.fetch(dto.sheetUrl);
+    const sheet = await parseLeadSheet(bytes);
+    const map = this.mapOf(dto.columns);
+    const serviceId = dto.serviceId ?? (campaign.service_id == null ? null : Number(campaign.service_id));
+    await this.checkColumns(companyId, map, serviceId, sheet.headers);
+    const repo = this.ds.getRepository(DoctorSheet);
+    const saved = await repo.save(
+      repo.create({
+        company_id: companyId, doctor_id: campaign.doctor_id == null ? null : Number(campaign.doctor_id), campaign_id: Number(campaign.id), label: dto.label,
+        sheet_url: dto.sheetUrl.trim(), columns_json: JSON.stringify(map), service_id: serviceId, interval_minutes: dto.intervalMinutes ?? 30, enabled: true, next_poll_at: new Date(),
       }),
     );
     const firstPoll = await this.poll(await repo.findOneByOrFail({ id: saved.id }), bytes);

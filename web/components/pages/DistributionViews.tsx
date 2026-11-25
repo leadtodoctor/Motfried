@@ -18,7 +18,7 @@ interface LinkRep {
   primaryCampaignId?: number | null; secondaryCampaignId?: number | null; tertiaryCampaignId?: number | null;
   recentCalls: number; recentBookings: number; leadsToday: number; away: boolean;
 }
-interface CampaignOpt { id: number; doctorId: number; name: string; waiting: number }
+interface CampaignOpt { id: number; doctorId: number | null; name: string; waiting: number }
 interface Assignments { day: string; windowDays: number; windowFrom?: string; reps: LinkRep[]; campaigns?: CampaignOpt[] }
 interface DoctorOpt { id: number; name: string; active: boolean }
 type Slot = 'primaryDoctorId' | 'secondaryDoctorId' | 'tertiaryDoctorId';
@@ -164,7 +164,12 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
     } catch (e) { setMsg({ text: errText(e), bad: true }); }
   }
 
-  const setSlot = (rep: LinkRep, slot: Slot, value: string) => save(rep, { [slot]: value ? Number(value) : null, [CAMPAIGN_OF[slot]]: null });
+  /** Campaigns of several doctors: a slot can name one of them alone (value "camp:<id>"). */
+  const multiCampaigns = (data?.campaigns ?? []).filter((c) => c.doctorId === null);
+  const setSlot = (rep: LinkRep, slot: Slot, value: string) =>
+    value.startsWith('camp:')
+      ? save(rep, { [slot]: null, [CAMPAIGN_OF[slot]]: Number(value.slice(5)) })
+      : save(rep, { [slot]: value ? Number(value) : null, [CAMPAIGN_OF[slot]]: null });
   const setCampaign = (rep: LinkRep, slot: Slot, value: string) => save(rep, { [CAMPAIGN_OF[slot]]: value ? Number(value) : null });
 
   const select = (rep: LinkRep, slot: Slot, empty: string) => {
@@ -173,11 +178,12 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
     return (
       <div className="link-slot">
         <Select
-          value={rep[slot] ?? ''} disabled={!canEdit || saving === rep.id} aria-label={`${empty} ${rep.name}`}
+          value={rep[slot] ?? (campaignId ? `camp:${campaignId}` : '')} disabled={!canEdit || saving === rep.id} aria-label={`${empty} ${rep.name}`}
           onChange={(e) => setSlot(rep, slot, e.target.value)}
         >
           <option value="">— {slot === 'primaryDoctorId' ? 'مش محدد' : 'بدون'} —</option>
           {optionsFor(rep).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          {multiCampaigns.map((c) => <option key={`c${c.id}`} value={`camp:${c.id}`}>حملة: {c.name} ({c.waiting} في الانتظار)</option>)}
         </Select>
         {rep[slot] && camps.length > 0 && (
           <Select

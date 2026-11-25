@@ -77,8 +77,8 @@ export class DistributionService {
     const team = s.all ? { sql: '', params: [] as any[] } : s.teamId === null ? { sql: ' AND 1 = 0', params: [] as any[] } : { sql: ' AND d.team_id = ?', params: [s.teamId] };
     const doctors: any[] = await this.ds.query(
       `SELECT d.id, d.name, d.team_id AS teamId,
-         (SELECT COUNT(*) FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id WHERE c.company_id = d.company_id AND c.doctor_id = d.id AND l.owner_user_id IS NULL AND l.status IN ('new','no_answer')) AS unowned,
-         (SELECT MIN(l.created_at) FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id WHERE c.company_id = d.company_id AND c.doctor_id = d.id AND l.owner_user_id IS NULL AND l.status IN ('new','no_answer')) AS oldestCreatedAt
+         (SELECT COUNT(*) FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id WHERE c.company_id = d.company_id AND COALESCE(l.doctor_id, c.doctor_id) = d.id AND l.owner_user_id IS NULL AND l.status IN ('new','no_answer')) AS unowned,
+         (SELECT MIN(l.created_at) FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id WHERE c.company_id = d.company_id AND COALESCE(l.doctor_id, c.doctor_id) = d.id AND l.owner_user_id IS NULL AND l.status IN ('new','no_answer')) AS oldestCreatedAt
        FROM doctors d WHERE d.company_id = ? AND d.active = 1${team.sql} ORDER BY unowned DESC, d.id`,
       [s.companyId, ...team.params],
     );

@@ -28,7 +28,7 @@ export class OverdueService {
     const params: any[] = [s.companyId, before];
     const campaignId = idOrNull(q.campaignId);
     const doctorId = idOrNull(q.doctorId);
-    if (campaignId) { where.push('l.campaign_id = ?'); params.push(campaignId); } else if (doctorId) { where.push('c.doctor_id = ?'); params.push(doctorId); }
+    if (campaignId) { where.push('l.campaign_id = ?'); params.push(campaignId); } else if (doctorId) { where.push('COALESCE(l.doctor_id, c.doctor_id) = ?'); params.push(doctorId); }
     if (q.repId) { where.push('l.owner_user_id = ?'); params.push(String(q.repId)); }
     // filtered on when the lead was claimed: the date its follow-up clock started
     const from = isoDateOrNull(q.fromDate);
@@ -41,7 +41,7 @@ export class OverdueService {
               l.alt_name AS altName, l.alt_phone AS altPhone, l.owner_user_id AS repId, u.name AS repName, d.name AS doctorName
        FROM leads l
        JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
-       JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
+       LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = COALESCE(l.doctor_id, c.doctor_id)
        LEFT JOIN users u ON u.id = l.owner_user_id
        WHERE ${where.join(' AND ')}${t.sql} ORDER BY l.claimed_at, l.id LIMIT ${OVERDUE_LIMIT + 1}`,
       [...params, ...t.params],

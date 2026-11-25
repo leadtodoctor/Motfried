@@ -3,7 +3,11 @@ import { Company } from '../../modules/companies/entities/company.entity';
 import { CompanyRef, IdPk, IdRef, UtcNow } from '../columns';
 import { Doctor } from './doctor.entity';
 
-/** An ad campaign of one doctor; the unit sheets are uploaded into. */
+/**
+ * An ad campaign; the unit sheets are uploaded into. A one-doctor campaign has its doctor here; a campaign of several
+ * doctors (or of every doctor, `all_doctors`) has none: its doctors are in campaign_doctors and each lead's doctor is
+ * chosen at booking (leads.doctor_id).
+ */
 @Entity('campaigns')
 @Unique('UQ_campaigns_company_id_id', ['company_id', 'id'])
 export class Campaign {
@@ -17,10 +21,10 @@ export class Campaign {
   @JoinColumn({ name: 'company_id', foreignKeyConstraintName: 'FK_campaigns_company' })
   company: Company;
 
-  @IdRef('doctor_id')
-  doctor_id: number;
+  @IdRef('doctor_id', true)
+  doctor_id: number | null;
 
-  @ManyToOne(() => Doctor, { onDelete: 'RESTRICT' })
+  @ManyToOne(() => Doctor, { onDelete: 'RESTRICT', nullable: true })
   @JoinColumn(
     [
       { name: 'company_id', referencedColumnName: 'company_id', foreignKeyConstraintName: 'FK_campaigns_doctor' },
@@ -31,6 +35,14 @@ export class Campaign {
 
   @Column({ length: 255 })
   name: string;
+
+  /** The service the campaign advertises; new leads of the campaign take it. */
+  @IdRef('service_id', true)
+  service_id: number | null;
+
+  /** Covers every doctor of the company, present and future (no campaign_doctors rows needed). */
+  @Column({ type: 'boolean', default: false })
+  all_doctors: boolean;
 
   @UtcNow('created_at')
   created_at: Date;

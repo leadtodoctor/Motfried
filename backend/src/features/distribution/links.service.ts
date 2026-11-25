@@ -72,10 +72,10 @@ export class LinksService {
     const campaigns = (await this.ds.query(
       `SELECT c.id, c.doctor_id AS doctorId, c.name,
               (SELECT COUNT(*) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id AND l.owner_user_id IS NULL AND l.status IN ('new','no_answer')) AS waiting
-         FROM campaigns c JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
-        WHERE c.company_id = ? AND d.active = 1 ORDER BY c.doctor_id, c.id DESC`,
+         FROM campaigns c LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
+        WHERE c.company_id = ? AND (c.doctor_id IS NULL OR d.active = 1) ORDER BY c.doctor_id IS NULL, c.doctor_id, c.id DESC`,
       [s.companyId],
-    )).map((c: any) => ({ id: Number(c.id), doctorId: Number(c.doctorId), name: c.name, waiting: Number(c.waiting) }));
+    )).map((c: any) => ({ id: Number(c.id), doctorId: c.doctorId == null ? null : Number(c.doctorId), name: c.name, waiting: Number(c.waiting) }));
     const campaignName = new Map<number, string>(campaigns.map((c: any) => [c.id, c.name]));
     return {
       campaigns,
@@ -105,10 +105,11 @@ export class LinksService {
     const [rep] = await this.reps(this.ds.manager, s.companyId, null).then((all) => all.filter((r) => r.id === repId));
     if (!rep) throw new NotFoundException('الموظف ده مش موجود');
     const chosen: Record<Rank, number | null> = { primary: dto.primaryDoctorId ?? null, secondary: dto.secondaryDoctorId ?? null, tertiary: dto.tertiaryDoctorId ?? null };
+    // a slot may also name a several-doctor campaign alone (no doctor)
     const camp: Record<Rank, number | null> = {
-      primary: chosen.primary ? dto.primaryCampaignId ?? null : null,
-      secondary: chosen.secondary ? dto.secondaryCampaignId ?? null : null,
-      tertiary: chosen.tertiary ? dto.tertiaryCampaignId ?? null : null,
+      primary: dto.primaryCampaignId ?? null,
+      secondary: dto.secondaryCampaignId ?? null,
+      tertiary: dto.tertiaryCampaignId ?? null,
     };
     const ids = RANKS.map((r) => chosen[r]).filter((x): x is number => x !== null);
     // the same doctor twice only with two different campaigns; a whole-doctor slot already covers every campaign of it
@@ -118,7 +119,13 @@ export class LinksService {
     }
     for (const rank of RANKS) {
       const id = chosen[rank];
-      if (id === null) continue;
+      if (id === null) {
+        if (camp[rank] === null) continue;
+        const [c] = await this.ds.query('SELECT id FROM campaigns WHERE company_id = ? AND id = ? AND doctor_id IS NULL', [s.companyId, camp[rank]]);
+        if (!c) throw new BadRequestException(`الحملة ${RANK_LABEL[rank]} مش موجودة`);
+        if (RANKS.some((o) => o !== rank && chosen[o] === null && camp[o] === camp[rank])) throw new BadRequestException('نفس الحملة مينفعش تتحط مرتين');
+        continue;
+      }
       const [doc] = await this.ds.query('SELECT id, active FROM doctors WHERE company_id = ? AND id = ?', [s.companyId, id]);
       if (!doc) throw new NotFoundException(`الدكتور ${RANK_LABEL[rank]} مش موجود`);
       if (!doc.active) throw new BadRequestException(`الدكتور ${RANK_LABEL[rank]} متوقف - فعّله الأول من صفحة الدكاترة`);
@@ -130,7 +137,7 @@ export class LinksService {
     const before = [rep.primary, rep.secondary, rep.tertiary].filter((x): x is number => x !== null);
     await this.ds.transaction(async (em) => {
       await em.getRepository(UserDoctor).delete({ company_id: s.companyId, user_id: repId });
-      for (const rank of RANKS) if (chosen[rank] !== null) await em.getRepository(UserDoctor).insert({ company_id: s.companyId, user_id: repId, doctor_id: chosen[rank]!, campaign_id: camp[rank], rank } as any);
+      for (const rank of RANKS) if (chosen[rank] !== null || camp[rank] !== null) await em.getRepository(UserDoctor).insert({ company_id: s.companyId, user_id: repId, doctor_id: chosen[rank]!, campaign_id: camp[rank], rank } as any);
     });
     const warnings: { doctorId: number; doctorName: string; unowned: number; message: string }[] = [];
     for (const doctorId of new Set(before.filter((id) => !ids.includes(id)))) {
@@ -151,8 +158,8 @@ export class LinksService {
 
   private async volumes(companyId: string, from: string, to: string) {
     const rows = await this.ds.query(
-      `SELECT c.doctor_id AS doctorId, COUNT(*) AS c FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
-       WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY c.doctor_id`,
+      `SELECT d.id AS doctorId, COUNT(*) AS c FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id JOIN doctors d ON d.company_id = c.company_id AND d.id = COALESCE(l.doctor_id, c.doctor_id)
+       WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY d.id`,
       [companyId, cairoDayRange(from).start, cairoDayRange(to).end],
     );
     return new Map<number, number>(rows.map((r: any) => [Number(r.doctorId), Number(r.c)]));

@@ -64,7 +64,7 @@ export class FollowupsService {
   /** The lead `l` with its campaign `c`, unit `d` and service `s`, inside the caller's team. */
   private leadJoins<T>(qb: SelectQueryBuilder<T>, s: Scope, ownerColumn: string) {
     qb.innerJoin(Campaign, 'c', 'c.id = l.campaign_id AND c.company_id = l.company_id')
-      .innerJoin(Doctor, 'd', 'd.id = c.doctor_id AND d.company_id = l.company_id')
+      .leftJoin(Doctor, 'd', 'd.id = COALESCE(l.doctor_id, c.doctor_id) AND d.company_id = l.company_id')
       .leftJoin(Service, 's', 's.id = l.service_id AND s.company_id = l.company_id')
       .innerJoin(CompanyMembership, 'm', `m.company_id = l.company_id AND m.user_id = ${ownerColumn} AND m.status = :active`, { active: MembershipStatus.ACTIVE })
       .innerJoin('m.user', 'u')
@@ -322,7 +322,7 @@ export class FollowupsService {
     const kind: FollowupKind = dto.kind;
     const base = (qb: SelectQueryBuilder<any>) => {
       qb.innerJoin(Campaign, 'c', 'c.id = l.campaign_id AND c.company_id = l.company_id')
-        .innerJoin(Doctor, 'd', 'd.id = c.doctor_id AND d.company_id = l.company_id')
+        .leftJoin(Doctor, 'd', 'd.id = COALESCE(l.doctor_id, c.doctor_id) AND d.company_id = l.company_id')
         .andWhere('l.company_id = :company', { company: s.companyId });
       if (!s.all) qb.andWhere(s.teamId === null ? '1 = 0' : 'd.team_id = :team', { team: s.teamId });
       return qb;

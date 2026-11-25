@@ -204,7 +204,7 @@ export class ClinicPortalService {
        JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
        LEFT JOIN services s ON s.company_id = b.company_id AND s.id = b.service_id
        LEFT JOIN users u ON u.id = b.booked_by_user_id
-       WHERE b.company_id = ? AND c.doctor_id = ?
+       WHERE b.company_id = ? AND COALESCE(l.doctor_id, c.doctor_id) = ?
        ORDER BY b.scheduled_for DESC, b.id DESC`,
       [companyId, doctorId],
     );
@@ -213,7 +213,7 @@ export class ClinicPortalService {
        FROM booking_events e LEFT JOIN users u ON u.id = e.by_user_id
        WHERE e.company_id = ? AND e.booking_id IN (
          SELECT b.id FROM bookings b JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
-         WHERE b.company_id = ? AND c.doctor_id = ?)
+         WHERE b.company_id = ? AND COALESCE(l.doctor_id, c.doctor_id) = ?)
        ORDER BY e.id`,
       [companyId, companyId, doctorId],
     );
@@ -252,7 +252,7 @@ export class ClinicPortalService {
        FROM leads l
        JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
        LEFT JOIN services s ON s.company_id = l.company_id AND s.id = l.service_id
-       WHERE l.company_id = ? AND c.doctor_id = ? AND l.created_at >= ?
+       WHERE l.company_id = ? AND COALESCE(l.doctor_id, c.doctor_id) = ? AND l.created_at >= ?
        ORDER BY l.created_at DESC, l.id DESC LIMIT 5000`,
       [companyId, doctorId, since],
     );

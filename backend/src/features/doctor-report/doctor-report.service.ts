@@ -51,7 +51,7 @@ export class DoctorReportService {
 
     const start = sqlStamp(cairoDayRange(from).start);
     const end = sqlStamp(cairoDayRange(to).end);
-    const scope = 'JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id AND c.doctor_id = ?';
+    const scope = 'JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id AND COALESCE(l.doctor_id, c.doctor_id) = ?';
 
     const statusRows = await this.ds.query(
       `SELECT l.status, COUNT(*) AS n FROM leads l ${scope} WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY l.status`,

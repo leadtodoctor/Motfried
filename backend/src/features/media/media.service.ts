@@ -53,14 +53,14 @@ export class MediaService {
   /** The company's doctors, with the day each one's first lead arrived (the earliest day the dashboard offers). */
   async doctors(companyId: string) {
     const rows = await this.ds.query(
-      `SELECT d.id, d.name, d.active, MIN(l.created_at) AS firstAt
+      `SELECT d.id, d.name, d.active, f.firstAt
          FROM doctors d
-         LEFT JOIN campaigns c ON c.company_id = d.company_id AND c.doctor_id = d.id
-         LEFT JOIN leads l ON l.company_id = c.company_id AND l.campaign_id = c.id
+         LEFT JOIN (SELECT COALESCE(l.doctor_id, c.doctor_id) AS doctorId, MIN(l.created_at) AS firstAt
+                      FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+                     WHERE l.company_id = ? GROUP BY COALESCE(l.doctor_id, c.doctor_id)) f ON f.doctorId = d.id
         WHERE d.company_id = ?
-        GROUP BY d.id, d.name, d.active
         ORDER BY d.active DESC, d.name`,
-      [companyId],
+      [companyId, companyId],
     );
     return rows.map((r: any) => ({ id: Number(r.id), name: r.name, active: !!Number(r.active), firstLeadDay: r.firstAt ? cairoDayOfStamp(r.firstAt) : null }));
   }
@@ -77,7 +77,7 @@ export class MediaService {
   private async firstLeadDay(companyId: string, doctorId: number | null): Promise<string | null> {
     const [r] = await this.ds.query(
       `SELECT MIN(l.created_at) AS firstAt FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
-        WHERE l.company_id = ?${doctorId ? ' AND c.doctor_id = ?' : ''}`,
+        WHERE l.company_id = ?${doctorId ? ' AND COALESCE(l.doctor_id, c.doctor_id) = ?' : ''}`,
       doctorId ? [companyId, doctorId] : [companyId],
     );
     return r?.firstAt ? cairoDayOfStamp(r.firstAt) : null;
@@ -92,7 +92,7 @@ export class MediaService {
               EXISTS (SELECT 1 FROM fin_cases f JOIN bookings b ON b.company_id = f.company_id AND b.id = f.booking_id
                        WHERE f.company_id = l.company_id AND b.lead_id = l.id AND f.plan_started = 1) AS plan
          FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
-        WHERE l.company_id = ?${doctorId ? ' AND c.doctor_id = ?' : ''} AND l.created_at >= ? AND l.created_at < ?`,
+        WHERE l.company_id = ?${doctorId ? ' AND COALESCE(l.doctor_id, c.doctor_id) = ?' : ''} AND l.created_at >= ? AND l.created_at < ?`,
       [companyId, ...(doctorId ? [doctorId] : []), sqlStamp(cairoDayRange(from).start), sqlStamp(cairoDayRange(to).end)],
     );
     return rows.map((r: any) => ({
@@ -109,7 +109,7 @@ export class MediaService {
   private async daily(companyId: string, doctorId: number | null, from: string, to: string): Promise<Map<string, Tally>> {
     const start = sqlStamp(cairoDayRange(from).start);
     const end = sqlStamp(cairoDayRange(to).end);
-    const doc = doctorId ? ' AND c.doctor_id = ?' : '';
+    const doc = doctorId ? ' AND COALESCE(l.doctor_id, c.doctor_id) = ?' : '';
     const args = (extra: unknown[] = []) => [companyId, ...(doctorId ? [doctorId] : []), start, end, ...extra];
     const join = 'JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id';
     const [leads, made, visits] = await Promise.all([
@@ -301,7 +301,7 @@ export class MediaService {
         `SELECT l.id, l.name, l.phone, l.whatsapp_phone, l.created_at, d.name AS doctor, c.name AS campaign, s.name AS service, u.name AS owner
            FROM leads l
            JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
-           JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
+           LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = COALESCE(l.doctor_id, c.doctor_id)
            LEFT JOIN services s ON s.company_id = l.company_id AND s.id = l.service_id
            LEFT JOIN users u ON u.id = l.owner_user_id
           WHERE l.company_id = ? AND l.id IN (${part.map(() => '?').join(',')})`,

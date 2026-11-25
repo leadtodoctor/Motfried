@@ -29,6 +29,16 @@ export class DoctorSheetsController {
     return this.service.create(user, doctorId, dto);
   }
 
+  @Get('campaigns/:campaignId/sheets')
+  listForCampaign(@Param('campaignId', ParseIntPipe) campaignId: number, @Tenant() user: TenantPrincipal) {
+    return this.service.listForCampaign(user, campaignId);
+  }
+
+  @Post('campaigns/:campaignId/sheets')
+  createForCampaign(@Param('campaignId', ParseIntPipe) campaignId: number, @Body() dto: CreateSheetDto, @Tenant() user: TenantPrincipal) {
+    return this.service.createForCampaign(user, campaignId, dto);
+  }
+
   @Patch('sheets/:id')
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateSheetDto, @Tenant() user: TenantPrincipal) {
     return this.service.update(user, id, dto);
