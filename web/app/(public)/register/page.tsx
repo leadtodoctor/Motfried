@@ -7,8 +7,16 @@ import { getMe } from '../../../lib/api';
 import { serverGet } from '../../../lib/server-api';
 import type { IndustryTemplate } from '../../../lib/types';
 
+/** Arabic count agreement for days: يوم واحد، يومان، 3–10 أيام، 11+ يومًا. */
+function trialPeriod(days: number) {
+  if (days === 1) return 'يوم واحد';
+  if (days === 2) return 'يومين';
+  if (days <= 10) return `${days} أيام`;
+  return `${days} يومًا`;
+}
+
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'سجّل شركتك — متفرّد' };
+export const metadata: Metadata = { title: 'تسجيل شركة جديدة — متفرّد' };
 
 /** Company sign-up: public, in the sign-in page's card; someone already signed in goes to their dashboard. */
 export default async function RegisterPage() {
@@ -24,8 +32,8 @@ export default async function RegisterPage() {
   return (
     <AuthShell>
       <div className="login-card register-card">
-        <h2>سجّل شركتك</h2>
-        <p>{days > 0 ? `جرّب ${days} يومًا مجانًا، دون بطاقة ودون التزام.` : 'جهّز شركتك في دقائق.'}</p>
+        <h2>تسجيل شركة جديدة</h2>
+        <p>{days > 0 ? `جرّب المنصة مجانًا لمدة ${trialPeriod(days)}، لفترة محدودة.` : 'أنشئ حساب شركتك في دقائق.'}</p>
         {industries.ok ? (
           <RegisterForm industries={industries.data} />
         ) : (
