@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
-const MIN = 8;
+import { passwordError } from '../../lib/validate';
 
 export function ChangePasswordForm({ forced }: { forced: boolean }) {
   const router = useRouter();
@@ -16,8 +16,10 @@ export function ChangePasswordForm({ forced }: { forced: boolean }) {
     const currentPassword = String(f.get('current') ?? '');
     const newPassword = String(f.get('next') ?? '');
     if (!currentPassword) return setError('أدخل كلمة المرور الحالية');
-    if (newPassword.length < MIN) return setError(`كلمة السر الجديدة يجب أن تتكون من ${MIN} أحرف على الأقل`);
-    if (newPassword !== String(f.get('again') ?? '')) return setError('كلمتا السر غير متطابقتين');
+    const problem = passwordError(newPassword, { required: true, label: 'كلمة المرور الجديدة' });
+    if (problem) return setError(problem);
+    if (newPassword === currentPassword) return setError('اختر كلمة مرور مختلفة عن الحالية');
+    if (newPassword !== String(f.get('again') ?? '')) return setError('كلمتا المرور غير متطابقتين');
     setBusy(true);
     setError('');
     try {
@@ -45,15 +47,15 @@ export function ChangePasswordForm({ forced }: { forced: boolean }) {
     <form onSubmit={submit} noValidate>
       <div className="field">
         <label htmlFor="pw-current">كلمة السر الحالية</label>
-        <input id="pw-current" name="current" type="password" autoComplete="current-password" />
+        <input id="pw-current" name="current" type="password" autoComplete="current-password" maxLength={128} />
       </div>
       <div className="field">
         <label htmlFor="pw-next">كلمة السر الجديدة</label>
-        <input id="pw-next" name="next" type="password" autoComplete="new-password" />
+        <input id="pw-next" name="next" type="password" autoComplete="new-password" maxLength={128} />
       </div>
       <div className="field">
         <label htmlFor="pw-again">تأكيد كلمة السر الجديدة</label>
-        <input id="pw-again" name="again" type="password" autoComplete="new-password" />
+        <input id="pw-again" name="again" type="password" autoComplete="new-password" maxLength={128} />
       </div>
       <button type="submit" className="primary" style={{ width: '100%', justifyContent: 'center' }} disabled={busy}>
         {forced ? 'حفظ وكمّل' : 'حفظ'}

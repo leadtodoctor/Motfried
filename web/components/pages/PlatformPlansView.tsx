@@ -40,7 +40,7 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
   }
 
   const planFields = (p?: Plan): DialogField[] => [
-    { name: 'name', label: 'اسم الباقة', required: true, value: p?.name },
+    { name: 'name', label: 'اسم الباقة', kind: 'text', maxLength: 100, required: true, value: p?.name },
     { name: 'description', label: 'وصف قصير (اختياري)', type: 'textarea', value: p?.description ?? '' },
     { name: 'tagline', label: 'سطر تحت اسم الباقة (اختياري)', placeholder: 'مثال: للفرق الصغيرة التي تبدأ', value: planDisplay(p?.features).tagline },
     { name: 'popular', label: 'تمييز الباقة', type: 'select', value: planDisplay(p?.features).popular ? 'yes' : 'no', options: [{ value: 'no', label: 'عادية' }, { value: 'yes', label: 'الأكثر اختيارًا' }] },
@@ -115,7 +115,7 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
       title: `سعر جديد لـ${p.name}`,
       confirmLabel: 'إضافة',
       fields: [
-        { name: 'amount', label: 'المبلغ', required: true, placeholder: '299' },
+        { name: 'amount', label: 'المبلغ', kind: 'number', required: true, placeholder: '299' },
         { name: 'interval', label: 'كل', type: 'select', value: 'month', options: [{ value: 'month', label: 'شهر' }, { value: 'year', label: 'سنة' }] },
         { name: 'currency', label: 'العملة', type: 'select', value: 'EGP', options: [{ value: 'EGP', label: 'جنيه مصري' }, { value: 'USD', label: 'دولار' }, { value: 'SAR', label: 'ريال سعودي' }, { value: 'AED', label: 'درهم إماراتي' }] },
       ],
@@ -133,7 +133,7 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
       title: `تعديل سعر ${p.name}`,
       sub: 'سيُطبَّق السعر الجديد على كل دفعة قادمة، حتى للمشتركين الحاليين. لتطبيقه على الجدد فقط أوقف هذا السعر وأضف سعرًا جديدًا.',
       confirmLabel: 'حفظ',
-      fields: [{ name: 'amount', label: `المبلغ (${INTERVAL[price.interval]?.every ?? price.interval})`, required: true, value: String(Number(price.amount)) }],
+      fields: [{ name: 'amount', label: `المبلغ (${INTERVAL[price.interval]?.every ?? price.interval})`, kind: 'number', required: true, value: String(Number(price.amount)) }],
       validate: (v) => (!/^\d+(\.\d{1,2})?$/.test(v.amount) || Number(v.amount) <= 0 ? 'أدخل مبلغًا أكبر من صفر' : null),
       submit: async (v) => {
         await apiRequest(`/plan-prices/${price.id}`, { method: 'PATCH', body: { amount: Number(v.amount) } });

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
+import { nameError, phoneError, textError } from '../../lib/validate';
 
 /** The public registration form (/dr/:slug): name, phone, WhatsApp, note. POST /api/dr/:slug/lead; a hidden field traps bots. */
 export function PublicLeadForm({ slug }: { slug: string }) {
@@ -14,6 +15,14 @@ export function PublicLeadForm({ slug }: { slug: string }) {
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const val = (k: string) => String(f.get(k) ?? '');
+    const local: Record<string, string> = {};
+    const put = (k: string, m: string | null) => { if (m) local[k] = m; };
+    put('name', nameError(val('name'), { required: true, label: 'الاسم' }));
+    put('phone', phoneError(val('phone'), { required: true }));
+    put('whatsapp', phoneError(val('whatsapp'), { label: 'رقم الواتساب' }));
+    put('note', textError(val('note'), { label: 'الملاحظة', max: 1000 }));
+    if (Object.keys(local).length) { setFields(local); setError(null); return; }
     setBusy(true); setError(null); setFields({});
     try {
       await apiRequest(`/dr/${encodeURIComponent(slug)}/lead`, {
@@ -29,11 +38,11 @@ export function PublicLeadForm({ slug }: { slug: string }) {
 
   if (done) return <p role="status" style={{ color: 'var(--good)', fontWeight: 600 }}>وصلتنا بياناتك. سنتواصل معك قريبًا بإذن الله.</p>;
   return (
-    <form onSubmit={submit} style={{ display: 'grid', gap: 12, textAlign: 'start' }}>
-      <label className="hint">الاسم<input name="name" required autoComplete="name" />{fields.name && <small style={{ color: 'var(--critical)' }}>{fields.name}</small>}</label>
-      <label className="hint">رقم الهاتف<input name="phone" type="tel" dir="ltr" required autoComplete="tel" />{fields.phone && <small style={{ color: 'var(--critical)' }}>{fields.phone}</small>}</label>
-      <label className="hint">واتساب (إذا مختلف)<input name="whatsapp" type="tel" dir="ltr" /></label>
-      <label className="hint">ملاحظة<textarea name="note" rows={3} /></label>
+    <form onSubmit={submit} noValidate style={{ display: 'grid', gap: 12, textAlign: 'start' }}>
+      <label className="hint">الاسم<input name="name" required autoComplete="name" maxLength={100} aria-invalid={fields.name ? true : undefined} />{fields.name && <span className="field-error" role="alert">{fields.name}</span>}</label>
+      <label className="hint">رقم الهاتف<input name="phone" type="tel" inputMode="tel" dir="ltr" required autoComplete="tel" maxLength={20} placeholder="01xxxxxxxxx" aria-invalid={fields.phone ? true : undefined} />{fields.phone && <span className="field-error" role="alert">{fields.phone}</span>}</label>
+      <label className="hint">واتساب (إن كان مختلفًا)<input name="whatsapp" type="tel" inputMode="tel" dir="ltr" maxLength={20} aria-invalid={fields.whatsapp ? true : undefined} />{fields.whatsapp && <span className="field-error" role="alert">{fields.whatsapp}</span>}</label>
+      <label className="hint">ملاحظة<textarea name="note" rows={3} maxLength={1000} />{fields.note && <span className="field-error" role="alert">{fields.note}</span>}</label>
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: 'absolute', left: '-9999px', height: 0, opacity: 0 }} />
       {error && <p role="alert" style={{ color: 'var(--critical)', margin: 0 }}>{error}</p>}
       <button type="submit" className="primary" disabled={busy}>{busy ? 'جارٍ الإرسال…' : 'سجّل'}</button>

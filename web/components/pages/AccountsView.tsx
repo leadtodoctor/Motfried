@@ -5,6 +5,7 @@ import { ApiError, apiRequest } from '../../lib/http';
 import { withoutAl, type Terms } from '../../lib/terms';
 import type { Membership } from '../../lib/types';
 import { memberChanges, memberCheck, memberFields } from '../../lib/member-edit';
+import { passwordError } from '../../lib/validate';
 import { useDialogs, type DialogValues } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 
@@ -21,7 +22,6 @@ export const roleLabels = (t: Terms): Record<string, string> => ({
   media_buyer: 'Media Buyer',
 });
 
-const MIN_PASSWORD = 8;
 const STOPPED_BADGE = { background: 'var(--surface-3)', color: 'var(--text-secondary)' };
 const UNRESTRICTED_BADGE = { background: 'var(--warning-soft)', color: 'var(--warning)' };
 
@@ -73,7 +73,7 @@ export function AccountsView({
     }
   }
 
-  const passwordCheck = (v: DialogValues) => (v.password.length < MIN_PASSWORD ? `كلمة المرور يجب أن تتكون من ${MIN_PASSWORD} أحرف على الأقل` : null);
+  const passwordCheck = (v: DialogValues) => passwordError(v.password, { required: true, phone: v.phone });
 
   /** Both forms create the account and its membership in one request (POST /api/users). */
   const create = (v: DialogValues, role: string) =>

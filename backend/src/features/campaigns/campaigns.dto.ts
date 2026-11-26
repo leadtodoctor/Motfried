@@ -60,7 +60,7 @@ export class CampaignSettersDto {
 }
 
 export class CampaignPortalDto {
-  @IsOptional() @IsString() @MinLength(4) @MaxLength(128)
+  @IsOptional() @IsString() @MinLength(6, { message: 'كلمة المرور يجب ألا تقل عن 6 أحرف' }) @MaxLength(64, { message: 'كلمة المرور يجب ألا تتجاوز 64 حرفًا' })
   password?: string;
 
   @IsOptional() @IsBoolean()

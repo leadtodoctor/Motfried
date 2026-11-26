@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
-const MIN = 8;
+import { passwordError } from '../../lib/validate';
 
 export function ResetPasswordForm({ token }: { token: string }) {
   const router = useRouter();
@@ -14,7 +14,8 @@ export function ResetPasswordForm({ token }: { token: string }) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const newPassword = String(f.get('next') ?? '');
-    if (newPassword.length < MIN) return setError(`كلمة المرور الجديدة يجب أن تتكون من ${MIN} أحرف على الأقل`);
+    const problem = passwordError(newPassword, { required: true, label: 'كلمة المرور الجديدة' });
+    if (problem) return setError(problem);
     if (newPassword !== String(f.get('again') ?? '')) return setError('كلمتا المرور غير متطابقتين');
     setBusy(true);
     setError('');
@@ -40,11 +41,11 @@ export function ResetPasswordForm({ token }: { token: string }) {
     <form onSubmit={submit} noValidate>
       <div className="field">
         <label htmlFor="rp-next">كلمة المرور الجديدة</label>
-        <input id="rp-next" name="next" type="password" autoComplete="new-password" />
+        <input id="rp-next" name="next" type="password" autoComplete="new-password" maxLength={128} />
       </div>
       <div className="field">
         <label htmlFor="rp-again">تأكيد كلمة المرور الجديدة</label>
-        <input id="rp-again" name="again" type="password" autoComplete="new-password" />
+        <input id="rp-again" name="again" type="password" autoComplete="new-password" maxLength={128} />
       </div>
       <button type="submit" className="primary" style={{ width: '100%', justifyContent: 'center' }} disabled={busy}>
         حفظ

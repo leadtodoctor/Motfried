@@ -20,6 +20,7 @@ import type { Doctor, Service } from '../../lib/types';
 import { FileDrop } from '../ui/FileDrop';
 import { Select } from '../ui/Select';
 import { ColumnMapTable, columnsBody, guessUploadMap, PreviewTiles, type RawSheet, type SheetPreview } from './ColumnMapper';
+import { linkPasswordError, nameError, textError, urlError } from '../../lib/validate';
 import { SyncInterval } from '../ui/SyncInterval';
 import { useToasts } from '../ui/useToasts';
 
@@ -229,8 +230,12 @@ function BasicsStep({ t, campaign, services, onServices, onSaved }: { t: Terms; 
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (name.trim().length < 2) return setError(`يُرجى إدخال اسم ${withAl(t.campaign)}`);
-    if (other && newService.trim().length < 2) return setError(`يُرجى كتابة اسم ${withAl(t.service)} الجديدة`);
+    const nameProblem = textError(name, { required: true, label: `اسم ${withAl(t.campaign)}`, min: 2, max: 255 });
+    if (nameProblem) return setError(nameProblem);
+    if (other) {
+      const svc = nameError(newService, { required: true, label: `اسم ${withAl(t.service)}`, max: 255 });
+      if (svc) return setError(svc);
+    }
     setBusy(true);
     setError(null);
     try {
@@ -729,7 +734,7 @@ function SheetLink({ campaign, onAdded }: { campaign: CampaignDetail; onAdded: (
   const [done, setDone] = useState<string | null>(null);
 
   async function read() {
-    if (!/^https?:\/\//i.test(url.trim())) return setError('يُرجى لصق رابط Google Sheet كاملًا');
+    if (urlError(url, { required: true, label: 'رابط Google Sheet' }) || !/docs\.google\.com\/spreadsheets\//i.test(url)) return setError('يُرجى لصق رابط Google Sheet كاملًا، مثل https://docs.google.com/spreadsheets/d/…');
     setBusy('read');
     setError(null);
     setDone(null);
@@ -964,7 +969,10 @@ function LinkStep({ t, campaign, onSaved, onBack, onFinish }: { t: Terms; campai
   const apply = (p: CampaignDetail['portal']) => onSaved({ ...campaign, portal: p });
 
   async function save(body: { password?: string; enabled?: boolean }, kind: string) {
-    if (body.password !== undefined && body.password.length < 4) return setError('كلمة المرور يجب ألا تقل عن 4 أحرف');
+    if (body.password !== undefined) {
+      const problem = linkPasswordError(body.password, { required: true });
+      if (problem) return setError(problem);
+    }
     setBusy(kind);
     setError(null);
     try {
@@ -1012,7 +1020,7 @@ function LinkStep({ t, campaign, onSaved, onBack, onFinish }: { t: Terms; campai
           <div className="field">
             <label htmlFor="cw-pass">كلمة مرور الرابط</label>
             <div className="cw-url">
-              <input id="cw-pass" type="text" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" />
+              <input id="cw-pass" type="text" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" maxLength={64} />
               <button type="button" className="cw-btn-ghost" onClick={() => setPassword(randomPassword())}>توليد كلمة مرور</button>
             </div>
           </div>
@@ -1040,7 +1048,7 @@ function LinkStep({ t, campaign, onSaved, onBack, onFinish }: { t: Terms; campai
             <span><b>{portal.enabled ? 'الرابط مفعّل' : 'الرابط متوقف'}</b><small>{portal.lastSeenAt ? `آخر دخول: ${new Date(portal.lastSeenAt).toLocaleString('ar-EG')}` : 'لم يُفتح بعد'}</small></span>
           </label>
           <div className="cw-url">
-            <input type="text" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="كلمة مرور جديدة" aria-label="كلمة مرور جديدة" autoComplete="off" />
+            <input type="text" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="كلمة مرور جديدة" aria-label="كلمة مرور جديدة" autoComplete="off" maxLength={64} />
             <button type="button" onClick={() => save({ password }, 'pass')} disabled={!password || busy !== null}>تغيير كلمة المرور</button>
             <button type="button" className="cw-btn-ghost" onClick={rotate} disabled={busy !== null}>رابط جديد</button>
           </div>

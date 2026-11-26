@@ -1,4 +1,5 @@
 import type { DialogField, DialogValues } from '../components/ui/useDialogs';
+import { emailError, passwordError, phoneError } from './validate';
 
 /**
  * Editing an employee's account (PATCH /api/users/:id): the CRM Admin of the company, or the platform admin, changes
@@ -23,9 +24,7 @@ export const memberFields = (u: EditableUser, phoneRequired = false): DialogFiel
 ];
 
 export function memberCheck(v: DialogValues): string | null {
-  if (v.password && v.password.length < MIN_PASSWORD) return `كلمة المرور يجب أن تتكون من ${MIN_PASSWORD} أحرف على الأقل`;
-  if (!/^\S+@\S+\.\S+$/.test((v.email ?? '').trim())) return 'أدخل بريدًا إلكترونيًا صحيحًا';
-  return null;
+  return emailError(v.email, { required: true }) ?? passwordError(v.password, { phone: v.phone }) ?? phoneError(v.phone) ?? phoneError(v.whatsapp_phone ?? '', { label: 'رقم الواتساب' });
 }
 
 /** The PATCH body: only the fields that changed (an empty phone or WhatsApp clears it). */

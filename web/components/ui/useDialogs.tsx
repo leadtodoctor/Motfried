@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Select } from './Select';
+import { emailError, landlineError, nameError, numberError, passwordError, phoneError, urlError } from '../../lib/validate';
 
 export interface DialogField {
   name: string;
@@ -13,7 +14,34 @@ export interface DialogField {
   hint?: string;
   required?: boolean;
   autoComplete?: string;
+  /**
+   * What the value must be. Left out, it follows the type: tel is a mobile number, email an email, a password with
+   * autoComplete="new-password" a new password, a field named "name" a name.
+   */
+  kind?: 'phone' | 'landline' | 'email' | 'new-password' | 'name' | 'url' | 'number' | 'text';
+  /** Extra check for this field; a message is shown under it. */
+  check?: (value: string, values: DialogValues) => string | null;
+  maxLength?: number;
 }
+
+/** The built-in check for a field, from its kind (or its type). */
+function fieldProblem(f: DialogField, value: string, values: DialogValues): string | null {
+  const o = { required: f.required, label: f.label.replace(/\s*\(.*\)\s*$/, '') };
+  const kind = f.kind ?? (f.type === 'tel' ? 'phone' : f.type === 'email' ? 'email' : f.type === 'password' && f.autoComplete === 'new-password' ? 'new-password' : f.name === 'name' ? 'name' : 'text');
+  const own =
+    kind === 'phone' ? phoneError(value, o)
+    : kind === 'landline' ? landlineError(value, o)
+    : kind === 'email' ? emailError(value, o)
+    : kind === 'new-password' ? passwordError(value, { ...o, phone: values.phone })
+    : kind === 'name' ? nameError(value, o)
+    : kind === 'url' ? urlError(value, o)
+    : kind === 'number' ? numberError(value, o)
+    : f.maxLength && value.length > f.maxLength ? `${o.label} يجب ألا يتجاوز ${f.maxLength} حرفًا`
+    : null;
+  return own ?? f.check?.(value, values) ?? null;
+}
+
+const DEFAULT_MAX: Record<string, number> = { tel: 20, email: 255, password: 128, text: 255, textarea: 2000 };
 
 export type DialogValues = Record<string, string>;
 
@@ -91,6 +119,7 @@ function Dialog({ title, sub, fields = [], confirmLabel = 'تأكيد', cancelLa
   const panel = useRef<HTMLFormElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -128,13 +157,21 @@ function Dialog({ title, sub, fields = [], confirmLabel = 'تأكيد', cancelLa
     const values: DialogValues = {};
     for (const field of fields) {
       const raw = String(data.get(field.name) ?? '');
-      const value = field.type === 'password' ? raw : raw.trim();
-      if (field.required && !value) {
-        setError(`${field.label} مطلوب`);
-        panel.current?.querySelector<HTMLElement>(`[name="${field.name}"]`)?.focus();
-        return;
-      }
-      values[field.name] = value;
+      values[field.name] = field.type === 'password' ? raw : raw.trim();
+    }
+    const errors: Record<string, string> = {};
+    for (const field of fields) {
+      if (field.type === 'select') continue;
+      const value = values[field.name];
+      const problem = field.required && !value ? `${field.label.replace(/\s*\(.*\)\s*$/, '')} مطلوب` : value ? fieldProblem(field, value, values) : null;
+      if (problem) errors[field.name] = problem;
+    }
+    setFieldErrors(errors);
+    const firstBad = fields.find((f) => errors[f.name]);
+    if (firstBad) {
+      setError('');
+      panel.current?.querySelector<HTMLElement>(`[name="${firstBad.name}"]`)?.focus();
+      return;
     }
     const problem = validate?.(values);
     if (problem) return setError(problem);
@@ -169,13 +206,32 @@ function Dialog({ title, sub, fields = [], confirmLabel = 'تأكيد', cancelLa
                   ))}
                 </Select>
               ) : field.type === 'textarea' ? (
-                <textarea id={id} name={field.name} rows={3} defaultValue={field.value} placeholder={field.placeholder} />
+                <textarea id={id} name={field.name} rows={3} defaultValue={field.value} placeholder={field.placeholder} maxLength={field.maxLength ?? DEFAULT_MAX.textarea} aria-invalid={fieldErrors[field.name] ? true : undefined} className={fieldErrors[field.name] ? 'invalid' : undefined} />
               ) : (
                 // The original's stylesheet styles text/tel/password inputs only; an email box is a text input with
                 // the email keyboard, so it looks like every other field.
-                <input id={id} name={field.name} type={field.type === 'email' ? 'text' : field.type ?? 'text'} inputMode={field.type === 'email' ? 'email' : undefined} autoCapitalize={field.type === 'email' ? 'off' : undefined} defaultValue={field.value} placeholder={field.placeholder} autoComplete={field.autoComplete} />
+                <input
+                  id={id}
+                  name={field.name}
+                  type={field.type === 'email' ? 'text' : field.type ?? 'text'}
+                  inputMode={field.type === 'email' ? 'email' : field.type === 'tel' ? 'tel' : field.kind === 'number' ? 'decimal' : undefined}
+                  dir={field.type === 'tel' || field.type === 'email' || field.kind === 'url' ? 'ltr' : undefined}
+                  autoCapitalize={field.type === 'email' ? 'off' : undefined}
+                  defaultValue={field.value}
+                  placeholder={field.placeholder}
+                  autoComplete={field.autoComplete}
+                  maxLength={field.maxLength ?? DEFAULT_MAX[field.type ?? 'text']}
+                  aria-invalid={fieldErrors[field.name] ? true : undefined}
+                  aria-describedby={fieldErrors[field.name] ? `${id}-e` : undefined}
+                  className={fieldErrors[field.name] ? 'invalid' : undefined}
+                  onInput={() => fieldErrors[field.name] && setFieldErrors(({ [field.name]: _, ...rest }) => rest)}
+                />
               )}
-              {field.hint && <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>{field.hint}</div>}
+              {fieldErrors[field.name] ? (
+                <div id={`${id}-e`} className="field-error" role="alert">{fieldErrors[field.name]}</div>
+              ) : (
+                field.hint && <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>{field.hint}</div>
+              )}
             </div>
           );
         })}

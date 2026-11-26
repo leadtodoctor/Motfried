@@ -34,7 +34,7 @@ export function EditCompanyButton({ id, name, address, phone_whatsapp, phone_tel
         { name: 'name', label: 'اسم الشركة', required: true, value: name },
         { name: 'address', label: 'العنوان', value: address ?? '' },
         { name: 'phone_whatsapp', label: 'واتساب', type: 'tel', value: phone_whatsapp ?? '' },
-        { name: 'phone_telephone', label: 'هاتف أرضي', type: 'tel', value: phone_telephone ?? '' },
+        { name: 'phone_telephone', label: 'هاتف أرضي', type: 'tel', kind: 'landline', value: phone_telephone ?? '' },
       ],
       validate: (v) => (v.name.trim().length < 2 ? 'أدخل اسم الشركة' : null),
       submit: async (v) => {

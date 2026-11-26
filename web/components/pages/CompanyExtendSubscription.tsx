@@ -43,7 +43,7 @@ export function CompanyExtendSubscription({
         : 'الشركة ليس لها اشتراك. اختر الباقة والمدة وسيبدأ من اليوم.',
       confirmLabel: 'مد الاشتراك',
       fields: [
-        { name: 'amount', label: 'المدة', type: 'tel', required: true, placeholder: 'مثلًا 30', autoComplete: 'off' },
+        { name: 'amount', label: 'المدة', type: 'tel', kind: 'number', required: true, placeholder: 'مثلًا 30', autoComplete: 'off' },
         { name: 'unit', label: 'الوحدة', type: 'select', options: UNITS, value: 'day' },
         ...(needsPlan ? [{ name: 'plan_price_id', label: 'الباقة', type: 'select' as const, options: planOptions, value: planOptions[0]?.value }] : []),
         { name: 'note', label: 'ملاحظة (اختياري)', type: 'textarea' as const, placeholder: 'سبب التمديد، للسجل' },

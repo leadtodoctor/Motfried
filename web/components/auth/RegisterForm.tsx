@@ -8,8 +8,7 @@ import { CLINIC_SPECIALTIES, INDUSTRY_LABEL_MAX_LENGTH } from '../../lib/special
 import type { IndustryTemplate } from '../../lib/types';
 import { Select } from '../ui/Select';
 
-const MIN_PASSWORD = 8;
-const digitsOf = (s: string) => s.replace(/\D/g, '');
+import { emailError, nameError, passwordError, phoneError, textError } from '../../lib/validate';
 
 type Field = 'company_name' | 'industry' | 'specialty' | 'industry_label' | 'owner_name' | 'phone' | 'email' | 'password' | 'confirm';
 
@@ -35,10 +34,12 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
   function next(e: FormEvent) {
     e.preventDefault();
     const err: typeof errors = {};
-    if (values.company_name.trim().length < 2) err.company_name = 'يُرجى إدخال اسم الشركة';
+    const company = nameError(values.company_name, { required: true, label: 'اسم الشركة', max: 255 });
+    if (company) err.company_name = company;
     if (!values.industry) err.industry = 'يُرجى اختيار مجال الشركة';
     if (values.industry === 'clinic' && !values.specialty) err.specialty = 'يُرجى اختيار نوع العيادة';
-    if (values.industry === 'general' && values.industry_label.trim().length < 2) err.industry_label = 'يُرجى إدخال اسم المجال';
+    const label = values.industry === 'general' ? textError(values.industry_label, { required: true, label: 'اسم المجال', min: 2, max: INDUSTRY_LABEL_MAX_LENGTH }) : null;
+    if (label) err.industry_label = label;
     setErrors(err);
     if (Object.keys(err).length) return;
     setStep(2);
@@ -49,12 +50,16 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
     e.preventDefault();
     if (busy) return;
     const err: typeof errors = {};
-    if (values.owner_name.trim().length < 2) err.owner_name = 'يُرجى إدخال الاسم الكامل';
-    if (digitsOf(values.phone).length < 10) err.phone = 'يُرجى إدخال رقم الهاتف كاملًا، مثل 01xxxxxxxxx';
-    if (!/^\S+@\S+\.\S+$/.test(values.email.trim())) err.email = 'البريد الإلكتروني غير صحيح';
-    if (values.password.length < MIN_PASSWORD) err.password = `كلمة السر يجب أن تتكون من ${MIN_PASSWORD} أحرف على الأقل`;
-    else if (digitsOf(values.password) === digitsOf(values.phone) && digitsOf(values.phone)) err.password = 'لا يجوز أن تكون كلمة السر هي رقم هاتفك';
-    if (values.confirm !== values.password) err.confirm = 'كلمتا السر غير متطابقتين';
+    const owner = nameError(values.owner_name, { required: true, label: 'الاسم الكامل' });
+    if (owner) err.owner_name = owner;
+    const phone = phoneError(values.phone, { required: true });
+    if (phone) err.phone = phone;
+    const email = emailError(values.email, { required: true });
+    if (email) err.email = email;
+    const password = passwordError(values.password, { required: true, phone: values.phone });
+    if (password) err.password = password;
+    if (!values.confirm) err.confirm = 'أعد كتابة كلمة المرور';
+    else if (values.confirm !== values.password) err.confirm = 'كلمتا المرور غير متطابقتين';
     setErrors(err);
     if (Object.keys(err).length) return;
 

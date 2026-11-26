@@ -6,6 +6,7 @@ import { PLACEHOLDER_LABELS, randomPassword } from '../../lib/campaigns';
 import { clinicLink } from '../../lib/clinic-link';
 import { ApiError, apiRequest } from '../../lib/http';
 import { withAl } from '../../lib/terms';
+import { linkPasswordError } from '../../lib/validate';
 import { useTerms } from '../shell/TermsProvider';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
@@ -277,7 +278,8 @@ function PortalBox({ doctorId, portal, place, onChange }: { doctorId: number; po
     try { await navigator.clipboard.writeText(text); setCopied(what); setTimeout(() => setCopied(null), 1600); } catch { setError('تعذّر النسخ، انسخ النص يدويًا'); }
   }
   const save = () => {
-    if (!portal && password.length < 4) return setError('كلمة المرور يجب ألا تقل عن 4 أحرف');
+    const passProblem = linkPasswordError(password, { required: !portal });
+    if (passProblem) return setError(passProblem);
     void run('save', () => apiRequest(`/doctors/${doctorId}/portal`, { method: 'PUT', body: password ? { password } : {} }), password || undefined);
   };
 
@@ -308,7 +310,7 @@ function PortalBox({ doctorId, portal, place, onChange }: { doctorId: number; po
       <div className="field" style={{ margin: 0 }}>
         <label>{portal ? 'تغيير كلمة المرور' : 'كلمة مرور الصفحة'}</label>
         <div className="cw-url">
-          <input type="text" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={portal ? 'كلمة مرور جديدة' : ''} autoComplete="off" />
+          <input type="text" dir="ltr" maxLength={64} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={portal ? 'كلمة مرور جديدة' : ''} autoComplete="off" />
           <button type="button" className="cw-btn-ghost" onClick={() => setPassword(randomPassword())}>توليد</button>
           <motion.button type="button" className="primary" onClick={save} disabled={busy !== null || (!!portal && !password)} whileTap={{ scale: 0.97 }}>
             {busy === 'save' ? 'جارٍ الحفظ…' : portal ? 'حفظ كلمة المرور' : 'إنشاء الصفحة'}

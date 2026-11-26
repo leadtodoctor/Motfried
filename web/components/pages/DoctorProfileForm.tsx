@@ -7,6 +7,7 @@ import { ApiError, apiRequest } from '../../lib/http';
 import { CLINIC_SPECIALTIES } from '../../lib/specialties';
 import { withAl, type Terms } from '../../lib/terms';
 import type { Doctor } from '../../lib/types';
+import { nameError, phoneError, urlError } from '../../lib/validate';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 
@@ -30,6 +31,7 @@ export function DoctorProfileForm({ doctor, terms: t, industry, canEdit }: { doc
   const [v, setV] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<Key, string>>>({});
   const [saved, setSaved] = useState(false);
   const changed = KEYS.filter((k) => v[k].trim() !== base[k].trim());
   const set = (k: Key) => (e: { target: { value: string } }) => { setV((s) => ({ ...s, [k]: e.target.value })); setSaved(false); };
@@ -37,10 +39,18 @@ export function DoctorProfileForm({ doctor, terms: t, industry, canEdit }: { doc
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (v.name.trim().length < 2) return setError(`يُرجى إدخال اسم ${withAl(t.unit)}`);
-    const digits = (s: string) => s.replace(/\D/g, '');
-    for (const k of ['phone', 'whatsapp'] as const) {
-      if (v[k].trim() && digits(v[k]).length < 8) return setError(k === 'phone' ? 'رقم الهاتف غير مكتمل' : 'رقم الواتساب غير مكتمل');
+    const found: Partial<Record<Key, string>> = {};
+    const put = (k: Key, m: string | null) => { if (m) found[k] = m; };
+    put('name', nameError(v.name, { required: true, label: `اسم ${withAl(t.unit)}` }));
+    put('phone', phoneError(v.phone));
+    put('whatsapp', phoneError(v.whatsapp, { label: 'رقم الواتساب' }));
+    put('facebook_url', urlError(v.facebook_url, { label: 'رابط فيسبوك' }));
+    put('instagram_url', urlError(v.instagram_url, { label: 'رابط إنستجرام' }));
+    put('maps_url', urlError(v.maps_url, { label: 'رابط الخريطة' }));
+    setErrors(found);
+    if (Object.keys(found).length) {
+      setError('راجع الحقول المظللة بالأحمر');
+      return;
     }
     setBusy(true);
     setError(null);
@@ -63,9 +73,21 @@ export function DoctorProfileForm({ doctor, terms: t, industry, canEdit }: { doc
       {opts.area ? (
         <textarea id={`${uid}-${k}`} rows={4} value={v[k]} onChange={set(k)} placeholder={opts.placeholder} disabled={!canEdit} maxLength={3000} />
       ) : (
-        <input id={`${uid}-${k}`} type={opts.type ?? 'text'} dir={opts.dir} value={v[k]} onChange={set(k)} placeholder={opts.placeholder} list={opts.list} disabled={!canEdit} />
+        <input
+          id={`${uid}-${k}`}
+          type={opts.type ?? 'text'}
+          inputMode={opts.type === 'tel' ? 'tel' : undefined}
+          dir={opts.dir}
+          value={v[k]}
+          onChange={(e) => { set(k)(e); if (errors[k]) setErrors(({ [k]: _, ...rest }) => rest); }}
+          placeholder={opts.placeholder}
+          list={opts.list}
+          disabled={!canEdit}
+          maxLength={opts.type === 'tel' ? 20 : 500}
+          aria-invalid={errors[k] ? true : undefined}
+        />
       )}
-      {opts.hint && <small className="dp-hint">{opts.hint}</small>}
+      {errors[k] ? <div className="field-error" role="alert">{errors[k]}</div> : opts.hint && <small className="dp-hint">{opts.hint}</small>}
     </div>
   );
 

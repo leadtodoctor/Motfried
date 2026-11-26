@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { loginErrorMessage, loginIdentifier } from '../../lib/me';
 import { safeNext } from '../../lib/redirect';
+import { emailError, phoneError } from '../../lib/validate';
 import { MailIcon } from './MailIcon';
 
 interface OtpStep { token: string; email: string; minutes: number }
@@ -103,6 +104,8 @@ export function LoginForm({ next }: { next?: string }) {
     const login = String(form.get('phone') ?? '').trim();
     const password = String(form.get('password') ?? '');
     if (!login || !password) return setError(loginErrorMessage({ status: 0, empty: true }));
+    const loginProblem = login.includes('@') ? emailError(login) : phoneError(login);
+    if (loginProblem) return setError(loginProblem);
     setBusy(true);
     setError('');
     try {
@@ -205,11 +208,11 @@ export function LoginForm({ next }: { next?: string }) {
     <form onSubmit={submit} noValidate>
       <div className="field">
         <label htmlFor="login-phone">رقم الهاتف أو البريد الإلكتروني</label>
-        <input id="login-phone" name="phone" type="text" autoComplete="username" autoCapitalize="off" spellCheck={false} dir="ltr" />
+        <input id="login-phone" name="phone" type="text" autoComplete="username" autoCapitalize="off" spellCheck={false} dir="ltr" maxLength={255} />
       </div>
       <div className="field">
         <label htmlFor="login-password">كلمة المرور</label>
-        <input id="login-password" name="password" type="password" autoComplete="current-password" />
+        <input id="login-password" name="password" type="password" autoComplete="current-password" maxLength={128} />
       </div>
       <button type="submit" className="primary" style={{ width: '100%', justifyContent: 'center' }} disabled={busy}>
         دخول

@@ -5,6 +5,7 @@ import { ApiError, apiRequest } from '../../lib/http';
 import { LEAD_STATUSES, statusLabel, type LeadRow } from '../../lib/leads';
 import { withAl, type Terms } from '../../lib/terms';
 import type { Campaign, Doctor, Service } from '../../lib/types';
+import { canonicalPhone, nameError, phoneError } from '../../lib/validate';
 import { ModalShell } from '../ui/ModalShell';
 import { Select } from '../ui/Select';
 
@@ -80,8 +81,14 @@ export function LeadForm({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (!form.name.trim()) return setError(`اسم ${withAl(t.client)} مطلوب`);
-    if (!form.phone.trim()) return setError('رقم الهاتف مطلوب');
+    const problem =
+      nameError(form.name, { required: true, label: `اسم ${withAl(t.client)}` }) ??
+      phoneError(form.phone, { required: true }) ??
+      phoneError(form.whatsapp_phone, { label: 'رقم الواتساب' }) ??
+      (form.alt_name.trim() ? nameError(form.alt_name, { label: 'اسم صاحب الرقم الثاني' }) : null) ??
+      phoneError(form.alt_phone, { label: 'الرقم الثاني' }) ??
+      (form.alt_phone.trim() && canonicalPhone(form.alt_phone) === canonicalPhone(form.phone) ? 'الرقم الثاني يجب أن يختلف عن رقم الهاتف' : null);
+    if (problem) return setError(problem);
     if (!form.campaign_id) return setError(`اختر ${withAl(t.unit)} و${withAl(t.campaign)}`);
     setBusy(true);
     setError('');
@@ -120,16 +127,16 @@ export function LeadForm({
       <form onSubmit={submit} noValidate className="lead-form">
         <div className="field">
           <label htmlFor="lead-name">الاسم</label>
-          <input id="lead-name" type="text" maxLength={255} value={form.name} onChange={(e) => set('name', e.target.value)} />
+          <input id="lead-name" type="text" maxLength={100} value={form.name} onChange={(e) => set('name', e.target.value)} />
         </div>
         <div className="lead-form-row">
           <div className="field">
             <label htmlFor="lead-phone">الهاتف</label>
-            <input id="lead-phone" type="tel" dir="ltr" placeholder="01xxxxxxxxx" maxLength={50} value={form.phone} onChange={(e) => set('phone', e.target.value)} />
+            <input id="lead-phone" type="tel" inputMode="tel" dir="ltr" placeholder="01xxxxxxxxx" maxLength={20} value={form.phone} onChange={(e) => set('phone', e.target.value)} />
           </div>
           <div className="field">
             <label htmlFor="lead-wa">واتساب (إذا مختلف)</label>
-            <input id="lead-wa" type="tel" dir="ltr" placeholder="نفس الرقم" maxLength={50} value={form.whatsapp_phone} onChange={(e) => set('whatsapp_phone', e.target.value)} />
+            <input id="lead-wa" type="tel" inputMode="tel" dir="ltr" placeholder="نفس الرقم" maxLength={20} value={form.whatsapp_phone} onChange={(e) => set('whatsapp_phone', e.target.value)} />
           </div>
         </div>
         {showAlt ? (
@@ -140,7 +147,7 @@ export function LeadForm({
             </div>
             <div className="field">
               <label htmlFor="lead-alt-phone">الرقم الثاني</label>
-              <input id="lead-alt-phone" type="tel" dir="ltr" maxLength={50} value={form.alt_phone} onChange={(e) => set('alt_phone', e.target.value)} />
+              <input id="lead-alt-phone" type="tel" inputMode="tel" dir="ltr" maxLength={20} value={form.alt_phone} onChange={(e) => set('alt_phone', e.target.value)} />
             </div>
           </div>
         ) : (

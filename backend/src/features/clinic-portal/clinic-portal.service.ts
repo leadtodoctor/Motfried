@@ -10,7 +10,7 @@ import { effectiveProfile } from '../../modules/companies/industry/industries';
 import { doctorCampaignBreakdown } from '../campaigns/doctor-campaigns';
 
 const TOKEN_TTL = '30d';
-const PASSWORD_MIN = 1;
+const PASSWORD_MIN = 6;
 const NOT_USABLE = 'كلمة المرور خاطئة أو الرابط غير فعّال';
 const CHANGED = 'تغيّر الرابط أو أُوقف؛ اطلب الرابط الجديد من الشركة';
 
@@ -94,7 +94,7 @@ export class ClinicPortalService {
     await this.doctorOf(companyId, doctorId);
     await this.assertFeature(companyId);
     const { password, enabled } = body ?? {};
-    if (password !== undefined && (typeof password !== 'string' || password.length < PASSWORD_MIN)) throw new BadRequestException('أدخل كلمة المرور');
+    if (password !== undefined && (typeof password !== 'string' || password.length < PASSWORD_MIN)) throw new BadRequestException(`كلمة المرور يجب ألا تقل عن ${PASSWORD_MIN} أحرف`);
     if (enabled !== undefined && typeof enabled !== 'boolean') throw new BadRequestException('enabled لازم يكون true أو false');
     const existing = await this.portalOf(companyId, doctorId);
     if (!existing) {

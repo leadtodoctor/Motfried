@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { emailError } from '../../lib/validate';
 
 export function ForgotPasswordForm() {
   const [error, setError] = useState('');
@@ -10,7 +11,8 @@ export function ForgotPasswordForm() {
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const email = String(new FormData(e.currentTarget).get('email') ?? '').trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError('أدخل بريدًا إلكترونيًا صحيحًا');
+    const problem = emailError(email, { required: true });
+    if (problem) return setError(problem);
     setBusy(true);
     setError('');
     try {
@@ -36,7 +38,7 @@ export function ForgotPasswordForm() {
     <form onSubmit={submit} noValidate>
       <div className="field">
         <label htmlFor="forgot-email">البريد الإلكتروني</label>
-        <input id="forgot-email" name="email" type="email" autoComplete="email" autoCapitalize="off" spellCheck={false} dir="ltr" />
+        <input id="forgot-email" name="email" type="email" autoComplete="email" autoCapitalize="off" spellCheck={false} dir="ltr" maxLength={255} />
       </div>
       <button type="submit" className="primary" style={{ width: '100%', justifyContent: 'center' }} disabled={busy}>
         أرسل رابط إعادة التعيين

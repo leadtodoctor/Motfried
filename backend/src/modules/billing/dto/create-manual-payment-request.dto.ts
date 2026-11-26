@@ -1,4 +1,5 @@
 import { IsString, IsNotEmpty, IsOptional, MaxLength, MinLength } from 'class-validator';
+import { IsPhone } from '../../../common/validation/validators';
 
 export class CreateManualPaymentRequestDto {
   @IsString()
@@ -14,6 +15,7 @@ export class CreateManualPaymentRequestDto {
   @IsOptional()
   @IsString()
   @MaxLength(30)
+  @IsPhone('رقم الجوال المحوَّل منه')
   payer_phone?: string;
 
   @IsOptional()

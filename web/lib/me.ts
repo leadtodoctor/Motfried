@@ -111,9 +111,9 @@ export function loginIdentifier(value: string): { email: string } | { phone: str
 
 /** Plain Arabic messages for the sign-in form (the original's wording where it had one). */
 export function loginErrorMessage(r: { status: number; empty?: boolean }): string {
-  if (r.empty) return 'من فضلك أدخل رقم الهاتف وكلمة السر';
-  if (r.status === 401) return 'رقم الهاتف أو كلمة السر غير صحيحة';
-  if (r.status === 429) return 'محاولات كثير، انتظر دقيقة وحاول مرة أخرى';
+  if (r.empty) return 'أدخل رقم الهاتف أو البريد وكلمة المرور';
+  if (r.status === 401) return 'بيانات الدخول أو كلمة المرور غير صحيحة';
+  if (r.status === 429) return 'محاولات كثيرة، انتظر دقيقة ثم حاول مرة أخرى';
   if (r.status === 0) return 'لا يوجد اتصال بالخادم، حاول مرة أخرى';
   return 'حدثت مشكلة، حاول مرة أخرى';
 }
