@@ -67,10 +67,10 @@ export function CallsView() {
         <div className="tiles">
           <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">المكالمات</div><div className="value">{t.calls}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">تم الرد عليها</div><div className="value">{t.answered}</div></div>
-          <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">رنّات دون رد</div><div className="value">{t.rings}</div></div>
+          <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">مكالمات غير مُجابة</div><div className="value">{t.rings}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--teal)' }} /><div className="label">واردة</div><div className="value">{t.inbound}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">فايتة</div><div className="value">{t.missed}</div></div>
-          <div className="tile"><span className="bar" style={{ background: 'var(--violet)' }} /><div className="label">وقت الكلام</div><div className="value">{mins(t.talkSeconds)}</div></div>
+          <div className="tile"><span className="bar" style={{ background: 'var(--violet)' }} /><div className="label">مدة المكالمات</div><div className="value">{mins(t.talkSeconds)}</div></div>
         </div>
       )}
       {data && data.byRep.length > 0 && (

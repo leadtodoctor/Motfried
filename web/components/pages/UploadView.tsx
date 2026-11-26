@@ -179,7 +179,7 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
   }
 
   async function undo(id: number) {
-    if (!window.confirm('تحذف هذه الرفعة؟ العملاء الذين لم يتم التعامل معهم سيُحذفون.')) return;
+    if (!window.confirm('حذف عملية الرفع هذه؟ سيُحذف العملاء الذين لم يُتعامل معهم.')) return;
     try { await apiRequest(`/campaigns/${campaignId}/uploads/${id}`, { method: 'DELETE' }); await loadHistory(); } catch (e) { fail(e); }
   }
 

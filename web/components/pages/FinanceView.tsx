@@ -52,7 +52,7 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
       <div className="card" style={{ padding: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <button type="button" className={tab === 'cases' ? 'primary' : ''} onClick={() => setTab('cases')}>{t.cases}</button>
         <button type="button" className={tab === 'employees' ? 'primary' : ''} onClick={() => setTab('employees')}>الموظفين</button>
-        <button type="button" className={tab === 'payroll' ? 'primary' : ''} onClick={() => setTab('payroll')}>المرتبات</button>
+        <button type="button" className={tab === 'payroll' ? 'primary' : ''} onClick={() => setTab('payroll')}>الرواتب</button>
         {tab === 'payroll' && <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="الشهر" />}
         {tab === 'cases' && (
           <>
