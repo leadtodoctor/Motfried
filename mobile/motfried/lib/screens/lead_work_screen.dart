@@ -4,10 +4,10 @@ import '../core/api.dart';
 import '../core/device_calls.dart';
 import '../core/helpers.dart';
 import '../core/models.dart';
-import '../core/recording_uploader.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/recording_sheet.dart';
 import 'booking_screen.dart';
 
 /// Working one lead: call, message, record the outcome (with call-log evidence), notes, follow-up, close, booking.
@@ -118,6 +118,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
     final outcome = picked.kind;
     if (outcome == 'booked') {
       await Navigator.push(context, MaterialPageRoute(builder: (_) => BookingScreen(lead: l)));
+      // the call's recording, offered only when the phone's log shows an answered call to this lead
+      if (mounted) await RecordingSheet.maybeShow(context, leadId: l.id, phone: l.phone, openedAt: _openedAt, onlyConnected: true);
       _load();
       return;
     }
@@ -138,6 +140,9 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
       await _post(body);
       if (!mounted) return;
       toast(context, 'تم التسجيل ✓');
+      // the result is recorded; attaching the call's recording is offered after it and can always be skipped
+      await RecordingSheet.maybeShow(context, leadId: l.id, phone: l.phone, openedAt: _openedAt);
+      if (!mounted) return;
       Navigator.pop(context);
     } on ApiException catch (e) {
       if (e.code == 'NEEDS_REAL_CALL' && mounted) {
@@ -172,8 +177,6 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
       if (delays[i] > 0) await Future.delayed(Duration(seconds: delays[i]));
       try {
         await Api.post('/call-results', body);
-        // the newest recording goes up in the background, filed to this lead; the rep is not kept waiting
-        RecordingUploader.uploadLatestFor(leadId: _lead!.id, phone: _lead!.phone, since: _openedAt).catchError((_) {});
         return;
       } on ApiException catch (e) {
         if (e.code != 'NEEDS_REAL_CALL' || i == delays.length - 1) rethrow;
@@ -212,7 +215,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
     if (!await confirm(context, 'إغلاق الليد', 'هل أنت متأكد من رغبتك في إغلاقه؟', yes: 'إغلاق')) return;
     try {
       await Api.post('/call-results', {'leadId': widget.leadId, 'outcome': 'not_interested', 'notes': _notes.text, ...await _evidence(_lead!)});
-      RecordingUploader.uploadLatestFor(leadId: _lead!.id, phone: _lead!.phone, since: _openedAt).catchError((_) {});
+      if (!mounted) return;
+      await RecordingSheet.maybeShow(context, leadId: _lead!.id, phone: _lead!.phone, openedAt: _openedAt);
       if (mounted) Navigator.pop(context);
     } on ApiException catch (e) {
       if (mounted) toast(context, e.message);
