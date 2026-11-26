@@ -1,6 +1,7 @@
 'use client';
 
 import { clinicLink } from '../../lib/clinic-link';
+import { motion } from 'motion/react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/http';
@@ -58,16 +59,54 @@ export function ClinicPagesView({ doctors, canManage }: { doctors: Doctor[]; can
           </div>
         )}
         {data && !data.portal && (
-          <p className="cr-note">
-            لا يوجد رابط بعد لصفحة {withAl(t.unit)}، ولن يتمكن من فتحها حتى يُنشأ له رابط وكلمة مرور
-            {canManage ? <> من <Link href={`/doctors/${doctorId}`}>صفحة {withAl(t.unit)}</Link></> : ''}.
-          </p>
+          <Callout
+            title={`لم يُنشأ رابط لصفحة ${withAl(t.unit)} بعد`}
+            text={`أنشئ رابطًا وكلمة مرور ليتمكن ${withAl(t.unit)} من متابعة حجوزاته ونتائج حملاته من صفحته الخاصة.`}
+            action={canManage ? { href: `/doctors/${doctorId}#dd-portal`, label: 'إنشاء الرابط' } : undefined}
+          />
         )}
-        {data?.portal && !data.portal.enabled && <p className="cr-note">رابط {withAl(t.unit)} متوقف حاليًا، ولن يتمكن من فتحه.</p>}
-        {error && <p className="cr-note" role="alert">{error}</p>}
+        {data?.portal && !data.portal.enabled && (
+          <Callout
+            title={`رابط صفحة ${withAl(t.unit)} متوقف`}
+            text={`لن يتمكن ${withAl(t.unit)} من فتح صفحته حتى يُعاد تفعيل الرابط.`}
+            action={canManage ? { href: `/doctors/${doctorId}#dd-portal`, label: 'إدارة الرابط' } : undefined}
+          />
+        )}
+        {error && <Callout tone="bad" title="تعذّر تحميل الصفحة" text={error} />}
       </section>
       {!data && !error && doctorId && <p className="cr-empty">جارٍ التحميل…</p>}
       {data && <ClinicBoard data={data} onRefresh={load} busy={busy} />}
     </div>
+  );
+}
+
+/** A notice above the preview: an icon, a title, one line and, when there is something to do, the button that does it. */
+function Callout({ title, text, action, tone = 'warn' }: { title: string; text: string; action?: { href: string; label: string }; tone?: 'warn' | 'bad' }) {
+  return (
+    <motion.div
+      className={`cr-callout ${tone}`}
+      role={tone === 'bad' ? 'alert' : 'status'}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
+    >
+      <span className="cr-callout-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          {tone === 'bad'
+            ? <><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.01" /></>
+            : <><path d="M10 13.5a4 4 0 0 0 5.7.4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2" /><path d="M14 10.5a4 4 0 0 0-5.7-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2" /></>}
+        </svg>
+      </span>
+      <div className="cr-callout-body">
+        <b>{title}</b>
+        <span>{text}</span>
+      </div>
+      {action && (
+        <Link href={action.href} className="cr-callout-btn">
+          {action.label}
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+        </Link>
+      )}
+    </motion.div>
   );
 }
