@@ -1,35 +1,38 @@
 'use client';
 
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
-import { g, lil, withAl, withoutAl, type Terms } from '../../lib/terms';
-import type { Campaign, Doctor } from '../../lib/types';
+import { g, withAl, withoutAl, type Terms } from '../../lib/terms';
+import type { Doctor } from '../../lib/types';
 import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 
-const STOPPED_BADGE = { background: 'var(--surface-3)', color: 'var(--text-secondary)' };
+const EASE = [0.23, 1, 0.32, 1] as const;
+
+const PhoneIcon = () => (
+  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" />
+  </svg>
+);
+const ChatIcon = () => (
+  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.6A8.4 8.4 0 1 1 21 11.5z" />
+  </svg>
+);
 
 /**
- * The original's doctors page (loadDoctorsView, addDoctor, editDoctorGroup, setDoctorActive in app.js) on the
- * rebuilt API. A clinic is stopped, never deleted: the API keeps its history. The original's onboarding,
- * messages, sheet and clinic-link buttons wait for their endpoints and are not shown.
+ * The doctors page: one card per doctor (or branch, agent…) with its specialty and numbers. A doctor is stopped, never
+ * deleted (the API keeps its history). Campaigns are made on the campaigns page, not here.
  */
-export function DoctorsView({
-  terms: t,
-  initial,
-  canManage,
-}: {
-  /** The company's words: its "doctor" level may be a branch, a project… */
-  terms: Terms;
-  initial: Doctor[];
-  canManage: boolean;
-}) {
+export function DoctorsView({ terms: t, initial, canManage }: { terms: Terms; initial: Doctor[]; canManage: boolean }) {
+  const reduce = useReducedMotion();
   const [doctors, setDoctors] = useState(initial);
-  const [openCampaigns, setOpenCampaigns] = useState<number | null>(null);
-  const [campaigns, setCampaigns] = useState<Campaign[] | null>(null);
+  const [q, setQ] = useState('');
+  const [showStopped, setShowStopped] = useState(false);
   const { toast, toasts } = useToasts();
-  const { openDialog, confirmDialog, promptDialog, dialog } = useDialogs();
+  const { openDialog, confirmDialog, dialog } = useDialogs();
 
   // endings that agree with the company's word for the level (دكتور متوقف، عيادة متوقفة)
   const gu = (m: string, f: string) => g(t.unit, m, f);
@@ -51,7 +54,7 @@ export function DoctorsView({
         { name: 'name', label: `اسم ${withAl(t.unit)}`, required: true },
         { name: 'specialty', label: 'التخصص', placeholder: 'مثال: زراعة وتجميل الأسنان' },
         { name: 'phone', label: 'رقم التليفون', type: 'tel', placeholder: '01xxxxxxxxx' },
-        { name: 'whatsapp', label: 'رقم الواتساب', type: 'tel', placeholder: '01xxxxxxxxx', hint: 'باقي البيانات (الخبرة، الوصف، العنوان…) من صفحة البيانات بعد الإضافة' },
+        { name: 'whatsapp', label: 'رقم الواتساب', type: 'tel', placeholder: '01xxxxxxxxx', hint: `باقي البيانات (الخبرة، الوصف، العنوان…) من صفحة ${withAl(t.unit)} بعد الإضافة` },
       ],
       submit: async (v) => {
         const opt = (s: string | undefined) => (s && s.trim() ? s.trim() : undefined);
@@ -66,7 +69,7 @@ export function DoctorsView({
     const ok = await confirmDialog(active ? `تفعيل ${d.name} مجددًا` : `إيقاف ${d.name}`, {
       sub: active
         ? `سيعود يظهر في الفلاتر والرفع والربط، و${t.leads} التي في ${t.pool} تُسحب مجددًا.`
-        : 'سيختفي من الفلاتر والرفع والربط، ومخزونه لن يُسحب. عملاءه المحتملين وحجوزاته وتاريخه يبقون كما هم.',
+        : 'سيختفي من الفلاتر والرفع والربط، ومخزونه لن يُسحب. عملاؤه وحجوزاته وتاريخه تبقى كما هي.',
       confirmLabel: active ? 'فعّل' : 'أوقف',
       danger: !active,
     });
@@ -74,183 +77,103 @@ export function DoctorsView({
     await attempt(async () => {
       await apiRequest(`/doctors/${d.id}`, { method: 'PATCH', body: { active } });
       toast(active ? `عاد ${d.name}` : `أُوقف ${d.name}`, 'good');
-      if (!active && openCampaigns === d.id) setOpenCampaigns(null);
       await reload();
     });
   }
 
-  async function toggleCampaigns(d: Doctor) {
-    if (openCampaigns === d.id) return setOpenCampaigns(null);
-    setOpenCampaigns(d.id);
-    setCampaigns(null);
-    await attempt(async () => setCampaigns(await apiRequest<Campaign[]>(`/doctors/${d.id}/campaigns`)));
-  }
-
-  async function addCampaign(d: Doctor) {
-    const name = await promptDialog(`${t.campaign} ${g(t.campaign, 'جديد', 'جديدة')}`, { label: `اسم ${withAl(t.campaign)}`, confirmLabel: 'إضافة' });
-    if (!name) return;
-    await attempt(async () => {
-      await apiRequest(`/doctors/${d.id}/campaigns`, { method: 'POST', body: { name } });
-      toast(`${g(t.campaign, 'أُضيف', 'أُضيفت')} ${t.campaign} ${name}`, 'good');
-      setCampaigns(await apiRequest<Campaign[]>(`/doctors/${d.id}/campaigns`));
-      await reload();
-    });
-  }
-
-  async function renameCampaign(d: Doctor, c: Campaign) {
-    const name = await promptDialog(`تعديل اسم ${withAl(t.campaign)}`, { label: 'الاسم', value: c.name });
-    if (!name || name.trim() === c.name) return;
-    await attempt(async () => {
-      await apiRequest(`/campaigns/${c.id}`, { method: 'PATCH', body: { name: name.trim() } });
-      toast(`اتعدّل اسم ${withAl(t.campaign)}`, 'good');
-      setCampaigns(await apiRequest<Campaign[]>(`/doctors/${d.id}/campaigns`));
-    });
-  }
+  const needle = q.trim();
+  const stopped = doctors.filter((d) => d.active === false);
+  const shown = doctors
+    .filter((d) => showStopped || d.active !== false)
+    .filter((d) => !needle || [d.name, d.specialty, d.city, d.phone, d.whatsapp].some((x) => x && x.includes(needle)));
 
   return (
-    <section>
-      <div className="section-head">
-        <h3>
-          {t.units}
-        </h3>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {canManage && (
-            <button type="button" id="add-doctor-btn2" onClick={addDoctor}>
-              + {t.unit} {gu('جديد', 'جديدة')}
-            </button>
-          )}
+    <section className="dl">
+      <div className="dl-head">
+        <div>
+          <h3>{t.units}</h3>
+          <p className="hint" style={{ margin: 0 }}>بيانات كل {t.unit} ورسائله الجاهزة وصفحته الخاصة. {t.campaigns} ومصادر الليدز تُدار من صفحة «{t.campaigns}».</p>
         </div>
-      </div>
-      <p className="hint">
-        بيانات كل {t.unit} ورسائله الجاهزة وصفحته الخاصة. {t.campaigns} ومصادر الليدز تُدار من صفحة «{t.campaigns}».
-      </p>
-
-      <div id="doctors-list">
-        {doctors.length === 0 ? (
-          <div className="empty">
-            <strong>لا يوجد {withoutAl(t.units)} بعد</strong>أضف أول {t.unit} لتتمكن من رفع عملائه المحتملين.
-          </div>
-        ) : (
-          <div className="table-wrap">
-            <table className="doctors-table">
-              <thead>
-                <tr>
-                  <th style={{ minWidth: 160 }}>{withAl(t.unit)}</th>
-                  <th>{t.campaigns}</th>
-                  <th style={{ minWidth: 260 }}>الإجراءات</th>
-                </tr>
-              </thead>
-              <tbody id="doctors-tbody">
-                {doctors.map((d) => {
-                  const off = d.active === false;
-                  const open = openCampaigns === d.id;
-                  return (
-                    <Fragment key={d.id}>
-                      <tr className={off ? 'inactive-row' : undefined}>
-                        <td>
-                          <strong>{canManage ? <Link href={`/doctors/${d.id}`} style={{ color: 'inherit' }}>{d.name}</Link> : d.name}</strong>
-                          {off && (
-                            <>
-                              {' '}
-                              <span className="badge" style={STOPPED_BADGE}>
-                                {gu('متوقف', 'متوقفة')}
-                              </span>
-                            </>
-                          )}
-                          <div className="sub">{[d.specialty, d.city, d.phone].filter(Boolean).join(' · ') || '—'}</div>
-                        </td>
-                        <td>
-                          {d.campaigns_count ?? 0} {t.campaign}
-                        </td>
-                        <td>
-                          <div className="actions">
-                            {off ? (
-                              canManage && (
-                                <button type="button" onClick={() => setActive(d, true)}>
-                                  أعد التفعيل
-                                </button>
-                              )
-                            ) : (
-                              <>
-                                {canManage && (
-                                  <Link href={`/doctors/${d.id}`} className="btn primary">
-                                    صفحة {withAl(t.unit)}
-                                  </Link>
-                                )}
-                                {canManage && (
-                                  <button type="button" title={`${withAl(t.unit)} بطّل يشتغل معانا - يختفي من كل مكان ويفضل تاريخه`} onClick={() => setActive(d, false)}>
-                                    أوقف
-                                  </button>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                      {open && (
-                        <tr>
-                          <td colSpan={4}>
-                            <CampaignList terms={t} doctor={d} campaigns={campaigns} canManage={canManage} onAdd={() => addCampaign(d)} onRename={(c) => renameCampaign(d, c)} />
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+        {canManage && (
+          <motion.button type="button" className="primary dl-add" onClick={addDoctor} whileTap={{ scale: 0.97 }}>
+            + {t.unit} {gu('جديد', 'جديدة')}
+          </motion.button>
         )}
       </div>
+
+      {doctors.length > 0 && (
+        <div className="dl-tools">
+          {doctors.length > 4 && <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`ابحث بالاسم أو التخصص أو الرقم`} aria-label={`بحث في ${withAl(t.units)}`} />}
+          {stopped.length > 0 && (
+            <label className="dl-toggle">
+              <input type="checkbox" checked={showStopped} onChange={(e) => setShowStopped(e.target.checked)} />
+              <span>إظهار {gu('المتوقفين', 'المتوقفات')} ({stopped.length})</span>
+            </label>
+          )}
+        </div>
+      )}
+
+      {doctors.length === 0 ? (
+        <div className="empty">
+          <strong>لا يوجد {withoutAl(t.units)} بعد</strong>أضف أول {t.unit} ببياناته، ثم اربطه بحملة من صفحة «{t.campaigns}».
+        </div>
+      ) : shown.length === 0 ? (
+        <div className="empty"><strong>لا توجد نتائج</strong>جرّب كلمة بحث أخرى.</div>
+      ) : (
+        <motion.div className="dl-grid" layout>
+          <AnimatePresence initial={false}>
+            {shown.map((d, i) => {
+              const off = d.active === false;
+              return (
+                <motion.article
+                  key={d.id}
+                  layout
+                  className={`dl-card${off ? ' off' : ''}`}
+                  initial={reduce ? false : { opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.97 }}
+                  transition={{ duration: 0.3, delay: Math.min(i, 12) * 0.035, ease: EASE }}
+                  whileHover={reduce ? undefined : { y: -3 }}
+                >
+                  <div className="dl-top">
+                    <span className="dl-avatar" aria-hidden="true">{d.name.trim()[0] ?? '؟'}</span>
+                    <div className="dl-id">
+                      <b>{d.name}</b>
+                      {d.specialty && <span className="dl-spec">{d.specialty}</span>}
+                    </div>
+                    {off ? <span className="dl-pill off">{gu('متوقف', 'متوقفة')}</span> : <span className="dl-pill">{d.campaigns_count ?? 0} {t.campaign}</span>}
+                  </div>
+
+                  {(d.phone || d.whatsapp || d.city) && (
+                    <div className="dl-meta">
+                      {d.phone && <span dir="ltr"><PhoneIcon />{d.phone}</span>}
+                      {d.whatsapp && d.whatsapp !== d.phone && <span dir="ltr"><ChatIcon />{d.whatsapp}</span>}
+                      {d.city && <span>{d.city}</span>}
+                    </div>
+                  )}
+
+                  {canManage && (
+                    <div className="dl-actions">
+                      {off ? (
+                        <button type="button" className="primary" onClick={() => setActive(d, true)}>إعادة التفعيل</button>
+                      ) : (
+                        <>
+                          <Link href={`/doctors/${d.id}`} className="btn primary">صفحة {withAl(t.unit)}</Link>
+                          <button type="button" className="cw-btn-ghost danger" title={`${withAl(t.unit)} توقف عن العمل معنا: يختفي من كل مكان ويبقى تاريخه`} onClick={() => setActive(d, false)}>
+                            إيقاف
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </motion.article>
+              );
+            })}
+          </AnimatePresence>
+        </motion.div>
+      )}
       {dialog}
       {toasts}
     </section>
-  );
-}
-
-/** A doctor's campaigns, unfolded under the row the way the original unfolds a doctor's messages. */
-function CampaignList({
-  terms: t,
-  doctor,
-  campaigns,
-  canManage,
-  onAdd,
-  onRename,
-}: {
-  terms: Terms;
-  doctor: Doctor;
-  campaigns: Campaign[] | null;
-  canManage: boolean;
-  onAdd: () => void;
-  onRename: (c: Campaign) => void;
-}) {
-  return (
-    <div className="actions" style={{ flexDirection: 'column', alignItems: 'stretch' }} aria-label={`${withoutAl(t.campaigns)} ${doctor.name}`}>
-      {campaigns === null ? (
-        <span className="sub">جارٍ التحميل…</span>
-      ) : campaigns.length === 0 ? (
-        <span className="sub">
-          لا يوجد {withoutAl(t.campaigns)} {lil(t.unit)} هذا بعد.
-        </span>
-      ) : (
-        campaigns.map((c) => (
-          <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ flex: 1 }}>{c.name}</span>
-            {canManage && (
-              <button type="button" onClick={() => onRename(c)}>
-                تعديل الاسم
-              </button>
-            )}
-          </div>
-        ))
-      )}
-      {canManage && (
-        <div>
-          <button type="button" onClick={onAdd}>
-            + {t.campaign} {g(t.campaign, 'جديد', 'جديدة')}
-          </button>
-        </div>
-      )}
-    </div>
   );
 }
