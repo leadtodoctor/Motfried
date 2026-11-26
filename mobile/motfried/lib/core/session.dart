@@ -103,9 +103,18 @@ class Session {
     Api.token = null;
     final line = _p.getString('workLine');
     final chosen = _p.getBool('workLineChosen') ?? false;
+    final phone = _p.getString('lastPhone');
     await _p.clear();
     // The line describes the phone's SIM, not the person, so it survives sign-out.
     if (chosen) await _p.setBool('workLineChosen', true);
     if (line != null) await _p.setString('workLine', line);
+    // So is the number the rep signs in with: the sign-in screen fills it in again.
+    if (phone != null) await _p.setString('lastPhone', phone);
+  }
+
+  /// The phone number last used to sign in on this device (kept through sign-out and an expired session).
+  static String get lastPhone => _p.getString('lastPhone') ?? '';
+  static Future<void> saveLastPhone(String phone) async {
+    if (phone.trim().isNotEmpty) await _p.setString('lastPhone', phone.trim());
   }
 }

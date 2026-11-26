@@ -18,13 +18,29 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _phone = TextEditingController();
   final _pass = TextEditingController();
+  final _passFocus = FocusNode();
   bool _busy = false, _show = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    if (widget.expired) _error = 'انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى';
+    // The number used last time is filled in: after a wrong password or an expired session only the password is typed again.
+    _phone.text = Session.lastPhone;
+    if (widget.expired) _error = 'انتهت الجلسة، يرجى إدخال كلمة المرور مرة أخرى';
+    if (_phone.text.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _passFocus.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    _pass.dispose();
+    _passFocus.dispose();
+    super.dispose();
   }
 
   Future<void> _login() async {
@@ -36,6 +52,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _busy = true;
       _error = null;
     });
+    await Session.saveLastPhone(_phone.text);
     try {
       // Phone + password signs in directly; the Setter goes on to choosing the work line.
       final res = await Api.request('POST', '/login', body: {'phone': _phone.text.trim(), 'password': _pass.text}, auth: false);
@@ -62,7 +79,13 @@ class _LoginScreenState extends State<LoginScreen> {
         (_) => false,
       );
     } catch (e) {
-      setState(() => _error = e is ApiException && e.status == 401 ? 'رقم الهاتف أو كلمة المرور غير صحيحة' : errorText(e));
+      // the number stays as typed; only the password is cleared and focused for another try
+      final wrong = e is ApiException && (e.status == 401 || e.status == 400);
+      setState(() => _error = wrong ? 'كلمة المرور غير صحيحة، أو رقم الهاتف غير مسجّل' : errorText(e));
+      if (wrong && mounted) {
+        _pass.clear();
+        _passFocus.requestFocus();
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -151,6 +174,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 14),
                       TextField(
                         controller: _pass,
+                        focusNode: _passFocus,
                         obscureText: !_show,
                         textDirection: TextDirection.ltr,
                         onSubmitted: (_) => _login(),
