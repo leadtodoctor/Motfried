@@ -30,13 +30,18 @@ export class OnboardingService {
     const reps = await one(
       `SELECT DISTINCT u.name FROM user_doctors ud JOIN users u ON u.id = ud.user_id JOIN company_memberships cm ON cm.company_id = ud.company_id AND cm.user_id = ud.user_id
        WHERE ud.company_id = ? AND ud.doctor_id = ? AND cm.status = 'active' AND u.status IN ('active','pending') ORDER BY u.name`, [companyId, d.id]);
-    const [team] = d.teamId == null ? [null] : await one('SELECT name FROM teams WHERE company_id = ? AND id = ?', [companyId, d.teamId]);
+    // teams are gone: the basics are a way to reach the doctor (a phone or WhatsApp number) and what they do
+    const [info] = await one('SELECT specialty, phone, whatsapp FROM doctors WHERE company_id = ? AND id = ?', [companyId, d.id]);
+    const reachable = Boolean(info?.phone || info?.whatsapp);
     const portal = links ? (await one('SELECT enabled FROM clinic_portals WHERE company_id = ? AND doctor_id = ?', [companyId, d.id]))[0] : null;
 
     const failed = sheets.some((s) => s.lastStatus === 'error');
     const added = sheets.reduce((sum, s) => sum + Number(s.added || 0), 0);
     const steps: OnboardingStep[] = [
-      { key: 'basics', label: 'البيانات الأساسية', required: true, done: d.teamId != null, detail: d.teamId != null ? `فريق ${team?.name ?? d.teamId}` : 'من غير فريق' },
+      {
+        key: 'basics', label: 'البيانات الأساسية', required: true, done: reachable,
+        detail: reachable ? [info?.specialty, info?.phone || info?.whatsapp].filter(Boolean).join(' · ') : 'لا يوجد رقم تليفون أو واتساب',
+      },
       {
         key: 'sheet', label: 'ربط الشيت', required: true, done: sheets.length > 0,
         warn: failed ? 'آخر فحص للشيت فشل' : sheets.length && !sheets.some((s) => Number(s.enabled)) ? 'الفحص متوقف' : null,

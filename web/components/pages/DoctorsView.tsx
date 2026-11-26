@@ -172,6 +172,11 @@ export function DoctorsView({
                               )
                             ) : (
                               <>
+                                {canManage && (
+                                  <Link href={`/doctors/${d.id}`} className="btn primary">
+                                    صفحة {withAl(t.unit)}
+                                  </Link>
+                                )}
                                 <button type="button" aria-expanded={open} onClick={() => toggleCampaigns(d)}>
                                   {t.campaigns}
                                 </button>

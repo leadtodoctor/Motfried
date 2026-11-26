@@ -269,3 +269,53 @@
 .dp-state { font-size: 13px; color: var(--text-secondary); }
 .dp-state.ok { color: var(--good); font-weight: 600; }
 @media (max-width: 700px) { .dp { padding: 16px; } .dp-grid { grid-template-columns: 1fr; } }
+
+/* ------------------------------------------------------------ doctor page */
+.dd { display: grid; gap: 16px; }
+.dd-progress { padding: 20px 22px; border-radius: 18px; background: linear-gradient(160deg, #fff, #f7f3ff); }
+.dd-progress-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+.dd-progress-head h3 { margin: 0 0 4px; font-size: 17px; color: var(--heading); }
+.dd-progress-head p { margin: 0; font-size: 13.5px; color: var(--text-secondary); }
+.dd-ring { position: relative; width: 64px; height: 64px; flex: none; }
+.dd-ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 14px; color: var(--heading); }
+.dd-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.dd-step {
+  display: flex; align-items: center; gap: 10px; height: auto; min-height: 58px; padding: 10px 12px; text-align: start; border-radius: 14px;
+  background: #fff; color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--border); font-weight: 400;
+}
+.dd-step:hover { background: #fff; box-shadow: inset 0 0 0 1px var(--border-strong), var(--shadow-md); }
+.dd-step-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 50%; font-size: 13px; font-weight: 700; background: var(--surface-3); color: var(--text-secondary); }
+.dd-step.done .dd-step-icon { background: var(--teal); color: #fff; }
+.dd-step.need .dd-step-icon { background: var(--warning-soft); color: var(--warning); }
+.dd-step-text { display: grid; gap: 1px; min-width: 0; }
+.dd-step-text b { font-size: 13px; }
+.dd-step-text small { font-size: 11.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-section { display: grid; gap: 14px; padding: 22px; border-radius: 18px; background: #fff; scroll-margin-top: 80px; }
+.dd-section-head h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 17px; color: var(--heading); }
+.dd-section-head p { margin: 0; font-size: 13.5px; color: var(--text-secondary); line-height: 1.7; }
+.dd-count { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; font-size: 12px; background: var(--brand-container); color: var(--brand-ink); }
+.dd-sheets { display: grid; gap: 10px; }
+.dd-sheets:empty { display: none; }
+.dd-msgs { display: grid; gap: 10px; }
+.dd-msg { padding: 14px 16px; border-radius: 14px; background: var(--surface-2); overflow: hidden; }
+.dd-msg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dd-msg-head b { font-size: 14px; color: var(--heading); }
+.dd-msg-head span { display: flex; gap: 6px; }
+.dd-msg-head button { height: 32px; padding: 0 12px; }
+.dd-msg p { margin: 8px 0 0; white-space: pre-wrap; font-size: 13.5px; line-height: 1.8; color: var(--text-secondary); }
+.dd-msg-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.cw-btn-ghost.danger:hover:not(:disabled) { color: var(--critical); background: var(--critical-soft); box-shadow: inset 0 0 0 1px rgba(185, 28, 28, 0.25); }
+.cw-sheet.paused { opacity: 0.7; }
+.cw-sheet-main { align-items: flex-start; }
+.cw-sheet-main > div { flex: 1; min-width: 0; }
+.cw-sheet-err { color: var(--critical) !important; }
+.cw-sheet-open { font-size: 12.5px; font-weight: 600; color: var(--brand-ink); white-space: nowrap; }
+.cw-dot.off { background: var(--text-muted); box-shadow: 0 0 0 4px var(--surface-3); }
+.cw-sheet-actions .cw-btn-ghost { height: 42px; }
+.cw-link-row .btn { height: 42px; border-radius: 12px; }
+@media (max-width: 700px) { .dd-section, .dd-progress { padding: 16px; } .dd-steps { grid-template-columns: 1fr; } }
+/* long sheet column names must never widen the page */
+.cw-grid-2 > *, .cw-grid-3 > *, .cw-map, .cw-box, .dd-section, .dd, .cw-sheet { min-width: 0; }
+.cw-map .mf-select, .cw-grid-2 .mf-select, .cw-grid-3 .mf-select { width: 100%; min-width: 0; }
+.cw-url input { min-width: 0; }
+@media (max-width: 700px) { .cw-url input { flex-basis: 100%; } .cw-sheet-main { flex-wrap: wrap; } .cw-sheet-actions > * { flex: 1 1 auto; } }

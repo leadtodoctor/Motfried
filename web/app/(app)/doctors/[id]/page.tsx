@@ -26,8 +26,11 @@ export default async function DoctorPage({ params }: { params: { id: string } })
         <div><h3 style={{ fontSize: 20 }}>{d.data.name}</h3><span className="hint">{[d.data.specialty, d.data.city, d.data.phone].filter(Boolean).join(' · ')}</span></div>
         <Link className="btn" href="/doctors">رجوع للقائمة</Link>
       </div>
-      <DoctorProfileForm doctor={d.data} terms={can.terms} industry={can.me.company?.industry ?? 'clinic'} canEdit={can.canWrite} />
-      <DoctorDetailView id={id} features={{ unit_portal: can.me.company?.features?.unit_portal !== false }} />
+      <DoctorDetailView
+        id={id}
+        features={{ unit_portal: can.me.company?.features?.unit_portal !== false }}
+        profile={<DoctorProfileForm doctor={d.data} terms={can.terms} industry={can.me.company?.industry ?? 'clinic'} canEdit={can.canWrite} />}
+      />
     </div>
   );
 }
