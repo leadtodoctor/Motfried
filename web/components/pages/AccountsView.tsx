@@ -190,6 +190,9 @@ export function AccountsView({
 
   return (
     <>
+      {/* The CRM Admin adds and edits every account, Setters included, in the list below; this short list is for
+          whoever manages accounts without being the admin. */}
+      {!canAdmin && (
       <section id="accounts-section">
         <h3>حسابات {terms.reps}</h3>
         {canAddSales && (
@@ -234,10 +237,11 @@ export function AccountsView({
           </table>
         </div>
       </section>
+      )}
 
       {canAdmin && (
-        <section id="staff-section">
-          <h3>إدارة الموظفين والصلاحيات</h3>
+        <section id="staff-section" style={{ marginTop: 0 }}>
+          <h3>الحسابات والصلاحيات</h3>
           {canWrite && (
             <div className="toolbar" style={{ marginBottom: 12 }}>
               <button type="button" className="primary" id="add-user-btn" onClick={addUser}>

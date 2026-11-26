@@ -34,6 +34,7 @@ import { AppReleaseModule } from './features/app-release/app-release.module';
 import { MessagesAdminModule } from './features/messages-admin/messages-admin.module';
 import { AccountExitModule } from './features/account-exit/account-exit.module';
 import { OnboardingModule } from './features/onboarding/onboarding.module';
+import { UsageModule } from './features/usage/usage.module';
 import { PlatformAdminModule } from './features/platform-admin/platform-admin.module';
 import { RecordingsModule } from './features/recordings/recordings.module';
 import { DoctorReportModule } from './features/doctor-report/doctor-report.module';
@@ -169,6 +170,7 @@ import { SensitiveDataInterceptor } from './common/interceptors/sensitive-data.i
     ChatModule,
     AppReleaseModule,
     OnboardingModule,
+    UsageModule,
     PlatformAdminModule,
     RecordingsModule,
     AccountExitModule,

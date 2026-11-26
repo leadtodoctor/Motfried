@@ -130,6 +130,9 @@ export function formatDate(iso: string | null | undefined): string {
 
 const LIMITS: Record<string, (n: string) => string> = {
   max_users: (n) => `حتى ${n} مستخدم`,
+  max_doctors: (n) => `حتى ${n} طبيب`,
+  max_campaigns: (n) => `حتى ${n} حملة`,
+  max_sheet_links: (n) => `حتى ${n} ربط Google Sheet`,
   max_lead_sources: (n) => `حتى ${n} مصدر عملاء محتملين`,
   max_calls_per_month: (n) => `${n} مكالمة في الشهر`,
   max_contacts_per_month: (n) => `${n} عميل في الشهر`,
@@ -242,6 +245,9 @@ export function comparisonRows(plans: Plan[]): { key: string; label: string; cel
 
 const LIMIT_LABELS: Record<string, string> = {
   max_users: 'عدد المستخدمين',
+  max_doctors: 'عدد الأطباء',
+  max_campaigns: 'عدد الحملات',
+  max_sheet_links: 'ربط Google Sheet',
   max_lead_sources: 'مصادر العملاء المحتملين',
   max_calls_per_month: 'المكالمات في الشهر',
   max_contacts_per_month: 'العملاء الجدد في الشهر',

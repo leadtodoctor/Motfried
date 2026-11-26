@@ -1,6 +1,8 @@
 import { AppDownloadCard } from '../../../components/pages/AppDownloadCard';
 import '../../../components/pages/pages.css';
 import { AccountsView } from '../../../components/pages/AccountsView';
+import { UsagePanel, type UsageData } from '../../../components/pages/UsagePanel';
+import '../../../components/pages/usage.css';
 import { EmptyState, NO_ACCESS } from '../../../components/ui/EmptyState';
 import type { RoleView } from '../../../lib/roles';
 import { abilities, serverGet } from '../../../lib/server-api';
@@ -16,8 +18,9 @@ export default async function AccountsPage() {
   if (!can) return null;
   if (!can.has('accounts.manage')) return <EmptyState title={TITLE} message={NO_ACCESS} />;
 
-  const [members, roles] = await Promise.all([
+  const [members, usage, roles] = await Promise.all([
     serverGet<Membership[]>('/company-memberships'),
+    serverGet<UsageData>('/company-usage'),
     can.has('roles.view') ? serverGet<RoleView[]>('/roles') : Promise.resolve(null),
   ]);
   if (!members.ok) return <EmptyState title={TITLE} message={members.message} />;
@@ -25,6 +28,7 @@ export default async function AccountsPage() {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
     <AppDownloadCard companyId={can.me.company_id ?? ''} />
+    {usage.ok && <UsagePanel data={usage.data} words={{ units: can.terms.units, campaigns: can.terms.campaigns }} />}
     <AccountsView
       terms={can.terms}
       initial={members.data}
