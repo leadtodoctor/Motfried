@@ -42,13 +42,13 @@ export class OnboardingService {
         key: 'basics', label: 'البيانات الأساسية', required: true, done: reachable,
         detail: reachable ? [info?.specialty, info?.phone || info?.whatsapp].filter(Boolean).join(' · ') : 'لا يوجد رقم تليفون أو واتساب',
       },
-      { key: 'messages', label: 'الرسايل الجاهزة', required: false, done: Number(messages) > 0, detail: Number(messages) ? `${Number(messages)} رسالة` : 'مفيش رسايل' },
-      { key: 'reps', label: 'تعيين Setter', required: true, done: reps.length > 0, detail: reps.length ? reps.map((r) => r.name).join('، ') : 'مفيش Setter مربوط' },
+      { key: 'messages', label: 'الرسائل الجاهزة', required: false, done: Number(messages) > 0, detail: Number(messages) ? `${Number(messages)} رسالة` : 'لا توجد رسائل' },
+      { key: 'reps', label: 'تعيين Setter', required: true, done: reps.length > 0, detail: reps.length ? reps.map((r) => r.name).join('، ') : 'لا يوجد Setter مرتبط' },
     ];
     if (links) {
       steps.push({
-        key: 'portal', label: 'اللينك العام والبوابة', required: false, done: Boolean(d.slug && portal),
-        detail: [d.slug ? `/dr/${d.slug}` : 'مفيش لينك', portal ? (Number(portal.enabled) ? 'البوابة شغالة' : 'البوابة موقوفة') : 'مفيش بوابة'].join(' · '),
+        key: 'portal', label: 'الرابط العام وصفحة العيادة', required: false, done: Boolean(d.slug && portal),
+        detail: [d.slug ? `/dr/${d.slug}` : 'لا يوجد رابط', portal ? (Number(portal.enabled) ? 'صفحة العيادة مفعّلة' : 'صفحة العيادة متوقفة') : 'لا توجد صفحة عيادة'].join(' · '),
       });
     }
     const missing = steps.filter((s) => !s.done);

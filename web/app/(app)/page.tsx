@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { AppDownloadCard } from '../../components/pages/AppDownloadCard';
+import { OverviewTiles } from '../../components/pages/OverviewTiles';
+import '../../components/pages/overview.css';
 import { redirect } from 'next/navigation';
 import { billingOnly } from '../../lib/me';
 import { cairoToday, splitWall, type BookingList } from '../../lib/bookings';
@@ -19,19 +21,6 @@ interface Stats {
   totalTasks?: number;
 }
 
-const num = (n: number | undefined) => (n ?? 0).toLocaleString('en-US');
-
-function Kpi({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: string }) {
-  return (
-    <div className="tile">
-      <span className="bar" style={{ background: tone || 'var(--brand)' }} />
-      <div className="label">{label}</div>
-      <div className="value">{value}</div>
-      {hint && <div className="pct">{hint}</div>}
-    </div>
-  );
-}
-
 export default async function OverviewPage() {
   const session = await getSession();
   if (session.kind === 'user' && billingOnly(session.me)) redirect('/billing');
@@ -46,7 +35,6 @@ export default async function OverviewPage() {
   const s = stats.ok ? stats.data : {};
   const overdue = late.ok ? late.data.items.filter((i) => i.overdue) : [];
   const todays = bookings.ok ? bookings.data.bookings : [];
-  const answerRate = s.totalCalls ? Math.round(((s.answeredCalls ?? 0) / s.totalCalls) * 100) : 0;
   const t = ab?.terms;
   const incomplete = onboarding?.ok ? onboarding.data.doctors.filter((d) => !d.complete) : [];
 
@@ -70,7 +58,7 @@ export default async function OverviewPage() {
         <section className="card" style={{ padding: 16 }}>
           <div className="section-head">
             <h3>تجهيز {t?.units ?? 'الأطباء'}</h3>
-            <Link href="/doctors" className="hint">افتح الصفحة ←</Link>
+            <Link href="/doctors" className="hint">فتح الصفحة ←</Link>
           </div>
           <div style={{ display: 'grid', gap: 10 }}>
             {incomplete.map((d) => (
@@ -87,13 +75,15 @@ export default async function OverviewPage() {
         </section>
       )}
 
-      <div className="tiles" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
-        <Kpi label={`إجمالي ${t?.clients ?? 'العملاء'}`} value={num(s.totalLeads)} hint={`${num(s.totalContacts)} جهة اتصال`} />
-        <Kpi label="المكالمات" value={num(s.totalCalls)} hint={`${num(s.answeredCalls)} اتردّ عليها`} tone="var(--teal)" />
-        <Kpi label="نسبة الرد" value={`${answerRate}%`} hint="من إجمالي المكالمات" tone="var(--good)" />
-        <Kpi label={`${t?.bookings ?? 'الحجوزات'} اليوم`} value={num(todays.length)} tone="var(--violet)" />
-        <Kpi label="متابعات متأخرة" value={num(overdue.length)} hint={overdue.length ? 'تحتاج إلى اتصال الآن' : 'لا يوجد تأخير'} tone={overdue.length ? 'var(--critical)' : 'var(--good)'} />
-      </div>
+      <OverviewTiles
+        words={{ clients: t?.clients ?? 'العملاء', client: t?.client ?? 'العميل', bookings: t?.bookings ?? 'الحجوزات' }}
+        totalLeads={s.totalLeads ?? 0}
+        totalContacts={s.totalContacts ?? 0}
+        totalCalls={s.totalCalls ?? 0}
+        answeredCalls={s.answeredCalls ?? 0}
+        bookings={todays.map((b) => ({ id: b.id, leadId: b.lead_id, name: b.case_name || b.lead_name, doctor: b.doctor_name, service: b.service_name, time: splitWall(b.scheduled_for).time }))}
+        late={overdue.map((i) => ({ key: `${i.id}-${i.lead_id}`, leadId: i.lead_id, name: i.lead_name, phone: i.lead_phone, rep: i.rep_name, doctor: i.doctor_name }))}
+      />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
         <section className="card" style={{ padding: 16 }}>
@@ -102,7 +92,7 @@ export default async function OverviewPage() {
             <Link href="/bookings" className="hint">كل الحجوزات ←</Link>
           </div>
           {todays.length === 0 ? (
-            <p className="hint">لا يوجد حجوزات اليوم.</p>
+            <p className="hint">لا توجد حجوزات اليوم.</p>
           ) : (
             <table>
               <tbody>
@@ -124,7 +114,7 @@ export default async function OverviewPage() {
             <Link href="/overdue" className="hint">الكل ←</Link>
           </div>
           {overdue.length === 0 ? (
-            <p className="hint">كله في ميعاده.</p>
+            <p className="hint">لا توجد متابعات متأخرة.</p>
           ) : (
             <table>
               <tbody>
