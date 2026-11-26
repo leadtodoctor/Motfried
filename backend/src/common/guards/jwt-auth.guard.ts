@@ -22,7 +22,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       // Company view is read-only: anything that changes data is refused (signing out is the one exception).
       const req = context.switchToHttp().getRequest();
       const safe = ['GET', 'HEAD', 'OPTIONS'].includes(req.method) || /\/auth\/logout\/?$/.test(req.path ?? '');
-      if (!safe) throw new ForbiddenException({ message: 'منظور الشركة للعرض فقط، مفيش تعديل', code: 'VIEW_ONLY' });
+      if (!safe) throw new ForbiddenException({ message: 'عرض الشركة للاطلاع فقط، ولا يمكن التعديل', code: 'VIEW_ONLY' });
     }
     if (authenticated?.must_change_password) {
       const allowed = this.reflector.getAllAndOverride<boolean>(ALLOW_PASSWORD_CHANGE_KEY, [

@@ -46,7 +46,7 @@ export default async function PlatformOverviewPage() {
         </div>
       </div>
       <section>
-        <h3>محتاج منك</h3>
+        <h3>بانتظار إجرائك</h3>
         <div className="attention-grid">
           <Link href="/platform/payments" className={`card attention${requests.length ? ' hot' : ''}`}>
             <span className="attention-value">{requests.length}</span>
@@ -66,7 +66,7 @@ export default async function PlatformOverviewPage() {
           {suspended > 0 && (
             <Link href="/platform/companies?filter=suspended" className="card attention">
               <span className="attention-value">{suspended}</span>
-              <span className="attention-label">شركة موقوفة</span>
+              <span className="attention-label">شركة متوقفة</span>
               <span className="attention-go">الشركات ←</span>
             </Link>
           )}

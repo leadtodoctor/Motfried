@@ -19,10 +19,10 @@ export function VerifyEmailBanner({ email }: { email: string }) {
     <span className="verify-bar">
       <span>أكّد إيميلك: بعتنالك رابط تأكيد على <b dir="ltr">{email}</b>.</span>
       {state === 'sent' ? (
-        <span>اتبعت رابط جديد ✓</span>
+        <span>أُرسل رابط جديد ✓</span>
       ) : (
         <button type="button" className="btn" onClick={resend} disabled={state === 'busy'}>
-          {state === 'failed' ? 'مقدرناش نبعته - حاول تاني' : state === 'busy' ? '…' : 'ابعت الرابط تاني'}
+          {state === 'failed' ? 'تعذّر الإرسال، حاول مرة أخرى' : state === 'busy' ? '…' : 'إعادة إرسال الرابط'}
         </button>
       )}
     </span>

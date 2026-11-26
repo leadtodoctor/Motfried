@@ -34,13 +34,13 @@ export class CompanyProfileService {
   /** The profile plus the owner's own overrides, so a settings screen can show what differs from the template. */
   async details(companyId: string) {
     const c = await this.repo.findOne({ where: { id: companyId } });
-    if (!c) throw new NotFoundException('الشركة دي مش موجودة');
+    if (!c) throw new NotFoundException('الشركة غير موجودة');
     return { ...this.view(c), overrides: { terms: c.terms ?? {}, features: c.features ?? {} } };
   }
 
   async update(companyId: string, dto: UpdateCompanyProfileDto) {
     const c = await this.repo.findOne({ where: { id: companyId } });
-    if (!c) throw new NotFoundException('الشركة دي مش موجودة');
+    if (!c) throw new NotFoundException('الشركة غير موجودة');
     const changes: Partial<Company> = {};
     if (dto.name !== undefined) changes.name = dto.name;
     if (dto.logo_url !== undefined) changes.logo_url = dto.logo_url;

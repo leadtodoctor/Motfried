@@ -23,8 +23,8 @@ export class RepsReportService {
       `SELECT u.id, u.name, u.phone, cm.team_id AS teamId FROM company_memberships cm JOIN users u ON u.id = cm.user_id WHERE cm.company_id = ? AND cm.user_id = ? AND cm.role = 'sales'`,
       [s.companyId, userId],
     );
-    if (!rep) throw new NotFoundException('الموظف ده مش موجود');
-    if (!s.all && (s.teamId === null || Number(rep.teamId) !== s.teamId)) throw new ForbiddenException('الموظف ده مش في فريقك');
+    if (!rep) throw new NotFoundException('الموظف غير موجود');
+    if (!s.all && (s.teamId === null || Number(rep.teamId) !== s.teamId)) throw new ForbiddenException('الموظف ليس في فريقك');
     return { id: rep.id as string, name: rep.name as string, phone: rep.phone as string | null, teamId: rep.teamId === null ? null : Number(rep.teamId) };
   }
 

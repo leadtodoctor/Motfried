@@ -171,7 +171,7 @@ export class BookingsService {
         'l.name AS lead_name', 'l.owner_user_id AS lead_owner_id', 'd.team_id AS team_id',
       ])
       .getRawOne();
-    if (!row) throw new NotFoundException({ message: 'الحجز ده مش موجود', code: 'BOOKING_NOT_FOUND' });
+    if (!row) throw new NotFoundException({ message: 'الحجز غير موجود', code: 'BOOKING_NOT_FOUND' });
     return { ...row, id: Number(row.id), lead_id: Number(row.lead_id), team_id: row.team_id == null ? null : Number(row.team_id) };
   }
 
@@ -230,12 +230,12 @@ export class BookingsService {
     if (!eligible.length) {
       const why =
         reasons.not_recorded > 0
-          ? 'الحجوزات دي نتيجتها مش متسجلة أصلاً - مفيش حاجة تترجّع'
+          ? 'لم تُسجَّل نتيجة هذه الحجوزات، فلا يوجد ما يُسترجع'
           : reasons.already_recorded > 0
-            ? 'الحجوزات دي اتسجلت نتيجتها خلاص - صحّحها من قايمة الحضور في سطر الحجز نفسه'
+            ? 'سُجّلت نتيجة هذه الحجوزات؛ صحّحها من سطر الحجز نفسه'
             : reasons.future > 0
-              ? 'معاد الحجز لسه مجاش - مينفعش تسجل حضور لموعد في المستقبل'
-              : 'مفيش حجوزات صالحة للتسجيل من المتحدد';
+              ? 'لم يحن موعد الحجز بعد؛ لا يمكن تسجيل حضور لموعد مستقبلي'
+              : 'لا توجد حجوزات صالحة للتسجيل ضمن المحدد';
       throw new BadRequestException({ message: why, code: 'NOTHING_TO_RECORD', reasons });
     }
 
@@ -266,7 +266,7 @@ export class BookingsService {
       });
     } catch (e) {
       // putting a result back would make a second live booking for a lead that has booked again since
-      if (isDuplicate(e)) throw new ConflictException({ message: 'العميل ده عنده حجز تاني قايم - مينفعش ترجّع ده', code: 'LEAD_HAS_LIVE_BOOKING' });
+      if (isDuplicate(e)) throw new ConflictException({ message: 'لدى العميل حجز آخر قائم، لا يمكن استرجاع هذا الحجز', code: 'LEAD_HAS_LIVE_BOOKING' });
       throw e;
     }
     return { updated: eligible.length, skipped: ids.length - eligible.length, outcome, reasons };
@@ -276,9 +276,9 @@ export class BookingsService {
   async cancel(user: TenantPrincipal, id: number) {
     const s = this.scope(user);
     const b = await this.findInScope(s, id);
-    if (b.status === 'cancelled') throw new BadRequestException({ message: 'الحجز ده اتلغى بالفعل', code: 'ALREADY_CANCELLED' });
+    if (b.status === 'cancelled') throw new BadRequestException({ message: 'الحجز ملغى بالفعل', code: 'ALREADY_CANCELLED' });
     // Once attendance is recorded the visit already happened: nothing is left to cancel.
-    if (b.status !== 'scheduled') throw new BadRequestException({ message: 'الحجز ده اتسجلت نتيجته خلاص، مينفعش يتلغي', code: 'ALREADY_RECORDED' });
+    if (b.status !== 'scheduled') throw new BadRequestException({ message: 'سُجّلت نتيجة الحجز، ولا يمكن إلغاؤه', code: 'ALREADY_RECORDED' });
     await this.dataSource.transaction(async (em) => {
       await em.getRepository(Booking).update({ company_id: s.companyId, id }, { status: 'cancelled' });
       await this.event(em, s, id, 'cancelled', user.id);
@@ -306,14 +306,14 @@ export class BookingsService {
   async update(user: TenantPrincipal, id: number, dto: UpdateBookingDto) {
     const s = this.scope(user);
     if (dto.scheduled_for === undefined && dto.case_name === undefined) {
-      throw new BadRequestException({ message: 'مفيش حاجة تتغيّر', code: 'NOTHING_TO_CHANGE' });
+      throw new BadRequestException({ message: 'لا يوجد ما يتغيّر', code: 'NOTHING_TO_CHANGE' });
     }
     const b = await this.findInScope(s, id);
     const next = dto.scheduled_for ? fromWall(dto.scheduled_for) : null;
     if (next) {
-      if (b.status === 'cancelled') throw new BadRequestException({ message: 'الحجز ده اتلغى - مينفعش يتغيّر ميعاده', code: 'BOOKING_CANCELLED' });
+      if (b.status === 'cancelled') throw new BadRequestException({ message: 'الحجز ملغى، ولا يمكن تغيير موعده', code: 'BOOKING_CANCELLED' });
       if (b.status !== 'scheduled' && next.getTime() > Date.now()) {
-        throw new BadRequestException({ message: 'الكشف اتسجل خلاص - تاريخه لازم يكون فات، مش في المستقبل', code: 'RECORDED_IN_FUTURE' });
+        throw new BadRequestException({ message: 'سُجّل الكشف؛ يجب أن يكون تاريخه في الماضي', code: 'RECORDED_IN_FUTURE' });
       }
     }
     await this.dataSource.transaction(async (em) => {
@@ -333,16 +333,16 @@ export class BookingsService {
   async reminderOwner(user: TenantPrincipal, id: number, userId: string) {
     const s = this.scope(user);
     const b = await this.findInScope(s, id);
-    if (b.status !== 'scheduled') throw new BadRequestException({ message: 'الحجز ده مش قايم - اتلغى أو اتسجلت نتيجته', code: 'BOOKING_NOT_LIVE' });
-    if (b.reminder_call_at) throw new BadRequestException({ message: 'مكالمة التذكير دي اتعملت خلاص', code: 'REMINDER_DONE' });
+    if (b.status !== 'scheduled') throw new BadRequestException({ message: 'الحجز غير قائم: أُلغي أو سُجّلت نتيجته', code: 'BOOKING_NOT_LIVE' });
+    if (b.reminder_call_at) throw new BadRequestException({ message: 'أُجريت مكالمة التذكير بالفعل', code: 'REMINDER_DONE' });
     const m = await this.dataSource.getRepository(CompanyMembership).findOne({ where: { company_id: s.companyId, user_id: userId }, relations: ['user'] });
     if (!m || m.status !== MembershipStatus.ACTIVE || (m.user && m.user.status !== 'active' && m.user.status !== 'pending')) {
-      throw new BadRequestException({ message: 'الموظف ده مش موجود أو موقوف', code: 'OWNER_NOT_FOUND' });
+      throw new BadRequestException({ message: 'الموظف غير موجود أو متوقف', code: 'OWNER_NOT_FOUND' });
     }
     if (b.team_id !== null && m.team_id !== null && m.team_id !== b.team_id) {
-      throw new BadRequestException({ message: 'الموظف ده مش في نفس فريق الحجز', code: 'OWNER_OTHER_TEAM' });
+      throw new BadRequestException({ message: 'الموظف ليس في فريق الحجز نفسه', code: 'OWNER_OTHER_TEAM' });
     }
-    if (!s.all && m.team_id !== null && m.team_id !== s.teamId) throw new ForbiddenException({ message: 'الموظف ده مش في فريقك', code: 'OTHER_TEAM' });
+    if (!s.all && m.team_id !== null && m.team_id !== s.teamId) throw new ForbiddenException({ message: 'الموظف ليس في فريقك', code: 'OTHER_TEAM' });
     await this.dataSource.getRepository(Booking).update({ company_id: s.companyId, id }, { reminder_owner_user_id: userId });
     return { id, reminder_owner_id: userId, reminder_owner_name: m.user?.name ?? null };
   }

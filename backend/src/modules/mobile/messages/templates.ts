@@ -14,24 +14,24 @@ export interface MessageTemplateDef {
 }
 
 const BOOKING_SUMMARY_BODY =
-  'اسم الحالة: {{case_name}}\nاسم العميل: {{lead_name}}\nرقم التليفون: {{lead_phone}}\nالدكتور: {{doctor_name}}\nالخدمة: {{service_name}}\nاليوم: {{scheduled_weekday}}\nالتاريخ: {{scheduled_date}}\nالساعة: {{scheduled_time}}\nالموظف: {{rep_name}}{{booking_notes}}';
+  'اسم الحالة: {{case_name}}\nاسم العميل: {{lead_name}}\nرقم الهاتف: {{lead_phone}}\nالطبيب: {{doctor_name}}\nالخدمة: {{service_name}}\nاليوم: {{scheduled_weekday}}\nالتاريخ: {{scheduled_date}}\nالساعة: {{scheduled_time}}\nالموظف: {{rep_name}}{{booking_notes}}';
 
 /** The shipped templates, used when a company has not reworded one. */
 export const DEFAULT_TEMPLATES: MessageTemplateDef[] = [
   { key: 'booking_summary', label: 'ملخص الحجز (للنسخ)', body: BOOKING_SUMMARY_BODY },
   {
     key: 'whatsapp_followup',
-    label: 'رسالة واتساب للي مردش',
-    body: 'أهلاً {{lead_name}} 👋\nحاولنا نتواصل معاك أكتر من مرة بخصوص حجز موعد مع {{doctor_name}}.\nياريت تردّ علينا وتقولنا الميعاد المناسب ليك ونحجزه على طول.\nشكراً لوقتك 🌟',
+    label: 'رسالة واتساب لمن لم يرد',
+    body: 'مرحبًا {{lead_name}} 👋\nحاولنا التواصل معك أكثر من مرة بخصوص حجز موعد مع {{doctor_name}}.\nنرجو الرد وإخبارنا بالموعد المناسب لك لنحجزه فورًا.\nشكرًا لوقتك 🌟',
   },
   {
     key: 'reminder_call_script',
     label: 'نص مكالمة التذكير',
-    body: 'تذكير: {{lead_name}} - {{lead_phone}}\nمعاده النهاردة {{scheduled_time}} مع {{doctor_name}}\nالخدمة: {{service_name}}\nأكّد الحضور واسأل لو محتاج يأجّل.',
+    body: 'تذكير: {{lead_name}} - {{lead_phone}}\nموعده اليوم {{scheduled_time}} مع {{doctor_name}}\nالخدمة: {{service_name}}\nأكّد الحضور واسأل إن كان يحتاج إلى التأجيل.',
   },
 ];
 
-const ARABIC_WEEKDAYS = ['الأحد', 'الإتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+const ARABIC_WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 /**
  * WhatsApp deep links need a full international number, but leads are stored in the local `01…` form.

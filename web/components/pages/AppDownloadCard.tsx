@@ -35,7 +35,7 @@ export function AppDownloadCard({ rep = 'Setter', companyId = '' }: { rep?: stri
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt('انسخ اللينك', link);
+      window.prompt('انسخ الرابط', link);
     }
   }
 
@@ -46,11 +46,11 @@ export function AppDownloadCard({ rep = 'Setter', companyId = '' }: { rep?: stri
       <div className="app-dl-body">
         <h3>تطبيق الـ {rep}</h3>
         <p className={ready ? 'hint' : 'app-dl-none'}>
-          {release === undefined ? '…' : ready ? `نسخة ${release!.versionName}` : 'لسه مفيش نسخة مرفوعة'}
+          {release === undefined ? '…' : ready ? `نسخة ${release!.versionName}` : 'لا توجد نسخة مرفوعة بعد'}
         </p>
       </div>
       <div className="app-dl-actions">
-        <button type="button" className="primary" onClick={copy} disabled={!ready || !link}>{copied ? 'اتنسخ ✓' : 'انسخ لينك التحميل'}</button>
+        <button type="button" className="primary" onClick={copy} disabled={!ready || !link}>{copied ? 'تم النسخ ✓' : 'نسخ رابط التحميل'}</button>
       </div>
     </section>
   );

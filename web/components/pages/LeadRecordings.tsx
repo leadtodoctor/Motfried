@@ -25,7 +25,7 @@ export function LeadRecordings({ rows }: { rows: RecordingRow[] }) {
     }
   }
 
-  if (rows.length === 0) return <p className="hint">مفيش تسجيلات لمكالمات الليد ده لسه. التطبيق بيرفعها لوحده أول ما يلاقي نت.</p>;
+  if (rows.length === 0) return <p className="hint">لا توجد تسجيلات لهذا الليد بعد. يرفعها التطبيق تلقائيًا عند توفر الإنترنت.</p>;
   return (
     <div style={{ display: 'grid', gap: 10 }}>
       {error && <p className="hint" role="alert" style={{ color: 'var(--critical)' }}>{error}</p>}

@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export default async function RecordingsPage() {
   const can = await abilities();
   if (!can) return null;
-  if (!can.has('recordings.manage')) return <EmptyState title="تسجيلات المكالمات" message="الصفحة دي للأدمن بس." />;
+  if (!can.has('recordings.manage')) return <EmptyState title="تسجيلات المكالمات" message="هذه الصفحة للمسؤول فقط." />;
   const res = await serverGet<{ total: number; items: RecordingRow[] }>('/recordings');
   if (!res.ok) return <EmptyState title="تسجيلات المكالمات" message={res.message} />;
   return <RecordingsView initial={res.data.items} total={res.data.total} />;

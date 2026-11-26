@@ -59,7 +59,7 @@ export function ServicesView({ terms, initial, canManage }: { terms: Terms; init
     if (!name || !name.trim() || name.trim() === svc.name) return;
     await attempt(async () => {
       await apiRequest(`/services/${svc.id}`, { method: 'PATCH', body: { name: name.trim() } });
-      toast(`اتعدّل اسم ${withAl(w)}`, 'good');
+      toast(`عُدّل اسم ${withAl(w)}`, 'good');
       await reload();
     });
   }
@@ -86,7 +86,7 @@ export function ServicesView({ terms, initial, canManage }: { terms: Terms; init
             <div className="svc-name">
               <span title={svc.name}>{svc.name}</span>
             </div>
-            <span className="badge svc-state">{svc.active ? fem('فعّال', 'فعّالة') : fem('موقوف', 'موقوفة')}</span>
+            <span className="badge svc-state">{svc.active ? fem('فعّال', 'فعّالة') : fem('متوقف', 'متوقفة')}</span>
             {canManage && (
               <div className="svc-actions">
                 <button type="button" onClick={() => rename(svc)}>

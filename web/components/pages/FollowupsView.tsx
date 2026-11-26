@@ -147,8 +147,8 @@ export function FollowupsView({
   }
 
   const extraHeads: Record<FollowupKind, string[]> = {
-    scheduled: ['ميعاد المتابعة', 'السبب', `${withAl(t.booking)} باسم`, `حالة ${withAl(t.client)}`],
-    bookings: [`ميعاد ${withAl(t.booking)}`, t.reminder],
+    scheduled: ['موعد المتابعة', 'السبب', `${withAl(t.booking)} باسم`, `حالة ${withAl(t.client)}`],
+    bookings: [`موعد ${withAl(t.booking)}`, t.reminder],
     untouched: ['استلمه من', `حالة ${withAl(t.client)}`, 'المطلوب الآن'],
     second_day: ['استلمه من', `حالة ${withAl(t.client)}`, 'المطلوب الآن'],
   };
@@ -159,7 +159,7 @@ export function FollowupsView({
         <>
           <td className="nowrap">
             <When at={it.at} />
-            {it.overdue && <span className="badge tone-warning fu-badge">فات ميعاده</span>}
+            {it.overdue && <span className="badge tone-warning fu-badge">فات موعده</span>}
           </td>
           <td>{reasonLabel(it.reason, t)}</td>
           <td>{it.case_name || '—'}</td>
@@ -173,7 +173,7 @@ export function FollowupsView({
         <>
           <td className="nowrap">
             <When at={it.at} />
-            {it.visit_passed && <span className="badge tone-muted fu-badge">عدّى ميعاده</span>}
+            {it.visit_passed && <span className="badge tone-muted fu-badge">فات موعده</span>}
           </td>
           <td>
             <span className={`bk-reminder ${it.visit_passed ? 'muted' : r.tone}`}>{r.head}</span>
@@ -300,7 +300,7 @@ export function FollowupsView({
                 ))}
               </Select>
               <button type="button" className="primary" disabled={!target || moving} onClick={transfer}>
-                {moving ? 'بيحوّل…' : 'حوّل'}
+                {moving ? 'جارٍ التحويل…' : 'تحويل'}
               </button>
               <span className="spacer" />
               <button type="button" className="link-btn" onClick={() => setSelected(new Set())}>

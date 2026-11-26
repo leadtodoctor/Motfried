@@ -5,9 +5,9 @@ export const SYNC_MAX = 1440;
 export const DEFAULT_SYNC = 15;
 
 export const SYNC_PRESETS: { minutes: number; label: string }[] = [
-  { minutes: 10, label: 'كل 10 دقايق' },
+  { minutes: 10, label: 'كل 10 دقائق' },
   { minutes: 15, label: 'كل ربع ساعة' },
-  { minutes: 30, label: 'كل نص ساعة' },
+  { minutes: 30, label: 'كل نصف ساعة' },
   { minutes: 60, label: 'كل ساعة' },
   { minutes: 180, label: 'كل 3 ساعات' },
   { minutes: 360, label: 'كل 6 ساعات' },

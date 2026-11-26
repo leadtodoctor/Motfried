@@ -278,7 +278,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
                         if (l.lastStep)
                           const Padding(
                             padding: EdgeInsets.only(top: 8),
-                            child: Text('خلصت المحاولات المسموحة ومردّش — المرة دي ابعتله واتساب بدل الاتصال', style: TextStyle(color: Pal.muted, fontSize: 13)),
+                            child: Text('انتهت المحاولات ولم يرد؛ أرسل له واتساب بدلًا من الاتصال', style: TextStyle(color: Pal.muted, fontSize: 13)),
                           ),
                         if (l.altPhone != null) Padding(
                           padding: const EdgeInsets.only(top: 8),
@@ -294,7 +294,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
                   const SizedBox(height: 12),
                   // Being chased: calls only. Calls used up: the last try is WhatsApp. Answered: either.
                   if (l.lastStep)
-                    GreenButton('كلّمه واتساب', Icons.chat, () => messageOnWhatsapp(context, l), color: Pal.whatsapp, fg: Colors.black)
+                    GreenButton('راسله عبر واتساب', Icons.chat, () => messageOnWhatsapp(context, l), color: Pal.whatsapp, fg: Colors.black)
                   else if (l.chasing)
                     GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone))
                   else

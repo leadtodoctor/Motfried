@@ -165,7 +165,7 @@ describe('Mobile lead reads (/api/mobile)', () => {
     it.each([['a colleague\'s lead', 'c6'], ["another company's lead", 'c7'], ['an unknown id', null]])('404 with the legacy message for %s', async (_n, label) => {
       const res = await get('repA1', `/leads/${label ? mob[label] : 999999}`);
       expect(res.status).toBe(404);
-      expect(res.body.error).toBe('الليد ده مبقاش في قايمتك');
+      expect(res.body.error).toBe('لم يعد هذا الليد في قائمتك');
       expect(JSON.stringify(res.body)).not.toContain('Secret B Lead');
     });
 

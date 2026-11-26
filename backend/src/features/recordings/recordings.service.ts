@@ -22,23 +22,23 @@ export interface RecordingMeta {
 
 const int = (body: Record<string, unknown>, k: string, min = 0) => {
   const n = Number(body?.[k]);
-  if (!Number.isFinite(n) || !Number.isInteger(n) || n < min) throw new BadRequestException(`الحقل ${k} مش مظبوط`);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < min) throw new BadRequestException(`الحقل ${k} غير صحيح`);
   return n;
 };
 
 /** Reads the call details the app sends with the confirmation; anything unusable is refused with the field's name. */
 export function parseMeta(body: Record<string, unknown>): RecordingMeta {
   const phone = String(body?.phoneNumber ?? '').trim();
-  if (!phone || phone.length > 30) throw new BadRequestException('الحقل phoneNumber مش مظبوط');
+  if (!phone || phone.length > 30) throw new BadRequestException('الحقل phoneNumber غير صحيح');
   const dir = String(body?.direction ?? '');
-  if (!['outbound', 'inbound', 'missed'].includes(dir)) throw new BadRequestException('الحقل direction مش مظبوط');
+  if (!['outbound', 'inbound', 'missed'].includes(dir)) throw new BadRequestException('الحقل direction غير صحيح');
   return { deviceCallId: int(body, 'deviceCallId', 1), phoneNumber: phone, direction: dir, durationSeconds: int(body, 'durationSeconds'), occurredAt: int(body, 'occurredAt', 1) };
 }
 
 /** What the app says before uploading: which call, what kind of file, how big. */
 export function parseUploadRequest(body: Record<string, unknown>) {
   const ext = String(body?.ext ?? '').toLowerCase().replace(/^\./, '');
-  if (!AUDIO_EXTS.includes(ext)) throw new BadRequestException('نوع الملف مش مدعوم');
+  if (!AUDIO_EXTS.includes(ext)) throw new BadRequestException('نوع الملف غير مدعوم');
   const size = int(body, 'size', 1);
   if (size > MAX_RECORDING_BYTES) throw new PayloadTooLargeException('ملف التسجيل أكبر من الحد المسموح');
   return { deviceCallId: int(body, 'deviceCallId', 1), ext, size };
@@ -65,7 +65,7 @@ export class RecordingsService {
 
   private bucket(): BucketConfig {
     const cfg = bucketConfig();
-    if (!cfg) throw new ServiceUnavailableException('تخزين التسجيلات مش متظبط على السيرفر');
+    if (!cfg) throw new ServiceUnavailableException('تخزين التسجيلات غير مهيأ على الخادم');
     return cfg;
   }
 
@@ -88,7 +88,7 @@ export class RecordingsService {
   async confirm(companyId: string, userId: string, body: Record<string, unknown>) {
     const meta = parseMeta(body ?? {});
     const key = String(body?.key ?? '');
-    if (!isOwnKey(companyId, userId, key)) throw new BadRequestException('مفتاح الملف مش مظبوط');
+    if (!isOwnKey(companyId, userId, key)) throw new BadRequestException('مفتاح الملف غير صحيح');
     const cfg = this.bucket();
 
     const id = await this.existing(companyId, userId, meta.deviceCallId);
@@ -97,15 +97,15 @@ export class RecordingsService {
       return { id, duplicate: true };
     }
     const head = await headObject(cfg, key);
-    if (!head) throw new BadRequestException('الملف لسه ماترفعش');
+    if (!head) throw new BadRequestException('لم يُرفع الملف بعد');
     const reject = async (e: Error) => {
       await deleteObject(cfg, key).catch(() => undefined);
       throw e;
     };
-    if (head.size <= 0) return reject(new BadRequestException('مفيش ملف صوت في الطلب'));
+    if (head.size <= 0) return reject(new BadRequestException('لا يوجد ملف صوتي في الطلب'));
     if (head.size > MAX_RECORDING_BYTES) return reject(new PayloadTooLargeException('ملف التسجيل أكبر من الحد المسموح'));
     const kind = detectAudio(await readHead(cfg, key));
-    if (!kind) return reject(new BadRequestException('الملف مش ملف صوت معروف'));
+    if (!kind) return reject(new BadRequestException('الملف ليس ملفًا صوتيًا معروفًا'));
 
     // the app names the lead when it uploads right after the rep recorded the call's result; otherwise the number decides
     const named = Number(body?.leadId);
@@ -164,7 +164,7 @@ export class RecordingsService {
 
   private async one(id: number, companyId: string | undefined) {
     const [row] = await this.ds.query(`SELECT id, company_id, user_id, file_key, mime FROM call_recordings WHERE id = ?${companyId ? ' AND company_id = ?' : ''}`, companyId ? [id, companyId] : [id]);
-    if (!row) throw new NotFoundException('التسجيل مش موجود');
+    if (!row) throw new NotFoundException('التسجيل غير موجود');
     return row as { id: string; company_id: string; user_id: string; file_key: string; mime: string };
   }
 
@@ -179,6 +179,6 @@ export class RecordingsService {
     const row = await this.one(id, companyId);
     await deleteObject(this.bucket(), row.file_key);
     await this.ds.query('DELETE FROM call_recordings WHERE id = ?', [id]);
-    return { message: 'اتمسح التسجيل' };
+    return { message: 'حُذف التسجيل' };
   }
 }

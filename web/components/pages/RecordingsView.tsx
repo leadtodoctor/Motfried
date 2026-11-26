@@ -59,7 +59,7 @@ export function RecordingsView({ initial, total, companyId }: { initial: Recordi
 
   async function remove(r: RecordingRow) {
     const ok = await confirmDialog(`حذف تسجيل ${r.rep_name} (${r.phone_number})`, {
-      sub: 'هيتمسح ملف الصوت نهائيًا ومش هينفع يرجع.',
+      sub: 'سيُحذف التسجيل نهائيًا ولا يمكن استرجاعه.',
       confirmLabel: 'احذف',
     });
     if (!ok) return;
@@ -67,7 +67,7 @@ export function RecordingsView({ initial, total, companyId }: { initial: Recordi
       await apiRequest(`/recordings/${r.id}${q}`, { method: 'DELETE' });
       setRows((x) => x.filter((y) => y.id !== r.id));
       if (playing === r.id) { setPlaying(null); setSrc(''); }
-      toast('اتمسح التسجيل', 'good');
+      toast('حُذف التسجيل', 'good');
     } catch (e) {
       toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
     }
@@ -89,8 +89,8 @@ export function RecordingsView({ initial, total, companyId }: { initial: Recordi
       </div>
       {groups.length === 0 && (
         <p className="hint">
-          لسه مفيش تسجيلات. التسجيل بيترفع لوحده من تطبيق الـ Setter بعد كل مكالمة، بشرط إن «تسجيل المكالمات تلقائياً» يكون شغّال في تطبيق
-          الاتصال على الموبايل، وإن الموظف سمح للتطبيق بالوصول للملفات الصوتية. حالة الرفع بتظهر للموظف في الصفحة الرئيسية للتطبيق.
+          لا توجد تسجيلات بعد. يرفعها تطبيق الـ Setter تلقائيًا بعد كل مكالمة، بشرط تفعيل «تسجيل المكالمات تلقائيًا» في تطبيق
+          الاتصال على الهاتف، والسماح للتطبيق بالوصول إلى الملفات الصوتية. تظهر حالة الرفع في الصفحة الرئيسية للتطبيق.
         </p>
       )}
       {groups.map(([name, list]) => (

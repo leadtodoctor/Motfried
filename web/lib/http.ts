@@ -22,8 +22,8 @@ const ARABIC = /[؀-ۿ]/;
 
 /** Stable codes the API sends whose meaning the page should state in its own words. */
 const CODE_MESSAGES: Record<string, string> = {
-  SUBSCRIPTION_EXPIRED: 'الاشتراك منتهي: التعديل مقفول لحد ما الاشتراك يتجدّد',
-  COMPANY_SUSPENDED: 'حساب الشركة موقوف، كلّم الدعم',
+  SUBSCRIPTION_EXPIRED: 'انتهى الاشتراك، والتعديل متوقف حتى التجديد',
+  COMPANY_SUSPENDED: 'حساب الشركة متوقف، تواصل مع الدعم',
   LIMIT_EXCEEDED: 'وصلت للحد المسموح في باقتك',
   PASSWORD_CHANGE_REQUIRED: 'يجب أن تغيّر كلمة السر أولًا',
 };

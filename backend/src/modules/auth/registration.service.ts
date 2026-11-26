@@ -40,29 +40,29 @@ export class RegistrationService {
 
   async register(dto: RegisterCompanyDto): Promise<User> {
     const phoneKey = toCanonicalPhone(dto.phone);
-    if (!phoneKey) throw new BadRequestException({ message: 'رقم التليفون مش مظبوط، اكتبه زي 01xxxxxxxxx', code: 'INVALID_PHONE' });
+    if (!phoneKey) throw new BadRequestException({ message: 'رقم الهاتف غير صحيح، أدخله بصيغة 01xxxxxxxxx', code: 'INVALID_PHONE' });
     try {
       assertAcceptablePassword(dto.password, { phone_key: phoneKey });
     } catch {
-      throw new BadRequestException({ message: 'كلمة السر ماينفعش تكون رقم تليفونك', code: 'WEAK_PASSWORD' });
+      throw new BadRequestException({ message: 'لا يمكن أن تكون كلمة المرور رقم هاتفك', code: 'WEAK_PASSWORD' });
     }
     // The clinic type is asked of clinics, the field's own name of "مجال تاني"; the other templates keep neither.
     const specialty = dto.industry === 'clinic' ? dto.specialty ?? null : null;
     const industryLabel = dto.industry === 'general' ? dto.industry_label?.trim() || null : null;
     if (dto.industry === 'clinic' && !specialty) throw new BadRequestException({ message: 'اختر نوع العيادة', code: 'SPECIALTY_REQUIRED' });
-    if (dto.industry === 'general' && !industryLabel) throw new BadRequestException({ message: 'اكتب اسم المجال', code: 'INDUSTRY_LABEL_REQUIRED' });
+    if (dto.industry === 'general' && !industryLabel) throw new BadRequestException({ message: 'أدخل اسم المجال', code: 'INDUSTRY_LABEL_REQUIRED' });
     const password_hash = await argon2.hash(dto.password);
     const days = this.trialDays();
 
     return this.dataSource.transaction(async (em) => {
       const users = em.getRepository(User);
       if (await users.findOne({ where: { email: dto.email }, select: { id: true } })) {
-        throw new ConflictException({ message: 'الإيميل ده متسجّل قبل كده. سجّل دخول أو استخدم إيميل تاني', code: 'EMAIL_TAKEN' });
+        throw new ConflictException({ message: 'هذا البريد مسجّل مسبقًا. سجّل الدخول أو استخدم بريدًا آخر', code: 'EMAIL_TAKEN' });
       }
       try {
         await assertPhoneFree(users, phoneKey);
       } catch {
-        throw new ConflictException({ message: 'رقم التليفون ده متسجّل لحساب تاني. سجّل دخول أو استخدم رقم تاني', code: 'PHONE_TAKEN' });
+        throw new ConflictException({ message: 'رقم الهاتف مسجّل لحساب آخر. سجّل الدخول أو استخدم رقمًا آخر', code: 'PHONE_TAKEN' });
       }
 
       const company = await em.getRepository(Company).save(
@@ -72,12 +72,12 @@ export class RegistrationService {
         .save(users.create({ name: dto.owner_name, email: dto.email, phone: dto.phone, phone_key: phoneKey, password_hash, status: UserStatus.ACTIVE, company_id: company.id }) as any)
         .catch((e: any) => {
           if ((e?.code ?? e?.driverError?.code) === 'ER_DUP_ENTRY' && /email/i.test(String(e?.sqlMessage ?? e?.message))) {
-            throw new ConflictException({ message: 'الإيميل ده متسجّل قبل كده. سجّل دخول أو استخدم إيميل تاني', code: 'EMAIL_TAKEN' });
+            throw new ConflictException({ message: 'هذا البريد مسجّل مسبقًا. سجّل الدخول أو استخدم بريدًا آخر', code: 'EMAIL_TAKEN' });
           }
           try {
             rethrowPhoneConflict(e);
           } catch (mapped) {
-            if (mapped instanceof ConflictException) throw new ConflictException({ message: 'رقم التليفون ده متسجّل لحساب تاني. سجّل دخول أو استخدم رقم تاني', code: 'PHONE_TAKEN' });
+            if (mapped instanceof ConflictException) throw new ConflictException({ message: 'رقم الهاتف مسجّل لحساب آخر. سجّل الدخول أو استخدم رقمًا آخر', code: 'PHONE_TAKEN' });
             throw mapped;
           }
         })) as User;

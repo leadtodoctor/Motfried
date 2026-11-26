@@ -40,7 +40,7 @@ export class OnboardingService {
     const steps: OnboardingStep[] = [
       {
         key: 'basics', label: 'البيانات الأساسية', required: true, done: reachable,
-        detail: reachable ? [info?.specialty, info?.phone || info?.whatsapp].filter(Boolean).join(' · ') : 'لا يوجد رقم تليفون أو واتساب',
+        detail: reachable ? [info?.specialty, info?.phone || info?.whatsapp].filter(Boolean).join(' · ') : 'لا يوجد رقم هاتف أو واتساب',
       },
       { key: 'messages', label: 'الرسائل الجاهزة', required: false, done: Number(messages) > 0, detail: Number(messages) ? `${Number(messages)} رسالة` : 'لا توجد رسائل' },
       { key: 'reps', label: 'تعيين Setter', required: true, done: reps.length > 0, detail: reps.length ? reps.map((r) => r.name).join('، ') : 'لا يوجد Setter مرتبط' },
@@ -60,9 +60,9 @@ export class OnboardingService {
   async one(user: TenantPrincipal, doctorId: number) {
     const companyId = tenantScope(user) as string;
     const [d] = await this.ds.query('SELECT id, name, team_id AS teamId, slug FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId]);
-    if (!d) throw new NotFoundException('الدكتور ده مش موجود');
+    if (!d) throw new NotFoundException('الطبيب غير موجود');
     const x = this.row(d);
-    if (!hasPermission(user, 'scope.all_teams') && (x.teamId == null || x.teamId !== Number(user.team_id))) throw new ForbiddenException('الدكتور ده مش من فريقك');
+    if (!hasPermission(user, 'scope.all_teams') && (x.teamId == null || x.teamId !== Number(user.team_id))) throw new ForbiddenException('الطبيب ليس من فريقك');
     const f = await this.features(companyId);
     return this.of(companyId, x, Boolean(f.unit_portal || f.public_form));
   }

@@ -120,7 +120,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     icon: _loadingPortal
                         ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Pal.onPrimary))
                         : const Icon(Icons.upgrade_outlined),
-                    label: Text(_loadingPortal ? 'جاري التحديث…' : 'حدّث حالة الاشتراك'),
+                    label: Text(_loadingPortal ? 'جارٍ التحديث…' : 'حدّث حالة الاشتراك'),
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48), backgroundColor: Pal.primaryFill, foregroundColor: Pal.onPrimary),
                   ),
                 ],

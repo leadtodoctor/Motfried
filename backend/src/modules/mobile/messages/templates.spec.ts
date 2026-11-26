@@ -37,10 +37,10 @@ describe('message templates', () => {
   });
 
   it('a summary edited without {{case_name}} still names the case when the booking does', () => {
-    const edited = { key: 'booking_summary', label: 'x', body: 'اسم العميل: {{lead_name}}\nرقم التليفون: {{lead_phone}}\nالساعة: {{scheduled_time}}' };
-    expect(renderTemplate(edited, buildContext({ lead, booking })).text).toBe('اسم العميل: منى خالد\nرقم التليفون: 01098765432\nالساعة: 2:30 م');
+    const edited = { key: 'booking_summary', label: 'x', body: 'اسم العميل: {{lead_name}}\nرقم الهاتف: {{lead_phone}}\nالساعة: {{scheduled_time}}' };
+    expect(renderTemplate(edited, buildContext({ lead, booking })).text).toBe('اسم العميل: منى خالد\nرقم الهاتف: 01098765432\nالساعة: 2:30 م');
     const forChild = buildContext({ lead, booking: { ...booking, case_name: 'يوسف ابن منى' } });
-    expect(renderTemplate(edited, forChild).text).toBe('اسم الحالة: يوسف ابن منى\nاسم العميل: منى خالد\nرقم التليفون: 01098765432\nالساعة: 2:30 م');
+    expect(renderTemplate(edited, forChild).text).toBe('اسم الحالة: يوسف ابن منى\nاسم العميل: منى خالد\nرقم الهاتف: 01098765432\nالساعة: 2:30 م');
     const noClient = { ...edited, body: 'حجز {{scheduled_time}} - {{lead_phone}}' };
     expect(renderTemplate(noClient, forChild).text).toBe('اسم الحالة: يوسف ابن منى\nحجز 2:30 م - 01098765432');
     const carries = { ...edited, body: 'الحالة {{case_name}} للعميل {{lead_name}}' };

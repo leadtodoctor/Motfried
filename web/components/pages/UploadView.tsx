@@ -162,7 +162,7 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
     if (!preview) return;
     const url = sourceUrl;
     const keepInSync = !!url && sync;
-    if (keepInSync && !validSync(syncMinutes)) { setMsg({ text: 'مدة المزامنة لازم تكون بين 10 دقايق و24 ساعة', bad: true }); return; }
+    if (keepInSync && !validSync(syncMinutes)) { setMsg({ text: 'يجب أن تكون مدة المزامنة بين 10 دقائق و24 ساعة', bad: true }); return; }
     setBusy(true); setMsg(null);
     try {
       // `force`: with no rep linked to the doctor yet the leads simply wait in the pool until one is linked from the distribution page
@@ -170,9 +170,9 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
         ? (await apiRequest<{ validCount: number }>(`/campaigns/${campaignId}/upload/${preview.batchToken}/confirm`, { method: 'POST', body: { force: true } })).validCount
         : 0;
       const syncError = keepInSync ? await enableSync(url, preview.columnsUsed, syncMinutes) : null;
-      const parts = [added > 0 ? `اتضاف ${added} عميل` : 'مفيش عملاء جداد في الشيت'];
-      if (keepInSync && !syncError) parts.push(`والشيت هيتزامن تلقائي ${syncLabel(syncMinutes)}`);
-      if (syncError) parts.push(`لكن المزامنة التلقائية ما اتفعّلتش: ${syncError}`);
+      const parts = [added > 0 ? `أُضيف ${added} عميل` : 'لا يوجد عملاء جدد في الشيت'];
+      if (keepInSync && !syncError) parts.push(`وستتم مزامنة الشيت تلقائيًا ${syncLabel(syncMinutes)}`);
+      if (syncError) parts.push(`لكن تعذّر تفعيل المزامنة التلقائية: ${syncError}`);
       setMsg({ text: parts.join(' '), bad: !!syncError });
       setRaw(null); setPreview(null); setFile(null); setSourceUrl(null); await loadHistory();
     } catch (e) { fail(e); } finally { setBusy(false); }
@@ -242,7 +242,7 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
             <h3>اربط الأعمدة</h3>
             <span className="up-chip">{raw.totalRows} صف · {raw.headers.length} عمود</span>
           </div>
-          <p className="hint" style={{ margin: 0 }}>اختار لكل خانة العمود اللي فيه البيانات بتاعتها في الشيت. الجوال بس هو المطلوب.</p>
+          <p className="hint" style={{ margin: 0 }}>اختر لكل حقل العمود المقابل في الشيت. رقم الجوال وحده مطلوب.</p>
           {raw.sheetWarning && <p className="up-msg warn">{raw.sheetWarning}</p>}
           <div className="up-map" role="table" aria-label="ربط الأعمدة">
             <div className="up-map-row up-map-th" role="row">
@@ -259,7 +259,7 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
                   </span>
                   <span role="cell">
                     <Select aria-label={`عمود ${f.label}`} value={v} onChange={(e) => setMap({ ...map, [f.key]: e.target.value })} className={f.required && !v ? 'missing' : undefined}>
-                      <option value="">{f.required ? 'اختر العمود…' : 'مش موجود'}</option>
+                      <option value="">{f.required ? 'اختر العمود…' : 'غير موجود'}</option>
                       {raw.headers.map((h) => <option key={h} value={h} disabled={used.has(h) && h !== v}>{h}</option>)}
                     </Select>
                   </span>
@@ -281,13 +281,13 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
         <section className="card up-card">
           <h3>راجع وأكّد</h3>
           <div className="tiles">
-            <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">هيتضاف</div><div className="value">{preview.validCount}</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">سيُضاف</div><div className="value">{preview.validCount}</div></div>
             <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">مكرر</div><div className="value">{preview.duplicateCount}</div></div>
             <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">رقم غير صحيح</div><div className="value">{preview.invalidCount}</div></div>
           </div>
           {preview.noLinkedReps && (
             <p className="up-msg info">
-              مفيش موظف مربوط بـ{withAl(t.unit)} ده لسه، فـ{t.clients} هيتحفظوا في {t.pool} لحد ما تربط موظف من <Link href="/distribution">صفحة التوزيع</Link> ويسحب منهم. تقدر تكمّل عادي.
+              لا يوجد موظف مرتبط بهذا {withAl(t.unit)} بعد، لذا سيُحفظ {t.clients} في {t.pool} حتى تربط موظفًا من <Link href="/distribution">صفحة التوزيع</Link>. يمكنك المتابعة.
             </p>
           )}
           {sourceUrl && (
@@ -295,8 +295,8 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
               <label className="up-sync-check">
                 <input type="checkbox" checked={sync} onChange={(e) => setSync(e.target.checked)} disabled={busy} />
                 <span>
-                  <b>زامن الشيت ده تلقائي</b>
-                  <span className="hint">النظام هيفحص الشيت بنفسه ويضيف العملاء الجداد بس، من غير تكرار ومن غير ما تحتاج تعيد الرفع.</span>
+                  <b>مزامنة هذا الشيت تلقائيًا</b>
+                  <span className="hint">يفحص النظام الشيت تلقائيًا ويضيف العملاء الجدد فقط دون تكرار.</span>
                 </span>
               </label>
               {sync && (
@@ -322,7 +322,7 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
           <h3>الرفعات السابقة</h3>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>الملف</th><th>التاريخ</th><th>الصفوف</th><th>اتضاف</th><th>مكرر</th><th>غير صحيح</th><th>لم تُوزَّع بعد</th><th /></tr></thead>
+              <thead><tr><th>الملف</th><th>التاريخ</th><th>الصفوف</th><th>أُضيف</th><th>مكرر</th><th>غير صحيح</th><th>لم تُوزَّع بعد</th><th /></tr></thead>
               <tbody>
                 {history.length === 0 && <tr><td colSpan={8} className="hint">لا يوجد رفعات بعد.</td></tr>}
                 {history.map((u) => (

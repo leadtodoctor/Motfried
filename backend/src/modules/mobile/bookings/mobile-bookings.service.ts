@@ -127,7 +127,7 @@ export class MobileBookingsService {
     // One live booking per lead (the database enforces it too): reschedule through the reminder call, or cancel first.
     const live = await this.dataSource.getRepository(Booking).findOne({ where: { company_id: companyId, lead_id: leadId, status: 'scheduled' } });
     if (live) {
-      throw new BadRequestException({ message: `الليد ده عنده حجز قايم بالفعل (${wallTime(live.scheduled_for)}) - الغيه الأول أو أجّله من مكالمة التذكير`, bookingId: Number(live.id) });
+      throw new BadRequestException({ message: `لدى الليد حجز قائم (${wallTime(live.scheduled_for)})؛ ألغِه أو أجّله من مكالمة التذكير أولًا`, bookingId: Number(live.id) });
     }
 
     // A several-doctor campaign leaves the doctor to this moment: the client picks the doctor (branch) and the lead keeps it.
@@ -136,7 +136,7 @@ export class MobileBookingsService {
     let serviceId: number | null = null;
     if (dto.serviceId) {
       const service = await this.dataSource.getRepository(Service).findOne({ where: { company_id: companyId, id: Number(dto.serviceId), active: true } });
-      if (!service) throw new BadRequestException('الخدمة دي مش موجودة');
+      if (!service) throw new BadRequestException('الخدمة غير موجودة');
       serviceId = Number(service.id);
     }
 
@@ -167,7 +167,7 @@ export class MobileBookingsService {
         await dropAutoReminders(em, companyId, leadId);
       });
     } catch (e) {
-      if (isDuplicateKey(e)) throw new BadRequestException('الليد ده عنده حجز قايم بالفعل - الغيه الأول أو أجّله من مكالمة التذكير');
+      if (isDuplicateKey(e)) throw new BadRequestException('لدى الليد حجز قائم؛ ألغِه أو أجّله من مكالمة التذكير أولًا');
       throw e;
     }
     // Returned with the booking so the rep can copy it straight away.
@@ -279,14 +279,14 @@ export class MobileBookingsService {
       .innerJoinAndSelect('b.lead', 'l')
       .where('b.company_id = :companyId AND b.id = :bookingId', { companyId, bookingId })
       .getOne();
-    if (!b || (b.reminder_owner_user_id !== userId && b.lead.owner_user_id !== userId)) throw new NotFoundException('الحجز ده مش في قايمتك');
+    if (!b || (b.reminder_owner_user_id !== userId && b.lead.owner_user_id !== userId)) throw new NotFoundException('هذا الحجز ليس في قائمتك');
     return b;
   }
 
   // ───────────────────────────── POST /mobile/bookings/:id/reminder-message ─────────────────────────────
   async reminderMessage(companyId: string, userId: string, bookingId: number) {
     const b = await this.ownBooking(companyId, userId, bookingId);
-    if (b.status !== 'scheduled') throw new BadRequestException('الحجز ده مش قايم');
+    if (b.status !== 'scheduled') throw new BadRequestException('الحجز غير قائم');
     let sentAt = b.reminder_message_at;
     if (!sentAt) {
       sentAt = new Date();
@@ -305,10 +305,10 @@ export class MobileBookingsService {
     if (!(REMINDER_OUTCOMES as readonly string[]).includes(outcome)) throw new BadRequestException('Invalid reminder outcome');
 
     const booking = await this.dataSource.getRepository(Booking).findOne({ where: { company_id: companyId, id: bookingId } });
-    if (!booking) throw new NotFoundException('الحجز ده مش موجود');
-    if (booking.reminder_owner_user_id !== userId) throw new ForbiddenException('التذكير ده مش مكلّف بيه');
+    if (!booking) throw new NotFoundException('الحجز غير موجود');
+    if (booking.reminder_owner_user_id !== userId) throw new ForbiddenException('لست مكلفًا بهذا التذكير');
     // The write below puts the booking back to 'scheduled' for every outcome but a cancel: it must not resurrect or reopen one.
-    if (booking.status !== 'scheduled') throw new BadRequestException('الحجز ده مش قايم - اتلغى أو اتسجلت نتيجته خلاص');
+    if (booking.status !== 'scheduled') throw new BadRequestException('الحجز غير قائم: أُلغي أو سُجّلت نتيجته');
 
     const lead = await this.dataSource.getRepository(Lead).findOneOrFail({ where: { company_id: companyId, id: booking.lead_id } });
     // A client who cancels over WhatsApp may say so on the record; the channel rides into the booking's timeline.
@@ -325,7 +325,7 @@ export class MobileBookingsService {
     let next: { wall: string; at: Date } | null = null;
     if (outcome === 'reminder_rescheduled') {
       next = parseWall(dto.rescheduledTo);
-      if (!next) throw new BadRequestException('لازم تحدد الميعاد الجديد');
+      if (!next) throw new BadRequestException('حدد الموعد الجديد');
     }
     const nextStatus = outcome === 'reminder_cancelled' ? 'cancelled' : 'scheduled';
 
@@ -377,12 +377,12 @@ export class MobileBookingsService {
   async attendance(companyId: string, userId: string, bookingId: number, dto: AttendanceDto) {
     if (typeof dto.attended !== 'boolean') throw new BadRequestException('attended لازم يكون true أو false');
     const booking = await this.dataSource.getRepository(Booking).findOne({ where: { company_id: companyId, id: bookingId } });
-    if (!booking) throw new NotFoundException('الحجز ده مش موجود');
+    if (!booking) throw new NotFoundException('الحجز غير موجود');
     // The rep carrying this booking, and nobody else, whether or not they made it.
-    if (booking.reminder_owner_user_id !== userId) throw new ForbiddenException('الحجز ده مش مكلّف بيه');
+    if (booking.reminder_owner_user_id !== userId) throw new ForbiddenException('لست مكلفًا بهذا الحجز');
     // Correcting a booking with a result is the dashboard's job (it rewrites an audit row).
-    if (booking.status !== 'scheduled') throw new BadRequestException('الحجز ده مش قايم - اتلغى أو اتسجلت نتيجته خلاص');
-    if (booking.scheduled_for.getTime() > Date.now()) throw new BadRequestException('معاد الكشف لسه مجاش - سجّل تم الكشف أو مجاش بعد الميعاد');
+    if (booking.status !== 'scheduled') throw new BadRequestException('الحجز غير قائم: أُلغي أو سُجّلت نتيجته');
+    if (booking.scheduled_for.getTime() > Date.now()) throw new BadRequestException('لم يحن موعد الكشف بعد؛ سجّل الحضور أو الغياب بعد الموعد');
 
     const outcome = dto.attended ? 'examined' : 'no_show';
     await this.dataSource.transaction((em: EntityManager) =>
@@ -395,7 +395,7 @@ export class MobileBookingsService {
   async caseName(companyId: string, userId: string, bookingId: number, dto: CaseNameDto) {
     await this.ownBooking(companyId, userId, bookingId);
     const clean = str(dto.caseName, 200);
-    if (!clean) throw new BadRequestException('اكتب اسم الحالة');
+    if (!clean) throw new BadRequestException('أدخل اسم الحالة');
     const result = await this.dataSource.transaction((em) => renameBookingCase(em, companyId, bookingId, clean, userId));
     return { ok: true, id: bookingId, ...result };
   }

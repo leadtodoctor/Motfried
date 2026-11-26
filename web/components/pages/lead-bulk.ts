@@ -22,7 +22,7 @@ export async function runLeadBulk(kind: LeadBulkKind, ids: number[], { terms: t,
   let userId: string | null = null;
   if (kind === 'assign') {
     userId = await promptDialog(`نقل لـ${t.rep}`, {
-      sub: `${ids.length} متحدد. ${t.clients} بتروح لـ${withoutAl(t.reps)} والمتابعات بتروح معهم.`,
+      sub: `${ids.length} محدد. ينتقل ${t.clients} ومتابعاتهم إلى ${withoutAl(t.reps)} المختار.`,
       label: t.rep,
       options: reps.map((r) => ({ value: r.user_id, label: r.name })),
       confirmLabel: 'التالي',
@@ -35,7 +35,7 @@ export async function runLeadBulk(kind: LeadBulkKind, ids: number[], { terms: t,
     const preview = await apiRequest<{ affected: number; skipped: number; skipped_booked?: number; skipped_worked?: number[]; rep_name?: string }>(path, { method: 'POST', body: { ...body, dry_run: true } });
     const rest = preview.skipped - (preview.skipped_booked ?? 0) - (preview.skipped_worked?.length ?? 0);
     const why = [
-      preview.skipped_booked ? `${preview.skipped_booked} عندهم ${t.booking} جاي` : '',
+      preview.skipped_booked ? `${preview.skipped_booked} لديهم ${t.booking} قادم` : '',
       preview.skipped_worked?.length ? `${preview.skipped_worked.length} لهم تاريخ (مكالمات أو ${withoutAl(t.bookings)})` : '',
       rest > 0 ? `${rest} لن يتأثروا (متقفلين أصلًا، أو مع نفس ${withAl(t.rep)})` : '',
     ].filter(Boolean);

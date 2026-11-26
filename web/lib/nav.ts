@@ -40,14 +40,14 @@ export const NAV: NavItem[] = [
   item('overdue', 'المتابعات المتأخرة', null, { badge: 'overdue' }),
   item('calls', 'سجل المكالمات', null),
 
-  item('reps', 'Setter والأداء', 'الفريق'),
+  item('reps', 'الـ Setter والأداء', 'الفريق'),
   item('distribution', 'التوزيع والربط', null, { permission: 'leads.manage' }),
   item('workload', 'حمل العمل والتوزيع اليدوي', null, { permission: 'leads.manage' }),
   item('attendance', 'الحضور والغياب', null, { permission: 'accounts.view' }),
 
   item('upload', 'رفع الشيتات', 'البيانات', { permission: 'uploads.manage' }),
   item('doctors', 'الأطباء', null, { permission: 'doctors.manage' }),
-  item('doctor-report', 'تقرير الدكتور', null),
+  item('doctor-report', 'تقرير الطبيب', null),
 
   item('finance', 'حسابات الموظفين', 'المالية', { permission: 'finance.view' }),
 
@@ -73,7 +73,7 @@ export const SAAS_NAV: NavItem[] = [
 export const SAAS_INLINE: { after: string; item: NavItem }[] = [
   { after: 'doctors', item: item('campaigns', 'الحملات', null, { permission: 'doctors.manage' }) },
   { after: 'doctor-report', item: item('clinic-pages', 'صفحات العيادات', null, { permission: 'dashboard.view' }) },
-  { after: 'doctor-report', item: item('media', 'داشبورد الميديا', null, { permission: 'media.view' }) },
+  { after: 'doctor-report', item: item('media', 'لوحة الميديا', null, { permission: 'media.view' }) },
 ];
 
 /** NAV with the inline SaaS pages placed where they belong. */

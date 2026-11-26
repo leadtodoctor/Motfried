@@ -10,7 +10,7 @@ export class TargetDto {
 export class AttendanceDto {
   @IsUUID() userId: string;
   @IsOptional() @IsString() date?: string;
-  @IsIn(ATTENDANCE_KINDS as unknown as string[], { message: 'نوع التسجيل مش صحيح' }) kind: string;
+  @IsIn(ATTENDANCE_KINDS as unknown as string[], { message: 'نوع التسجيل غير صحيح' }) kind: string;
   @IsOptional() @IsString() fromTime?: string;
   @IsOptional() @IsString() toTime?: string;
   @IsOptional() @IsString() @MaxLength(500) note?: string;

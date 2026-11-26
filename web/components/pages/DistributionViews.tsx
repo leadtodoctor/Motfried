@@ -48,16 +48,16 @@ function BacklogTable() {
   return (
     <section className="card ops-card">
       <div className="ops-head">
-        <h3>الشغل المستني</h3>
+        <h3>العمل المنتظر</h3>
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="اليوم" />
       </div>
-      <p className="hint">نفس التبويبات اللي السيلز شايفها في التطبيق. «متابعة لاحقة» و«الحجوزات» بيتحسبوا في اليوم المختار نفسه، و«محدش كلمها» حالة لحد اليوم ده. اللي عنده رقم في «محدش كلمها» هو اللي محتاج تلحقه.</p>
+      <p className="hint">التبويبات نفسها التي يراها الموظفون في التطبيق. «متابعة لاحقة» و«الحجوزات» تُحسب لليوم المختار، و«لم يتصل بها أحد» حالة حتى هذا اليوم وتحتاج إلى متابعتك.</p>
       {error && <p className="hint" role="alert">{error}</p>}
       <div className="table-wrap">
         <table className="ops-table">
-          <thead><tr><th>{t.reps}</th><th>{t.status_follow_up}</th><th>{t.bookings}</th><th>محدش كلمها</th><th>عدّى ميعادها</th><th>{t.status_examined}</th><th>الإجمالي</th></tr></thead>
+          <thead><tr><th>{t.reps}</th><th>{t.status_follow_up}</th><th>{t.bookings}</th><th>لم يتصل بها أحد</th><th>فات موعدها</th><th>{t.status_examined}</th><th>الإجمالي</th></tr></thead>
           <tbody>
-            {data && reps.length === 0 && <tr><td colSpan={8} className="hint">مفيش سيلز.</td></tr>}
+            {data && reps.length === 0 && <tr><td colSpan={8} className="hint">لا يوجد موظفون.</td></tr>}
             {reps.map((r) => (
               <tr key={r.id}>
                 <td>{r.name}</td><td>{r.scheduled}</td><td>{r.bookings}</td>
@@ -89,17 +89,17 @@ export function WorkloadView() {
     <div style={{ display: 'grid', gap: 16 }}>
       <BacklogTable />
       <section className="card ops-card">
-        <h3>حمل الشغل الحالي</h3>
+        <h3>حمل العمل الحالي</h3>
         {error && <p className="hint" role="alert">{error}</p>}
         {data && (
           <div className="table-wrap">
             <table className="ops-table">
-              <thead><tr><th>الموظف</th><th>{withAl(t.unit)} الأساسي</th><th>شغال الآن</th><th>سُحب اليوم</th><th>الإجمالي</th></tr></thead>
+              <thead><tr><th>الموظف</th><th>{withAl(t.unit)} الأساسي</th><th>يعمل الآن</th><th>سُحب اليوم</th><th>الإجمالي</th></tr></thead>
               <tbody>
                 {data.reps.length === 0 && <tr><td colSpan={5} className="hint">لا يوجد Setter.</td></tr>}
                 {data.reps.map((r) => (
                   <tr key={r.id} style={r.active ? undefined : { opacity: 0.55 }}>
-                    <td>{r.name}{!r.active && <span className="hint"> (موقوف)</span>}</td>
+                    <td>{r.name}{!r.active && <span className="hint"> (متوقف)</span>}</td>
                     <td className="hint">{r.primaryDoctorName ?? '—'}</td>
                     <td style={{ minWidth: 160 }}>
                       <b>{r.activeCount}</b>
@@ -146,7 +146,7 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
     setSaving(rep.id); setMsg(null);
     try {
       const r = await apiRequest<{ warning: string | null }>(`/distribution/reps/${rep.id}/doctors`, { method: 'PUT', body: next });
-      setMsg(r.warning ? { text: r.warning, bad: true } : { text: `اتحفظ ربط ${rep.name}` });
+      setMsg(r.warning ? { text: r.warning, bad: true } : { text: `حُفظ ربط ${rep.name}` });
       await reload(); onChanged();
     } catch (e) { setMsg({ text: errText(e), bad: true }); } finally { setSaving(null); }
   }
@@ -156,10 +156,10 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
     setMsg(null);
     try {
       const changed = (await apiRequest<{ changes: { changed: boolean }[] }>('/distribution/links/suggest')).changes.filter((c) => c.changed).length;
-      if (!changed) { setMsg({ text: 'الربط الحالي هو نفس الاقتراح - مفيش تغيير' }); return; }
-      if (!window.confirm(`الاقتراح هيغيّر الاحتياطي لـ ${changed} موظف (الأساسي مش هيتغير). تطبّقه؟`)) return;
+      if (!changed) { setMsg({ text: 'الربط الحالي يطابق الاقتراح، لا تغيير' }); return; }
+      if (!window.confirm(`سيغيّر الاقتراح الاحتياطي لـ${changed} موظف (دون تغيير الأساسي). هل تطبّقه؟`)) return;
       await apiRequest('/distribution/links/apply', { method: 'POST', body: {} });
-      setMsg({ text: `اتطبق الاقتراح على ${changed} موظف` });
+      setMsg({ text: `طُبّق الاقتراح على ${changed} موظف` });
       await reload(); onChanged();
     } catch (e) { setMsg({ text: errText(e), bad: true }); }
   }
@@ -181,7 +181,7 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
           value={rep[slot] ?? (campaignId ? `camp:${campaignId}` : '')} disabled={!canEdit || saving === rep.id} aria-label={`${empty} ${rep.name}`}
           onChange={(e) => setSlot(rep, slot, e.target.value)}
         >
-          <option value="">— {slot === 'primaryDoctorId' ? 'مش محدد' : 'بدون'} —</option>
+          <option value="">— {slot === 'primaryDoctorId' ? 'غير محدد' : 'بدون'} —</option>
           {optionsFor(rep).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           {multiCampaigns.map((c) => <option key={`c${c.id}`} value={`camp:${c.id}`}>حملة: {c.name} ({c.waiting} في الانتظار)</option>)}
         </Select>
@@ -205,16 +205,16 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
         {canEdit && <button type="button" onClick={suggest}>اقترح الربط من الأحجام</button>}
       </div>
       <p className="hint">
-        كل موظف بيسحب {t.leads} {withAl(t.unit)} الأساسي بتاعه الأول، ولو خلصت يسحب من الاحتياطي. لو اخترت {t.campaign} تحت {withAl(t.unit)}، السحب بيبقى من {withAl(t.campaign)} دي بس؛ «كل {t.campaigns}» يعني {withAl(t.unit)} كله. أرقام آخر {data?.windowDays ?? 7} أيام{data?.windowFrom ? ` (من ${data.windowFrom})` : ''} للعلم بس.
-        اللي متسجل غياب أو إجازة النهارده مابياخدش ليدز.
+        يسحب كل موظف {t.leads} {withAl(t.unit)} الأساسي أولًا، ثم الاحتياطي عند نفادها. اختيار {t.campaign} يقصر السحب عليها، و«كل {t.campaigns}» يعني {withAl(t.unit)} كله. أرقام آخر {data?.windowDays ?? 7} أيام{data?.windowFrom ? ` (من ${data.windowFrom})` : ''} للعلم بس.
+        من سُجّل له غياب أو إجازة اليوم لا يستلم ليدز.
       </p>
       {error && <p className="hint" role="alert">{error}</p>}
       {msg && <p className={`ops-msg${msg.bad ? ' bad' : ''}`} role="status">{msg.text}</p>}
       <div className="table-wrap">
         <table className="ops-table links-table">
-          <thead><tr><th>الموظف</th><th>{withAl(t.unit)} الأساسي</th><th>{withAl(t.unit)} الاحتياطي ١</th><th>{withAl(t.unit)} الاحتياطي ٢</th><th>مكالمات آخر {data?.windowDays ?? 7} أيام</th><th>حجوزات آخر {data?.windowDays ?? 7} أيام</th><th>عملاء النهارده</th></tr></thead>
+          <thead><tr><th>الموظف</th><th>{withAl(t.unit)} الأساسي</th><th>{withAl(t.unit)} الاحتياطي ١</th><th>{withAl(t.unit)} الاحتياطي ٢</th><th>مكالمات آخر {data?.windowDays ?? 7} أيام</th><th>حجوزات آخر {data?.windowDays ?? 7} أيام</th><th>عملاء اليوم</th></tr></thead>
           <tbody>
-            {data && data.reps.length === 0 && <tr><td colSpan={7} className="hint">مفيش {t.reps} لسه - ضيفهم من صفحة الحسابات.</td></tr>}
+            {data && data.reps.length === 0 && <tr><td colSpan={7} className="hint">لا يوجد {t.reps} بعد، أضفهم من صفحة الحسابات.</td></tr>}
             {data?.reps.map((r) => (
               <tr key={r.id}>
                 <td>{r.name}{r.away && <span className="pill warn" style={{ marginInlineStart: 6 }}>غايب</span>}</td>
@@ -252,7 +252,7 @@ function PoolTable({ version }: { version: number }) {
                   <td>{d.name}</td>
                   <td><b style={{ color: d.unowned && d.linkedReps.length === 0 ? 'var(--critical)' : undefined }}>{d.unowned}</b></td>
                   <td className="hint">{d.unowned ? formatDate(d.oldestCreatedAt) : '—'}</td>
-                  <td>{d.linkedReps.length ? d.linkedReps.map((r) => r.name).join('، ') : <span style={{ color: d.unowned ? 'var(--critical)' : 'var(--text-muted)' }}>لا أحد مربوط - اربط موظف من الجدول اللي فوق</span>}</td>
+                  <td>{d.linkedReps.length ? d.linkedReps.map((r) => r.name).join('، ') : <span style={{ color: d.unowned ? 'var(--critical)' : 'var(--text-muted)' }}>لا أحد مرتبط، اربط موظفًا من الجدول أعلاه</span>}</td>
                 </tr>
               ))}
             </tbody>

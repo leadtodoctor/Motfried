@@ -105,7 +105,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('ابدأ الشغل — اسحب ليدز (المتاح ${c.totalAvailable})', style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text('ابدأ العمل: اسحب ليدز (المتاح ${c.totalAvailable})', style: const TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
           Text('لديك ${c.uncalledHeld} لم يُتصل بهم بعد من أصل ${c.holdLimit}', style: const TextStyle(color: Pal.muted, fontSize: 13)),
           const SizedBox(height: 10),
@@ -131,7 +131,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
         },
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
             Row(children: [
-              const Expanded(child: Text('شغلي', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800))),
+              const Expanded(child: Text('مهامي', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800))),
               IconButton(
                 tooltip: 'سجل مكالمات اليوم',
                 onPressed: () async {
@@ -147,7 +147,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
             const SizedBox(height: 12),
             if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
             if (_error != null) ErrorBox(_error!, _load),
-            if (!_loading && _error == null && list.isEmpty) const EmptyBox('مفيش ليدز معاك دلوقتي — دوس «اسحب» عشان تبدأ'),
+            if (!_loading && _error == null && list.isEmpty) const EmptyBox('لا توجد ليدز معك الآن؛ اضغط «اسحب» للبدء'),
             for (final l in list)
               Reveal(delay: staggerDelay(list.indexOf(l)), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(l, onTap: () => _open(l)))),
           ]),

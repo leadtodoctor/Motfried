@@ -108,7 +108,7 @@ export function CallPolicyView({ initial, canWrite }: { initial: CallPolicySetti
               <label htmlFor="cp-days">أيام المتابعة</label>
               <input id="cp-days" type="number" inputMode="numeric" min={L.windowDays.min} max={L.windowDays.max} value={form.windowDays} onChange={(e) => set('windowDays', e.target.value)} />
             </div>
-            <div className="settings-hint">اليوم هنا يوم رنّ فيه الموظف فعلًا على الليد، مش يوم تقويم. بعد آخر مكالمة يرسل الموظف رسالة واتساب، ثم تنفَّذ الخطوة الأخيرة تحت.</div>
+            <div className="settings-hint">اليوم هنا هو يوم اتصل فيه الموظف بالليد فعلًا، لا يوم تقويمي. بعد آخر مكالمة يرسل الموظف رسالة واتساب، ثم تُنفَّذ الخطوة الأخيرة.</div>
           </div>
         </section>
 

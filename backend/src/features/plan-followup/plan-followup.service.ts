@@ -61,7 +61,7 @@ export class PlanFollowupService {
     return effectiveProfile(c?.industry, parseJson(c?.terms), parseJson(c?.features)).features.plan_followup;
   }
   async assertEnabled(companyId: string) {
-    if (!(await this.enabled(companyId))) throw new ForbiddenException('متابعة الخطة مش مفعّلة للشركة دي');
+    if (!(await this.enabled(companyId))) throw new ForbiddenException('متابعة الخطة غير مفعّلة لهذه الشركة');
   }
 
   private async historyOf(companyId: string, caseIds: number[]) {
@@ -181,9 +181,9 @@ export class PlanFollowupService {
   async setPlanStarted(companyId: string, caseId: number, on: boolean, byUserId: string, opts: { forUserId?: string; teamId?: number | null; scoped?: boolean; today?: string } = {}) {
     const today = opts.today ?? cairoDay();
     const c = await this.caseRow(companyId, caseId, today);
-    if (!c) throw new NotFoundException('الحالة دي مش موجودة');
-    if (opts.forUserId != null && c.ownerUserId !== opts.forUserId && c.creditedUserId !== opts.forUserId) throw new ForbiddenException('الحالة دي مش معاك');
-    if (opts.scoped && !this.inTeam(c, opts.teamId ?? null)) throw new ForbiddenException('الحالة دي مش من فريقك');
+    if (!c) throw new NotFoundException('الحالة غير موجودة');
+    if (opts.forUserId != null && c.ownerUserId !== opts.forUserId && c.creditedUserId !== opts.forUserId) throw new ForbiddenException('الحالة ليست معك');
+    if (opts.scoped && !this.inTeam(c, opts.teamId ?? null)) throw new ForbiddenException('الحالة ليست من فريقك');
     if (on && !c.planStarted) {
       const twin = await this.finance.startedTwinOf(companyId, { id: c.caseId, case_name: c.caseName, phone: c.phones.join(',') });
       if (twin) throw failBad(this.finance.twinMessage(twin));
@@ -210,10 +210,10 @@ export class PlanFollowupService {
   /** What the rep may do with this case right now, before any evidence is weighed. */
   async checkOutcome(companyId: string, caseId: number, userId: string, body: Record<string, any>, today = cairoDay()) {
     const c = await this.caseRow(companyId, caseId, today);
-    if (!c) throw new NotFoundException('الحالة دي مش موجودة');
-    if (c.ownerUserId !== userId) throw new ForbiddenException('الحالة دي مش معاك');
-    if (c.state === 'started') throw failBad('الحالة دي بدأت الخطة خلاص');
-    if (c.state === 'closed') throw failBad('الحالة دي اتقفلت - اطلب من التيم ليدر يفتحها تاني');
+    if (!c) throw new NotFoundException('الحالة غير موجودة');
+    if (c.ownerUserId !== userId) throw new ForbiddenException('الحالة ليست معك');
+    if (c.state === 'started') throw failBad('بدأت الحالة الخطة بالفعل');
+    if (c.state === 'closed') throw failBad('الحالة مغلقة؛ اطلب من رئيس الفريق إعادة فتحها');
     const outcome = String(body?.outcome ?? '');
     if (!(OUTCOMES as readonly string[]).includes(outcome)) throw failBad(`النتيجة لازم تكون واحدة من: ${OUTCOMES.join('، ')}`);
     if (outcome === 'started') {
@@ -225,15 +225,15 @@ export class PlanFollowupService {
     if (DATED_OUTCOMES.includes(outcome)) {
       nextOn = str(body.nextOn, 10);
       if (nextOn) {
-        if (!DAY_RE.test(nextOn) || addDays(nextOn, 0) !== nextOn) throw failBad('تاريخ المتابعة الجاية غلط');
-        if (nextOn <= today) throw failBad('المتابعة الجاية لازم تكون بعد النهارده');
-        if (nextOn > addDays(today, MAX_AHEAD_DAYS)) throw failBad(`أبعد ميعاد متابعة ${MAX_AHEAD_DAYS} يوم`);
+        if (!DAY_RE.test(nextOn) || addDays(nextOn, 0) !== nextOn) throw failBad('تاريخ المتابعة القادمة غير صحيح');
+        if (nextOn <= today) throw failBad('يجب أن تكون المتابعة القادمة بعد اليوم');
+        if (nextOn > addDays(today, MAX_AHEAD_DAYS)) throw failBad(`أبعد موعد متابعة ${MAX_AHEAD_DAYS} يومًا`);
       } else nextOn = addDays(today, EVERY_DAYS);
     } else if (outcome === 'no_answer') nextOn = addDays(today, NO_ANSWER_AFTER_DAYS);
     let reason: string | null = null;
     if (outcome === 'not_continuing') {
       reason = String(body.reason ?? '');
-      if (!REP_CLOSE_REASONS.includes(reason)) throw failBad('اختار سبب إن الحالة مش هتكمل');
+      if (!REP_CLOSE_REASONS.includes(reason)) throw failBad('اختر سبب عدم الاستمرار');
       if (reason === 'other' && !note) throw failBad('اكتب السبب في الملاحظة');
     }
     return { case: c, outcome, note, nextOn, reason, guarded: GUARDED_OUTCOMES.includes(outcome) };
@@ -248,7 +248,7 @@ export class PlanFollowupService {
     const note = checked.note;
     const today = cairoDay(now);
     const [last] = await this.ds.query('SELECT outcome, created_at FROM fin_case_followups WHERE company_id = ? AND case_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1', [companyId, c.caseId, userId]);
-    if (last && last.outcome === outcome && now.getTime() - new Date(last.created_at).getTime() < DOUBLE_TAP_MS) throw failBad('لسه مسجّل نفس النتيجة على الحالة دي من ثواني');
+    if (last && last.outcome === outcome && now.getTime() - new Date(last.created_at).getTime() < DOUBLE_TAP_MS) throw failBad('سُجّلت النتيجة نفسها لهذه الحالة قبل ثوانٍ');
     await this.ds.transaction(async (em) => {
       const [fresh] = await em.query('SELECT followup_reopened_at AS r FROM fin_cases WHERE company_id = ? AND id = ? FOR UPDATE', [companyId, c.caseId]);
       const { start, end } = cairoDayRange(today);

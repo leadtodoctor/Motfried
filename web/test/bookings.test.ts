@@ -45,7 +45,7 @@ describe('bookings page', () => {
   });
 
   it('speaks attendance in the company\'s word and maps it to the API', () => {
-    expect(attendanceLabel('examined', 'اتكشف')).toBe('حضر وكشف');
+    expect(attendanceLabel('examined', 'اتكشف')).toBe('حضر وتم الكشف');
     expect(attendanceLabel('examined', 'أُنشئت المعاينة')).toBe('حضر (أُنشئت المعاينة)');
     expect(attendanceLabel('', 'اتكشف', true)).toBe('لم تُسجَّل (أعده إلى حالة «يحتاج تسجيل»)');
     expect([attendedValue(''), attendedValue('examined'), attendedValue('no_show')]).toEqual([null, true, false]);

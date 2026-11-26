@@ -15,7 +15,7 @@ const FILTERS: { key: CompanyFilter; label: string }[] = [
   { key: 'all', label: 'الكل' },
   { key: 'lapsed', label: 'اشتراك منتهي أو متأخر' },
   { key: 'none', label: 'دون اشتراك' },
-  { key: 'suspended', label: 'موقوفة' },
+  { key: 'suspended', label: 'متوقفة' },
 ];
 
 const fold = (s: string) => s.toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
@@ -133,7 +133,7 @@ export function PlatformCompaniesView({
                     </td>
                     <td>
                       {ss ? <span className={`badge tone-${ss.tone}`}>{ss.label}</span> : <span className="badge tone-muted">لا يوجد</span>}
-                      {sub?.current_period_end && <div className="cell-sub">لحد {formatDate(sub.current_period_end)}</div>}
+                      {sub?.current_period_end && <div className="cell-sub">حتى {formatDate(sub.current_period_end)}</div>}
                     </td>
                     <td>{members[c.id] ?? 0}</td>
                     <td>

@@ -117,7 +117,7 @@ export function RolesView({
         { name: 'name', label: 'اسم الدور', required: true, placeholder: 'مثلًا: مشرف الحجوزات' },
         { name: 'base', label: 'ابدأ بصلاحيات', type: 'select', options, value: 'sales', hint: 'يمكنك تعديلها بعد إنشاء الدور.' },
       ],
-      validate: (v) => (v.name.length > 100 ? 'الاسم طويل، خليه 100 حرف أو أقل' : roles.some((r) => roleName(r, terms) === v.name) ? 'فيه دور بنفس الاسم' : null),
+      validate: (v) => (v.name.length > 100 ? 'الاسم طويل، الحد الأقصى 100 حرف' : roles.some((r) => roleName(r, terms) === v.name) ? 'يوجد دور بالاسم نفسه' : null),
       submit: async (v) => {
         const base = roles.find((r) => r.key === v.base)?.permissions ?? [];
         const key = roleKeyFor(v.name, roles.map((r) => r.key));

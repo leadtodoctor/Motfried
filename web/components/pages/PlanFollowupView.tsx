@@ -45,7 +45,7 @@ export function PlanFollowupView({ planWord }: { planWord: string }) {
       {data && (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>الحالة</th><th>الجوال</th><th>الزيارة</th><th>المتابعة الجاية</th><th>المحاولات</th><th>المسؤول</th><th /></tr></thead>
+            <thead><tr><th>الحالة</th><th>الجوال</th><th>الزيارة</th><th>المتابعة القادمة</th><th>المحاولات</th><th>المسؤول</th><th /></tr></thead>
             <tbody>
               {data.cases.length === 0 && <tr><td colSpan={7} className="hint">لا يوجد حالات هنا.</td></tr>}
               {data.cases.map((c) => (

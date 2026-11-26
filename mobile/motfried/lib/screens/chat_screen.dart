@@ -103,14 +103,14 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('المحادثة مع الـ CRM Admin')),
+      appBar: AppBar(title: const Text('المحادثة مع مسؤول الشركة')),
       body: Column(children: [
         if (_error != null) Container(width: double.infinity, color: Pal.high, padding: const EdgeInsets.all(8), child: Text(_error!, style: const TextStyle(color: Pal.error, fontSize: 12))),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : _msgs.isEmpty
-                  ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('اكتب رسالتك للـ CRM Admin وهيرد عليك من الداشبورد.', textAlign: TextAlign.center, style: TextStyle(color: Pal.muted))))
+                  ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('اكتب رسالتك لمسؤول الشركة وسيرد عليك قريبًا.', textAlign: TextAlign.center, style: TextStyle(color: Pal.muted))))
                   : ListView.builder(
                       controller: _scroll,
                       padding: const EdgeInsets.all(12),

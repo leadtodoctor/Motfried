@@ -27,10 +27,10 @@ const TERM_GROUPS: { title: string; hint: string; single?: boolean; rows: TermRo
       { label: 'العميل', one: 'client', many: 'clients' },
       { label: 'الحالة', hint: 'العميل الذي حجز: حالة، صفقة…', one: 'case', many: 'cases' },
       { label: 'الخدمة', hint: 'ما تقدّمه الشركة: خدمة، منتج، وحدة…', one: 'service', many: 'services' },
-      { label: 'الحجز', hint: 'الميعاد الذي يحضر فيه العميل', one: 'booking', many: 'bookings' },
-      { label: 'الزيارة', hint: 'ما يحدث في الميعاد: كشف، معاينة، زيارة…', one: 'visit', many: 'visits' },
+      { label: 'الحجز', hint: 'الموعد الذي يحضر فيه العميل', one: 'booking', many: 'bookings' },
+      { label: 'الزيارة', hint: 'ما يحدث في الموعد: كشف، معاينة، زيارة…', one: 'visit', many: 'visits' },
       { label: 'المتابعة', one: 'followup', many: 'followups' },
-      { label: 'مكالمة التذكير', hint: 'المكالمة قبل ميعاد الحجز', one: 'reminder' },
+      { label: 'مكالمة التذكير', hint: 'المكالمة قبل موعد الحجز', one: 'reminder' },
       { label: 'المخزون', hint: 'الليدز التي لم يسحبها أحد بعد', one: 'pool' },
       { label: 'متابعة ما بعد الحجز', hint: 'في العيادات: الخطة العلاجية', one: 'plan' },
     ],
@@ -76,7 +76,7 @@ const TERM_GROUPS: { title: string; hint: string; single?: boolean; rows: TermRo
   },
   {
     title: 'أزرار الموظف',
-    hint: 'الأفعال على أزرار تطبيق الموظف وصفحة الشغل.',
+    hint: 'الأفعال على أزرار التطبيق وصفحة العمل.',
     single: true,
     rows: [
       { label: 'احجز', one: 'act_book' },
@@ -181,7 +181,7 @@ export function CompanySettingsView({ initial, industries, canWrite }: { initial
                 ))}
               </Select>
               <div className="settings-hint" id="company-industry-hint">
-                المجال يحدد الكلمات والمميزات الافتراضية. الكلمات التي كتبتها بنفسك تحت تبقى كما هي.
+                المجال يحدد الكلمات والمميزات الافتراضية. الكلمات التي كتبتها بنفسك تبقى كما هي.
               </div>
             </div>
           </div>
@@ -189,7 +189,7 @@ export function CompanySettingsView({ initial, industries, canWrite }: { initial
 
         <section>
           <h3>المصطلحات والحالات</h3>
-          <p className="hint">اكتب الكلمة التي تستخدمها شركتك. الخانة الفارغة تعني الكلمة الافتراضية لمجالك (المكتوبة باهتة). كل كلمة هنا تظهر في كل الصفحات والتقارير وتطبيق الموظف.</p>
+          <p className="hint">اكتب الكلمة التي تستخدمها شركتك، واترك الحقل فارغًا لاستخدام الكلمة الافتراضية. تظهر الكلمات في كل الصفحات والتقارير والتطبيق.</p>
           {TERM_GROUPS.map((group) => (
             <div className="terms-group" key={group.title}>
               <h4>{group.title}</h4>

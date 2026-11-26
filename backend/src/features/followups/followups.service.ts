@@ -33,11 +33,11 @@ const wall = (v: unknown) => {
 const WORKED_SINCE_CLAIM = "EXISTS (SELECT 1 FROM call_results cw WHERE cw.company_id = l.company_id AND cw.lead_id = l.id AND cw.kind = 'lead' AND cw.created_at >= l.claimed_at)";
 
 const SKIP_MESSAGES: Record<string, string> = {
-  missing: 'مش موجود أو مش في نطاقك',
-  already_owned: 'الموظف ده ماسكه أصلاً',
-  reminder_called: 'مكالمة التذكير دي اتعملت خلاص',
-  not_live: 'الحجز ده مبقاش قايم',
-  target_team: 'الموظف ده مش في نفس فريق الجهة',
+  missing: 'غير موجود أو خارج نطاقك',
+  already_owned: 'هو مع هذا الموظف بالفعل',
+  reminder_called: 'أُجريت مكالمة التذكير بالفعل',
+  not_live: 'الحجز لم يعد قائمًا',
+  target_team: 'الموظف ليس في فريق الجهة نفسه',
 };
 
 interface Scope {
@@ -316,7 +316,7 @@ export class FollowupsService {
     if (!target || target.status !== MembershipStatus.ACTIVE || (target.user && target.user.status !== 'active' && target.user.status !== 'pending')) {
       throw new BadRequestException({ message: 'لازم تحدد موظف موجود', code: 'OWNER_NOT_FOUND' });
     }
-    if (!s.all && target.team_id !== null && target.team_id !== s.teamId) throw new ForbiddenException({ message: 'الموظف ده مش في فريقك', code: 'OTHER_TEAM' });
+    if (!s.all && target.team_id !== null && target.team_id !== s.teamId) throw new ForbiddenException({ message: 'الموظف ليس في فريقك', code: 'OTHER_TEAM' });
 
     const ids = [...new Set(dto.ids)];
     const kind: FollowupKind = dto.kind;

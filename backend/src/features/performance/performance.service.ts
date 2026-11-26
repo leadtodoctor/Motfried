@@ -240,7 +240,7 @@ export class PerformanceService {
     const { start, end } = cairoDayRange(date);
     const presses = await this.ds.query("SELECT created_at FROM claim_attempts WHERE company_id = ? AND user_id = ? AND result = 'no_work' AND created_at >= ? AND created_at < ? ORDER BY created_at", [companyId, userId, start, end]);
     if (!presses.length) return null;
-    if (presses.length >= NO_WORK_REQUIRED) return `أكد ${presses.length} مرات إن مفيش شغل، والسيستم اتأكد إن مفيش ليدز ولا متابعات`;
+    if (presses.length >= NO_WORK_REQUIRED) return `أكّد ${presses.length} مرات عدم وجود عمل، وتحقق النظام من عدم وجود ليدز أو متابعات`;
     const doctorIds = await this.linkedDoctorIds(companyId, userId);
     let arrived = 0;
     if (doctorIds.length) {
@@ -250,7 +250,7 @@ export class PerformanceService {
       );
       arrived = Number(row.c);
     }
-    return arrived === 0 ? `أكد ${presses.length} ${presses.length === 1 ? 'مرة' : 'مرات'} إن مفيش شغل، ومفيش ليدز نزلت بعدها لحد آخر اليوم` : null;
+    return arrived === 0 ? `أكّد ${presses.length} ${presses.length === 1 ? 'مرة' : 'مرات'} عدم وجود عمل، ولم تصل ليدز بعدها حتى نهاية اليوم` : null;
   }
 
   /** Leads that landed on this rep that day and were not already a booked client's. */
@@ -298,20 +298,20 @@ export class PerformanceService {
     const exception = await this.attendanceException(companyId, userId, date);
     if (exception.exempt) return { status: 'exempt', reason: exception.reason, source: exception.source!, ...base };
     if (isWeeklyOff(date, await this.weeklyOffDays(companyId))) return { status: 'exempt', reason: 'إجازة أسبوعية', source: 'weekly_off', ...base };
-    if (!target) return { status: 'exempt', reason: 'مفيش هدف متحدد للموظف - حدده من صفحة الحضور والأهداف', source: 'config', ...base };
+    if (!target) return { status: 'exempt', reason: 'لا يوجد هدف محدد للموظف؛ حدده من صفحة الحضور', source: 'config', ...base };
 
     const today = cairoDay(now);
-    if (date > today) return { status: 'pending', reason: 'يوم لسه مجاش', ...base };
+    if (date > today) return { status: 'pending', reason: 'يوم لم يأتِ بعد', ...base };
     const reached = (target.callsTarget == null || progress.calls >= target.callsTarget) && (target.minutesTarget == null || progress.minutes >= target.minutesTarget);
     if (reached) return { status: 'good', reason: `وصل للهدف: ${describeTarget(target)}`, ...base };
-    if (date === today) return { status: 'pending', reason: 'اليوم لسه في وقته', ...base };
-    if (!(await this.hadActivityOn(companyId, userId, date))) return { status: 'exempt', reason: 'غايب - مفيش أي نشاط في اليوم ده', source: 'attendance', ...base };
+    if (date === today) return { status: 'pending', reason: 'اليوم لم ينتهِ بعد', ...base };
+    if (!(await this.hadActivityOn(companyId, userId, date))) return { status: 'exempt', reason: 'غائب، لا نشاط في هذا اليوم', source: 'attendance', ...base };
 
     const noWork = await this.noWorkExemption(companyId, userId, date);
     if (noWork) return { status: 'exempt', reason: noWork, source: 'no_work', ...base };
     const assigned = await this.assignedOn(companyId, userId, date);
     if (await this.provedSupplyExhausted(companyId, userId, date, assigned)) {
-      return { status: 'exempt', reason: 'مفيش ليدز كفاية على السيستم، والموظف اتأكد إنه كان بيحاول', source: 'supply', ...base };
+      return { status: 'exempt', reason: 'لم تكن الليدز كافية، وأكّد الموظف أنه كان يحاول', source: 'supply', ...base };
     }
     const got = [target.callsTarget != null ? `${progress.calls} مكالمة` : null, target.minutesTarget != null ? `${progress.minutes} دقيقة` : null].filter(Boolean);
     return { status: 'bad', reason: `الهدف ${describeTarget(target)} والمتحقق ${got.join(' و')}`, ...base };

@@ -46,7 +46,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
     icon: 'event',
     title: `${t.bookings} والتذكيرات`,
     body: `${t.bookings} حسب اليوم، ونتيجة مكالمة التذكير لكل منها.`,
-    tip: `سجّل الحضور أو عدمه لعدة ${t.bookings} معًا، وغيّر الميعاد أو ألغِ من نفس الصف.`,
+    tip: `سجّل الحضور أو عدمه لعدة ${t.bookings} معًا، وغيّر الموعد أو ألغِه من الصف نفسه.`,
   }),
   reminders: (t) => ({
     icon: 'notifications_active',
@@ -122,7 +122,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
   }),
   media: (t) => ({
     icon: 'monitoring',
-    title: 'داشبورد الميديا',
+    title: 'لوحة الميديا',
     body: `نتائج الإعلانات لكل ${t.unit}: ${t.leads} و${t.bookings} و${t.visits}، واهتمام العملاء، وآخر ١٢ أسبوعًا.`,
     tip: 'اختر الفترة، وافتح التقرير الأسبوعي، وصدّر ما تحتاجه.',
   }),
@@ -144,7 +144,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
   accounts: (t) => ({
     icon: 'manage_accounts',
     title: 'الحسابات والصلاحيات',
-    body: `أضف فريقك: ${t.reps} يدخلون التطبيق برقم الهاتف، وحساب ${t.media_buyer} واحد يرى داشبورد الميديا فقط.`,
+    body: `أضف فريقك: ${t.reps} يدخلون التطبيق برقم الهاتف، وحساب ${t.media_buyer} واحد يرى لوحة الميديا فقط.`,
     tip: 'عدّل بيانات أي موظف وكلمة مروره من نفس الصف.',
   }),
   'company-settings': () => ({

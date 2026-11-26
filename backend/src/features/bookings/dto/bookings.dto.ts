@@ -35,8 +35,8 @@ export class AttendanceDto {
 }
 
 export class UpdateBookingDto {
-  @IsOptional() @Matches(WALL, { message: 'الميعاد لازم يكون بصيغة YYYY-MM-DD HH:MM' }) scheduled_for?: string;
-  @IsOptional() @Transform(trim) @IsString() @IsNotEmpty({ message: 'اكتب اسم الحالة' }) @MaxLength(200) case_name?: string;
+  @IsOptional() @Matches(WALL, { message: 'يجب أن يكون الموعد بصيغة YYYY-MM-DD HH:MM' }) scheduled_for?: string;
+  @IsOptional() @Transform(trim) @IsString() @IsNotEmpty({ message: 'أدخل اسم الحالة' }) @MaxLength(200) case_name?: string;
 }
 
 export class ReminderOwnerDto {

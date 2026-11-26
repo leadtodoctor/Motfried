@@ -106,7 +106,7 @@ export class DistributionService {
     return rows[0] ?? null;
   }
   private assertInTeam(s: Scope, rep: { teamId: any }) {
-    if (!s.all && (s.teamId === null || Number(rep.teamId) !== s.teamId)) throw new ForbiddenException('الموظف ده مش في فريقك');
+    if (!s.all && (s.teamId === null || Number(rep.teamId) !== s.teamId)) throw new ForbiddenException('الموظف ليس في فريقك');
   }
 
   /**
@@ -117,17 +117,17 @@ export class DistributionService {
   async redistribute(user: TenantPrincipal, dto: RedistributeDto) {
     const s = this.scope(user);
     const from = await this.repOf(this.ds.manager, s, dto.fromUserId);
-    if (!from) throw new NotFoundException('الموظف ده مش موجود');
+    if (!from) throw new NotFoundException('الموظف غير موجود');
     this.assertInTeam(s, from);
-    if (dto.toUserIds.includes(from.id)) throw new BadRequestException('مينفعش توزع الموظف على نفسه');
+    if (dto.toUserIds.includes(from.id)) throw new BadRequestException('لا يمكن التوزيع من الموظف على نفسه');
     const toIds = [...new Set(dto.toUserIds)];
     const targets: any[] = [];
     for (const id of toIds) {
       const t = await this.repOf(this.ds.manager, s, id);
-      if (!t || t.status !== 'active') throw new BadRequestException('فيه موظف من اللي اخترتهم مش موجود');
+      if (!t || t.status !== 'active') throw new BadRequestException('أحد الموظفين المختارين غير موجود');
       targets.push(t);
     }
-    if (targets.some((t) => Number(t.teamId) !== Number(from.teamId))) throw new BadRequestException('كل الموظفين لازم يكونوا في نفس فريق الموظف اللي بتوزع منه');
+    if (targets.some((t) => Number(t.teamId) !== Number(from.teamId))) throw new BadRequestException('يجب أن يكون الموظفون في فريق الموظف الموزَّع منه نفسه');
     targets.sort((a, b) => (a.id < b.id ? -1 : 1));
 
     let statuses = OPEN_LEAD_STATUSES;
@@ -137,7 +137,7 @@ export class DistributionService {
     }
     return this.ds.transaction(async (em) => {
       const all: any[] = await em.query(`SELECT id FROM leads WHERE company_id = ? AND owner_user_id = ? AND status IN (${marks(statuses)}) ORDER BY id FOR UPDATE`, [s.companyId, from.id, ...statuses]);
-      if (!all.length) throw new BadRequestException('الموظف ده معندوش ليدز شغالة من النوع ده');
+      if (!all.length) throw new BadRequestException('لا توجد لدى الموظف ليدز نشطة من هذا النوع');
       const take = dto.count ? Math.min(dto.count, all.length) : all.length;
       const leads = all.slice(0, take);
       const now = new Date();
@@ -159,18 +159,18 @@ export class DistributionService {
   async returnToPool(user: TenantPrincipal, dto: ReturnToPoolDto) {
     const s = this.scope(user);
     const from = await this.repOf(this.ds.manager, s, dto.fromUserId);
-    if (!from) throw new NotFoundException('الموظف ده مش موجود');
+    if (!from) throw new NotFoundException('الموظف غير موجود');
     this.assertInTeam(s, from);
     const statuses = dto.kinds ? [...new Set(dto.kinds)] : ['new', 'no_answer'];
     const open = marks(OPEN_LEAD_STATUSES);
     const [{ c: keptRaw }] = await this.ds.query(`SELECT COUNT(*) AS c FROM leads WHERE company_id = ? AND owner_user_id = ? AND status IN (${open}) AND status NOT IN ('new','no_answer')`, [s.companyId, from.id, ...OPEN_LEAD_STATUSES]);
     const kept = Number(keptRaw);
-    const keptNote = 'الليدز المهتمة أو المحجوزة بتفضل مع الموظف - انقلها بالاسم من التوزيع أو من إعادة تعيين الحجز';
+    const keptNote = 'تبقى الليدز المهتمة والمحجوزة مع الموظف؛ انقلها بالاسم من التوزيع أو من إعادة تعيين الحجز';
     return this.ds.transaction(async (em) => {
       const all: any[] = await em.query(`SELECT id FROM leads WHERE company_id = ? AND owner_user_id = ? AND status IN (${marks(statuses)}) ORDER BY id FOR UPDATE`, [s.companyId, from.id, ...statuses]);
       if (!all.length) {
         throw new BadRequestException({
-          message: kept > 0 ? `الموظف ده معندوش ليدز جديدة/لم يرد ترجع للمخزون (معاه ${kept} ليد مهتم أو محجوز)` : 'الموظف ده معندوش ليدز شغالة',
+          message: kept > 0 ? `لا توجد لدى الموظف ليدز جديدة أو «لم يرد» تعود إلى المخزون (لديه ${kept} ليد مهتم أو محجوز)` : 'لا توجد لدى الموظف ليدز نشطة',
           keptCount: kept, note: kept > 0 ? keptNote : undefined,
         });
       }

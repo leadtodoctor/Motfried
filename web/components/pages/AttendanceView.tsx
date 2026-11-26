@@ -30,12 +30,12 @@ const recordLabel = (r: Rec) => `${KIND[r.kind] ?? r.kind}${r.fromTime && r.toTi
 
 function Status({ rep, day }: { rep: Rep; day: Day }) {
   const today = cairoToday();
-  if (rep.present) return <span className="pill good">اشتغل</span>;
+  if (rep.present) return <span className="pill good">حاضر</span>;
   if (rep.record && rep.record.kind !== 'permission') return <span className="pill warn">{KIND[rep.record.kind] ?? rep.record.kind}</span>;
   if (day.weeklyOff) return <span className="pill muted">إجازة أسبوعية</span>;
-  if (day.date > today) return <span className="pill muted">لسه مجاش</span>;
-  if (day.date === today) return <span className="pill muted">لسه مفيش نشاط</span>; // red at nine in the morning would call everyone absent
-  return <span className="pill bad">مفيش نشاط</span>;
+  if (day.date > today) return <span className="pill muted">لم يأتِ بعد</span>;
+  if (day.date === today) return <span className="pill muted">لا نشاط بعد</span>; // red at nine in the morning would call everyone absent
+  return <span className="pill bad">لا نشاط</span>;
 }
 
 /** The record dialog: absent, leave, or a permission for part of the day, with a note. */
@@ -121,13 +121,13 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
           </div>
         </div>
         <p className="hint">
-          الحضور بيتحسب تلقائي من شغل الموظف نفسه - أول وآخر نشاط في اليوم بتوقيت القاهرة. النشاط يعني أي حاجة السيرفر شافها: سحب ليدز، مكالمة اتسجلت، حجز، مكالمة تذكير، متابعة اتحطت، واتساب اتبعت، أو تقرير اليوم من التليفون. مفيش تسجيل دخول يدوي.
-          الغياب والإجازات والأذونات هي بس اللي بتتسجل يدوي.
+          يُحسب الحضور تلقائيًا من أول وآخر نشاط للموظف في اليوم (بتوقيت القاهرة): سحب ليدز، مكالمة، حجز، تذكير، متابعة، رسالة واتساب أو تقرير اليوم.
+          تُسجَّل الغيابات والإجازات والأذونات يدويًا فقط.
         </p>
         {error && <p className="ops-msg bad" role="alert">{error}</p>}
         <div className="table-wrap">
           <table className="ops-table">
-            <thead><tr><th>السيلز</th><th>الحالة</th><th>أول نشاط</th><th>آخر نشاط</th><th>حركات على السيستم</th><th>وقت الشغل في التطبيق</th><th>مفيش شغل</th><th>المسجّل</th><th /></tr></thead>
+            <thead><tr><th>الموظف</th><th>الحالة</th><th>أول نشاط</th><th>آخر نشاط</th><th>عدد الحركات</th><th>وقت العمل في التطبيق</th><th>بلا عمل</th><th>المسجّل</th><th /></tr></thead>
             <tbody>
               {data?.reps.map((r) => {
                 const presses = r.noWorkPresses ?? [];
@@ -151,7 +151,7 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
                   </tr>
                 );
               })}
-              {data && data.reps.length === 0 && <tr><td colSpan={10} className="hint">مفيش سيلز.</td></tr>}
+              {data && data.reps.length === 0 && <tr><td colSpan={10} className="hint">لا يوجد موظفون.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -162,7 +162,7 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
           <h3>ملخص الشهر ({date.slice(0, 7)})</h3>
           <div className="table-wrap">
             <table className="ops-table">
-              <thead><tr><th>السيلز</th><th>أيام اشتغل</th><th>غياب</th><th>إجازة</th><th>أذونات</th><th>إجازة أسبوعية</th><th>أيام مفيش شغل</th><th>ممتاز</th><th>شد شوية</th></tr></thead>
+              <thead><tr><th>الموظف</th><th>أيام العمل</th><th>غياب</th><th>إجازة</th><th>أذونات</th><th>إجازة أسبوعية</th><th>أيام بلا عمل</th><th>ممتاز</th><th>يحتاج تحسينًا</th></tr></thead>
               <tbody>
                 {month.map((r) => (
                   <tr key={r.id}>
@@ -171,7 +171,7 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
                     <td>{r.goodBadges ? <span className="pill good">{r.goodBadges}</span> : 0}</td><td>{r.badBadges ? <span className="pill bad">{r.badBadges}</span> : 0}</td>
                   </tr>
                 ))}
-                {month.length === 0 && <tr><td colSpan={10} className="hint">مفيش سيلز.</td></tr>}
+                {month.length === 0 && <tr><td colSpan={10} className="hint">لا يوجد موظفون.</td></tr>}
               </tbody>
             </table>
           </div>

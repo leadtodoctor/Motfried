@@ -7,7 +7,7 @@ import { Lead } from '../../domain/core/lead.entity';
 import { LeadPhone } from '../../domain/core/lead-phone.entity';
 import { botSignal, validateSubmission } from './public-form.rules';
 
-const NOT_FOUND = 'اللينك ده مش موجود';
+const NOT_FOUND = 'الرابط غير موجود';
 const isDuplicate = (e: any) => (e?.code ?? e?.driverError?.code) === 'ER_DUP_ENTRY';
 
 /** A doctor's public registration link (/dr/:slug). The slug is unique across companies and names the tenant. */
@@ -31,7 +31,7 @@ export class PublicFormService {
 
   private async campaignFor(doctor: Doctor) {
     const repo = this.ds.getRepository(Campaign);
-    const name = `لينك التسجيل - ${doctor.name}`;
+    const name = `رابط التسجيل - ${doctor.name}`;
     const found = await repo.findOne({ where: { company_id: doctor.company_id, doctor_id: Number(doctor.id), name } });
     return Number((found ?? (await repo.save(repo.create({ company_id: doctor.company_id, doctor_id: Number(doctor.id), name })))).id);
   }

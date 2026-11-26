@@ -10,7 +10,7 @@ import { doctorCampaignBreakdown } from '../campaigns/doctor-campaigns';
 
 export const REPORT_STATUS_LABELS: Record<string, string> = {
   new: 'جديد', no_answer: 'لم يرد', very_interested: 'مهتم جداً', interested: 'مهتم', not_interested: 'غير مهتم',
-  booked: 'تم الحجز', examined: 'تم الكشف', no_show: 'محضرش', follow_up: 'متابعة لاحقة', unreachable: 'مقفول - مبيردش',
+  booked: 'تم الحجز', examined: 'تم الكشف', no_show: 'لم يحضر', follow_up: 'متابعة لاحقة', unreachable: 'مغلق - لا يرد',
 };
 export const REPORT_STATUS_ORDER = ['very_interested', 'interested', 'follow_up', 'booked', 'examined', 'no_show', 'not_interested', 'no_answer', 'unreachable', 'new'];
 /** Fallback words for a status, when no company is in hand; a company's own words come from statusLabelsOf. */
@@ -36,7 +36,7 @@ export class DoctorReportService {
     const profile = effectiveProfile(c?.industry, parseJson(c?.terms), parseJson(c?.features));
     const statusLabels = statusLabelsOf(profile.terms) as Record<string, string>;
     if (!profile.features.unit_report) {
-      throw new ForbiddenException('تقرير الدكتور مش مفعّل للشركة دي');
+      throw new ForbiddenException('تقرير الطبيب غير مفعّل لهذه الشركة');
     }
     const today = cairoDay();
     const from = isDay(q.from) ? q.from : `${today.slice(0, 7)}-01`;
@@ -45,9 +45,9 @@ export class DoctorReportService {
 
     const [d] = await this.ds.query(
       'SELECT id, name, city, team_id AS teamId, phone, whatsapp, address, hours, active FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId]);
-    if (!d) throw new NotFoundException('الدكتور ده مش موجود');
+    if (!d) throw new NotFoundException('الطبيب غير موجود');
     if (!hasPermission(user, 'scope.all_teams') && (d.teamId == null || Number(d.teamId) !== Number(user.team_id))) {
-      throw new ForbiddenException('الدكتور ده مش من فريقك');
+      throw new ForbiddenException('الطبيب ليس من فريقك');
     }
 
     const start = sqlStamp(cairoDayRange(from).start);

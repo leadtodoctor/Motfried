@@ -43,7 +43,7 @@ function shape(grid: string[][], encoding: SourceEncoding | null): ParsedSheet {
   const first = grid.findIndex((r) => r.some((c) => String(c).trim() !== ''));
   if (first === -1) return { headers: [], rows: [], rowNumbers: [], headerRow: 1, columnIndexes: {}, width: 0, sourceEncoding: encoding };
   const head = grid[first];
-  if (head.length > MAX_UPLOAD_COLUMNS) throw new PayloadTooLargeException(`الملف فيه أعمدة كتير (الحد ${MAX_UPLOAD_COLUMNS})`);
+  if (head.length > MAX_UPLOAD_COLUMNS) throw new PayloadTooLargeException(`عدد الأعمدة في الملف كبير (الحد ${MAX_UPLOAD_COLUMNS})`);
   const seen = new Map<string, number>();
   const cols: { idx: number; name: string }[] = [];
   head.forEach((raw, idx) => {

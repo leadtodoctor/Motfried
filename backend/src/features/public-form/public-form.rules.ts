@@ -17,20 +17,20 @@ export function validateSubmission(raw: any): FormCheck {
   const errors: Record<string, string> = {};
   const body = raw || {};
   const name = String(body.name ?? '').trim().slice(0, MAX_NAME_CHARS);
-  if (!name) errors.name = 'اكتب اسمك';
-  else if (looksLikePhone(name) && letterCount(name) < MIN_NAME_LETTERS) errors.name = 'ده رقم مش اسم - اكتب اسمك في الخانة دي';
-  else if (letterCount(name) < MIN_NAME_LETTERS) errors.name = 'اكتب اسمك بالكامل';
+  if (!name) errors.name = 'أدخل اسمك';
+  else if (looksLikePhone(name) && letterCount(name) < MIN_NAME_LETTERS) errors.name = 'هذا رقم وليس اسمًا، أدخل اسمك';
+  else if (letterCount(name) < MIN_NAME_LETTERS) errors.name = 'أدخل اسمك كاملًا';
 
   const phoneInput = String(body.phone ?? '').trim();
   const phone = phoneInput ? toCanonicalPhone(phoneInput) : null;
-  if (!phoneInput) errors.phone = 'اكتب رقم تليفونك';
-  else if (!phone) errors.phone = letterCount(phoneInput) >= MIN_NAME_LETTERS ? 'ده اسم مش رقم - اكتب رقم تليفونك في الخانة دي' : 'الرقم مش صحيح - اكتبه كامل، ولو مش مصري ابدأ بكود الدولة';
+  if (!phoneInput) errors.phone = 'أدخل رقم هاتفك';
+  else if (!phone) errors.phone = letterCount(phoneInput) >= MIN_NAME_LETTERS ? 'هذا اسم وليس رقمًا، أدخل رقم هاتفك' : 'الرقم غير صحيح؛ أدخله كاملًا، وابدأ بمفتاح الدولة إن لم يكن مصريًا';
 
   const waInput = String(body.whatsapp ?? '').trim();
   let whatsapp: string | null = null;
   if (waInput) {
     whatsapp = toCanonicalPhone(waInput);
-    if (!whatsapp) errors.whatsapp = letterCount(waInput) >= MIN_NAME_LETTERS ? 'ده اسم مش رقم' : 'رقم الواتساب مش صحيح - اكتبه كامل، ولو مش مصري ابدأ بكود الدولة';
+    if (!whatsapp) errors.whatsapp = letterCount(waInput) >= MIN_NAME_LETTERS ? 'هذا اسم وليس رقمًا' : 'رقم الواتساب غير صحيح؛ أدخله كاملًا، وابدأ بمفتاح الدولة إن لم يكن مصريًا';
   }
   if (Object.keys(errors).length || !phone) return { ok: false, errors };
   return { ok: true, values: { name: name.replace(/\s{2,}/g, ' '), phone, whatsapp: whatsapp || phone, note: String(body.note ?? '').trim().slice(0, MAX_NOTE_CHARS) } };

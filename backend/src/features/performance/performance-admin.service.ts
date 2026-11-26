@@ -41,8 +41,8 @@ export class PerformanceAdminService {
       `SELECT u.id, u.name, cm.team_id AS teamId, cm.status FROM company_memberships cm JOIN users u ON u.id = cm.user_id WHERE cm.company_id = ? AND cm.user_id = ? AND cm.role = 'sales'`,
       [s.companyId, userId],
     );
-    if (!row || (opts.activeOnly && row.status !== 'active')) throw new NotFoundException('الموظف ده مش موجود');
-    if (!s.all && (s.teamId === null || Number(row.teamId) !== s.teamId)) throw new ForbiddenException('الموظف ده مش في فريقك');
+    if (!row || (opts.activeOnly && row.status !== 'active')) throw new NotFoundException('الموظف غير موجود');
+    if (!s.all && (s.teamId === null || Number(row.teamId) !== s.teamId)) throw new ForbiddenException('الموظف ليس في فريقك');
     return { id: row.id as string, name: row.name as string, teamId: row.teamId === null ? null : Number(row.teamId) };
   }
 
@@ -68,7 +68,7 @@ export class PerformanceAdminService {
     const calls = parseTargetValue(dto.callsTarget, TARGET_MAX_CALLS);
     const minutes = parseTargetValue(dto.minutesTarget, TARGET_MAX_MINUTES);
     if (calls === undefined || minutes === undefined) {
-      throw new BadRequestException(`الهدف لازم يكون رقم صحيح: المكالمات لحد ${TARGET_MAX_CALLS} والدقايق لحد ${TARGET_MAX_MINUTES}`);
+      throw new BadRequestException(`يجب أن يكون الهدف رقمًا صحيحًا: المكالمات حتى ${TARGET_MAX_CALLS} والدقائق حتى ${TARGET_MAX_MINUTES}`);
     }
     return { calls, minutes };
   }

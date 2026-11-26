@@ -27,7 +27,7 @@ interface ActivityEvent {
 
 function describe(e: ActivityEvent, bookingWord: string): string {
   switch (e.kind) {
-    case 'created': return `اتسجّل${e.source ? ` (${SOURCE_LABEL[e.source] ?? e.source})` : ''}`;
+    case 'created': return `سُجّل${e.source ? ` (${SOURCE_LABEL[e.source] ?? e.source})` : ''}`;
     case 'call_result': return `نتيجة مكالمة: ${e.outcome ?? ''}`;
     case 'handover': return `حُوِّل${e.from ? ` من ${e.from}` : ''}${e.to ? ` إلى ${e.to}` : ''}${e.reason ? ` — ${e.reason}` : ''}`;
     case 'reminder': return `متابعة لاحقة${e.remind_at ? ` ${formatDate(e.remind_at)}` : ''}${e.reason ? ` — ${e.reason}` : ''}`;
@@ -79,7 +79,7 @@ export default async function LeadProfilePage({ params }: { params: { id: string
             <dt className="hint">الحملة</dt><dd style={{ margin: 0 }}>{l.campaign_name}</dd>
             <dt className="hint">المسؤول</dt><dd style={{ margin: 0 }}>{l.owner_name || 'غير موزّع'}</dd>
             <dt className="hint">المصدر</dt><dd style={{ margin: 0 }}>{SOURCE_LABEL[l.source ?? 'unknown'] ?? l.source}</dd>
-            <dt className="hint">اتسجّل</dt><dd style={{ margin: 0 }}>{formatDate(l.created_at)}</dd>
+            <dt className="hint">تاريخ التسجيل</dt><dd style={{ margin: 0 }}>{formatDate(l.created_at)}</dd>
           </dl>
         </section>
 

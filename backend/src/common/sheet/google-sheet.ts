@@ -14,8 +14,8 @@ export function parseSheetUrl(url: string): { id: string; gid: string | null } |
 export const sheetCsvUrl = (id: string, gid: string | null) =>
   `https://docs.google.com/spreadsheets/d/${id}/export?format=csv${gid ? `&gid=${gid}` : ''}`;
 
-export const NOT_A_SHEET_LINK = 'اللينك ده مش لينك Google Sheets صحيح';
-export const SHEET_NOT_PUBLIC = 'مش قادر أفتح الشيت - لازم يبقى متشارك "أي حد معاه اللينك يقدر يشوف"';
+export const NOT_A_SHEET_LINK = 'هذا ليس رابط Google Sheets صحيحًا';
+export const SHEET_NOT_PUBLIC = 'تعذّر فتح الشيت؛ يجب مشاركته بخيار «أي شخص لديه الرابط يمكنه العرض»';
 
 /** Downloads one tab of a shared Google Sheet as CSV bytes. Only docs.google.com is ever contacted. */
 export async function fetchSheetCsv(url: string, fetcher: typeof fetch = fetch): Promise<Buffer> {

@@ -68,9 +68,9 @@ export class MediaService {
   private async doctorOf(companyId: string, raw: unknown): Promise<{ id: number; name: string } | null> {
     if (raw === undefined || raw === null || raw === '' || raw === 'all') return null;
     const id = Number(raw);
-    if (!Number.isInteger(id) || id < 1) throw new BadRequestException('الدكتور مش مظبوط');
+    if (!Number.isInteger(id) || id < 1) throw new BadRequestException('معرّف الطبيب غير صحيح');
     const [d] = await this.ds.query('SELECT id, name FROM doctors WHERE company_id = ? AND id = ?', [companyId, id]);
-    if (!d) throw new NotFoundException('الدكتور ده مش موجود');
+    if (!d) throw new NotFoundException('الطبيب غير موجود');
     return { id: Number(d.id), name: d.name };
   }
 
@@ -204,7 +204,7 @@ export class MediaService {
       });
       const change = (k: keyof Tally) => rows.find((r) => r.key === k)!.change ?? 0;
       const level = change('bookings') >= -10 && change('leads') >= -15 ? 'good' : change('bookings') >= -35 ? 'watch' : 'bad';
-      verdict = { from: lastWeekFrom, to: lastWeekTo, level, label: { good: 'ماشي كويس', watch: 'محتاج متابعة', bad: 'نازل - محتاج تدخّل' }[level], rows };
+      verdict = { from: lastWeekFrom, to: lastWeekTo, level, label: { good: 'أداء جيد', watch: 'يحتاج متابعة', bad: 'متراجع، يحتاج تدخلًا' }[level], rows };
     }
 
     // twelve weeks ending on the period's last day, and the period day by day
@@ -258,7 +258,7 @@ export class MediaService {
       [`${month}-22`, end],
     ];
     const facts = bounds[0][0] <= today ? await this.leadFacts(companyId, doctorId, bounds[0][0], end < today ? end : today) : [];
-    const names = ['الأسبوع الأول', 'الأسبوع التاني', 'الأسبوع التالت', 'الأسبوع الرابع'];
+    const names = ['الأسبوع الأول', 'الأسبوع الثاني', 'الأسبوع الثالث', 'الأسبوع الرابع'];
     const weeks = bounds.map(([from, to], i) => {
       const readyOn = addDays(to, 3);
       const state = from > today ? 'future' : today >= readyOn ? 'ready' : 'running';

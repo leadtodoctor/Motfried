@@ -85,7 +85,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       banner={
         me.view_as ? (
           <span className="view-bar">
-            <span>أنت بتشوف لوحة <b>{me.company?.name}</b> كمدير منصة، للعرض فقط.</span>
+            <span>تعرض لوحة <b>{me.company?.name}</b> بصفتك مدير المنصة، للعرض فقط.</span>
             <Link href={`/platform/companies/${me.company_id ?? ''}`} className="btn primary">
               <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
               رجوع لإدارة المنصة

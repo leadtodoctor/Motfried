@@ -29,7 +29,7 @@ export default async function PlatformRecordingsPage({ searchParams }: { searchP
         </label>
         <button type="submit" className="primary">اعرض تسجيلاتها</button>
       </form>
-      {!companyId && <EmptyState title="تسجيلات المكالمات" message="مفيش شركات لسه." />}
+      {!companyId && <EmptyState title="تسجيلات المكالمات" message="لا توجد شركات بعد." />}
       {res && !res.ok && <EmptyState title="تسجيلات المكالمات" message={res.message} />}
       {res?.ok && <RecordingsView key={companyId} initial={res.data.items} total={res.data.total} companyId={companyId} />}
     </div>

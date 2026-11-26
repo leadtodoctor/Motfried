@@ -73,29 +73,29 @@ export class MobileLeadWritesService {
     const mine = existing.owner_user_id === userId;
     const ownerActive = !!owner && [UserStatus.ACTIVE, UserStatus.PENDING].includes(owner.status);
     const message = mine
-      ? `الرقم ده موجود عندك أصلاً باسم "${existing.name}"`
+      ? `الرقم موجود لديك باسم "${existing.name}"`
       : owner && ownerActive
-        ? `الرقم ده موجود كليد باسم "${existing.name}" مع ${owner.name}`
-        : `الرقم ده موجود كليد باسم "${existing.name}" ومش مع حد دلوقتي - تقدر ترجّعه من سجل الليدز`;
+        ? `الرقم موجود كليد باسم "${existing.name}" مع ${owner.name}`
+        : `الرقم موجود كليد باسم "${existing.name}" دون مسؤول حاليًا؛ يمكنك استعادته من سجل الليدز`;
     return new ConflictException({ message, leadId: Number(existing.id), leadName: existing.name, mine, ownerName: owner ? owner.name : null });
   }
 
   // ───────────────────────────── create ─────────────────────────────
   async create(companyId: string, userId: string, dto: CreateMobileLeadDto) {
     const name = str(dto.name, 120);
-    if (!name) throw new BadRequestException('اكتب اسم العميل');
+    if (!name) throw new BadRequestException('أدخل اسم العميل');
     const phone = extractPhone(String(dto.phone || ''));
-    if (!phone) throw new BadRequestException('رقم التليفون مش صحيح - مصري زي 01xxxxxxxxx، أو أي دولة عربية بكود الدولة زي +966…');
+    if (!phone) throw new BadRequestException('رقم الهاتف غير صحيح: رقم مصري مثل 01xxxxxxxxx أو رقم دولي بمفتاح الدولة مثل +966…');
     const waRaw = String(dto.whatsappPhone || '').trim();
     const whatsapp = waRaw ? extractPhone(waRaw) : null;
-    if (waRaw && !whatsapp) throw new BadRequestException('رقم الواتساب مش صحيح');
+    if (waRaw && !whatsapp) throw new BadRequestException('رقم الواتساب غير صحيح');
 
     const existing = await this.findByNumber(companyId, phone);
     if (existing) throw this.duplicateError(existing, userId);
 
     const linked = await this.reads.linkedDoctors(companyId, userId);
     const chosen = dto.doctorId ? linked.find((d) => Number(d.id) === dto.doctorId) : linked[0];
-    if (!chosen) throw new BadRequestException('لازم تكون مربوط بدكتور الأول عشان تضيف ليد - اطلب من الأدمن يربطك');
+    if (!chosen) throw new BadRequestException('يجب ربطك بطبيب أولًا لإضافة ليد؛ اطلب ذلك من المسؤول');
 
     let leadId: number;
     try {
@@ -142,15 +142,15 @@ export class MobileLeadWritesService {
     const keys: { phone?: string | null; whatsapp?: string | null; alt?: string | null } = {};
 
     if (dto.phone !== undefined || dto.whatsappPhone !== undefined) {
-      if (lead.source !== 'manual_rep') throw new BadRequestException('الرقم بيتعدل بس في الليد اللي إنت ضفته بنفسك');
+      if (lead.source !== 'manual_rep') throw new BadRequestException('يمكن تعديل الرقم في الليدز التي أضفتها بنفسك فقط');
       const nextPhone = dto.phone !== undefined ? toCanonicalPhone(String(dto.phone || '')) : toCanonicalPhone(lead.phone);
-      if (!nextPhone) throw new BadRequestException('الرقم مش صحيح - مصري 11 رقم، أو دولة عربية بكود الدولة');
+      if (!nextPhone) throw new BadRequestException('الرقم غير صحيح: رقم مصري من 11 خانة أو رقم دولي بمفتاح الدولة');
       const waRaw = dto.whatsappPhone !== undefined ? String(dto.whatsappPhone || '').trim() : null;
       const nextWhatsapp = waRaw === null ? lead.whatsapp_phone : waRaw ? toCanonicalPhone(waRaw) : null;
-      if (waRaw && !nextWhatsapp) throw new BadRequestException('رقم الواتساب مش صحيح');
+      if (waRaw && !nextWhatsapp) throw new BadRequestException('رقم الواتساب غير صحيح');
       for (const candidate of [nextPhone, nextWhatsapp]) {
         if (candidate && (await findLeadByPhoneKey(this.dataSource.manager, companyId, candidate, Number(lead.id))) !== null) {
-          throw new ConflictException('الرقم ده متسجل على ليد تاني');
+          throw new ConflictException('الرقم مسجّل لليد آخر');
         }
       }
       updates.phone = nextPhone;
@@ -160,16 +160,16 @@ export class MobileLeadWritesService {
     }
     if (dto.name !== undefined) {
       const clean = str(dto.name, 200);
-      if (!clean) throw new BadRequestException('اسم العميل مينفعش يكون فاضي');
+      if (!clean) throw new BadRequestException('لا يمكن أن يكون اسم العميل فارغًا');
       updates.name = clean;
     }
     if (dto.altName !== undefined) updates.alt_name = str(dto.altName, 200);
     if (dto.altPhone !== undefined) {
       const raw = String(dto.altPhone || '').trim();
       const cleanAlt = raw ? extractPhone(raw) : null;
-      if (raw && !cleanAlt) throw new BadRequestException('الرقم التاني مش صحيح - مصري 11 رقم، أو دولة عربية بكود الدولة زي +966…');
+      if (raw && !cleanAlt) throw new BadRequestException('الرقم الثاني غير صحيح: رقم مصري من 11 خانة أو رقم دولي بمفتاح الدولة مثل +966…');
       if (cleanAlt && [toCanonicalPhone(lead.phone), lead.whatsapp_phone].includes(cleanAlt)) {
-        throw new BadRequestException('ده نفس رقم العميل - الرقم التاني لازم يكون رقم مختلف');
+        throw new BadRequestException('هذا رقم العميل نفسه؛ يجب أن يكون الرقم الثاني مختلفًا');
       }
       updates.alt_phone = cleanAlt;
       keys.alt = cleanAlt;
@@ -181,7 +181,7 @@ export class MobileLeadWritesService {
       }
     }
     if (dto.notes !== undefined) updates.notes = str(dto.notes, MAX_LEAD_NOTES);
-    if (Object.keys(updates).length === 0) throw new BadRequestException('مفيش حاجة تتحدث');
+    if (Object.keys(updates).length === 0) throw new BadRequestException('لا يوجد ما يُحدَّث');
 
     try {
       await this.dataSource.transaction(async (em) => {
@@ -189,7 +189,7 @@ export class MobileLeadWritesService {
         await em.getRepository(Lead).update({ id: lead.id, company_id: companyId }, updates);
       });
     } catch (e) {
-      if (isPhoneTaken(e) || isDuplicateKey(e)) throw new ConflictException('الرقم ده متسجل على ليد تاني');
+      if (isPhoneTaken(e) || isDuplicateKey(e)) throw new ConflictException('الرقم مسجّل لليد آخر');
       throw e;
     }
     if (keys.phone !== undefined || keys.whatsapp !== undefined || keys.alt !== undefined) {
@@ -201,9 +201,9 @@ export class MobileLeadWritesService {
   // ───────────────────────────── delete ─────────────────────────────
   async remove(companyId: string, userId: string, leadId: number) {
     const lead = await this.reads.ownLead(companyId, userId, leadId);
-    if (lead.source !== 'manual_rep') throw new BadRequestException('بيتمسح بس الليد اللي إنت ضفته بنفسك');
+    if (lead.source !== 'manual_rep') throw new BadRequestException('يمكن حذف الليدز التي أضفتها بنفسك فقط');
     if (await this.dataSource.getRepository(Booking).count({ where: { company_id: companyId, lead_id: Number(lead.id) } })) {
-      throw new BadRequestException('الليد ده عليه حجز - مينفعش يتمسح');
+      throw new BadRequestException('لدى الليد حجز فلا يمكن حذفه');
     }
     // Its own call history goes with it, as the legacy backend deleted it; the phone's call-log lines are only unlinked.
     const where = { company_id: companyId, lead_id: Number(lead.id) };
@@ -226,15 +226,15 @@ export class MobileLeadWritesService {
       .leftJoinAndSelect('m.user', 'owner')
       .where('l.company_id = :companyId AND l.id = :leadId', { companyId, leadId })
       .getOne();
-    if (!lead) throw new NotFoundException('الليد ده مش موجود');
+    if (!lead) throw new NotFoundException('الليد غير موجود');
 
     const mine = lead.owner_user_id === userId;
     const touched = await this.dataSource.getRepository(CallResult).count({ where: { company_id: companyId, lead_id: leadId, user_id: userId } });
-    if (!mine && !touched) throw new ForbiddenException('الليد ده مش من سجلك');
+    if (!mine && !touched) throw new ForbiddenException('هذا الليد ليس في سجلك');
     const owner = lead.owner?.user;
     const ownerActive = !!owner && [UserStatus.ACTIVE, UserStatus.PENDING].includes(owner.status);
     if (!mine && owner && ownerActive) {
-      throw new ConflictException({ message: `الليد ده مع ${owner.name} دلوقتي - اطلب من الأدمن ينقله ليك`, ownerName: owner.name });
+      throw new ConflictException({ message: `الليد مع ${owner.name} حاليًا؛ اطلب من المسؤول نقله إليك`, ownerName: owner.name });
     }
 
     const now = new Date();
@@ -268,10 +268,10 @@ export class MobileLeadWritesService {
     }
     const via = String(raw).trim().toLowerCase();
     if (!WRITTEN_CONTACT_CHANNELS.includes(via)) {
-      throw new BadRequestException(`وسيلة تواصل مش مدعومة - المتاح: ${WRITTEN_CONTACT_CHANNELS.join('، ')}`);
+      throw new BadRequestException(`وسيلة تواصل غير مدعومة؛ المتاح: ${WRITTEN_CONTACT_CHANNELS.join('، ')}`);
     }
     const note = str(dto.contactNote, MAX_CONTACT_NOTE);
-    if (!note) throw new BadRequestException('اكتب سبب مختصر - العميل قال إيه في المحادثة');
+    if (!note) throw new BadRequestException('اكتب ملخصًا قصيرًا لما قاله العميل');
 
     await this.dataSource.getRepository(Lead).update({ id: lead.id, company_id: companyId }, { client_contact_at: new Date(), client_contact_via: via, client_contact_note: note });
     return { ok: true, lead: await this.leadView(companyId, userId, leadId) };
@@ -363,7 +363,7 @@ export class MobileLeadWritesService {
     const lead = await this.reads.ownLead(companyId, userId, leadId, true);
     const own = await this.dataSource.getRepository(MessageTemplate).findOne({ where: { company_id: companyId, key } });
     const template = own ? { key: own.key, label: own.label, body: own.body } : DEFAULT_TEMPLATES.find((t) => t.key === key);
-    if (!template) throw new NotFoundException('القالب ده مش موجود');
+    if (!template) throw new NotFoundException('القالب غير موجود');
     // Newest booking, so a rescheduled appointment is the one the message quotes.
     const booking = await this.bookingFor(this.dataSource.manager, companyId, Number(lead.id), false);
     return renderTemplate(template, this.contextFor(lead, booking));

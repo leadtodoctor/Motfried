@@ -194,7 +194,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       const SizedBox(height: 18),
-                      PressScale(child: FilledButton(onPressed: _busy ? null : _login, child: Text(_busy ? 'جاري الدخول...' : 'دخول'))),
+                      PressScale(child: FilledButton(onPressed: _busy ? null : _login, child: Text(_busy ? 'جارٍ الدخول…' : 'دخول'))),
                     ]),
                   ),
                   ),

@@ -19,7 +19,7 @@ export class TransferDto {
   @IsIn([...FOLLOWUP_KINDS], { message: `نوع المتابعة لازم يكون واحد من: ${FOLLOWUP_KINDS.join('، ')}` }) kind: FollowupKind;
 
   /** The ids of the kind: reminder ids, booking ids, or lead ids. */
-  @IsArray() @ArrayMinSize(1, { message: 'مفيش متابعات متحددة' }) @ArrayMaxSize(200, { message: 'أقصى عدد 200 في المرة الواحدة' }) @IsInt({ each: true }) @Min(1, { each: true })
+  @IsArray() @ArrayMinSize(1, { message: 'لا توجد متابعات محددة' }) @ArrayMaxSize(200, { message: 'أقصى عدد 200 في المرة الواحدة' }) @IsInt({ each: true }) @Min(1, { each: true })
   ids: number[];
 
   @IsString() @IsNotEmpty() @MaxLength(40) user_id: string;

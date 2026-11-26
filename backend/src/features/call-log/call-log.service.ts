@@ -15,7 +15,7 @@ const KIND_SQL: Record<string, string> = {
   inbound: "e.direction = 'inbound'",
   missed: "e.direction = 'missed'",
 };
-export const CALL_KIND_LABELS: Record<string, string> = { ring: 'رنّة - مردّش', answered: 'رد', inbound: 'واردة', missed: 'فايتة' };
+export const CALL_KIND_LABELS: Record<string, string> = { ring: 'رنين دون رد', answered: 'تم الرد', inbound: 'واردة', missed: 'فائتة' };
 const callKindOf = (row: { direction: string; durationSeconds: number }) =>
   row.direction === 'outbound' ? (Number(row.durationSeconds) > 0 ? 'answered' : 'ring') : row.direction;
 
@@ -48,7 +48,7 @@ export class CallLogService {
     const to = ISO_DATE_RE.test(String(q.to || '')) ? (q.to as string) : from;
     if (to < from) throw new BadRequestException('تاريخ النهاية قبل البداية');
     const kind = String(q.type || '');
-    if (kind && !KIND_SQL[kind]) throw new BadRequestException('نوع المكالمة مش معروف');
+    if (kind && !KIND_SQL[kind]) throw new BadRequestException('نوع المكالمة غير معروف');
     const companyId = tenantScope(user) as string;
     const clauses = ['e.company_id = ?', 'e.occurred_at >= ?', 'e.occurred_at < ?'];
     const params: any[] = [companyId, cairoDateTime(from, '00:00').getTime(), cairoDateTime(addDays(to, 1), '00:00').getTime()];
@@ -109,7 +109,7 @@ export class CallLogService {
   async export(user: TenantPrincipal, q: CallLogQuery): Promise<{ file: Buffer; name: string }> {
     const f = this.filter(user, q);
     const [{ c }] = await this.ds.query(`SELECT COUNT(*) AS c ${FROM_ONLY} WHERE ${f.where}`, f.params);
-    if (Number(c) > MAX_EXPORT_ROWS) throw new BadRequestException({ message: `التصدير أكبر من ${MAX_EXPORT_ROWS} صف - ضيّق الفلتر وحاول تاني`, code: 'EXPORT_TOO_BIG', rows: Number(c) });
+    if (Number(c) > MAX_EXPORT_ROWS) throw new BadRequestException({ message: `التصدير يتجاوز ${MAX_EXPORT_ROWS} صف؛ ضيّق الفلتر وحاول مرة أخرى`, code: 'EXPORT_TOO_BIG', rows: Number(c) });
     const rows: any[] = await this.ds.query(`${SELECT} WHERE ${f.where} ORDER BY e.occurred_at DESC, e.id DESC`, f.params);
     const statusAr = outcomeLabelsOf(await companyTerms(this.ds, tenantScope(user) as string));
     const wb = new ExcelJS.Workbook();

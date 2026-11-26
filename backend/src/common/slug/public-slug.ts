@@ -90,15 +90,15 @@ export function normaliseSlug(input: unknown): string | null {
 /** Why a slug was refused, in the words the admin needs to fix it. */
 export function slugError(input: unknown): string | null {
   const raw = String(input == null ? "" : input).trim();
-  if (!raw) return "اكتب اسم اللينك";
+  if (!raw) return "أدخل اسم الرابط";
   const dashed = raw.toLowerCase().replace(/[\s_]+/g, "-");
-  if (/[؀-ۿ]/.test(dashed)) return "اللينك لازم يكون بحروف إنجليزي - الاسم العربي مش بيظهر صح في اللينكات";
-  if (!/^[a-z0-9-]+$/.test(dashed)) return "حروف إنجليزي وأرقام وشرطة (-) بس";
+  if (/[؀-ۿ]/.test(dashed)) return "يجب أن يكون الرابط بحروف إنجليزية؛ الحروف العربية لا تظهر بشكل صحيح في الروابط";
+  if (!/^[a-z0-9-]+$/.test(dashed)) return "حروف إنجليزية وأرقام وشرطة (-) فقط";
   const clean = dashed.replace(/-{2,}/g, "-").replace(/^-+|-+$/g, "");
-  if (clean.length < MIN_SLUG) return `اللينك قصير أوي - ${MIN_SLUG} حروف على الأقل`;
-  if (clean.length > MAX_SLUG) return `اللينك طويل أوي - ${MAX_SLUG} حرف كحد أقصى`;
-  if (/^\d+$/.test(clean)) return "اللينك مينفعش يكون أرقام بس";
-  if (RESERVED_SLUGS.has(clean)) return `"${clean}" محجوز - اختار اسم تاني`;
+  if (clean.length < MIN_SLUG) return `الرابط قصير جدًا، ${MIN_SLUG} أحرف على الأقل`;
+  if (clean.length > MAX_SLUG) return `الرابط طويل جدًا، ${MAX_SLUG} حرفًا كحد أقصى`;
+  if (/^\d+$/.test(clean)) return "لا يمكن أن يتكون الرابط من أرقام فقط";
+  if (RESERVED_SLUGS.has(clean)) return `"${clean}" محجوز، اختر اسمًا آخر`;
   return null;
 }
 

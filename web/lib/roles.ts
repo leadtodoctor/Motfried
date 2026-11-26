@@ -48,12 +48,12 @@ export function permissionLabel(key: string, t: Terms): string {
     'finance.view': 'مشاهدة الحسابات المالية',
     'finance.manage': 'تسجيل وتعديل الحسابات المالية',
     'recordings.manage': 'الاستماع لتسجيلات المكالمات وحذفها',
-    'media.view': 'فتح داشبورد الميديا والتقرير الأسبوعي وتصديرهم',
+    'media.view': 'فتح لوحة الميديا والتقرير الأسبوعي وتصديرهما',
     // no teams any more: the permission stays in the catalogue and is always on
-    'scope.all_teams': 'العمل على الشركة كلها (دايماً مفعّل - مفيش مجموعات)',
+    'scope.all_teams': 'العمل على الشركة كلها (مفعّل دائمًا)',
     'accounts.view': 'مشاهدة حسابات الفريق',
     'accounts.manage': `إنشاء وتعديل حسابات ${t.reps}`,
-    'accounts.admin': 'إنشاء أدمن ورؤساء فرق، وإيقاف أي حساب',
+    'accounts.admin': 'إنشاء مسؤولين ورؤساء فرق، وإيقاف أي حساب',
     'accounts.unrestrict': 'تشغيل وقفل "بدون قيود" لأي حساب',
     'settings.manage': 'تغيير إعدادات الشركة والفرق',
     'templates.manage': 'تعديل نصوص الرسائل',
@@ -70,7 +70,7 @@ export function permissionLabel(key: string, t: Terms): string {
 /** System roles keep their Arabic names; a company's own roles show the name it gave them. */
 export function roleName(role: Pick<RoleView, 'key' | 'name' | 'is_system'>, t: Terms): string {
   if (!role.is_system) return role.name;
-  const names: Record<string, string> = { owner: 'CRM Admin', admin: 'أدمن', team_lead: t.team_lead, sales: 'Setter', media_buyer: 'Media Buyer' };
+  const names: Record<string, string> = { owner: 'CRM Admin', admin: 'مسؤول', team_lead: t.team_lead, sales: 'Setter', media_buyer: 'Media Buyer' };
   return names[role.key] ?? role.name;
 }
 
@@ -80,7 +80,7 @@ export function roleHint(key: string, t: Terms): string | null {
     admin: 'كل العمل اليومي على كل الفرق، دون الأدوار والاشتراك.',
     team_lead: `لوحة المتابعة وإدارة ${t.clients}.`,
     sales: `يعمل من تطبيق الجوال على ${t.clients}.`,
-    media_buyer: 'داشبورد الميديا بس: الليدز والحجوزات والكشوفات لكل دكتور والتقرير الأسبوعي. حساب واحد للشركة.',
+    media_buyer: 'لوحة الميديا فقط: الليدز والحجوزات والكشوفات لكل طبيب والتقرير الأسبوعي. حساب واحد للشركة.',
   };
   return hints[key] ?? null;
 }

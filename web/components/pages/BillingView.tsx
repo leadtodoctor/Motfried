@@ -95,12 +95,12 @@ export function BillingView({
       title: `ادفع ${plan.name}`,
       sub:
         `حوّل ${amount} (${INTERVAL[price.interval].every}) على InstaPay إلى:\n${target}\n\n` +
-        'بعد التحويل اكتب رقم العملية الظاهر لك في التطبيق. سنراجعها ونفعّل الاشتراك، وستجد حالة الطلب في الصفحة نفسها.',
+        'بعد التحويل أدخل رقم العملية. سنراجعه ونفعّل الاشتراك، وتظهر حالة الطلب هنا.',
       confirmLabel: 'أرسل طلب الدفع',
       fields: [
         { name: 'reference', label: 'رقم العملية في InstaPay', required: true, autoComplete: 'off' },
         { name: 'payer_phone', label: 'رقم الجوال الذي حوّلت منه (اختياري)', type: 'tel', placeholder: '01xxxxxxxxx' },
-        { name: 'receipt_reference', label: 'رابط صورة الإيصال (اختياري)', hint: 'إذا بعتّ الإيصال على واتساب الدعم، اكتب هنا إنك بعته.' },
+        { name: 'receipt_reference', label: 'رابط صورة الإيصال (اختياري)', hint: 'إن أرسلت الإيصال عبر واتساب الدعم فاذكر ذلك هنا.' },
         { name: 'note', label: 'ملاحظة (اختياري)', type: 'textarea' },
       ],
       validate: (v) => (v.reference.length < 3 ? 'رقم العملية يجب أن يتكون من 3 أحرف على الأقل' : null),
@@ -115,7 +115,7 @@ export function BillingView({
             ...(v.note && { note: v.note }),
           },
         });
-        toast('وصل طلب الدفع. هنراجعه ونفعّل الاشتراك أول ما يتأكد.', 'good');
+        toast('استلمنا طلب الدفع، وسنفعّل الاشتراك بعد مراجعته.', 'good');
         await refresh();
       },
     });
@@ -175,7 +175,7 @@ export function BillingView({
     if (!ok) return;
     try {
       await apiRequest(`/subscriptions/${status.subscription_id}/cancel`, { method: 'POST', body: { at_period_end: true } });
-      toast('أُلغي التجديد. الاشتراك شغال لحد آخر الفترة.', 'good');
+      toast('أُلغي التجديد. يبقى الاشتراك فعّالًا حتى نهاية الفترة.', 'good');
       await refresh();
     } catch (e) {
       toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
@@ -305,7 +305,7 @@ export function BillingView({
             )}
             {whatsapp && (
               <a className="billing-support" href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer">
-                كلّم الدعم على واتساب
+                تواصل مع الدعم عبر واتساب
               </a>
             )}
           </div>

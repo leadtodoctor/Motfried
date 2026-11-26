@@ -22,7 +22,7 @@ export class MobileReleaseController {
   @Header('Content-Type', 'application/vnd.android.package-archive')
   async apk(@Res() res: Response) {
     const where = await this.releases.download();
-    if (!where) throw new NotFoundException('مفيش نسخة منشورة');
+    if (!where) throw new NotFoundException('لا توجد نسخة منشورة');
     // in the bucket: the phone follows a short-lived link straight to the file, which never loads this server
     if ('redirect' in where) return res.redirect(302, where.redirect);
     return res.sendFile(where.path);

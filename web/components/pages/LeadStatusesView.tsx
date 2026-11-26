@@ -148,9 +148,9 @@ function StatusRow({ s, kinds, kindHelp, canWrite, reduce, onChange, onRemove }:
         </Select>
         <small>{kindHelp}</small>
       </div>
-      <label className="ls-active" title={s.active ? 'مفعّلة' : 'موقوفة'}>
+      <label className="ls-active" title={s.active ? 'مفعّلة' : 'متوقفة'}>
         <input type="checkbox" checked={s.active} onChange={(e) => onChange({ active: e.target.checked })} disabled={!canWrite} />
-        <span>{s.active ? 'مفعّلة' : 'موقوفة'}</span>
+        <span>{s.active ? 'مفعّلة' : 'متوقفة'}</span>
       </label>
       {canWrite && (
         <button type="button" className="cw-icon-btn danger" onClick={onRemove} aria-label={`حذف ${s.label}`} title="حذف">

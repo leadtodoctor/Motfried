@@ -38,27 +38,27 @@ export class CheckoutService {
   async start(companyId: string, user: TenantPrincipal, dto: StartCheckoutDto): Promise<CheckoutResult> {
     const price = await this.prices.findOne({ where: { id: dto.plan_price_id }, relations: ['plan'] });
     if (!price || !price.is_active || !price.plan?.is_active) {
-      throw new BadRequestException({ message: 'الباقة دي مش متاحة دلوقتي', code: 'PLAN_NOT_AVAILABLE' });
+      throw new BadRequestException({ message: 'هذه الباقة غير متاحة حاليًا', code: 'PLAN_NOT_AVAILABLE' });
     }
 
     const company = await this.companies.findOne({ where: { id: companyId } });
-    if (!company) throw new BadRequestException({ message: 'الشركة مش موجودة', code: 'COMPANY_NOT_FOUND' });
+    if (!company) throw new BadRequestException({ message: 'الشركة غير موجودة', code: 'COMPANY_NOT_FOUND' });
     if (company.status === CompanyStatus.SUSPENDED || company.status === CompanyStatus.INACTIVE) {
-      throw new ForbiddenException({ message: 'حساب الشركة موقوف. كلّم الدعم.', code: 'COMPANY_SUSPENDED' });
+      throw new ForbiddenException({ message: 'حساب الشركة متوقف. تواصل مع الدعم.', code: 'COMPANY_SUSPENDED' });
     }
 
     if (dto.provider === 'stripe' && !this.stripe.isEnabled()) {
-      throw new ServiceUnavailableException({ message: 'الدفع بـ Stripe مش متاح دلوقتي', code: 'PAYMENT_METHOD_UNAVAILABLE' });
+      throw new ServiceUnavailableException({ message: 'الدفع عبر Stripe غير متاح حاليًا', code: 'PAYMENT_METHOD_UNAVAILABLE' });
     }
     if (dto.provider === 'paymob' && !this.paymob.isEnabled()) {
-      throw new ServiceUnavailableException({ message: 'الدفع بـ Paymob مش متاح دلوقتي', code: 'PAYMENT_METHOD_UNAVAILABLE' });
+      throw new ServiceUnavailableException({ message: 'الدفع عبر Paymob غير متاح حاليًا', code: 'PAYMENT_METHOD_UNAVAILABLE' });
     }
 
     // A subscription that is active with no end date (the founding company's) never needs paying for, and a payment
     // would overwrite it with a dated one.
     const open = await this.subs.findOne({ where: { company_id: companyId, status: SubscriptionStatus.ACTIVE, current_period_end: IsNull() } });
     if (open && !open.current_period_end && open.status === SubscriptionStatus.ACTIVE) {
-      throw new ConflictException({ message: 'اشتراك شركتك مفتوح ومش محتاج دفع', code: 'NO_PAYMENT_NEEDED' });
+      throw new ConflictException({ message: 'اشتراك شركتك فعّال ولا يحتاج إلى دفع', code: 'NO_PAYMENT_NEEDED' });
     }
 
     const subscription = await this.subscriptionFor(companyId, price);
@@ -175,7 +175,7 @@ export class CheckoutService {
       !!subscription.provider_refs?.some((ref) => ref.provider === 'stripe' && ref.provider_subscription_id);
     if (managed) {
       throw new ConflictException({
-        message: 'اشتراكك الحالي بيتجدد تلقائيًا عن طريق Stripe. لو عايز تغيّر الباقة أو طريقة الدفع، ألغِ التجديد الأول من نفس الصفحة.',
+        message: 'يتجدد اشتراكك تلقائيًا عبر Stripe. لتغيير الباقة أو طريقة الدفع ألغِ التجديد أولًا من الصفحة نفسها.',
         code: 'STRIPE_MANAGED',
       });
     }

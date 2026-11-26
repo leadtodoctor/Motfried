@@ -11,8 +11,8 @@ import { doctorCampaignBreakdown } from '../campaigns/doctor-campaigns';
 
 const TOKEN_TTL = '30d';
 const PASSWORD_MIN = 1;
-const NOT_USABLE = 'الباسورد غلط أو اللينك مش شغال';
-const CHANGED = 'اللينك اتغيّر أو اتوقف - اطلب اللينك الجديد من الشركة';
+const NOT_USABLE = 'كلمة المرور خاطئة أو الرابط غير فعّال';
+const CHANGED = 'تغيّر الرابط أو أُوقف؛ اطلب الرابط الجديد من الشركة';
 
 const parseJson = (v: unknown) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return null; } };
 const newSlug = () => randomBytes(8).toString('hex');
@@ -60,7 +60,7 @@ export class ClinicPortalService {
     return effectiveProfile(c?.industry, parseJson(c?.terms), parseJson(c?.features)).features.unit_portal;
   }
   private async assertFeature(companyId: string) {
-    if (!(await this.featureOn(companyId))) throw new BadRequestException('بوابة العيادة مش مفعّلة للشركة دي');
+    if (!(await this.featureOn(companyId))) throw new BadRequestException('صفحة العيادة غير مفعّلة لهذه الشركة');
   }
 
   // ───────────────────────────── the dashboard's side ─────────────────────────────
@@ -76,7 +76,7 @@ export class ClinicPortalService {
   }
   private async doctorOf(companyId: string, doctorId: number) {
     const [d] = await this.ds.query('SELECT id, name FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId]);
-    if (!d) throw new NotFoundException('الدكتور ده مش موجود');
+    if (!d) throw new NotFoundException('الطبيب غير موجود');
     return d;
   }
 
@@ -94,11 +94,11 @@ export class ClinicPortalService {
     await this.doctorOf(companyId, doctorId);
     await this.assertFeature(companyId);
     const { password, enabled } = body ?? {};
-    if (password !== undefined && (typeof password !== 'string' || password.length < PASSWORD_MIN)) throw new BadRequestException('اكتب الباسورد');
+    if (password !== undefined && (typeof password !== 'string' || password.length < PASSWORD_MIN)) throw new BadRequestException('أدخل كلمة المرور');
     if (enabled !== undefined && typeof enabled !== 'boolean') throw new BadRequestException('enabled لازم يكون true أو false');
     const existing = await this.portalOf(companyId, doctorId);
     if (!existing) {
-      if (!password) throw new BadRequestException('حدد باسورد للعيادة عشان اللينك يتعمل');
+      if (!password) throw new BadRequestException('حدد كلمة مرور للعيادة لإنشاء الرابط');
       await this.ds.query(
         'INSERT INTO clinic_portals (company_id, doctor_id, slug, password_hash, enabled, updated_by) VALUES (?,?,?,?,?,?)',
         [companyId, doctorId, newSlug(), await argon2.hash(password as string), enabled === false ? 0 : 1, user.id],
@@ -121,7 +121,7 @@ export class ClinicPortalService {
     const companyId = tenantScope(user) as string;
     await this.doctorOf(companyId, doctorId);
     await this.assertFeature(companyId);
-    if (!(await this.portalOf(companyId, doctorId))) throw new NotFoundException('مفيش لينك للدكتور ده لسه');
+    if (!(await this.portalOf(companyId, doctorId))) throw new NotFoundException('لا يوجد رابط لهذا الطبيب بعد');
     await this.ds.query('UPDATE clinic_portals SET slug = ?, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP(3), updated_by = ? WHERE company_id = ? AND doctor_id = ?', [newSlug(), user.id, companyId, doctorId]);
     return { portal: this.view(await this.portalOf(companyId, doctorId)) };
   }
@@ -146,7 +146,7 @@ export class ClinicPortalService {
   }
 
   async login(slug: string, password: unknown) {
-    if (typeof password !== 'string' || !password) throw new BadRequestException('اكتب الباسورد');
+    if (typeof password !== 'string' || !password) throw new BadRequestException('أدخل كلمة المرور');
     const p = await this.bySlug(slug);
     const ok = await this.usable(p);
     // one answer for a wrong password, an unknown address and a stopped link, timed alike
@@ -163,8 +163,8 @@ export class ClinicPortalService {
     const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : null;
     if (!token) throw new UnauthorizedException('سجّل الدخول الأول');
     let payload: any;
-    try { payload = await this.jwt.verifyAsync(token); } catch { throw new UnauthorizedException('الجلسة انتهت - سجّل الدخول تاني'); }
-    if (payload?.kind !== 'clinic') throw new UnauthorizedException('الجلسة دي مش للعيادة');
+    try { payload = await this.jwt.verifyAsync(token); } catch { throw new UnauthorizedException('انتهت الجلسة، سجّل الدخول مرة أخرى'); }
+    if (payload?.kind !== 'clinic') throw new UnauthorizedException('هذه الجلسة ليست للعيادة');
     const p = await this.bySlug(slug);
     if (!p || p.company_id !== payload.companyId || Number(p.doctor_id) !== Number(payload.doctorId) || !(await this.usable(p)) || !this.addresses(slug, p) || Number(p.token_version) !== Number(payload.tv)) {
       throw new UnauthorizedException(CHANGED);
@@ -186,8 +186,8 @@ export class ClinicPortalService {
     const companyId = tenantScope(user) as string;
     await this.assertFeature(companyId);
     const [d] = await this.ds.query('SELECT id, name, city, team_id AS teamId FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId]);
-    if (!d) throw new NotFoundException('الدكتور ده مش موجود');
-    if (!hasPermission(user, 'scope.all_teams') && (d.teamId == null || Number(d.teamId) !== Number(user.team_id))) throw new ForbiddenException('الدكتور ده مش من فريقك');
+    if (!d) throw new NotFoundException('الطبيب غير موجود');
+    if (!hasPermission(user, 'scope.all_teams') && (d.teamId == null || Number(d.teamId) !== Number(user.team_id))) throw new ForbiddenException('الطبيب ليس من فريقك');
     const portal = await this.portalOf(companyId, doctorId);
     return { ...(await this.board(companyId, doctorId, { name: d.name, city: d.city ?? null })), portal: portal ? this.view(portal) : null };
   }

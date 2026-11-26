@@ -15,7 +15,7 @@ import { useToasts } from '../ui/useToasts';
 export const roleLabels = (t: Terms): Record<string, string> => ({
   owner: 'CRM Admin',
   // retired roles (accounts moved to CRM Admin); kept so an old row still reads
-  admin: 'أدمن (ملغي)',
+  admin: 'مسؤول (ملغى)',
   team_lead: `${t.team_lead} (ملغي)`,
   sales: 'Setter',
   media_buyer: 'Media Buyer',
@@ -131,7 +131,7 @@ export function AccountsView({
   async function deactivate(m: Membership) {
     const name = m.user!.name;
     const ok = await confirmDialog(`حذف ${name} (${roleLabel(m.role)})`, {
-      sub: 'يُوقَف الحساب ولا يستطيع صاحبه الدخول، ويبقى ظاهرًا هنا لتتمكّن من إعادة تفعيله عند الحاجة.',
+      sub: 'سيُوقف الحساب ولن يتمكن صاحبه من الدخول، ويمكنك إعادة تفعيله لاحقًا.',
       confirmLabel: 'احذف',
     });
     if (!ok) return;
@@ -271,7 +271,7 @@ export function AccountsView({
                           <>
                             {' '}
                             <span className="badge" style={STOPPED_BADGE}>
-                              موقوف
+                              متوقف
                             </span>
                           </>
                         )}

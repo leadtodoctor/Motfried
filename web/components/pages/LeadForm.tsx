@@ -135,11 +135,11 @@ export function LeadForm({
         {showAlt ? (
           <div className="lead-form-row">
             <div className="field">
-              <label htmlFor="lead-alt-name">اسم صاحب الرقم التاني</label>
+              <label htmlFor="lead-alt-name">اسم صاحب الرقم الثاني</label>
               <input id="lead-alt-name" type="text" maxLength={255} value={form.alt_name} onChange={(e) => set('alt_name', e.target.value)} />
             </div>
             <div className="field">
-              <label htmlFor="lead-alt-phone">الرقم التاني</label>
+              <label htmlFor="lead-alt-phone">الرقم الثاني</label>
               <input id="lead-alt-phone" type="tel" dir="ltr" maxLength={50} value={form.alt_phone} onChange={(e) => set('alt_phone', e.target.value)} />
             </div>
           </div>

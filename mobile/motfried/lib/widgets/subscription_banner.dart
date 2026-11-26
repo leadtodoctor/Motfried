@@ -20,7 +20,7 @@ class SubscriptionBanner extends StatelessWidget {
       'payment_failed' => ('فشل الدفع — تواصل مع المدير', Pal.error, Icons.error_outline),
       'cancelled' || 'canceled' => ('الاشتراك ملغي', Pal.error, Icons.cancel_outlined),
       'expired' => ('الاشتراك منتهي — للقراءة فقط', Pal.error, Icons.timer_off_outlined),
-      'suspended' => ('الحساب موقوف', Pal.error, Icons.lock_outline),
+      'suspended' => ('الحساب متوقف', Pal.error, Icons.lock_outline),
       'none' => ('لا يوجد اشتراك — تواصل مع المدير', Pal.warn, Icons.info_outline),
       _ => ('حالة الاشتراك: $state', Pal.muted, Icons.info_outline),
     };

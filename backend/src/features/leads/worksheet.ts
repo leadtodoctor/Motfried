@@ -38,19 +38,19 @@ export type WorksheetStatus = (typeof WORKSHEET_STATUSES)[number];
 
 export function statusLabels(t: Terms): Record<WorksheetStatus, string> {
   return {
-    booked: t.booking === 'حجز' ? 'حجز موعد' : `عنده ${t.booking}`,
+    booked: t.booking === 'حجز' ? 'حجز موعد' : `لديه ${t.booking}`,
     attended: t.attended === 'اتكشف' ? 'تم الكشف' : t.attended,
-    no_show: 'محضرش',
+    no_show: 'لم يحضر',
     not_interested: 'لا يحتاج',
     unreachable: 'لا يرد',
     follow_up: 'متابعة لاحقة',
-    interested: 'مهتم — محتاج متابعة',
-    needs_call: 'محتاج اتصال',
-    in_pool: 'في المخزن — محتاج سحب',
+    interested: 'مهتم، يحتاج متابعة',
+    needs_call: 'يحتاج اتصالًا',
+    in_pool: 'في المخزون، بانتظار السحب',
     call_again: 'يحتاج مكالمة أخرى',
-    done_today: 'خلصت مكالمات النهاردة',
-    whatsapp: 'مردّش — واتساب',
-    review: 'محتاج مراجعة',
+    done_today: 'انتهت مكالمات اليوم',
+    whatsapp: 'لم يرد، أُرسل واتساب',
+    review: 'يحتاج مراجعة',
   };
 }
 
@@ -305,8 +305,8 @@ export function exportColumns(t: Terms): [string, (r: WorksheetRow, i: number) =
     ['اسم الحالة', (r) => r.caseName],
     [`ملاحظات ال${t.booking.replace(/^ال/, '')}`, (r) => r.bookingNotes],
     ['ملاحظات', (r) => r.notes],
-    ['اسم تاني', (r) => r.altName],
-    ['رقم تاني', (r) => r.altPhone],
+    ['اسم آخر', (r) => r.altName],
+    ['رقم آخر', (r) => r.altPhone],
     ['الحالة', (r) => r.status],
     ['قام بالاتصال', (r) => r.calledBy],
     ['الموظف المسؤول', (r) => r.rep],

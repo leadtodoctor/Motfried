@@ -10,7 +10,7 @@ export function ForgotPasswordForm() {
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const email = String(new FormData(e.currentTarget).get('email') ?? '').trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError('اكتب بريدًا إلكترونيًا صحيحًا');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError('أدخل بريدًا إلكترونيًا صحيحًا');
     setBusy(true);
     setError('');
     try {

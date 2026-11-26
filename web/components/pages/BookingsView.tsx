@@ -102,11 +102,11 @@ export function BookingsView({
   const note = isSearch
     ? rows.length
       ? `${data.total} ${t.booking} فيهم «${filters.q.trim()}» — من كل التواريخ، فلاتر الأيام واقفة.`
-      : `لا يوجد ${t.booking} فيه «${filters.q.trim()}» على السيستم كله.`
+      : `لا يوجد ${t.booking} يطابق «${filters.q.trim()}».`
     : filters.needs_attendance
       ? rows.length
         ? `${data.total} ${t.booking} فات موعده ولم تُسجَّل نتيجته بعد.${lateResults ? ` ${lateResults} منهم مضى عليهم أكثر من ${RESULT_GRACE_DAYS} أيام - اتصل ب${withAl(t.unit)}.` : ''}`
-        : `لا يوجد ${B} محتاجة تسجيل نتيجة.`
+        : `لا يوجد ${B} بحاجة إلى تسجيل نتيجة.`
       : rows.length
         ? `${data.total} ${t.booking} — ${owed} لم تُجرَ لهم ${t.reminder} بعد${late ? ` (${late} تأخّر عن موعد التذكير)` : ''}.`
         : filtered
@@ -170,11 +170,11 @@ export function BookingsView({
   }
 
   async function renameCase(b: BookingRow) {
-    const next = await promptDialog('اسم الحالة', { sub: `إذا ${withAl(t.booking)} لحد غير ${b.lead_name} نفسه (ابنه مثلًا). اكتب اسمه هو إذا هو نفسه.`, label: 'اسم الحالة', value: b.case_name || b.lead_name });
+    const next = await promptDialog('اسم الحالة', { sub: `إن كان ${withAl(t.booking)} لشخص آخر غير ${b.lead_name} (ابنه مثلًا) فاكتب اسمه.`, label: 'اسم الحالة', value: b.case_name || b.lead_name });
     if (next === null) return;
     try {
       await apiRequest(`/bookings/${b.id}`, { method: 'PATCH', body: { case_name: next } });
-      toast('اتعدّل اسم الحالة', 'good');
+      toast('عُدّل اسم الحالة', 'good');
       reload();
     } catch (e) {
       toast(failed(e), 'bad');
@@ -202,7 +202,7 @@ export function BookingsView({
         setCopied(b.id);
         setTimeout(() => setCopied((c) => (c === b.id ? null : c)), 1500);
       } catch {
-        await openDialog({ title: `بيانات ${t.booking} ${b.lead_name}`, fields: [{ name: 'text', label: 'انسخها من هنا', type: 'textarea', value: text }], confirmLabel: 'تمام', cancelLabel: 'إغلاق' });
+        await openDialog({ title: `بيانات ${t.booking} ${b.lead_name}`, fields: [{ name: 'text', label: 'انسخها من هنا', type: 'textarea', value: text }], confirmLabel: 'تم', cancelLabel: 'إغلاق' });
       }
     } catch (e) {
       toast(failed(e), 'bad');
@@ -481,8 +481,8 @@ export function BookingsView({
                       {b.status === 'cancelled' && <span className="badge tone-critical">ملغي</span>}
                       {canManage && b.status === 'scheduled' && (
                         <>
-                          <button type="button" onClick={() => setMoving(b)} title={`الميعاد اتغيّر من ${withAl(t.unit)}`}>
-                            غيّر الميعاد
+                          <button type="button" onClick={() => setMoving(b)} title={`غيّر ${withAl(t.unit)} الموعد`}>
+                            تغيير الموعد
                           </button>
                           <button type="button" disabled={busy === b.id} onClick={() => cancel(b)}>
                             إلغاء
@@ -490,7 +490,7 @@ export function BookingsView({
                         </>
                       )}
                       {canManage && recorded && (
-                        <button type="button" onClick={() => setMoving(b)} title="اليوم الذي الحالة جت فيه فعلاً">
+                        <button type="button" onClick={() => setMoving(b)} title="اليوم الذي حضرت فيه الحالة فعلًا">
                           صحّح التاريخ
                         </button>
                       )}
@@ -537,7 +537,7 @@ function MoveVisit({ booking: b, today, onClose, onSaved }: { booking: BookingRo
     setError(null);
     try {
       await apiRequest(`/bookings/${b.id}`, { method: 'PATCH', body: { scheduled_for: `${day} ${time}` } });
-      onSaved(recorded ? `اتصحّح تاريخ ${b.lead_name}` : `اتغيّر ميعاد ${b.lead_name}`);
+      onSaved(recorded ? `صُحّح تاريخ ${b.lead_name}` : `تغيّر موعد ${b.lead_name}`);
     } catch (err) {
       setError(failed(err));
       setSaving(false);
@@ -545,11 +545,11 @@ function MoveVisit({ booking: b, today, onClose, onSaved }: { booking: BookingRo
   }
 
   return (
-    <ModalShell title={recorded ? `تاريخ زيارة ${b.lead_name}` : `ميعاد جديد لـ${b.lead_name}`} onClose={onClose} busy={saving}>
+    <ModalShell title={recorded ? `تاريخ زيارة ${b.lead_name}` : `موعد جديد لـ${b.lead_name}`} onClose={onClose} busy={saving}>
       <form onSubmit={submit} noValidate>
         <p className="hint">
           {recorded
-            ? `اليوم الذي حدثت فيه الحالة فعلًا - ويجب أن يكون قد مضى.`
+            ? `اليوم الذي حضرت فيه الحالة فعلًا، ويجب أن يكون في الماضي.`
             : `ستعود ${t.reminder} إلى حالة "مطلوبة" ليتم إجراؤها للموعد الجديد.`}
         </p>
         <div className="lead-form-row">

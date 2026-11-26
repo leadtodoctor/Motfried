@@ -9,24 +9,24 @@ export const MAX_TITLE = 60;
 export const MAX_BODY = 4000;
 
 export const PLACEHOLDER_HELP: Record<string, string> = {
-  lead_name: 'اسم العميل (اللي سجّل)',
-  case_name: 'اسم الحالة (اللي هيكشف) - بيرجع اسم العميل لو مفيش حالة مختلفة',
-  lead_phone: 'رقم تليفون العميل',
+  lead_name: 'اسم العميل المسجّل',
+  case_name: 'اسم الحالة (أو اسم العميل إن لم تختلف)',
+  lead_phone: 'رقم هاتف العميل',
   lead_whatsapp: 'رقم واتساب العميل',
   lead_phone_intl: 'رقم الواتساب بصيغة دولية (+20…)',
   doctor_name: 'اسم الدكتور',
   rep_name: 'اسم الموظف',
   service_name: 'الخدمة',
-  scheduled_date: 'تاريخ الميعاد',
-  scheduled_time: 'ساعة الميعاد',
-  scheduled_weekday: 'يوم الميعاد (التلات، الأربع…)',
+  scheduled_date: 'تاريخ الموعد',
+  scheduled_time: 'ساعة الموعد',
+  scheduled_weekday: 'يوم الموعد (الثلاثاء، الأربعاء…)',
   contacted_date: 'تاريخ التواصل',
   contacted_time: 'ساعة التواصل',
-  booking_notes: 'ملاحظات الحجز (بتيجي بعنوانها وسطر جديد، وبتختفي لو مفيش)',
+  booking_notes: 'ملاحظات الحجز (تُحذف إن لم توجد)',
 };
 const placeholderList = () => PLACEHOLDER_KEYS.map((key) => ({ key, help: PLACEHOLDER_HELP[key] || key }));
 const unknownError = (unknown: string[]) =>
-  `فيه متغير مش معروف: ${unknown.map((k) => `{{${k}}}`).join('، ')}. المتاح: ${PLACEHOLDER_KEYS.map((k) => `{{${k}}}`).join(' ')}`;
+  `متغير غير معروف: ${unknown.map((k) => `{{${k}}}`).join('، ')}. المتاح: ${PLACEHOLDER_KEYS.map((k) => `{{${k}}}`).join(' ')}`;
 const text = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 const iso = (v: unknown) => (v ? new Date(v as any).toISOString() : null);
 
@@ -57,9 +57,9 @@ export class MessagesAdminService {
   async setTemplate(user: TenantPrincipal, key: string, body: unknown) {
     const companyId = tenantScope(user) as string;
     const shipped = DEFAULT_TEMPLATES.find((t) => t.key === key);
-    if (!shipped) throw new NotFoundException('القالب ده مش موجود');
-    if (typeof body !== 'string' || !body.trim()) throw new BadRequestException('النص مينفعش يكون فاضي');
-    if (body.length > MAX_BODY) throw new BadRequestException('النص طويل أوي');
+    if (!shipped) throw new NotFoundException('القالب غير موجود');
+    if (typeof body !== 'string' || !body.trim()) throw new BadRequestException('لا يمكن أن يكون النص فارغًا');
+    if (body.length > MAX_BODY) throw new BadRequestException('النص طويل جدًا');
     const unknown = unknownPlaceholders(body);
     if (unknown.length) throw new BadRequestException({ message: unknownError(unknown), unknown });
     const repo = this.ds.getRepository(MessageTemplate);
@@ -72,7 +72,7 @@ export class MessagesAdminService {
   /** Back to the shipped wording. */
   async resetTemplate(user: TenantPrincipal, key: string) {
     const companyId = tenantScope(user) as string;
-    if (!DEFAULT_TEMPLATES.some((t) => t.key === key)) throw new NotFoundException('القالب ده مش موجود');
+    if (!DEFAULT_TEMPLATES.some((t) => t.key === key)) throw new NotFoundException('القالب غير موجود');
     await this.ds.getRepository(MessageTemplate).delete({ company_id: companyId, key });
     return { ok: true, key };
   }
@@ -81,7 +81,7 @@ export class MessagesAdminService {
 
   private async doctorOf(companyId: string, doctorId: number) {
     const [d] = await this.ds.query('SELECT id, name, team_id AS teamId FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId]);
-    if (!d) throw new NotFoundException('الدكتور ده مش موجود');
+    if (!d) throw new NotFoundException('الطبيب غير موجود');
     return d;
   }
   private rows(companyId: string, doctorId: number) {
@@ -90,8 +90,8 @@ export class MessagesAdminService {
       [companyId, doctorId]).then((r: any[]) => r.map((m) => ({ ...m, id: Number(m.id), doctorId: Number(m.doctorId), createdAt: iso(m.createdAt) })));
   }
   private problem(title: string, body: string): string | null {
-    if (!title) return 'اكتب اسم الرسالة اللي هيظهر على التليفون';
-    if (!body) return 'اكتب نص الرسالة';
+    if (!title) return 'أدخل عنوان الرسالة الذي يظهر في التطبيق';
+    if (!body) return 'أدخل نص الرسالة';
     const unknown = unknownPlaceholders(body);
     return unknown.length ? unknownError(unknown) : null;
   }
@@ -99,7 +99,7 @@ export class MessagesAdminService {
   async list(user: TenantPrincipal, doctorId: number) {
     const companyId = tenantScope(user) as string;
     const d = await this.doctorOf(companyId, doctorId);
-    if (!hasPermission(user, 'scope.all_teams') && (d.teamId == null || Number(d.teamId) !== Number(user.team_id))) throw new ForbiddenException('الدكتور ده مش من فريقك');
+    if (!hasPermission(user, 'scope.all_teams') && (d.teamId == null || Number(d.teamId) !== Number(user.team_id))) throw new ForbiddenException('الطبيب ليس من فريقك');
     return { doctorId, doctorName: d.name, messages: await this.rows(companyId, doctorId), placeholders: PLACEHOLDER_KEYS, placeholderHelp: placeholderList() };
   }
 
@@ -117,7 +117,7 @@ export class MessagesAdminService {
   async update(user: TenantPrincipal, id: number, dto: { title?: unknown; body?: unknown }) {
     const companyId = tenantScope(user) as string;
     const [cur] = await this.ds.query('SELECT id, title, body FROM doctor_messages WHERE company_id = ? AND id = ?', [companyId, id]);
-    if (!cur) throw new NotFoundException('الرسالة دي مش موجودة');
+    if (!cur) throw new NotFoundException('الرسالة غير موجودة');
     const title = dto?.title !== undefined ? text(dto.title, MAX_TITLE) : cur.title;
     const body = dto?.body !== undefined ? text(dto.body, MAX_BODY) : cur.body;
     const problem = this.problem(title, body);
@@ -129,7 +129,7 @@ export class MessagesAdminService {
   async remove(user: TenantPrincipal, id: number) {
     const companyId = tenantScope(user) as string;
     const r: any = await this.ds.query('DELETE FROM doctor_messages WHERE company_id = ? AND id = ?', [companyId, id]);
-    if (!Number(r.affectedRows)) throw new NotFoundException('الرسالة دي مش موجودة');
+    if (!Number(r.affectedRows)) throw new NotFoundException('الرسالة غير موجودة');
     return { ok: true };
   }
 
@@ -144,8 +144,8 @@ export class MessagesAdminService {
     const fromId = Number(fromDoctorId);
     if (!Number.isInteger(fromId) || fromId < 1) throw new BadRequestException('اختار دكتور تنسخ منه');
     const [source] = await this.ds.query('SELECT id, name FROM doctors WHERE company_id = ? AND id = ?', [companyId, fromId]);
-    if (!source) throw new NotFoundException('الدكتور اللي بتنسخ منه مش موجود');
-    if (Number(source.id) === Number(doctor.id)) throw new BadRequestException('اختار دكتور تاني تنسخ منه');
+    if (!source) throw new NotFoundException('الطبيب المنسوخ منه غير موجود');
+    if (Number(source.id) === Number(doctor.id)) throw new BadRequestException('اختر طبيبًا آخر للنسخ منه');
     const rename = (t: string) => String(t).split(source.name).join(doctor.name);
     return this.ds.transaction(async (m) => {
       const have = new Set<string>((await m.query('SELECT title FROM doctor_messages WHERE company_id = ? AND doctor_id = ?', [companyId, doctorId])).map((r: any) => r.title));

@@ -16,8 +16,8 @@ import { ColumnsDto } from './dto/uploads.dto';
 import { BatchPending, RawPending, UploadPendingStore } from './upload-pending.store';
 
 export const NO_LINKED_REPS_WARNING =
-  'مفيش أي موظف مربوط بالدكتور ده (أساسي أو احتياطي) - الليدز هتقعد في المخزن ومحدش هيقدر يسحبها لحد ما تربط موظف بيه من صفحة التوزيع';
-export const SHEET_TAB_WARNING = (n: number) => `الملف فيه ${n} شيتات - بنقرأ أول شيت بس`;
+  'لا يوجد موظف مرتبط بهذا الطبيب؛ ستبقى الليدز في المخزون حتى تربط موظفًا من صفحة التوزيع';
+export const SHEET_TAB_WARNING = (n: number) => `يحتوي الملف على ${n} أوراق، وتُقرأ الأولى فقط`;
 const CHUNK = 500;
 
 const chunks = <T>(a: T[], n = CHUNK): T[][] => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
@@ -110,16 +110,16 @@ export class UploadsService {
   private async campaignFor(user: TenantPrincipal, campaignId: number, opts: { needActive?: boolean } = {}) {
     const companyId = tenantScope(user) as string;
     const campaign = await this.ds.getRepository(Campaign).findOne({ where: { id: campaignId, company_id: companyId } });
-    if (!campaign) throw new NotFoundException('الحملة دي مش موجودة');
+    if (!campaign) throw new NotFoundException('الحملة غير موجودة');
     // a campaign of several doctors has no doctor of its own: the whole company's reach is needed for it
     if (campaign.doctor_id == null) {
-      if (!hasPermission(user, 'scope.all_teams')) throw new NotFoundException('الحملة دي مش موجودة');
+      if (!hasPermission(user, 'scope.all_teams')) throw new NotFoundException('الحملة غير موجودة');
       return { companyId, campaign, doctor: null as Doctor | null };
     }
     const doctor = await this.ds.getRepository(Doctor).findOne({ where: { id: campaign.doctor_id, company_id: companyId } });
     const all = hasPermission(user, 'scope.all_teams');
-    if (!doctor || (!all && (user.team_id === null || doctor.team_id !== user.team_id))) throw new NotFoundException('الحملة دي مش موجودة');
-    if (opts.needActive && !doctor.active) throw new BadRequestException({ message: 'الدكتور ده متوقف - فعّله من صفحة الدكاترة الأول', code: 'DOCTOR_INACTIVE' });
+    if (!doctor || (!all && (user.team_id === null || doctor.team_id !== user.team_id))) throw new NotFoundException('الحملة غير موجودة');
+    if (opts.needActive && !doctor.active) throw new BadRequestException({ message: 'الطبيب متوقف؛ فعّله أولًا من صفحة الأطباء', code: 'DOCTOR_INACTIVE' });
     return { companyId, campaign, doctor: doctor as Doctor | null };
   }
 
@@ -133,13 +133,13 @@ export class UploadsService {
   async start(user: TenantPrincipal, campaignId: number, file: { buffer: Buffer; originalname?: string } | undefined, sheetUrl?: string) {
     const { companyId } = await this.campaignFor(user, campaignId, { needActive: true });
     const url = (sheetUrl || '').trim();
-    if (!file && !url) throw new BadRequestException('ارفع ملف أو حط لينك جوجل شيتس');
+    if (!file && !url) throw new BadRequestException('ارفع ملفًا أو أضف رابط Google Sheets');
     const buffer = file ? file.buffer : await this.source.fetch(url);
     const sheet = await parseLeadSheet(buffer);
-    if (!sheet.rows.length) throw new BadRequestException('مفيش صفوف في الملف - اتأكد إن الصف الأول عناوين الأعمدة وتحته بيانات');
+    if (!sheet.rows.length) throw new BadRequestException('لا توجد صفوف في الملف؛ تأكد أن الصف الأول عناوين الأعمدة وتحته البيانات');
     const filename = file ? (file.originalname ?? null) : url.slice(0, 500);
     const rawToken = this.pending.put<RawPending>({ kind: 'raw', companyId, userId: user.id, campaignId, filename, headers: sheet.headers, rows: sheet.rows });
-    if (!rawToken) throw new HttpException('فيه رفعات كتير شغالة دلوقتي، جرّب بعد دقايق', HttpStatus.TOO_MANY_REQUESTS);
+    if (!rawToken) throw new HttpException('توجد عمليات رفع كثيرة حاليًا، حاول بعد دقائق', HttpStatus.TOO_MANY_REQUESTS);
     return {
       rawToken,
       headers: sheet.headers,
@@ -155,14 +155,14 @@ export class UploadsService {
   async columns(user: TenantPrincipal, campaignId: number, rawToken: string, dto: ColumnsDto) {
     const { companyId, campaign } = await this.campaignFor(user, campaignId, { needActive: true });
     const raw = this.pending.get(rawToken, 'raw', companyId, campaignId) as RawPending | null;
-    if (!raw) throw new NotFoundException({ message: 'الرفع ده انتهت صلاحيته - ارفع الملف تاني', code: 'UPLOAD_EXPIRED' });
+    if (!raw) throw new NotFoundException({ message: 'انتهت صلاحية الرفع، ارفع الملف مرة أخرى', code: 'UPLOAD_EXPIRED' });
     if (!dto.phone) throw new BadRequestException('لازم تختار عمود الرقم');
     const map: ColumnMap = { phone: dto.phone, name: dto.name, nameBackup: dto.nameBackup, phoneBackup: dto.phoneBackup, whatsapp: dto.whatsapp, whatsappBackup: dto.whatsappBackup };
-    for (const [k, v] of Object.entries(map)) if (v && !raw.headers.includes(v)) throw new BadRequestException(`العمود "${v}" مش موجود في الملف (${k})`);
+    for (const [k, v] of Object.entries(map)) if (v && !raw.headers.includes(v)) throw new BadRequestException(`العمود "${v}" غير موجود في الملف (${k})`);
     let serviceId: number | null = null;
     if (dto.serviceId !== undefined && dto.serviceId !== null) {
       const svc = await this.ds.getRepository(Service).findOne({ where: { id: dto.serviceId, company_id: companyId } });
-      if (!svc || !svc.active) throw new BadRequestException('الخدمة دي مش موجودة أو متوقفة');
+      if (!svc || !svc.active) throw new BadRequestException('الخدمة غير موجودة أو متوقفة');
       serviceId = Number(svc.id);
     } else if (campaign.service_id != null) {
       serviceId = Number(campaign.service_id); // the campaign's own service, when the upload names none
@@ -183,7 +183,7 @@ export class UploadsService {
       kind: 'batch', companyId, userId: user.id, campaignId, filename: raw.filename, valid: cleaned.valid, totalRows: raw.rows.length,
       duplicateCount: cleaned.duplicateCount, invalidCount: cleaned.invalidCount, serviceId, rejected: cleaned.rejected,
     });
-    if (!batchToken) throw new HttpException('فيه رفعات كتير شغالة دلوقتي، جرّب بعد دقايق', HttpStatus.TOO_MANY_REQUESTS);
+    if (!batchToken) throw new HttpException('توجد عمليات رفع كثيرة حاليًا، حاول بعد دقائق', HttpStatus.TOO_MANY_REQUESTS);
     const linkedRepCount = await this.linkedReps(companyId, campaign);
     return {
       batchToken,
@@ -203,7 +203,7 @@ export class UploadsService {
   async confirm(user: TenantPrincipal, campaignId: number, token: string, force: boolean) {
     const { companyId, campaign } = await this.campaignFor(user, campaignId, { needActive: true });
     const batch = this.pending.get(token, 'batch', companyId, campaignId) as BatchPending | null;
-    if (!batch) throw new NotFoundException({ message: 'الرفع ده انتهت صلاحيته - ارفع الملف تاني', code: 'UPLOAD_EXPIRED' });
+    if (!batch) throw new NotFoundException({ message: 'انتهت صلاحية الرفع، ارفع الملف مرة أخرى', code: 'UPLOAD_EXPIRED' });
     if (!force && (await this.linkedReps(companyId, campaign)) === 0) {
       throw new ConflictException({ message: NO_LINKED_REPS_WARNING, code: 'NO_LINKED_REPS' });
     }
@@ -254,7 +254,7 @@ export class UploadsService {
   async undo(user: TenantPrincipal, campaignId: number, uploadId: number) {
     const { companyId } = await this.campaignFor(user, campaignId);
     const upload = await this.ds.getRepository(Upload).findOne({ where: { id: uploadId, company_id: companyId, campaign_id: campaignId } });
-    if (!upload) throw new NotFoundException('الرفع ده مش موجود');
+    if (!upload) throw new NotFoundException('عملية الرفع غير موجودة');
     return this.ds.transaction(async (em) => {
       const all = await em.query('SELECT id FROM leads WHERE company_id = ? AND upload_id = ? FOR UPDATE', [companyId, uploadId]);
       const ids: number[] = all.map((r: any) => Number(r.id));

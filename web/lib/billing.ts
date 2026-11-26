@@ -83,9 +83,9 @@ export const STATE_INFO: Record<EntitlementState, { label: string; tone: Tone; t
   past_due: { label: 'متأخر في الدفع', tone: 'warning', text: 'فات موعد التجديد. يستمر عمل الفريق حتى نهاية فترة السماح، فادفع قبل انتهائها.' },
   payment_pending: { label: 'في انتظار تأكيد الدفع', tone: 'warning', text: 'وصلنا طلب الدفع ونحن نراجعه. سيُفعَّل الاشتراك فور التأكد منه.' },
   payment_failed: { label: 'الدفع فشل', tone: 'critical', text: 'آخر دفعة لم تتم. ادفع مجددًا ليعود الفريق إلى العمل.' },
-  expired: { label: 'منتهي', tone: 'critical', text: 'الاشتراك انتهى. الفريق واقف لحد ما تجدّد، وبياناتكم كلها محفوظة.' },
+  expired: { label: 'منتهي', tone: 'critical', text: 'انتهى الاشتراك. يتوقف الفريق حتى التجديد، وبياناتكم محفوظة.' },
   cancelled: { label: 'ملغي', tone: 'critical', text: 'الاشتراك أُلغي. اشترك مجددًا ليعود الفريق إلى العمل، وبياناتكم محفوظة.' },
-  suspended: { label: 'موقوف', tone: 'critical', text: 'حساب الشركة موقوف من إدارة المنصة. كلّم الدعم.' },
+  suspended: { label: 'متوقف', tone: 'critical', text: 'أوقفت إدارة المنصة حساب الشركة. تواصل مع الدعم.' },
   none: { label: 'لا يوجد اشتراك', tone: 'muted', text: 'ليس لدى الشركة اشتراك بعد. اختر باقة من الأسفل وادفع للبدء.' },
 };
 
@@ -152,7 +152,7 @@ export function featureLines(features: Record<string, unknown> | null | undefine
 
 /** The one line under the plan name: when it renews, ends or ended. */
 export function periodLine(s: SubscriptionStatus): string | null {
-  if (s.state === 'trial' && s.trial_ends_at) return `الفترة التجريبية بتخلص ${formatDate(s.trial_ends_at)}`;
+  if (s.state === 'trial' && s.trial_ends_at) return `تنتهي الفترة التجريبية ${formatDate(s.trial_ends_at)}`;
   if (s.state === 'past_due' && s.grace_until) return `آخر يوم في فترة السماح ${formatDate(s.grace_until)}`;
   if (!s.current_period_end) return null;
   if (s.state === 'active' || s.state === 'trial') {

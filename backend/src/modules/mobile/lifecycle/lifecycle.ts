@@ -30,10 +30,10 @@ export const UNREACHABLE = 'unreachable';
 
 export const NEXT_ACTION_LABELS = {
   call: 'اتصل',
-  wait_tomorrow: 'خلّصت مكالمات النهاردة — كمّل بكرة',
-  whatsapp: 'مردّش — ابعتله واتساب',
+  wait_tomorrow: 'انتهت مكالمات اليوم؛ تابع غدًا',
+  whatsapp: 'لم يرد؛ أرسل له واتساب',
   close: 'اقفل الليد',
-  release: 'خلّصت المحاولات — الليد هيرجع للمخزون لوحده',
+  release: 'انتهت المحاولات؛ سيعود الليد إلى المخزون تلقائيًا',
 } as const;
 
 export type NextActionName = keyof typeof NEXT_ACTION_LABELS;
@@ -165,11 +165,11 @@ export function closeReason(input: { status: string; attemptsTotal?: number; att
   const { status, attemptsTotal, attemptDays, whatsappSentAt, policy = DEFAULT_CALL_POLICY } = input;
   const minAttempts = policy.callsPerDay * policy.windowDays;
   const minDays = policy.windowDays;
-  if (status === UNREACHABLE) return 'الليد ده متقفل خلاص';
-  if (!LIFECYCLE_STATUSES.includes(status)) return 'الليد ده رد عليك - مش تعذّر وصول';
+  if (status === UNREACHABLE) return 'الليد مغلق بالفعل';
+  if (!LIFECYCLE_STATUSES.includes(status)) return 'ردّ هذا الليد عليك، فلا يُعد «تعذّر الوصول»';
   const attempts = attemptsTotal || 0;
-  if (attempts < minAttempts) return `لسه ${attempts} من ${minAttempts} مكالمات - كمّل المحاولات الأول`;
-  if ((attemptDays || 0) < minDays) return minDays === 2 ? 'المكالمات كلها في يوم واحد - يتقفل بعد مكالمات تاني يوم' : `المكالمات لازم تتوزع على ${minDays} أيام - لسه ${attemptDays || 0}`;
+  if (attempts < minAttempts) return `أجريت ${attempts} من ${minAttempts} مكالمات؛ أكمل المحاولات أولًا`;
+  if ((attemptDays || 0) < minDays) return minDays === 2 ? 'كل المكالمات في يوم واحد؛ يُغلق بعد مكالمات اليوم الثاني' : `يجب توزيع المكالمات على ${minDays} أيام؛ الحالي ${attemptDays || 0}`;
   if (!whatsappSentAt) return 'ابعتله واتساب الأول وبعدين اقفله';
   return null;
 }

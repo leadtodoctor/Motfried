@@ -10,8 +10,8 @@ import { MAX_CONTACT_NOTE, WRITTEN_CONTACT_CHANNELS, str } from '../leads/mobile
 export const REAL_CALL_EVIDENCE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export const NEEDS_REAL_CALL_ERROR =
-  'لازم تتصل بالعميل فعليًا الأول - مفيش مكالمة متصلة حديثة مسجلة لليد ده. ' +
-  'لو العميل رد عليك على واتساب، اختار إنك اتواصلت معاه مكتوب واكتب سبب مختصر.';
+  'يجب الاتصال بالعميل فعليًا أولًا؛ لا توجد مكالمة حديثة مسجّلة لهذا الليد. ' +
+  'إن ردّ العميل عبر واتساب فاختر «تواصل كتابي» واكتب سببًا مختصرًا.';
 /** The marker the app keys on beside the sentence above, and what tells it the refusal has a second door. */
 export const NEEDS_REAL_CALL_CODE = 'NEEDS_REAL_CALL';
 
@@ -41,10 +41,10 @@ export class EvidenceService {
     if (raw === undefined || raw === null || String(raw).trim() === '') return { present: false };
     const via = String(raw).trim().toLowerCase();
     if (!WRITTEN_CONTACT_CHANNELS.includes(via)) {
-      return { present: true, error: `وسيلة تواصل مش مدعومة - المتاح: ${WRITTEN_CONTACT_CHANNELS.join('، ')}` };
+      return { present: true, error: `وسيلة تواصل غير مدعومة؛ المتاح: ${WRITTEN_CONTACT_CHANNELS.join('، ')}` };
     }
     const note = str(body?.contactNote, MAX_CONTACT_NOTE);
-    if (!note) return { present: true, error: 'اكتب سبب مختصر - العميل قال إيه في المحادثة' };
+    if (!note) return { present: true, error: 'اكتب ملخصًا قصيرًا لما قاله العميل' };
     return { present: true, via, note };
   }
 

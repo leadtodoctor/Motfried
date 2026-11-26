@@ -43,7 +43,7 @@ export class RbacService {
       throw new BadRequestException(`Unknown role '${roleKey}'`);
     }
     if (opts.mustExist !== false && RETIRED_ROLE_KEYS.includes(roleKey)) {
-      throw new BadRequestException({ message: 'الدور ده اتلغى: الشركة فيها CRM Admin وSetter وميديا باير بس', code: 'ROLE_RETIRED' });
+      throw new BadRequestException({ message: 'أُلغي هذا الدور؛ الأدوار المتاحة: CRM Admin وSetter وميديا باير', code: 'ROLE_RETIRED' });
     }
     if (isPlatformAdmin(actor)) return;
     if (roleKey === OWNER_KEY) throw new ForbiddenException(`Only a platform admin can assign or change the '${OWNER_KEY}' role`);
@@ -62,7 +62,7 @@ export class RbacService {
         WHERE cm.company_id = ? AND cm.role = ? AND u.status IN ('active', 'pending')${exceptUserId ? ' AND cm.user_id <> ?' : ''}`,
       exceptUserId ? [companyId, MEDIA_BUYER_KEY, exceptUserId] : [companyId, MEDIA_BUYER_KEY],
     );
-    if (Number(row?.n) > 0) throw new ConflictException({ message: 'الشركة فيها حساب ميديا باير بالفعل - حساب واحد بس لكل شركة', code: 'MEDIA_BUYER_TAKEN' });
+    if (Number(row?.n) > 0) throw new ConflictException({ message: 'للشركة حساب ميديا باير بالفعل؛ يُسمح بحساب واحد فقط', code: 'MEDIA_BUYER_TAKEN' });
   }
 
   /** Nobody grants what they do not hold: every permission in `granted` must be one of the actor's own. */

@@ -142,9 +142,9 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
     });
 
     it.each([
-      [{ phone: '01011112222' }, 400, 'اكتب اسم العميل'],
-      [{ name: 'x', phone: 'abc' }, 400, 'رقم التليفون مش صحيح - مصري زي 01xxxxxxxxx، أو أي دولة عربية بكود الدولة زي +966…'],
-      [{ name: 'x', phone: '01011112222', whatsappPhone: '123' }, 400, 'رقم الواتساب مش صحيح'],
+      [{ phone: '01011112222' }, 400, 'أدخل اسم العميل'],
+      [{ name: 'x', phone: 'abc' }, 400, 'رقم الهاتف مش صحيح - مصري زي 01xxxxxxxxx، أو أي دولة عربية بكود الدولة زي +966…'],
+      [{ name: 'x', phone: '01011112222', whatsappPhone: '123' }, 400, 'رقم الواتساب غير صحيح'],
     ])('rejects %j with the legacy message', async (body, status, error) => {
       const res = await api.post('repA1', '/leads', body);
       expect(res.status).toBe(status);
@@ -152,7 +152,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
     });
 
     it('requires a linked doctor, and refuses one the rep is not linked to (including another company\'s)', async () => {
-      const msg = 'لازم تكون مربوط بدكتور الأول عشان تضيف ليد - اطلب من الأدمن يربطك';
+      const msg = 'يجب ربطك بطبيب أولًا لإضافة ليد؛ اطلب ذلك من المسؤول';
       const noDoctors = await api.post('repA2', '/leads', { name: 'x', phone: newPhone() });
       expect(noDoctors.status).toBe(400);
       expect(noDoctors.body.error).toBe(msg);
@@ -231,9 +231,9 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
     });
 
     it.each([
-      [{}, 'مفيش حاجة تتحدث'],
-      [{ name: '   ' }, 'اسم العميل مينفعش يكون فاضي'],
-      [{ altPhone: 'zzz' }, 'الرقم التاني مش صحيح - مصري 11 رقم، أو دولة عربية بكود الدولة زي +966…'],
+      [{}, 'لا يوجد ما يُحدَّث'],
+      [{ name: '   ' }, 'لا يمكن أن يكون اسم العميل فارغًا'],
+      [{ altPhone: 'zzz' }, 'الرقم الثاني مش صحيح - مصري 11 رقم، أو دولة عربية بكود الدولة زي +966…'],
     ])('rejects %j', async (body, error) => {
       const res = await api.patch('repA1', `/leads/${mob.imported}`, body);
       expect(res.status).toBe(400);
@@ -244,13 +244,13 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       const own = await row('own');
       const res = await api.patch('repA1', `/leads/${mob.own}`, { altPhone: own.phone });
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('ده نفس رقم العميل - الرقم التاني لازم يكون رقم مختلف');
+      expect(res.body.error).toBe('ده نفس رقم العميل - الرقم الثاني لازم يكون رقم مختلف');
     });
 
     it('the contact number changes only on leads the rep added themselves, and never onto a taken number', async () => {
       const notMine = await api.patch('repA1', `/leads/${mob.imported}`, { phone: newPhone() });
       expect(notMine.status).toBe(400);
-      expect(notMine.body.error).toBe('الرقم بيتعدل بس في الليد اللي إنت ضفته بنفسك');
+      expect(notMine.body.error).toBe('يمكن تعديل الرقم في الليدز التي أضفتها بنفسك فقط');
 
       const free = newPhone();
       const ok = await api.patch('repA1', `/leads/${mob.own}`, { phone: free });
@@ -260,18 +260,18 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       const taken = await row('colleague');
       const dup = await api.patch('repA1', `/leads/${mob.own}`, { phone: taken.phone });
       expect(dup.status).toBe(409);
-      expect(dup.body.error).toBe('الرقم ده متسجل على ليد تاني');
+      expect(dup.body.error).toBe('الرقم مسجّل لليد آخر');
 
       const bad = await api.patch('repA1', `/leads/${mob.own}`, { phone: 'nope' });
       expect(bad.status).toBe(400);
-      expect(bad.body.error).toBe('الرقم مش صحيح - مصري 11 رقم، أو دولة عربية بكود الدولة');
+      expect(bad.body.error).toBe('الرقم غير صحيح: رقم مصري من 11 خانة أو رقم دولي بمفتاح الدولة');
     });
 
     it("404 for a colleague's, another company's or an unknown lead", async () => {
       for (const id of [mob.colleague, mob.otherCo, 999999]) {
         const res = await api.patch('repA1', `/leads/${id}`, { name: 'hijack' });
         expect(res.status).toBe(404);
-        expect(res.body.error).toBe('الليد ده مبقاش في قايمتك');
+        expect(res.body.error).toBe('لم يعد هذا الليد في قائمتك');
       }
       expect((await row('colleague')).name).toBe('colleague');
       expect((await row('otherCo')).name).toBe('B Secret Lead');
@@ -301,18 +301,18 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
     it('refuses a lead that has a booking, and keeps it', async () => {
       const res = await api.del('repA1', `/leads/${mob.delBooked}`);
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('الليد ده عليه حجز - مينفعش يتمسح');
+      expect(res.body.error).toBe('لدى الليد حجز فلا يمكن حذفه');
       expect(await repo(Lead).countBy({ id: ids.delBooked })).toBe(1);
     });
 
     it('refuses an imported lead; hides colleagues\' and other companies\' leads', async () => {
       const imported = await api.del('repA1', `/leads/${mob.delImported}`);
       expect(imported.status).toBe(400);
-      expect(imported.body.error).toBe('بيتمسح بس الليد اللي إنت ضفته بنفسك');
+      expect(imported.body.error).toBe('يمكن حذف الليدز التي أضفتها بنفسك فقط');
       for (const id of [mob.colleague, mob.otherCo]) {
         const res = await api.del('repA1', `/leads/${id}`);
         expect(res.status).toBe(404);
-        expect(res.body.error).toBe('الليد ده مبقاش في قايمتك');
+        expect(res.body.error).toBe('لم يعد هذا الليد في قائمتك');
       }
       expect(await repo(Lead).countBy({ id: ids.delImported })).toBe(1);
       expect(await repo(Lead).countBy({ id: ids.otherCo })).toBe(1);
@@ -365,11 +365,11 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
     it('a lead I never touched is 403; another company\'s or an unknown lead does not exist', async () => {
       const stranger = await api.post('repA1', `/leads/${mob.stranger}/reopen`);
       expect(stranger.status).toBe(403);
-      expect(stranger.body.error).toBe('الليد ده مش من سجلك');
+      expect(stranger.body.error).toBe('هذا الليد ليس في سجلك');
       for (const id of [mob.otherCo, 999999]) {
         const res = await api.post('repA1', `/leads/${id}/reopen`);
         expect(res.status).toBe(404);
-        expect(res.body.error).toBe('الليد ده مش موجود');
+        expect(res.body.error).toBe('الليد غير موجود');
       }
       expect((await row('otherCo')).owner_user_id).toBe(ids.repB);
     });
@@ -394,7 +394,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       expect(sms.body.error).toBe('وسيلة تواصل مش مدعومة - المتاح: whatsapp');
       const noNote = await api.post('repA1', `/leads/${mob.nodoctor}/written-contact`, { contactedVia: 'whatsapp' });
       expect(noNote.status).toBe(400);
-      expect(noNote.body.error).toBe('اكتب سبب مختصر - العميل قال إيه في المحادثة');
+      expect(noNote.body.error).toBe('اكتب ملخصًا قصيرًا لما قاله العميل');
     });
 
     it('trims the note to 300 characters; a colleague\'s or another company\'s lead is 404', async () => {
@@ -454,7 +454,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       expect(none.body).toEqual({ doctorId: mob.docA3, doctorName: 'د. غير مربوط', messages: [] });
       const other = await api.get('repA1', `/leads/${mob.colleague}/doctor-messages`);
       expect(other.status).toBe(404);
-      expect(other.body.error).toBe('الليد ده مبقاش في قايمتك');
+      expect(other.body.error).toBe('لم يعد هذا الليد في قائمتك');
     });
   });
 
@@ -483,7 +483,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
     it('404 for an unknown template or someone else\'s lead', async () => {
       const unknown = await api.get('repA1', `/leads/${mob.own}/message/no_such_template`);
       expect(unknown.status).toBe(404);
-      expect(unknown.body.error).toBe('القالب ده مش موجود');
+      expect(unknown.body.error).toBe('القالب غير موجود');
       expect((await api.get('repA1', `/leads/${mob.colleague}/message/booking_summary`)).status).toBe(404);
       expect((await api.get('repA1', `/leads/${mob.otherCo}/message/booking_summary`)).status).toBe(404);
     });

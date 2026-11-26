@@ -12,7 +12,7 @@ interface Member { id: string; name: string; roleName: string }
 
 const POLL_LIST_MS = 15_000;
 const POLL_THREAD_MS = 5_000;
-const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'حصلت مشكلة، حاول تاني');
+const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى');
 const clock = (iso: string) => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short', timeZone: 'Africa/Cairo' }).format(new Date(iso));
 
 /**
@@ -170,7 +170,7 @@ export function ChatPanel({ layout, onUnread }: { layout: 'page' | 'widget'; onU
       {picking && (
         <div className="chat-picker">
           {!members && <p className="hint">…</p>}
-          {members?.length === 0 && <p className="hint">مفيش موظفين في الشركة لسه.</p>}
+          {members?.length === 0 && <p className="hint">لا يوجد موظفون بعد.</p>}
           {members?.map((m) => (
             <button type="button" key={m.id} onClick={() => startWith(m.id)}><b>{m.name}</b><span>{m.roleName}</span></button>
           ))}
@@ -178,7 +178,7 @@ export function ChatPanel({ layout, onUnread }: { layout: 'page' | 'widget'; onU
         </div>
       )}
       {threads === null && <p className="hint chat-pad">جاري التحميل…</p>}
-      {threads?.length === 0 && <p className="hint chat-pad">مفيش محادثات لسه.</p>}
+      {threads?.length === 0 && <p className="hint chat-pad">لا توجد محادثات بعد.</p>}
       {threads?.map((t) => (
         <button type="button" key={t.id} className={`chat-item${t.id === activeId ? ' on' : ''}`} onClick={() => setActiveId(t.id)}>
           <span className={`chat-avatar ${t.kind}`} aria-hidden="true">{t.kind === 'support' ? '🛟' : t.title.slice(0, 1)}</span>
@@ -204,7 +204,7 @@ export function ChatPanel({ layout, onUnread }: { layout: 'page' | 'widget'; onU
         </div>
       </div>
       <div className="chat-msgs">
-        {messages.length === 0 && <p className="hint chat-pad">{active.side === 'asker' ? 'اكتب رسالتك وهيتم الرد عليك في أقرب وقت.' : 'مفيش رسايل لسه.'}</p>}
+        {messages.length === 0 && <p className="hint chat-pad">{active.side === 'asker' ? 'اكتب رسالتك وسنرد عليك قريبًا.' : 'لا توجد رسائل بعد.'}</p>}
         {messages.map((m) => (
           <div key={m.id} className={`chat-msg ${m.side === active.side ? 'mine' : 'theirs'}`}>
             {m.side !== active.side && <span className="chat-who">{m.senderName}</span>}

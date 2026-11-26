@@ -45,7 +45,7 @@ export class WorksheetService {
     const total = await this.leads.filtered(user, f).getCount();
     if (total > MAX_WORKSHEET_ROWS) {
       throw new BadRequestException({
-        message: `الجدول أكبر من ${MAX_WORKSHEET_ROWS} صف - ضيّق الفلتر (${terms.unit}، ${terms.campaign}، أو فترة) وحاول تاني`,
+        message: `الجدول يتجاوز ${MAX_WORKSHEET_ROWS} صف؛ ضيّق الفلتر (${terms.unit} أو ${terms.campaign} أو الفترة) وحاول مرة أخرى`,
         code: 'WORKSHEET_TOO_BIG',
         rows: total,
       });

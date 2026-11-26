@@ -84,7 +84,7 @@ bool requireWork(BuildContext context) {
     'payment_failed' => 'فشل الدفع — تواصل مع المدير',
     'cancelled' => 'الاشتراك ملغي',
     'expired' => 'الاشتراك منتهي',
-    'suspended' => 'الحساب موقوف',
+    'suspended' => 'الحساب متوقف',
     'none' => 'لا يوجد اشتراك — تواصل مع المدير',
     _ => 'يتطلب اشتراكاً نشطاً',
   };

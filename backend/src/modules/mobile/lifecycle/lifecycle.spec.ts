@@ -284,10 +284,10 @@ describe('closeReason', () => {
     expect(lifecycle.closeReason({ ...ok, status: 'new' })).toBeNull();
   });
   it('explains each refusal in the words the app shows', () => {
-    expect(lifecycle.closeReason({ ...ok, status: 'unreachable' })).toBe('الليد ده متقفل خلاص');
-    expect(lifecycle.closeReason({ ...ok, status: 'interested' })).toBe('الليد ده رد عليك - مش تعذّر وصول');
+    expect(lifecycle.closeReason({ ...ok, status: 'unreachable' })).toBe('الليد مغلق بالفعل');
+    expect(lifecycle.closeReason({ ...ok, status: 'interested' })).toBe('ردّ هذا الليد عليك، فلا يُعد «تعذّر الوصول»');
     expect(lifecycle.closeReason({ ...ok, attemptsTotal: 3 })).toBe('لسه 3 من 4 مكالمات - كمّل المحاولات الأول');
-    expect(lifecycle.closeReason({ ...ok, attemptDays: 1 })).toBe('المكالمات كلها في يوم واحد - يتقفل بعد مكالمات تاني يوم');
+    expect(lifecycle.closeReason({ ...ok, attemptDays: 1 })).toBe('كل المكالمات في يوم واحد؛ يُغلق بعد مكالمات اليوم الثاني');
     expect(lifecycle.closeReason({ ...ok, whatsappSentAt: null })).toBe('ابعتله واتساب الأول وبعدين اقفله');
   });
 });

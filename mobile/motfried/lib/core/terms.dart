@@ -48,7 +48,7 @@ class Terms {
   // The clinic template (backend industry/industries.ts), for a company that sent none.
   static const _clinic = <String, String>{
     'unit': 'دكتور', 'units': 'الأطباء', 'campaign': 'حملة', 'campaigns': 'الحملات', 'client': 'عميل', 'clients': 'العملاء',
-    'service': 'خدمة', 'services': 'الخدمات', 'booking': 'حجز', 'bookings': 'الحجوزات', 'attended': 'اتكشف',
+    'service': 'خدمة', 'services': 'الخدمات', 'booking': 'حجز', 'bookings': 'الحجوزات', 'attended': 'تم الكشف',
     'rep': 'Setter', 'reps': 'Setter', 'team_lead': 'رئيس فريق', 'plan': 'الخطة العلاجية',
     'lead': 'ليد', 'leads': 'الليدز', 'place': 'عيادة', 'places': 'العيادات', 'visit': 'كشف', 'visits': 'الكشوفات',
     'case': 'حالة', 'cases': 'الحالات', 'followup': 'متابعة', 'followups': 'المتابعات', 'reminder': 'مكالمة التذكير',

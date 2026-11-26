@@ -39,7 +39,7 @@ export class PlatformAdminService {
     await q.connect();
     try {
       const [company] = await q.query('SELECT id, name FROM companies WHERE id = ?', [id]);
-      if (!company) throw new NotFoundException('الشركة مش موجودة');
+      if (!company) throw new NotFoundException('الشركة غير موجودة');
       await q.startTransaction();
       try {
         // companies.owner_user_id and users.company_id point at each other: break the loop first.
@@ -62,13 +62,13 @@ export class PlatformAdminService {
           pending = still;
         }
         if (pending.length) {
-          throw new ConflictException({ message: `مقدرتش أمسح الشركة بالكامل: الجداول ${pending.join('، ')} لسه مرتبطة ببيانات تانية`, code: 'PURGE_BLOCKED', detail: lastError });
+          throw new ConflictException({ message: `تعذّر حذف الشركة بالكامل: الجداول ${pending.join('، ')} مرتبطة ببيانات أخرى`, code: 'PURGE_BLOCKED', detail: lastError });
         }
         await q.query('DELETE FROM companies WHERE id = ?', [id]);
         await q.commitTransaction();
         await this.purgeRecordings(companyPrefix(id)).catch((e) => this.logger.error(`Company ${id} was deleted but its recordings were not removed from the bucket: ${e?.message}`));
         this.logger.warn(`Company ${id} (${company.name}) was deleted by the platform admin`);
-        return { message: 'اتمسحت الشركة وكل بياناتها', tables: total };
+        return { message: 'حُذفت الشركة وجميع بياناتها', tables: total };
       } catch (e) {
         if (q.isTransactionActive) await q.rollbackTransaction();
         throw e;
@@ -80,16 +80,16 @@ export class PlatformAdminService {
 
   /** Removes one user row. A user that leads, bookings or history still point at is refused, with the reason. */
   async deleteUser(id: string, actorId: string): Promise<{ message: string }> {
-    if (id === actorId) throw new BadRequestException('مينفعش تمسح حسابك إنت');
+    if (id === actorId) throw new BadRequestException('لا يمكنك حذف حسابك');
     const [user] = await this.ds.query('SELECT id, name, platform_role, company_id FROM users WHERE id = ?', [id]);
-    if (!user) throw new NotFoundException('الموظف مش موجود');
-    if (user.platform_role) throw new BadRequestException('حسابات إدارة المنصة مش بتتمسح من هنا');
+    if (!user) throw new NotFoundException('الموظف غير موجود');
+    if (user.platform_role) throw new BadRequestException('لا تُحذف حسابات إدارة المنصة من هنا');
     try {
       await this.ds.query('DELETE FROM users WHERE id = ?', [id]);
     } catch (e: any) {
       if (errno(e) === FK_BLOCKED) {
         throw new ConflictException({
-          message: 'الموظف ده عليه ليدز أو حجوزات أو سجل شغل، فمش هينفع يتمسح. اقفل حسابه بدل المسح، أو امسح الشركة كلها',
+          message: 'للموظف ليدز أو حجوزات أو سجل عمل فلا يمكن حذفه. أوقف حسابه أو احذف الشركة كلها',
           code: 'USER_IN_USE',
           detail: String(e?.sqlMessage ?? e?.message ?? ''),
         });
@@ -98,7 +98,7 @@ export class PlatformAdminService {
     }
     if (user.company_id) await this.purgeRecordings(repPrefix(user.company_id, id)).catch((e) => this.logger.error(`User ${id} was deleted but their recordings were not removed from the bucket: ${e?.message}`));
     this.logger.warn(`User ${id} (${user.name}) was deleted by the platform admin`);
-    return { message: 'اتمسح الموظف' };
+    return { message: 'حُذف الموظف' };
   }
 
   /** Removes a company's or a rep's recordings from the bucket (nothing to do when no bucket is configured). */

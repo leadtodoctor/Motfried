@@ -213,7 +213,7 @@ export class ClaimService {
     const window = await this.window(companyId);
     if (!window.open && !free) {
       await this.log(this.dataSource.manager, companyId, userId, 'blocked_window');
-      throw new BadRequestException(`استلام الليدز مفتوح من ${window.from} لـ ${window.to} بس`);
+      throw new BadRequestException(`استلام الليدز متاح من ${window.from} إلى ${window.to} فقط`);
     }
     const count = Number(countRaw);
     if (!CLAIM_BATCH_SIZES.includes(count)) throw new BadRequestException(`العدد لازم يكون ${CLAIM_BATCH_SIZES.join(' أو ')}`);
@@ -221,14 +221,14 @@ export class ClaimService {
     const holding = await this.uncalledHeld(companyId, userId);
     if (holding > CLAIM_HOLD_LIMIT && !free) {
       await this.log(this.dataSource.manager, companyId, userId, 'blocked_hold', count);
-      throw new BadRequestException({ message: `لسه معاك ${holding} ليد مكلمتهمش. كلّمهم الأول وبعدين اطلب كمان.`, uncalledHeld: holding });
+      throw new BadRequestException({ message: `لديك ${holding} ليد لم تتصل بهم. اتصل بهم أولًا ثم اطلب المزيد.`, uncalledHeld: holding });
     }
 
     // The links regardless of the doctor's active flag decide "linked at all"; only active doctors are drawn from.
     const linkedAny = await this.dataSource.getRepository(UserDoctor).count({ where: { company_id: companyId, user_id: userId } });
     if (!linkedAny) {
       await this.log(this.dataSource.manager, companyId, userId, 'blocked_nolink', count);
-      throw new BadRequestException('مفيش دكتور مربوط بيك - كلّم الأدمن');
+      throw new BadRequestException('لا يوجد طبيب مرتبط بك؛ تواصل مع المسؤول');
     }
 
     const result = await this.dataSource.transaction(async (em) => {
@@ -281,7 +281,7 @@ export class ClaimService {
       return { claimed, picked: picked.length };
     });
 
-    if (result.claimed === 0) throw new BadRequestException('مفيش ليدز متاحة دلوقتي');
+    if (result.claimed === 0) throw new BadRequestException('لا توجد ليدز متاحة حاليًا');
     return { ok: true, claimed: result.claimed, requested: count, remaining: await this.tiers(companyId, userId) };
   }
 
@@ -293,10 +293,10 @@ export class ClaimService {
     const now = new Date();
     const totalAvailable = (await this.tiers(companyId, userId)).reduce((s, t) => s + t.available, 0);
     const todo = await this.todo.counts(companyId, userId, now);
-    if (totalAvailable > 0) throw new BadRequestException({ message: `فيه ${totalAvailable} ليد مستنية - اسحبها الأول`, todo });
-    if (todo.total > 0) throw new BadRequestException({ message: 'لسه عندك شغل في التبويبات - خلّصه الأول', todo });
+    if (totalAvailable > 0) throw new BadRequestException({ message: `توجد ${totalAvailable} ليد بانتظارك؛ اسحبها أولًا`, todo });
+    if (todo.total > 0) throw new BadRequestException({ message: 'لديك مهام في التبويبات؛ أنجزها أولًا', todo });
     const status = await this.noWorkStatus(companyId, userId, now);
-    if (status.nextAllowedAt) throw new BadRequestException({ message: 'لسه بدري على الضغطة الجاية - استنى التايمر', noWork: { ...status, available: true } });
+    if (status.nextAllowedAt) throw new BadRequestException({ message: 'لم يحن وقت الضغطة التالية؛ انتظر انتهاء المؤقت', noWork: { ...status, available: true } });
     await this.log(this.dataSource.manager, companyId, userId, 'no_work');
     this.bell.ring(companyId);
     return { ok: true, noWork: { ...(await this.noWorkStatus(companyId, userId, now)), available: true } };

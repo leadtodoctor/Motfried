@@ -34,16 +34,16 @@ export function EditCompanyButton({ id, name, address, phone_whatsapp, phone_tel
         { name: 'name', label: 'اسم الشركة', required: true, value: name },
         { name: 'address', label: 'العنوان', value: address ?? '' },
         { name: 'phone_whatsapp', label: 'واتساب', type: 'tel', value: phone_whatsapp ?? '' },
-        { name: 'phone_telephone', label: 'تليفون', type: 'tel', value: phone_telephone ?? '' },
+        { name: 'phone_telephone', label: 'هاتف أرضي', type: 'tel', value: phone_telephone ?? '' },
       ],
-      validate: (v) => (v.name.trim().length < 2 ? 'اكتب اسم الشركة' : null),
+      validate: (v) => (v.name.trim().length < 2 ? 'أدخل اسم الشركة' : null),
       submit: async (v) => {
         try {
           await apiRequest(`/companies/${encodeURIComponent(id)}`, { method: 'PATCH', body: { name: v.name.trim(), address: v.address.trim(), phone_whatsapp: v.phone_whatsapp.trim(), phone_telephone: v.phone_telephone.trim() } });
         } catch (e) {
           throw new Error(message(e));
         }
-        toast('اتحفظ التعديل', 'good');
+        toast('حُفظ التعديل', 'good');
         router.refresh();
       },
     });
@@ -65,18 +65,18 @@ export function DeleteCompanyButton({ id, name }: { id: string; name: string }) 
   async function remove() {
     await openDialog({
       title: `مسح ${name} نهائيًا`,
-      sub: 'هيتمسح كل حاجة تخص الشركة: الموظفين والعملاء والحجوزات والخدمات والاشتراك، ومينفعش ترجعهم. اكتب اسم الشركة للتأكيد.',
+      sub: 'ستُحذف كل بيانات الشركة: الموظفون والعملاء والحجوزات والخدمات والاشتراك، ولا يمكن استرجاعها. اكتب اسم الشركة للتأكيد.',
       confirmLabel: 'امسح الشركة',
       danger: true,
       fields: [{ name: 'confirm', label: 'اسم الشركة', required: true, placeholder: name, autoComplete: 'off' }],
-      validate: (v) => (v.confirm.trim() === name.trim() ? null : 'الاسم مش مطابق'),
+      validate: (v) => (v.confirm.trim() === name.trim() ? null : 'الاسم غير مطابق'),
       submit: async () => {
         try {
           await apiRequest(`/platform-admin/companies/${encodeURIComponent(id)}`, { method: 'DELETE' });
         } catch (e) {
           throw new Error(message(e));
         }
-        toast(`اتمسحت ${name}`, 'good');
+        toast(`حُذفت ${name}`, 'good');
         router.replace('/platform/companies');
         router.refresh();
       },
@@ -97,10 +97,10 @@ export function DeleteSubscriptionButton({ id }: { id: string }) {
   const { toast, toasts } = useToasts();
   const { confirmDialog, dialog } = useDialogs();
   async function remove() {
-    if (!(await confirmDialog('مسح الاشتراك', { sub: 'هيتمسح الاشتراك ده من السجل، وحالة الشركة هتتحدد من اللي فاضل.', confirmLabel: 'امسح', danger: true }))) return;
+    if (!(await confirmDialog('مسح الاشتراك', { sub: 'سيُحذف هذا الاشتراك من السجل، وتُحدَّد حالة الشركة من الاشتراكات المتبقية.', confirmLabel: 'حذف', danger: true }))) return;
     try {
       await apiRequest(`/subscriptions/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      toast('اتمسح الاشتراك', 'good');
+      toast('حُذف الاشتراك', 'good');
       router.refresh();
     } catch (e) {
       toast(message(e), 'bad');
@@ -149,10 +149,10 @@ export function DeleteMemberButton({ userId, name }: { userId: string; name: str
   const { toast, toasts } = useToasts();
   const { confirmDialog, dialog } = useDialogs();
   async function remove() {
-    if (!(await confirmDialog(`مسح ${name}`, { sub: 'هيتمسح الموظف من قاعدة البيانات نهائيًا.', confirmLabel: 'امسح', danger: true }))) return;
+    if (!(await confirmDialog(`مسح ${name}`, { sub: 'سيُحذف الموظف نهائيًا.', confirmLabel: 'حذف', danger: true }))) return;
     try {
       await apiRequest(`/platform-admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' });
-      toast(`اتمسح ${name}`, 'good');
+      toast(`حُذف ${name}`, 'good');
       router.refresh();
     } catch (e) {
       toast(message(e), 'bad');
@@ -196,7 +196,7 @@ export function CompanyServicesEditor({ companyId, initial }: { companyId: strin
   };
   const toggle = (s: Service) => run(() => apiRequest(`/services/${s.id}`, { method: 'PATCH', body: { active: !s.active } }).then(() => undefined));
   const remove = async (s: Service) => {
-    if (await confirmDialog(`مسح ${s.name}`, { sub: 'لو الخدمة مستخدمة في ليدز أو حجوزات هيترفض المسح، وتقدر توقفها بدل كده.', confirmLabel: 'امسح', danger: true })) {
+    if (await confirmDialog(`مسح ${s.name}`, { sub: 'لا يمكن حذف خدمة مستخدمة في ليدز أو حجوزات، ويمكنك إيقافها بدلًا من ذلك.', confirmLabel: 'حذف', danger: true })) {
       await run(() => apiRequest(`/services/${s.id}`, { method: 'DELETE' }).then(() => undefined));
     }
   };
@@ -212,7 +212,7 @@ export function CompanyServicesEditor({ companyId, initial }: { companyId: strin
         {services.map((s) => (
           <div key={s.id} className={s.active ? 'svc-row' : 'svc-row off'}>
             <div className="svc-name"><span title={s.name}>{s.name}</span></div>
-            <span className="badge svc-state">{s.active ? 'فعّالة' : 'موقوفة'}</span>
+            <span className="badge svc-state">{s.active ? 'فعّالة' : 'متوقفة'}</span>
             <div className="svc-actions">
               <button type="button" disabled={busy} onClick={() => rename(s)}>تعديل الاسم</button>
               <button type="button" disabled={busy} onClick={() => toggle(s)}>{s.active ? 'إيقاف' : 'تفعيل'}</button>

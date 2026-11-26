@@ -119,7 +119,7 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
         { name: 'interval', label: 'كل', type: 'select', value: 'month', options: [{ value: 'month', label: 'شهر' }, { value: 'year', label: 'سنة' }] },
         { name: 'currency', label: 'العملة', type: 'select', value: 'EGP', options: [{ value: 'EGP', label: 'جنيه مصري' }, { value: 'USD', label: 'دولار' }, { value: 'SAR', label: 'ريال سعودي' }, { value: 'AED', label: 'درهم إماراتي' }] },
       ],
-      validate: (v) => (!/^\d+(\.\d{1,2})?$/.test(v.amount) || Number(v.amount) <= 0 ? 'اكتب المبلغ رقم أكبر من صفر' : null),
+      validate: (v) => (!/^\d+(\.\d{1,2})?$/.test(v.amount) || Number(v.amount) <= 0 ? 'أدخل مبلغًا أكبر من صفر' : null),
       submit: async (v) => {
         await apiRequest('/plan-prices', { method: 'POST', body: { plan_id: p.id, amount: Number(v.amount), currency: v.currency, interval: v.interval, is_active: true } });
         toast('أُضيف السعر', 'good');
@@ -131,10 +131,10 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
   async function editPrice(p: Plan, price: PlanPrice) {
     await openDialog({
       title: `تعديل سعر ${p.name}`,
-      sub: 'السعر الجديد سيُطبَّق على أي دفع جاي للسعر هذا، حتى للشركات المشتركة فيه الآن. إذا أردت السعر الجديد للجداد فقط: أوقف هذا السعر وأضف سعر جديد.',
+      sub: 'سيُطبَّق السعر الجديد على كل دفعة قادمة، حتى للمشتركين الحاليين. لتطبيقه على الجدد فقط أوقف هذا السعر وأضف سعرًا جديدًا.',
       confirmLabel: 'حفظ',
       fields: [{ name: 'amount', label: `المبلغ (${INTERVAL[price.interval]?.every ?? price.interval})`, required: true, value: String(Number(price.amount)) }],
-      validate: (v) => (!/^\d+(\.\d{1,2})?$/.test(v.amount) || Number(v.amount) <= 0 ? 'اكتب المبلغ رقم أكبر من صفر' : null),
+      validate: (v) => (!/^\d+(\.\d{1,2})?$/.test(v.amount) || Number(v.amount) <= 0 ? 'أدخل مبلغًا أكبر من صفر' : null),
       submit: async (v) => {
         await apiRequest(`/plan-prices/${price.id}`, { method: 'PATCH', body: { amount: Number(v.amount) } });
         toast('حُفظ السعر', 'good');

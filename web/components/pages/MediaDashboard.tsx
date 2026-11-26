@@ -54,7 +54,7 @@ function shift(day: string, n: number): string {
 }
 const dm = (day: string) => `${Number(day.slice(8, 10))}/${Number(day.slice(5, 7))}`;
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
-const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'حصلت مشكلة، حاول تاني');
+const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى');
 
 /** A smooth path through points (Catmull-Rom turned into cubic Béziers), the old dashboard's soft curves. */
 function smooth(pts: [number, number][], floor = Infinity): string {
@@ -196,16 +196,16 @@ function WeeklyReport({ doctorId, doctorName, onClose }: { doctorId: string; doc
           <button type="button" className="md-close" onClick={onClose} aria-label="إغلاق">×</button>
         </div>
         <div className="md-keys">
-          <span><i style={{ background: '#e8a33a' }} />مهتمين (لسه محجزوش)</span>
-          <span><i style={{ background: '#d33b3b' }} />مش مهتمين</span>
-          <span><i style={{ background: '#94a3b8' }} />مردّوش</span>
+          <span><i style={{ background: '#e8a33a' }} />مهتمون (لم يحجزوا بعد)</span>
+          <span><i style={{ background: '#d33b3b' }} />غير مهتمين</span>
+          <span><i style={{ background: '#94a3b8' }} />لم يردوا</span>
           <span><i style={{ background: '#0f8a6c' }} />حجزوا</span>
         </div>
         {error && <p className="md-error" role="alert">{error}</p>}
         <div className="md-table-wrap">
           <table className="md-table md-weeks">
             <thead>
-              <tr><th>الأسبوع</th><th>دخل ليدز</th><th>{t.status_interested} (لسه محجزوش)</th><th>{t.status_not_interested}</th><th>{t.status_no_answer}</th><th>{t.status_booked}</th><th>{t.status_examined}</th><th>بدأوا {t.plan}</th><th>التوزيع</th><th /></tr>
+              <tr><th>الأسبوع</th><th>ليدز جديدة</th><th>{t.status_interested} (لم يحجزوا)</th><th>{t.status_not_interested}</th><th>{t.status_no_answer}</th><th>{t.status_booked}</th><th>{t.status_examined}</th><th>بدأوا {t.plan}</th><th>التوزيع</th><th /></tr>
             </thead>
             <tbody>
               {!data && !error && <tr><td colSpan={10} className="md-hint">جاري التحميل…</td></tr>}
@@ -231,14 +231,14 @@ function WeeklyReport({ doctorId, doctorName, onClose }: { doctorId: string; doc
                             <i style={{ width: `${r.unreached.pct}%`, background: '#94a3b8' }} />
                             <i style={{ width: `${r.booked.pct}%`, background: '#0f8a6c' }} />
                           </span>
-                          <span className="md-pill good">لحد دلوقتي</span>
+                          <span className="md-pill good">حتى الآن</span>
                         </span>
                       ) : w.state === 'running' ? (
-                        <span className="md-pill">الأسبوع لسه شغال · يجهز {dm(w.readyOn)}</span>
+                        <span className="md-pill">الأسبوع جارٍ · يكتمل {dm(w.readyOn)}</span>
                       ) : w.state === 'future' ? (
-                        <span className="md-pill">لسه مجاش</span>
+                        <span className="md-pill">لم يبدأ بعد</span>
                       ) : (
-                        <span className="md-pill">مفيش ليدز</span>
+                        <span className="md-pill">لا ليدز</span>
                       )}
                     </td>
                     <td>
@@ -255,8 +255,8 @@ function WeeklyReport({ doctorId, doctorName, onClose }: { doctorId: string; doc
           </table>
         </div>
         <p className="md-foot">
-          كل أسبوع بالليدز اللي دخلت فيه بس، وحصل فيهم إيه لحد النهارده، حتى لو حجزوا أو كشفوا بعد ما الأسبوع خلص. النتايج بتظهر بعد ما الأسبوع
-          يخلص بـ3 أيام عشان الحجوزات المتأخرة تلحق، وبعدها بتفضل تتحدّث. زرار التصدير بيطلّع ليدز الأسبوع ده.
+          يعرض كل أسبوع ليدزه ونتائجها حتى اليوم، ولو حجزوا أو كشفوا بعد انتهائه. تظهر النتائج بعد انتهاء الأسبوع
+          بثلاثة أيام لاحتساب الحجوزات المتأخرة، ثم تستمر في التحديث. زر التصدير يُخرج ليدز الأسبوع.
         </p>
       </div>
     </div>
@@ -344,16 +344,16 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
       {embedded ? (
         <div className="page-head">
           <div>
-            <h1>داشبورد الميديا</h1>
+            <h1>لوحة الميديا</h1>
             <p className="sub">{t.leads} و{t.bookings} و{t.visits} لكل {t.unit}، والتقرير الأسبوعي.</p>
           </div>
         </div>
       ) : (
       <header className="md-top">
-        <h1>داشبورد الميديا</h1>
+        <h1>لوحة الميديا</h1>
         <div className="md-top-side">
           <span className="md-user">{userName}</span>
-          {backHref && <Link href={backHref} className="md-link">← الداشبورد</Link>}
+          {backHref && <Link href={backHref} className="md-link">← لوحة التحكم</Link>}
           <button type="button" className="md-btn" onClick={logout}>خروج</button>
         </div>
       </header>
@@ -389,13 +389,13 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
             <Select value="xlsx" aria-label="صيغة التصدير" onChange={() => undefined}><option value="xlsx">Excel</option></Select>
             <button type="button" className="md-btn" disabled={!data || !!exporting} onClick={() => exportKind('all')}>{exporting === 'all' ? '…' : 'كل الليدز'}</button>
             <button type="button" className="md-btn" disabled={!data || !!exporting} onClick={() => exportKind('examined')}>{exporting === 'examined' ? '…' : `${t.status_examined} منهم`}</button>
-            <button type="button" className="md-btn" disabled={!data || !!exporting} onClick={() => exportKind('plan')}>{exporting === 'plan' ? '…' : 'اللي بدأوا الخطة العلاجية'}</button>
+            <button type="button" className="md-btn" disabled={!data || !!exporting} onClick={() => exportKind('plan')}>{exporting === 'plan' ? '…' : 'من بدأوا الخطة العلاجية'}</button>
           </div>
-          {first && <p className="md-hint">أول {t.lead} دخل لـ{withAl(t.unit)} ده يوم {first.split('-').reverse().join('-')} - مينفعش تختار قبله.</p>}
+          {first && <p className="md-hint">أول {t.lead} وصل إلى {withAl(t.unit)} كان يوم {first.split('-').reverse().join('-')}، ولا يمكن اختيار ما قبله.</p>}
         </section>
 
         {error && <p className="md-error" role="alert">{error}</p>}
-        {doctors && doctors.length === 0 && <p className="md-hint md-card">مفيش دكاترة في الشركة لسه.</p>}
+        {doctors && doctors.length === 0 && <p className="md-hint md-card">لا يوجد أطباء بعد.</p>}
 
         {data && (
           <div className={loading ? 'md-loading' : undefined}>
@@ -415,7 +415,7 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
 
             <div className="md-kpis">
               <div className="md-card md-kpi"><span>ليدز دخلت</span><b className="blue">{data.totals.leads}</b><small>متوسط أسبوعي {fmt(data.totals.weekly.leads)}</small></div>
-              <div className="md-card md-kpi"><span>حجوزات اتعملت</span><b className="green">{data.totals.bookings}</b><small>متوسط أسبوعي {fmt(data.totals.weekly.bookings)}</small></div>
+              <div className="md-card md-kpi"><span>الحجوزات</span><b className="green">{data.totals.bookings}</b><small>متوسط أسبوعي {fmt(data.totals.weekly.bookings)}</small></div>
               <div className="md-card md-kpi"><span>{t.status_examined} في الفترة</span><b className="red">{data.totals.examined}</b><small>متوسط أسبوعي {fmt(data.totals.weekly.examined)}</small></div>
             </div>
 
@@ -426,7 +426,7 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
                   <div><span>مهتم جداً</span><b>{data.interest.veryInterested}</b></div>
                   <div><span>مهتم</span><b>{data.interest.interested}</b></div>
                   <div><span>غير مهتم</span><b>{data.interest.notInterested}</b></div>
-                  <div><span>مردش / مقفول</span><b>{data.interest.unreached}</b></div>
+                  <div><span>لم يرد / مغلق</span><b>{data.interest.unreached}</b></div>
                 </div>
                 <ul className="md-bars">
                   {data.statuses.map((s) => (
@@ -438,12 +438,12 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
                   ))}
                 </ul>
                 <p className="md-hint">
-                  حالة الـ{data.cohort.leads} ليد اللي دخلوا في الفترة دي النهارده. منهم {data.cohort.booked} حجزوا و{data.cohort.examined} {t.status_examined} (في أي يوم).
+                  حالة {data.cohort.leads} ليد وصلوا في هذه الفترة حتى اليوم: {data.cohort.booked} حجزوا و{data.cohort.examined} {t.status_examined}.
                 </p>
               </section>
               <section className="md-card">
                 <h3>آخر ١٢ أسبوع</h3>
-                <AreaChart compact label="ليدز وحجوزات وكشوفات آخر ١٢ أسبوع" xTitle="الأسبوع (آخر يوم فيه)" points={data.weeks.map((w) => ({ ...w, x: dm(w.to) }))} />
+                <AreaChart compact label="ليدز وحجوزات وكشوفات آخر ١٢ أسبوع" xTitle="الأسبوع (آخر أيامه)" points={data.weeks.map((w) => ({ ...w, x: dm(w.to) }))} />
                 <p className="md-hint">كل نقطة = ٧ أيام.</p>
               </section>
             </div>
@@ -451,14 +451,14 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
             <section className="md-card">
               <h3>يوم بيوم (عام)</h3>
               <AreaChart label="ليدز وحجوزات وكشوفات يوم بيوم" xTitle="اليوم" points={data.daily.map((d) => ({ ...d, x: dm(d.day) }))} />
-              <p className="md-hint">{t.visits} بتتحسب يوم {withAl(t.visit)} نفسه، حتى لو {withAl(t.lead)} قديم.</p>
+              <p className="md-hint">تُحسب {t.visits} في يوم {withAl(t.visit)} نفسه، ولو كان {withAl(t.lead)} قديمًا.</p>
             </section>
 
             <section className="md-card">
               <h3>الأرقام اليومية (عام)</h3>
               <div className="md-table-wrap md-scroll">
                 <table className="md-table">
-                  <thead><tr><th>اليوم</th><th>ليدز دخلت</th><th>{t.bookings} اتعملت (من أي {t.lead})</th><th>{t.status_examined} اليوم ده (من أي {t.lead})</th></tr></thead>
+                  <thead><tr><th>اليوم</th><th>ليدز جديدة</th><th>{t.bookings} (من أي {t.lead})</th><th>{t.status_examined} (من أي {t.lead})</th></tr></thead>
                   <tbody>
                     {dailyDesc.map((d) => (
                       <tr key={d.day}><td>{d.day}</td><td>{d.leads}</td><td>{d.bookings}</td><td>{d.examined}</td></tr>
@@ -467,7 +467,7 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
                 </table>
               </div>
               <p className="md-hint">
-                {t.bookings} و{t.visits} هنا هي اللي حصلت في اليوم ده، حتى لو الليد دخل قبلها بأيام - مش نتيجة ليدز اليوم نفسه. نتيجة الليدز (دخلوا وحصل فيهم إيه) في التقرير الأسبوعي فوق.
+                {t.bookings} و{t.visits} هنا هي ما تم في اليوم نفسه ولو وصل الليد قبله. نتائج الليدز في التقرير الأسبوعي أعلاه.
               </p>
             </section>
           </div>

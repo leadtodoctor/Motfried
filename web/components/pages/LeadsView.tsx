@@ -177,7 +177,7 @@ export function LeadsView({
           </label>
           <input type="search" id="leads-search" placeholder="ابحث بالاسم أو الرقم" value={search} onChange={(e) => setSearch(e.target.value)} />
           <button type="button" onClick={exportExcel} disabled={exporting || data.total === 0}>
-            {exporting ? 'بيجهّز الملف…' : '⭳ تصدير Excel'}
+            {exporting ? 'جارٍ تجهيز الملف…' : '⭳ تصدير Excel'}
           </button>
           {canManage && (
             <button type="button" className="primary" onClick={() => setEditing('new')}>

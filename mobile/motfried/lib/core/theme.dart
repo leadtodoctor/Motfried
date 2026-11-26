@@ -26,19 +26,9 @@ class Pal {
   static const whatsapp = Color(0xFF25D366);
 }
 
-/// Google Sans, as on the web. Its Latin glyphs lead and IBM Plex Sans Arabic covers the Arabic text, which is the web's own font stack.
-/// If Google Sans is not available to the font package, the Arabic face carries everything.
+/// Cairo, as on the web: one face for the Arabic and the Latin text.
 TextTheme _textTheme(TextTheme base) {
-  final arabicFamily = GoogleFonts.ibmPlexSansArabic().fontFamily;
-  try {
-    return GoogleFonts.getTextTheme('Google Sans', base).apply(
-      bodyColor: Pal.text,
-      displayColor: Pal.text,
-      fontFamilyFallback: [if (arabicFamily != null) arabicFamily],
-    );
-  } catch (_) {
-    return GoogleFonts.ibmPlexSansArabicTextTheme(base).apply(bodyColor: Pal.text, displayColor: Pal.text);
-  }
+  return GoogleFonts.cairoTextTheme(base).apply(bodyColor: Pal.text, displayColor: Pal.text);
 }
 
 ThemeData buildTheme() {

@@ -17,14 +17,14 @@ export const MIN_PASSWORD = 8;
 export const memberFields = (u: EditableUser, phoneRequired = false): DialogField[] => [
   { name: 'name', label: 'الاسم', value: u.name, required: true },
   { name: 'phone', label: 'رقم الهاتف (للدخول من التطبيق)', type: 'tel', value: u.phone ?? '', required: phoneRequired, placeholder: '01xxxxxxxxx' },
-  { name: 'whatsapp_phone', label: 'رقم الواتساب', type: 'tel', value: u.whatsapp_phone ?? '', placeholder: 'اتركه فارغًا إذا كان نفس رقم الهاتف' },
+  { name: 'whatsapp_phone', label: 'رقم الواتساب', type: 'tel', value: u.whatsapp_phone ?? '', placeholder: 'اتركه فارغًا إن كان رقم الهاتف نفسه' },
   { name: 'email', label: 'البريد الإلكتروني', type: 'email', value: u.email, required: true, autoComplete: 'off' },
   { name: 'password', label: 'كلمة مرور جديدة', type: 'password', autoComplete: 'new-password', hint: 'اتركها فارغة لتبقى كلمة المرور الحالية' },
 ];
 
 export function memberCheck(v: DialogValues): string | null {
   if (v.password && v.password.length < MIN_PASSWORD) return `كلمة المرور يجب أن تتكون من ${MIN_PASSWORD} أحرف على الأقل`;
-  if (!/^\S+@\S+\.\S+$/.test((v.email ?? '').trim())) return 'اكتب بريدًا إلكترونيًا صحيحًا';
+  if (!/^\S+@\S+\.\S+$/.test((v.email ?? '').trim())) return 'أدخل بريدًا إلكترونيًا صحيحًا';
   return null;
 }
 

@@ -85,8 +85,8 @@ describe('Mobile bookings (/api/mobile)', () => {
       await connectedCall('rep1', 'first');
       expect((await post('rep1', '/bookings', { leadId: ids.first, scheduledFor: 'بكرة' })).body.error).toBe('تاريخ الحجز لازم يكون بصيغة YYYY-MM-DD HH:MM');
       expect((await post('rep1', '/bookings', { leadId: ids.first, scheduledFor: when, contactedAt: 'x' })).body.error).toBe('تاريخ التواصل لازم يكون بصيغة YYYY-MM-DD HH:MM');
-      expect((await post('rep1', '/bookings', { leadId: ids.first, scheduledFor: when, serviceId: ids.svcOff })).body.error).toBe('الخدمة دي مش موجودة');
-      expect((await post('rep1', '/bookings', { leadId: ids.first, scheduledFor: when, serviceId: ids.svcB })).body.error).toBe('الخدمة دي مش موجودة');
+      expect((await post('rep1', '/bookings', { leadId: ids.first, scheduledFor: when, serviceId: ids.svcOff })).body.error).toBe('الخدمة غير موجودة');
+      expect((await post('rep1', '/bookings', { leadId: ids.first, scheduledFor: when, serviceId: ids.svcB })).body.error).toBe('الخدمة غير موجودة');
       expect((await post('rep1', '/bookings', { leadId: ids.first, scheduledFor: when, status: 'examined' })).status).toBe(400); // whitelist
       expect(await repo(Booking).countBy({ company_id: ids.A, lead_id: ids.first })).toBe(0);
     });
@@ -184,7 +184,7 @@ describe('Mobile bookings (/api/mobile)', () => {
       await repo(Booking).update({ id: ids.b_todayLater }, { status: 'cancelled' });
       const dead = await post('rep1', `/bookings/${ids.b_todayLater}/reminder-message`);
       expect(dead.status).toBe(400);
-      expect(dead.body.error).toBe('الحجز ده مش قايم');
+      expect(dead.body.error).toBe('الحجز غير قائم');
     });
   });
 
@@ -198,7 +198,7 @@ describe('Mobile bookings (/api/mobile)', () => {
       expect((await post('repB', `/bookings/${ids.b_rc}/reminder-call`, { outcome: 'reminder_no_answer' })).status).toBe(404);
       await mk('rcDead', 'rep1');
       await mkBooking('rcDead', 'rep1', ahead(2), { status: 'cancelled' });
-      expect((await post('rep1', `/bookings/${ids.b_rcDead}/reminder-call`, { outcome: 'reminder_no_answer' })).body.error).toBe('الحجز ده مش قايم - اتلغى أو اتسجلت نتيجته خلاص');
+      expect((await post('rep1', `/bookings/${ids.b_rcDead}/reminder-call`, { outcome: 'reminder_no_answer' })).body.error).toBe('الحجز غير قائم: أُلغي أو سُجّلت نتيجته خلاص');
     });
 
     it('"no answer" needs no proof; it counts a ring once per half hour and writes the next-morning call', async () => {
@@ -246,7 +246,7 @@ describe('Mobile bookings (/api/mobile)', () => {
       await connectedCall('rep1', 'rs');
       const missing = await post('rep1', `/bookings/${ids.b_rs}/reminder-call`, { outcome: 'reminder_rescheduled' });
       expect(missing.status).toBe(400);
-      expect(missing.body.error).toBe('لازم تحدد الميعاد الجديد');
+      expect(missing.body.error).toBe('حدد الموعد الجديد');
       const day = cairoDay(ahead(5));
       const res = await post('rep1', `/bookings/${ids.b_rs}/reminder-call`, { outcome: 'reminder_rescheduled', rescheduledTo: `${day} 18:15` });
       expect(res.status).toBe(200);
@@ -281,7 +281,7 @@ describe('Mobile bookings (/api/mobile)', () => {
       expect((await post('rep1', `/bookings/${ids.b_att}/attendance`, { attended: 'yes' })).body.error).toBe('attended لازم يكون true أو false');
       const early = await post('rep1', `/bookings/${ids.b_att}/attendance`, { attended: true });
       expect(early.status).toBe(400);
-      expect(early.body.error).toBe('معاد الكشف لسه مجاش - سجّل تم الكشف أو مجاش بعد الميعاد');
+      expect(early.body.error).toBe('لم يحن موعد الكشف بعد؛ سجّل الحضور أو الغياب بعد الموعد');
       await repo(Booking).update({ id: ids.b_att }, { scheduled_for: hours(3) });
       expect((await post('rep2', `/bookings/${ids.b_att}/attendance`, { attended: true })).status).toBe(403);
       expect((await booking('att')).status).toBe('scheduled');
@@ -301,7 +301,7 @@ describe('Mobile bookings (/api/mobile)', () => {
       // a booking with a result is the dashboard's to correct
       const again = await post('rep1', `/bookings/${ids.b_att}/attendance`, { attended: false });
       expect(again.status).toBe(400);
-      expect(again.body.error).toBe('الحجز ده مش قايم - اتلغى أو اتسجلت نتيجته خلاص');
+      expect(again.body.error).toBe('الحجز غير قائم: أُلغي أو سُجّلت نتيجته خلاص');
     });
 
     it('"مجاش": no-show, and the client is rung the next morning', async () => {
@@ -328,8 +328,8 @@ describe('Mobile bookings (/api/mobile)', () => {
       expect(same.body.changed).toBe(false);
       const own = await h.patch('rep1', `/mobile/bookings/${ids.b_rc}/case-name`, { caseName: 'rc' }); // the lead's own name
       expect(own.body).toMatchObject({ caseName: null, changed: true });
-      expect((await h.patch('rep1', `/mobile/bookings/${ids.b_rc}/case-name`, { caseName: '   ' })).body.error).toBe('اكتب اسم الحالة');
-      expect((await h.patch('rep2', `/mobile/bookings/${bid}/case-name`, { caseName: 'x' })).body.error).toBe('الحجز ده مش في قايمتك');
+      expect((await h.patch('rep1', `/mobile/bookings/${ids.b_rc}/case-name`, { caseName: '   ' })).body.error).toBe('أدخل اسم الحالة');
+      expect((await h.patch('rep2', `/mobile/bookings/${bid}/case-name`, { caseName: 'x' })).body.error).toBe('هذا الحجز ليس في قائمتك');
       expect((await h.patch('repB', `/mobile/bookings/${bid}/case-name`, { caseName: 'x' })).status).toBe(404);
     });
   });

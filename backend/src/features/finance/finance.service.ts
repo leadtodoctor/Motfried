@@ -67,7 +67,7 @@ export class FinanceService {
   /** The flag names in the company's own words. */
   async flagLabels(companyId: string) {
     const w = await companyWording(this.ds, companyId);
-    return { ...FLAG_LABELS, unknown_clinic: `${w.unit} مش في النظام`, attendance_cleared: `${w.visit} اتلغى` };
+    return { ...FLAG_LABELS, unknown_clinic: `${w.unit} غير مسجّل في النظام`, attendance_cleared: `أُلغي ${w.visit}` };
   }
 
   /** The company's own words. */
@@ -107,7 +107,7 @@ export class FinanceService {
     if (!m) return null;
     const res: any = await em.query(
       "INSERT INTO fin_employees (company_id, user_id, name, salary, joined_on, status, notes) VALUES (?,?,?,NULL,?,'active',?)",
-      [companyId, userId, m.name, cairoDayOfStamp(m.created_at), 'اتضاف تلقائي من أول حالة - كمّل الراتب وتاريخ الانضمام'],
+      [companyId, userId, m.name, cairoDayOfStamp(m.created_at), 'أُضيف تلقائيًا من أول حالة؛ أكمل الراتب وتاريخ الانضمام'],
     );
     return Number(res.insertId);
   }
@@ -219,7 +219,7 @@ export class FinanceService {
     return others.find((o) => nameKey(o.case_name) === name && phonesOfCase(o.phone).some((p) => phones.includes(p))) ?? null;
   }
   twinMessage(t: any, w?: CompanyWording) {
-    return `الحالة دي بدأت ${w?.plan ?? 'الخطة'} قبل كده في زيارة تانية (${t.clinic || ''} - ${t.plan_started_on || t.day}) - مش هتتحسب مرتين`;
+    return `بدأت هذه الحالة ${w?.plan ?? 'الخطة'} سابقًا في زيارة أخرى (${t.clinic || ''} - ${t.plan_started_on || t.day})، ولن تُحسب مرتين`;
   }
 
   // ───────────────────────────── employees ─────────────────────────────
@@ -266,7 +266,7 @@ export class FinanceService {
     const userId = b.userId ? String(b.userId) : null;
     if (userId) {
       const [m] = await this.ds.query("SELECT 1 AS ok FROM company_memberships WHERE company_id = ? AND user_id = ? AND role = 'sales'", [companyId, userId]);
-      if (!m) throw new BadRequestException('الموظف ده مش موجود في النظام');
+      if (!m) throw new BadRequestException('الموظف غير موجود في النظام');
     }
     return { name, salary, bonus, joinedOn, leftOn, status: b.status === 'stopped' ? 'stopped' : 'active', userId, groupName: str(b.groupName, 60), notes: str(b.notes, 500) };
   }
@@ -279,7 +279,7 @@ export class FinanceService {
   async createEmployee(user: TenantPrincipal, body: Record<string, any>) {
     const companyId = this.cid(user);
     const v = await this.employeeBody(companyId, body);
-    if (v.userId && (await this.ds.query('SELECT 1 FROM fin_employees WHERE company_id = ? AND user_id = ?', [companyId, v.userId])).length) throw new BadRequestException('الحساب ده مربوط بموظف تاني');
+    if (v.userId && (await this.ds.query('SELECT 1 FROM fin_employees WHERE company_id = ? AND user_id = ?', [companyId, v.userId])).length) throw new BadRequestException('هذا الحساب مرتبط بموظف آخر');
     const res: any = await this.ds.query(
       'INSERT INTO fin_employees (company_id, user_id, name, salary, joined_on, left_on, status, group_name, bonus_per_case, notes) VALUES (?,?,?,?,?,?,?,?,?,?)',
       [companyId, v.userId, v.name, v.salary, v.joinedOn, v.leftOn, v.status, v.groupName, v.bonus, v.notes],
@@ -292,12 +292,12 @@ export class FinanceService {
   async updateEmployee(user: TenantPrincipal, id: number, body: Record<string, any>) {
     const companyId = this.cid(user);
     const [existing] = await this.ds.query('SELECT * FROM fin_employees WHERE company_id = ? AND id = ?', [companyId, id]);
-    if (!existing) throw new NotFoundException('الموظف مش موجود');
+    if (!existing) throw new NotFoundException('الموظف غير موجود');
     const v = await this.employeeBody(companyId, {
       name: existing.name, salary: existing.salary, joinedOn: existing.joined_on, leftOn: existing.left_on, status: existing.status, userId: existing.user_id,
       groupName: existing.group_name, bonusPerCase: existing.bonus_per_case, notes: existing.notes, ...body,
     });
-    if (v.userId && (await this.ds.query('SELECT 1 FROM fin_employees WHERE company_id = ? AND user_id = ? AND id <> ?', [companyId, v.userId, id])).length) throw new BadRequestException('الحساب ده مربوط بموظف تاني');
+    if (v.userId && (await this.ds.query('SELECT 1 FROM fin_employees WHERE company_id = ? AND user_id = ? AND id <> ?', [companyId, v.userId, id])).length) throw new BadRequestException('هذا الحساب مرتبط بموظف آخر');
     await this.ds.query(
       'UPDATE fin_employees SET user_id = ?, name = ?, salary = ?, joined_on = ?, left_on = ?, status = ?, group_name = ?, bonus_per_case = ?, notes = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE company_id = ? AND id = ?',
       [v.userId, v.name, v.salary, v.joinedOn, v.leftOn, v.status, v.groupName, v.bonus, v.notes, companyId, id],
@@ -308,9 +308,9 @@ export class FinanceService {
 
   async deleteEmployee(user: TenantPrincipal, id: number) {
     const companyId = this.cid(user);
-    if (!(await this.ds.query('SELECT 1 FROM fin_employees WHERE company_id = ? AND id = ?', [companyId, id])).length) throw new NotFoundException('الموظف مش موجود');
+    if (!(await this.ds.query('SELECT 1 FROM fin_employees WHERE company_id = ? AND id = ?', [companyId, id])).length) throw new NotFoundException('الموظف غير موجود');
     const [{ n }] = await this.ds.query('SELECT COUNT(*) AS n FROM fin_cases WHERE company_id = ? AND employee_id = ?', [companyId, id]);
-    if (Number(n)) throw new BadRequestException('الموظف ده عليه حالات - وقّفه بدل ما تمسحه');
+    if (Number(n)) throw new BadRequestException('للموظف حالات مسجّلة؛ أوقفه بدلًا من حذفه');
     await this.ds.query('DELETE FROM fin_payroll WHERE company_id = ? AND employee_id = ?', [companyId, id]);
     await this.ds.query('DELETE FROM fin_employees WHERE company_id = ? AND id = ?', [companyId, id]);
     return { ok: true };
@@ -402,9 +402,9 @@ export class FinanceService {
     const companyId = this.cid(user);
     const month = str(b.month, 7);
     if (!month || !MONTH_RE.test(month)) throw new BadRequestException('الشهر مطلوب بصيغة سنة-شهر');
-    if (month < (await this.booksFrom(companyId))) throw new BadRequestException('الشهر ده قبل بداية الحسابات');
+    if (month < (await this.booksFrom(companyId))) throw new BadRequestException('هذا الشهر قبل بداية الحسابات');
     const employeeId = num(b.employeeId);
-    if (!employeeId || Number.isNaN(employeeId) || !(await this.ds.query('SELECT 1 FROM fin_employees WHERE company_id = ? AND id = ?', [companyId, employeeId])).length) throw new BadRequestException('الموظف مش موجود');
+    if (!employeeId || Number.isNaN(employeeId) || !(await this.ds.query('SELECT 1 FROM fin_employees WHERE company_id = ? AND id = ?', [companyId, employeeId])).length) throw new BadRequestException('الموظف غير موجود');
     let extraBonus: number | undefined;
     if ('extraBonus' in b) {
       extraBonus = num(b.extraBonus) ?? 0;
@@ -473,7 +473,7 @@ export class FinanceService {
 
   async caseOne(user: TenantPrincipal, id: number) {
     const c = await this.caseById(this.cid(user), id);
-    if (!c) throw new NotFoundException('الحالة مش موجودة');
+    if (!c) throw new NotFoundException('الحالة غير موجودة');
     return { case: c };
   }
 
@@ -483,10 +483,10 @@ export class FinanceService {
     let doctorId = num(b.doctorId);
     if (Number.isNaN(doctorId) || !doctorId) doctorId = null;
     const w = await this.wording(companyId);
-    if (doctorId && !(await this.ds.query('SELECT 1 FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId])).length) throw new BadRequestException(`${w.unit} مش موجود`);
+    if (doctorId && !(await this.ds.query('SELECT 1 FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId])).length) throw new BadRequestException(`${w.unit} غير موجود`);
     let employeeId = num(b.employeeId);
     if (Number.isNaN(employeeId) || !employeeId) employeeId = null;
-    if (employeeId && !(await this.ds.query('SELECT 1 FROM fin_employees WHERE company_id = ? AND id = ?', [companyId, employeeId])).length) throw new BadRequestException('الموظف مش موجود');
+    if (employeeId && !(await this.ds.query('SELECT 1 FROM fin_employees WHERE company_id = ? AND id = ?', [companyId, employeeId])).length) throw new BadRequestException('الموظف غير موجود');
     const rawPhone = str(b.phone, 40);
     const planStartedOn = str(b.planStartedOn, 10);
     if (planStartedOn && !DAY_RE.test(planStartedOn)) throw new BadRequestException(`تاريخ بداية ${w.plan} غلط`);
@@ -519,12 +519,12 @@ export class FinanceService {
   async updateCase(user: TenantPrincipal, id: number, b: Record<string, any>) {
     const companyId = this.cid(user);
     const [existing] = await this.ds.query('SELECT * FROM fin_cases WHERE company_id = ? AND id = ?', [companyId, id]);
-    if (!existing) throw new NotFoundException('الحالة مش موجودة');
+    if (!existing) throw new NotFoundException('الحالة غير موجودة');
     const keys = Object.keys(b);
     // "تم دفع بونص الحالة": the case's own bonus handed over, or taken back
     if (keys.length === 1 && 'bonusPaid' in b) {
       const paid = bool(b.bonusPaid);
-      if (paid && !(existing.plan_started && existing.arrived)) throw new BadRequestException(`الحالة دي مبدأتش ${(await this.wording(companyId)).plan} - مفيش بونص يتدفع عليها`);
+      if (paid && !(existing.plan_started && existing.arrived)) throw new BadRequestException(`لم تبدأ هذه الحالة ${(await this.wording(companyId)).plan}، فلا يُستحق عليها بونص`);
       await this.ds.query('UPDATE fin_cases SET bonus_paid_at = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE company_id = ? AND id = ?', [paid ? existing.bonus_paid_at || new Date() : null, companyId, id]);
       return { case: await this.caseById(companyId, id) };
     }
@@ -566,8 +566,8 @@ export class FinanceService {
   async deleteCase(user: TenantPrincipal, id: number) {
     const companyId = this.cid(user);
     const [existing] = await this.ds.query('SELECT source FROM fin_cases WHERE company_id = ? AND id = ?', [companyId, id]);
-    if (!existing) throw new NotFoundException('الحالة مش موجودة');
-    if (existing.source === 'system') { const w = await this.wording(companyId); throw new BadRequestException(`الحالة دي جاية من حجز في النظام - الغي ${w.visit} من ${w.bookings} وهي هتخرج من الحساب لوحدها`); }
+    if (!existing) throw new NotFoundException('الحالة غير موجودة');
+    if (existing.source === 'system') { const w = await this.wording(companyId); throw new BadRequestException(`هذه الحالة من حجز في النظام؛ ألغِ ${w.visit} من ${w.bookings} وستخرج من الحساب تلقائيًا`); }
     await this.ds.query('DELETE FROM fin_case_followups WHERE company_id = ? AND case_id = ?', [companyId, id]);
     await this.ds.query('DELETE FROM fin_cases WHERE company_id = ? AND id = ?', [companyId, id]);
     return { ok: true };
@@ -588,14 +588,14 @@ export class FinanceService {
       const found: any[] = await this.ds.query(`${CASE_SELECT} ${f.where} ORDER BY c.day, c.id`, f.args);
       rows = found.map((r) => this.mapCase(r)).map((c) => ({
         [`تاريخ ${w.visit}`]: c.day, [w.unit]: c.clinicName || '', 'اسم الحالة': c.caseName || '', 'رقم الهاتف': c.phone || '', الموظف: c.employeeName || '',
-        [`بدأت ${w.plan}؟`]: c.planStarted ? 'نعم' : 'لا', [`بداية ${w.plan}`]: c.planStartedOn || '', 'بونص الحالة اتدفع؟': c.bonusPaidAt ? 'نعم' : 'لا', الملاحظات: c.notes || '',
+        [`بدأت ${w.plan}؟`]: c.planStarted ? 'نعم' : 'لا', [`بداية ${w.plan}`]: c.planStartedOn || '', 'دُفع بونص الحالة؟': c.bonusPaidAt ? 'نعم' : 'لا', الملاحظات: c.notes || '',
       }));
       sheetName = 'Cases';
     } else if (kind === 'payroll') {
       rows = (await this.payrollLines(companyId, month)).map((l) => ({
         الشهر: month, الموظف: l.name, 'الراتب الثابت': l.salary ?? '', 'تاريخ الانضمام': l.joinedOn || '', 'أيام العمل': l.workDays, 'أيام الشهر': l.monthDays,
         'الراتب المستحق': l.salaryDue, [`حالات بدأت ${w.plan}`]: l.planStarted, 'بونص الحالة': l.bonusRate, 'بونص الحالات': l.caseBonus, 'بونص إضافي': l.extraBonus,
-        'سبب البونص الإضافي': l.extraNote || '', الإجمالي: l.total, 'الراتب اتقبض؟': l.salaryPaidAt ? 'نعم' : 'لا', 'البونص اتقبض؟': l.bonusPaidAt ? 'نعم' : 'لا', ملاحظات: l.note || '',
+        'سبب البونص الإضافي': l.extraNote || '', الإجمالي: l.total, 'قُبض الراتب؟': l.salaryPaidAt ? 'نعم' : 'لا', 'قُبض البونص؟': l.bonusPaidAt ? 'نعم' : 'لا', ملاحظات: l.note || '',
       }));
       sheetName = 'Payroll';
     } else throw new BadRequestException('نوع التصدير غلط');

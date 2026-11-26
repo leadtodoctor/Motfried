@@ -72,7 +72,7 @@ export function bookingQuery(f: BookingFilters): string {
   return s ? `?${s}` : '';
 }
 
-const WEEKDAYS = ['الأحد', 'الإتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 /** "2026-11-05 16:30" → its day, weekday and 12-hour time (the original's splitDateTime). */
 export function splitWall(value: string | null | undefined): { date: string; time: string; weekday: string } {
@@ -127,7 +127,7 @@ export type AttendanceChoice = (typeof ATTENDANCE_CHOICES)[number];
 
 export function attendanceLabel(choice: AttendanceChoice, attendedWord: string, recorded = false, t: Terms = CLINIC_TERMS): string {
   if (choice === '') return recorded ? `لم تُسجَّل (أعده إلى حالة «${t.attendance_pending}»)` : t.attendance_pending;
-  if (choice === 'examined') return attendedWord === 'اتكشف' ? 'حضر وكشف' : `حضر (${attendedWord})`;
+  if (choice === 'examined') return (attendedWord === 'اتكشف' || attendedWord === 'تم الكشف') ? 'حضر وتم الكشف' : `حضر (${attendedWord})`;
   return t.status_no_show;
 }
 

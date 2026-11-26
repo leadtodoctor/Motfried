@@ -119,7 +119,7 @@ export class PaymobGateway {
     if (!response.ok || !response.body?.client_secret || response.body?.intention_order_id == null) {
       this.logger.error(`Paymob intention failed (${response.status}): ${response.text?.slice(0, 500)}`);
       throw new BadGatewayException({
-        message: 'تعذر بدء الدفع بـ Paymob. جرّب تاني أو اختار طريقة دفع تانية.',
+        message: 'تعذّر بدء الدفع عبر Paymob. حاول مرة أخرى أو اختر طريقة دفع أخرى.',
         code: 'PAYMENT_PROVIDER_ERROR',
       });
     }
@@ -161,7 +161,7 @@ export class PaymobGateway {
     } catch (error: any) {
       this.logger.error(`Paymob request failed: ${error?.message ?? error}`);
       throw new BadGatewayException({
-        message: 'تعذر الاتصال ببوابة الدفع. جرّب تاني بعد شوية.',
+        message: 'تعذّر الاتصال ببوابة الدفع. حاول مرة أخرى بعد قليل.',
         code: 'PAYMENT_PROVIDER_ERROR',
       });
     } finally {

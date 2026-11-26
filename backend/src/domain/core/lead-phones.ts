@@ -19,14 +19,14 @@ export async function writeLeadPhones(em: EntityManager, companyId: string, lead
   for (const [key] of distinct) {
     const other = await repo.findOne({ where: { company_id: companyId, phone_key: key } });
     if (other && Number(other.lead_id) !== leadId) {
-      throw new ConflictException({ message: 'الرقم ده متسجل لعميل تاني', code: 'PHONE_TAKEN', existing_lead_id: Number(other.lead_id) });
+      throw new ConflictException({ message: 'هذا الرقم مسجل لعميل آخر', code: 'PHONE_TAKEN', existing_lead_id: Number(other.lead_id) });
     }
   }
   for (const [kind, key] of wanted) {
     await repo.delete({ company_id: companyId, lead_id: leadId, kind });
     if (key && distinct.get(key) === kind) {
       await repo.save(repo.create({ company_id: companyId, lead_id: leadId, kind, phone_key: key })).catch((e) => {
-        if (isDuplicate(e)) throw new ConflictException({ message: 'الرقم ده متسجل لعميل تاني', code: 'PHONE_TAKEN' });
+        if (isDuplicate(e)) throw new ConflictException({ message: 'هذا الرقم مسجل لعميل آخر', code: 'PHONE_TAKEN' });
         throw e;
       });
     }

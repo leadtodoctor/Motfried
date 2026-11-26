@@ -50,7 +50,7 @@ export function CompanyExtendSubscription({
       ],
       validate: (v) => {
         const n = Number(v.amount);
-        if (!/^\d+$/.test(v.amount) || n < 1) return 'اكتب المدة كرقم صحيح أكبر من صفر';
+        if (!/^\d+$/.test(v.amount) || n < 1) return 'أدخل المدة رقمًا صحيحًا أكبر من صفر';
         if (n > MAX[v.unit]) return `أقصى مدة ${MAX[v.unit]} ${UNITS.find((u) => u.value === v.unit)?.label}`;
         if (needsPlan && !v.plan_price_id) return 'اختر الباقة';
         return null;

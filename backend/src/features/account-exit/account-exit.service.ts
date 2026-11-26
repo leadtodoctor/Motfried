@@ -21,7 +21,7 @@ export class AccountExitService {
     const [m] = await this.ds.query(
       `SELECT u.id, u.name, u.status AS userStatus, u.platform_role AS platformRole, cm.role, cm.team_id AS teamId, cm.status AS membershipStatus
        FROM company_memberships cm JOIN users u ON u.id = cm.user_id WHERE cm.company_id = ? AND cm.user_id = ?`, [companyId, userId]);
-    if (!m) throw new NotFoundException('الحساب ده مش موجود');
+    if (!m) throw new NotFoundException('الحساب غير موجود');
     return { ...m, teamId: m.teamId == null ? null : Number(m.teamId) };
   }
 
@@ -49,20 +49,20 @@ export class AccountExitService {
   async deactivate(actor: TenantPrincipal, userId: string, body: { transferToUserId?: unknown }) {
     const companyId = tenantScope(actor) as string;
     const t = await this.member(companyId, userId);
-    if (t.platformRole) throw new NotFoundException('الحساب ده مش موجود');
-    if (t.id === actor.id) throw new BadRequestException('مينفعش توقف حسابك انت');
-    if (t.userStatus === 'inactive' || t.userStatus === 'suspended') throw new BadRequestException('الحساب ده متوقّف بالفعل');
+    if (t.platformRole) throw new NotFoundException('الحساب غير موجود');
+    if (t.id === actor.id) throw new BadRequestException('لا يمكنك إيقاف حسابك');
+    if (t.userStatus === 'inactive' || t.userStatus === 'suspended') throw new BadRequestException('الحساب متوقف بالفعل');
     if (t.role === 'owner') {
       const [{ c }] = await this.ds.query(
         `SELECT COUNT(*) c FROM company_memberships cm JOIN users u ON u.id = cm.user_id WHERE cm.company_id = ? AND cm.role = 'owner' AND u.status = 'active'`, [companyId]);
-      if (Number(c) <= 1) throw new BadRequestException('مينفعش توقف آخر حساب مالك');
+      if (Number(c) <= 1) throw new BadRequestException('لا يمكن إيقاف آخر حساب مالك');
     }
 
     let receiver: { id: string; name: string } | null = null;
     if (body?.transferToUserId != null && body.transferToUserId !== '') {
       const r = await this.member(companyId, String(body.transferToUserId)).catch(() => null);
-      if (!r || r.role !== 'sales' || r.membershipStatus !== 'active' || !['active', 'pending'].includes(r.userStatus)) throw new BadRequestException('الموظف اللي هيستلم مش موجود');
-      if (r.id === t.id) throw new BadRequestException('مينفعش ينقل لنفسه');
+      if (!r || r.role !== 'sales' || r.membershipStatus !== 'active' || !['active', 'pending'].includes(r.userStatus)) throw new BadRequestException('الموظف المستلم غير موجود');
+      if (r.id === t.id) throw new BadRequestException('لا يمكن النقل إلى الحساب نفسه');
       receiver = { id: r.id, name: r.name };
     }
 

@@ -105,7 +105,7 @@ class DeviceCalls {
       stored += (res['synced'] is num) ? (res['synced'] as num).toInt() : 0;
     }
     } catch (e) {
-      lastSyncError = e is ApiException ? e.message : 'مفيش نت أو السيرفر مش بيرد';
+      lastSyncError = e is ApiException ? e.message : 'لا يوجد اتصال بالإنترنت أو الخادم لا يستجيب';
       rethrow;
     }
     lastSyncAt = DateTime.now();

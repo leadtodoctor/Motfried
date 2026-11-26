@@ -47,7 +47,7 @@ export class ChatService {
 
   private async thread(id: number): Promise<ThreadRow> {
     const [t] = await this.ds.query('SELECT * FROM chat_threads WHERE id = ?', [id]);
-    if (!t) throw new NotFoundException('المحادثة دي مش موجودة');
+    if (!t) throw new NotFoundException('المحادثة غير موجودة');
     return { ...t, id: Number(t.id) };
   }
 
@@ -58,7 +58,7 @@ export class ChatService {
       if (isOwner(user)) return t.kind === 'support' ? 'asker' : 'answerer';
       if (t.kind === 'internal' && t.member_key === user.id) return 'asker';
     }
-    throw new ForbiddenException('المحادثة دي مش ليك');
+    throw new ForbiddenException('هذه المحادثة ليست لك');
   }
 
   private async getOrCreate(companyId: string, kind: ThreadKind, memberKey: string): Promise<ThreadRow> {
@@ -83,7 +83,7 @@ export class ChatService {
     let subtitle = '';
     if (t.kind === 'support') {
       const [c] = await this.ds.query('SELECT name FROM companies WHERE id = ?', [t.company_id]);
-      title = side === 'answerer' ? c?.name ?? 'شركة' : 'الدعم - أدمن الموقع';
+      title = side === 'answerer' ? c?.name ?? 'شركة' : 'الدعم الفني';
       subtitle = side === 'answerer' ? 'CRM Admin' : 'بيرد عليك فريق الموقع';
     } else {
       const [m] = await this.ds.query(
@@ -128,7 +128,7 @@ export class ChatService {
 
   /** The company's members a CRM Admin can start a conversation with (everyone but the CRM Admins). */
   async members(user: TenantPrincipal) {
-    if (!isOwner(user)) throw new ForbiddenException('الصفحة دي للـ CRM Admin');
+    if (!isOwner(user)) throw new ForbiddenException('هذه الصفحة لمسؤول الشركة فقط');
     const rows = await this.ds.query(
       `SELECT u.id, u.name, cm.role FROM company_memberships cm JOIN users u ON u.id = cm.user_id
         WHERE cm.company_id = ? AND cm.role <> ? AND cm.status = 'active' AND u.status IN ('active', 'pending') ORDER BY u.name`,
@@ -139,16 +139,16 @@ export class ChatService {
 
   /** A CRM Admin opens (or reopens) the thread with one member. */
   async withMember(user: TenantPrincipal, memberId: string) {
-    if (!isOwner(user)) throw new ForbiddenException('الصفحة دي للـ CRM Admin');
+    if (!isOwner(user)) throw new ForbiddenException('هذه الصفحة لمسؤول الشركة فقط');
     const [m] = await this.ds.query("SELECT role FROM company_memberships WHERE company_id = ? AND user_id = ? AND status = 'active'", [user.company_id, memberId]);
-    if (!m || m.role === OWNER) throw new NotFoundException('الموظف ده مش موجود');
+    if (!m || m.role === OWNER) throw new NotFoundException('الموظف غير موجود');
     const t = await this.getOrCreate(user.company_id!, 'internal', memberId);
     return this.summary(t, 'answerer');
   }
 
   /** The member's own thread with the CRM Admins (the app's chat screen). */
   async mine(user: TenantPrincipal) {
-    if (!user.company_id || isOwner(user)) throw new BadRequestException('المحادثة دي لأعضاء الشركة');
+    if (!user.company_id || isOwner(user)) throw new BadRequestException('هذه المحادثة لأعضاء الشركة');
     const t = await this.getOrCreate(user.company_id, 'internal', user.id);
     return this.summary(t, 'asker');
   }

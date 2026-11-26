@@ -53,7 +53,7 @@ export function DoctorsView({ terms: t, initial, canManage }: { terms: Terms; in
       fields: [
         { name: 'name', label: `اسم ${withAl(t.unit)}`, required: true },
         { name: 'specialty', label: 'التخصص', placeholder: 'مثال: زراعة وتجميل الأسنان' },
-        { name: 'phone', label: 'رقم التليفون', type: 'tel', placeholder: '01xxxxxxxxx' },
+        { name: 'phone', label: 'رقم الهاتف', type: 'tel', placeholder: '01xxxxxxxxx' },
         { name: 'whatsapp', label: 'رقم الواتساب', type: 'tel', placeholder: '01xxxxxxxxx', hint: `باقي البيانات (الخبرة، الوصف، العنوان…) من صفحة ${withAl(t.unit)} بعد الإضافة` },
       ],
       submit: async (v) => {

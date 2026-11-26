@@ -79,8 +79,8 @@ export class PlanFollowupAdminService {
       "SELECT u.id, u.name, cm.team_id AS teamId FROM company_memberships cm JOIN users u ON u.id = cm.user_id WHERE cm.company_id = ? AND cm.user_id = ? AND cm.role = 'sales' AND cm.status = 'active'",
       [s.companyId, String(body?.toUserId ?? '')],
     );
-    if (!target) throw new BadRequestException('اختار موظف مبيعات شغال');
-    if (!s.all && Number(target.teamId) !== s.teamId) throw new ForbiddenException('الموظف ده مش في فريقك');
+    if (!target) throw new BadRequestException('اختر موظف مبيعات نشطًا');
+    if (!s.all && Number(target.teamId) !== s.teamId) throw new ForbiddenException('الموظف ليس في فريقك');
     const ids = idList(body?.caseIds);
     if (!ids.length) throw new BadRequestException('اختار حالات تتنقل');
     let moved = 0;
@@ -116,9 +116,9 @@ export class PlanFollowupAdminService {
     const s = this.scope(user);
     await this.core.assertEnabled(s.companyId);
     const c = await this.core.caseRow(s.companyId, caseId);
-    if (!c) throw new NotFoundException('الحالة دي مش موجودة');
-    if (!s.all && !this.core.inTeam(c, s.teamId)) throw new ForbiddenException('الحالة دي مش في فريقك');
-    if (c.state !== 'closed') throw new BadRequestException('الحالة دي مش مقفولة');
+    if (!c) throw new NotFoundException('الحالة غير موجودة');
+    if (!s.all && !this.core.inTeam(c, s.teamId)) throw new ForbiddenException('الحالة ليست في فريقك');
+    if (c.state !== 'closed') throw new BadRequestException('الحالة غير مغلقة');
     if (c.closedReason === 'twin_started') {
       const twin = await this.finance.startedTwinOf(s.companyId, { id: c.caseId, case_name: c.caseName, phone: c.phones.join(',') });
       if (twin) throw new BadRequestException(this.finance.twinMessage(twin));

@@ -24,7 +24,7 @@ export default async function OverduePage() {
       {items.length > 0 && (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>الميعاد</th><th>{can.terms.client}</th><th>الجوال</th><th>السبب</th><th>الموظف</th><th /></tr></thead>
+            <thead><tr><th>الموعد</th><th>{can.terms.client}</th><th>الجوال</th><th>السبب</th><th>الموظف</th><th /></tr></thead>
             <tbody>
               {items.map((i) => {
                 const w = splitWall(i.at);

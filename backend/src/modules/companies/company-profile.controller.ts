@@ -18,7 +18,7 @@ export class CompanyProfileController {
 
   private companyOf(user: TenantPrincipal): string {
     const id = tenantScope(user);
-    if (!id) throw new NotFoundException('الحساب ده مش تابع لشركة');
+    if (!id) throw new NotFoundException('هذا الحساب لا يتبع أي شركة');
     return id;
   }
 

@@ -21,12 +21,12 @@ const DOCTOR_SLOT_ORDER = ['primary', 'secondary', 'tertiary'];
 
 export const ACTIVITY_OUTCOME_LABELS: Record<string, string> = {
   no_answer: 'لم يرد', very_interested: 'مهتم جداً', interested: 'مهتم', not_interested: 'غير مهتم',
-  booked: 'تم الحجز', examined: 'تم الكشف', no_show: 'محضرش', follow_up: 'متابعة لاحقة',
-  unreachable: 'مقفول - مبيردش', reminder_confirmed: 'تأكيد حضور', reminder_no_answer: 'تذكير - لم يرد',
+  booked: 'تم الحجز', examined: 'تم الكشف', no_show: 'لم يحضر', follow_up: 'متابعة لاحقة',
+  unreachable: 'مغلق - لا يرد', reminder_confirmed: 'تأكيد حضور', reminder_no_answer: 'تذكير - لم يرد',
   reminder_cancelled: 'تذكير - إلغاء', reminder_rescheduled: 'تذكير - تأجيل',
 };
 const WRITTEN_CONTACT_LABELS: Record<string, string> = {
-  whatsapp: 'العميل رد على واتساب', callback: 'العميل اتصل بينا', second_number: 'العميل ادانا رقم تاني',
+  whatsapp: 'العميل رد على واتساب', callback: 'اتصل بنا العميل', second_number: 'أعطانا العميل رقمًا آخر',
 };
 
 /**
@@ -191,7 +191,7 @@ export class MobileLeadsService {
       });
     }
     if (lead.whatsapp_sent_at) {
-      events.push({ type: 'whatsapp', time: stamp(lead.whatsapp_sent_at), label: 'اتبعتت رسالة واتساب', repName: null });
+      events.push({ type: 'whatsapp', time: stamp(lead.whatsapp_sent_at), label: 'أُرسلت رسالة واتساب', repName: null });
     }
     if (lead.client_contact_at) {
       events.push({

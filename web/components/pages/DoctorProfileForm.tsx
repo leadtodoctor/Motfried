@@ -40,7 +40,7 @@ export function DoctorProfileForm({ doctor, terms: t, industry, canEdit }: { doc
     if (v.name.trim().length < 2) return setError(`يُرجى إدخال اسم ${withAl(t.unit)}`);
     const digits = (s: string) => s.replace(/\D/g, '');
     for (const k of ['phone', 'whatsapp'] as const) {
-      if (v[k].trim() && digits(v[k]).length < 8) return setError(k === 'phone' ? 'رقم التليفون غير مكتمل' : 'رقم الواتساب غير مكتمل');
+      if (v[k].trim() && digits(v[k]).length < 8) return setError(k === 'phone' ? 'رقم الهاتف غير مكتمل' : 'رقم الواتساب غير مكتمل');
     }
     setBusy(true);
     setError(null);
@@ -102,7 +102,7 @@ export function DoctorProfileForm({ doctor, terms: t, industry, canEdit }: { doc
 
       {group('التواصل', 1, (
         <>
-          {field('phone', 'رقم التليفون', { type: 'tel', dir: 'ltr', placeholder: '01xxxxxxxxx' })}
+          {field('phone', 'رقم الهاتف', { type: 'tel', dir: 'ltr', placeholder: '01xxxxxxxxx' })}
           {field('whatsapp', 'رقم الواتساب', { type: 'tel', dir: 'ltr', placeholder: '01xxxxxxxxx', hint: v.whatsapp.trim() ? <a href={`https://wa.me/${v.whatsapp.replace(/\D/g, '').replace(/^0/, '20')}`} target="_blank" rel="noreferrer">تجربة فتح المحادثة ↗</a> : null })}
           {field('facebook_url', 'فيسبوك', { dir: 'ltr', placeholder: 'https://facebook.com/…' })}
           {field('instagram_url', 'إنستجرام', { dir: 'ltr', placeholder: 'https://instagram.com/…' })}

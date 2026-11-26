@@ -129,11 +129,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _syncCard() {
     final rec = RecordingUploader.last;
     final logLine = DeviceCalls.lastSyncError != null
-        ? 'سجل المكالمات: ماترفعش - ${DeviceCalls.lastSyncError}'
+        ? 'سجل المكالمات: تعذّر الرفع - ${DeviceCalls.lastSyncError}'
         : DeviceCalls.lastSyncAt == null
-            ? 'سجل المكالمات: لسه بيترفع…'
-            : 'سجل المكالمات: اترفع ${_hm(DeviceCalls.lastSyncAt!)} (${DeviceCalls.lastSyncSent} مكالمة من آخر يومين)';
-    final recLine = rec == null ? 'التسجيلات: لسه بيدوّر…' : 'التسجيلات: ${rec.summary}';
+            ? 'سجل المكالمات: جارٍ الرفع…'
+            : 'سجل المكالمات: رُفع ${_hm(DeviceCalls.lastSyncAt!)} (${DeviceCalls.lastSyncSent} مكالمة من آخر يومين)';
+    final recLine = rec == null ? 'التسجيلات: جارٍ البحث…' : 'التسجيلات: ${rec.summary}';
     final recBad = rec != null && (!rec.allowed || rec.folders == 0 || rec.files == 0 || rec.failed > 0);
     return Card(
       child: Padding(
@@ -141,7 +141,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             const Expanded(child: Text('رفع المكالمات للشركة', style: TextStyle(fontWeight: FontWeight.w700))),
-            TextButton.icon(onPressed: _syncing ? null : _syncNow, icon: const Icon(Icons.sync, size: 18), label: Text(_syncing ? 'بيرفع…' : 'ارفع دلوقتي')),
+            TextButton.icon(onPressed: _syncing ? null : _syncNow, icon: const Icon(Icons.sync, size: 18), label: Text(_syncing ? 'جارٍ الرفع…' : 'ارفع الآن')),
           ]),
           Text(logLine, style: TextStyle(color: DeviceCalls.lastSyncError != null ? Pal.error : Pal.muted, fontSize: 13)),
           const SizedBox(height: 4),
@@ -153,7 +153,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   String get _greeting {
     final h = DateTime.now().hour;
-    return h < 12 ? 'صباح الخير' : (h < 18 ? 'مساء الخير' : 'مساء النور');
+    return h < 12 ? 'صباح الخير' : 'مساء الخير';
   }
 
   @override
@@ -179,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ]),
             ),
             IconButton(
-              tooltip: 'كلّم الـ CRM Admin',
+              tooltip: 'راسل مسؤول الشركة',
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatScreen())),
               icon: const Icon(Icons.chat_bubble_outline, color: Pal.primary),
             ),

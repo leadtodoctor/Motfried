@@ -129,7 +129,7 @@ export function WorksheetView({
       toast(`نُسخ ${picked.length} رقمًا`, 'good');
     } catch {
       // no clipboard (an http page, or a refused permission): show them to copy by hand
-      await openDialog({ title: 'انسخ الأرقام', fields: [{ name: 'text', label: `${picked.length} رقم`, type: 'textarea', value: text }], confirmLabel: 'تمام', cancelLabel: 'إغلاق' });
+      await openDialog({ title: 'انسخ الأرقام', fields: [{ name: 'text', label: `${picked.length} رقم`, type: 'textarea', value: text }], confirmLabel: 'تم', cancelLabel: 'إغلاق' });
     }
   }
 
@@ -174,7 +174,7 @@ export function WorksheetView({
         </div>
       </div>
       <p className="hint">
-        كل عمود هنا يُحتسب لوحده من مكالمات التطبيق و{withoutAl(t.bookings)} — لا أحد يكتب فيه شيئًا. التصدير يُخرِج كل الذي تحت هذه الفلاتر.
+        تُحسب الأعمدة تلقائيًا من مكالمات التطبيق و{withoutAl(t.bookings)}. يُخرج التصدير كل النتائج حسب الفلاتر.
       </p>
 
       <div className="toolbar leads-filters">

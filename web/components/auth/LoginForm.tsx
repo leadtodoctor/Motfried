@@ -164,7 +164,7 @@ export function LoginForm({ next }: { next?: string }) {
     try {
       const res = await fetch('/api/auth/login/resend', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ otp_token: otp.token }) });
       if (!res.ok) {
-        setError(await messageOf(res, 'مقدرناش نبعت الكود تاني'));
+        setError(await messageOf(res, 'تعذّر إرسال الرمز، حاول مرة أخرى'));
         if (res.status === 401) setOtp(null);
         return;
       }
@@ -183,16 +183,16 @@ export function LoginForm({ next }: { next?: string }) {
       <form onSubmit={verify} noValidate>
         <div className="otp-head">
           <MailIcon />
-          <b>اكتب كود الدخول</b>
+          <b>أدخل رمز الدخول</b>
           <span>بعتنا كود من 6 أرقام على <b dir="ltr">{otp.email}</b></span>
         </div>
         <OtpBoxes value={code} onChange={(v) => { setCode(v); if (error) setError(''); }} onComplete={(v) => verify(undefined, v)} disabled={busy} invalid={!!error} />
-        <p className="otp-hint">الكود صالح {otp.minutes} دقايق. شوف الـ Spam لو مش لاقيه.</p>
+        <p className="otp-hint">الرمز صالح {otp.minutes} دقائق. إن لم يصلك فتحقّق من مجلد الرسائل غير المرغوب فيها.</p>
         <button type="submit" className="primary" style={{ width: '100%', justifyContent: 'center' }} disabled={busy || code.length !== 6}>
-          {busy ? 'بيتأكد…' : 'تأكيد ودخول'}
+          {busy ? 'جارٍ التحقق…' : 'تأكيد ودخول'}
         </button>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12 }}>
-          <button type="button" onClick={resend} disabled={busy} style={{ background: 'transparent', boxShadow: 'none', padding: 0, color: 'var(--brand-ink)' }}>ابعت الكود تاني</button>
+          <button type="button" onClick={resend} disabled={busy} style={{ background: 'transparent', boxShadow: 'none', padding: 0, color: 'var(--brand-ink)' }}>إعادة إرسال الرمز</button>
           <button type="button" onClick={() => { setOtp(null); setError(''); }} disabled={busy} style={{ background: 'transparent', boxShadow: 'none', padding: 0, color: 'var(--text-muted)' }}>رجوع</button>
         </div>
         {info && <p className="hint" role="status">{info}</p>}

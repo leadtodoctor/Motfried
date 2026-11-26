@@ -41,7 +41,7 @@ export class DoctorsService {
 
   private async requireTeam(companyId: string, teamId: number): Promise<Team> {
     const team = await this.teams.findOne({ where: { id: teamId, company_id: companyId } });
-    if (!team) throw new BadRequestException({ message: 'الفريق ده مش موجود', code: 'TEAM_NOT_FOUND' });
+    if (!team) throw new BadRequestException({ message: 'الفريق غير موجود', code: 'TEAM_NOT_FOUND' });
     return team;
   }
 
@@ -92,11 +92,11 @@ export class DoctorsService {
   private async resolveTeam(user: TenantPrincipal, requested: number | null | undefined, current: number | null): Promise<number | null> {
     const s = this.scope(user);
     if (!s.all) {
-      if (s.teamId === null) throw new ForbiddenException({ message: 'مفيش فريق متسجّل لحسابك', code: 'NO_TEAM' });
+      if (s.teamId === null) throw new ForbiddenException({ message: 'لا يوجد فريق مسجّل لحسابك', code: 'NO_TEAM' });
       if (requested !== undefined && requested !== null && requested !== s.teamId) {
-        throw new ForbiddenException({ message: 'تقدر تدير عيادات فريقك بس', code: 'OTHER_TEAM' });
+        throw new ForbiddenException({ message: 'يمكنك إدارة عيادات فريقك فقط', code: 'OTHER_TEAM' });
       }
-      if (requested === null) throw new ForbiddenException({ message: 'تقدر تدير عيادات فريقك بس', code: 'OTHER_TEAM' });
+      if (requested === null) throw new ForbiddenException({ message: 'يمكنك إدارة عيادات فريقك فقط', code: 'OTHER_TEAM' });
       return s.teamId;
     }
     if (requested === undefined) return current;
@@ -146,7 +146,7 @@ export class DoctorsService {
 
   private mapSlugClash(e: any) {
     if (isDuplicate(e) && /slug/i.test(String(e?.sqlMessage ?? e?.driverError?.sqlMessage ?? e?.message))) {
-      return new ConflictException({ message: 'اللينك ده مستخدم عند عيادة تانية - اختار اسم تاني', code: 'SLUG_TAKEN' });
+      return new ConflictException({ message: 'هذا الرابط مستخدم لعيادة أخرى، اختر اسمًا آخر', code: 'SLUG_TAKEN' });
     }
     return e;
   }

@@ -114,7 +114,7 @@ describe('Performance: daily stats, targets, badges, attendance', () => {
     it('today short of the target is pending; tomorrow is pending', async () => {
       await h.http().put(`/api/performance/targets/${ids.r1}`).set(h.as('admin')).send({ callsTarget: 50 });
       expect(await badge('admin', ids.r1, today)).toMatchObject({ status: 'pending' });
-      expect(await badge('admin', ids.r1, addDays(today, 1))).toMatchObject({ status: 'pending', reason: 'يوم لسه مجاش' });
+      expect(await badge('admin', ids.r1, addDays(today, 1))).toMatchObject({ status: 'pending', reason: 'يوم لم يأتِ بعد' });
     });
     it('a day without any sign of the rep is an absence, not a shortfall', async () => {
       const b = await badge('admin', ids.r1, d5);

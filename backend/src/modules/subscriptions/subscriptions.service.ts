@@ -113,7 +113,7 @@ export class SubscriptionsService {
 
       if (sub) {
         if (sub.status === SubscriptionStatus.ACTIVE && !sub.current_period_end) {
-          throw new ConflictException({ message: 'اشتراك الشركة مفتوح ومش محتاج تمديد', code: 'NO_EXTENSION_NEEDED' });
+          throw new ConflictException({ message: 'اشتراك الشركة فعّال ولا يحتاج إلى تمديد', code: 'NO_EXTENSION_NEEDED' });
         }
         const refs = await m.findOne(Subscription, { where: { id: sub.id }, relations: ['provider_refs'] });
         const renewsByStripe =
@@ -121,14 +121,14 @@ export class SubscriptionsService {
           [SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIALING, SubscriptionStatus.PAST_DUE, SubscriptionStatus.UNPAID].includes(sub.status) &&
           !!refs?.provider_refs?.some((ref) => ref.provider === 'stripe' && ref.provider_subscription_id);
         if (renewsByStripe) {
-          throw new ConflictException({ message: 'الاشتراك ده بيتجدد تلقائيًا عن طريق Stripe. الغي التجديد الأول وبعدين مدّه.', code: 'STRIPE_MANAGED' });
+          throw new ConflictException({ message: 'يتجدد هذا الاشتراك تلقائيًا عبر Stripe؛ ألغِ التجديد أولًا ثم مدّده.', code: 'STRIPE_MANAGED' });
         }
       } else {
         if (!dto.plan_price_id) {
-          throw new BadRequestException({ message: 'الشركة مالهاش اشتراك. اختار باقة تبدأ عليها.', code: 'PLAN_REQUIRED' });
+          throw new BadRequestException({ message: 'لا يوجد اشتراك للشركة. اختر باقة للبدء.', code: 'PLAN_REQUIRED' });
         }
         const price = await m.findOne(PlanPrice, { where: { id: dto.plan_price_id } });
-        if (!price) throw new BadRequestException({ message: 'الباقة مش موجودة', code: 'PLAN_NOT_FOUND' });
+        if (!price) throw new BadRequestException({ message: 'الباقة غير موجودة', code: 'PLAN_NOT_FOUND' });
         sub = m.create(Subscription, { company_id: companyId, plan_price_id: price.id, status: SubscriptionStatus.INCOMPLETE, starts_at: now });
       }
 

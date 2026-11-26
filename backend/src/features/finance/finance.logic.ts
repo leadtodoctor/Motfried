@@ -8,13 +8,13 @@ export const SETTING_DEFAULTS = { bonusPerCase: 100, badgeBonus: 0 };
 
 export const FLAG_LABELS: Record<string, string> = {
   duplicate: 'مكرر',
-  unknown_rep: 'موظف مش في النظام',
+  unknown_rep: 'موظف غير مسجّل في النظام',
   team: 'الفريق',
   unnamed: 'من غير اسم',
-  unknown_clinic: 'عيادة مش في النظام',
-  attendance_cleared: 'الكشف اتلغى',
+  unknown_clinic: 'عيادة غير مسجّلة في النظام',
+  attendance_cleared: 'أُلغي الكشف',
   needs_data: 'ناقص بيانات',
-  rep_conflict: 'الحجز باسم موظف تاني',
+  rep_conflict: 'الحجز باسم موظف آخر',
 };
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;

@@ -66,7 +66,7 @@ export function CallsView() {
       {t && (
         <div className="tiles">
           <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">المكالمات</div><div className="value">{t.calls}</div></div>
-          <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">اتردّ عليها</div><div className="value">{t.answered}</div></div>
+          <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">تم الرد عليها</div><div className="value">{t.answered}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">رنّات دون رد</div><div className="value">{t.rings}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--teal)' }} /><div className="label">واردة</div><div className="value">{t.inbound}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">فايتة</div><div className="value">{t.missed}</div></div>
@@ -76,7 +76,7 @@ export function CallsView() {
       {data && data.byRep.length > 0 && (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>الموظف</th><th>المكالمات</th><th>اتردّ</th><th>وقت الكلام</th></tr></thead>
+            <thead><tr><th>الموظف</th><th>المكالمات</th><th>تم الرد</th><th>مدة المكالمات</th></tr></thead>
             <tbody>{data.byRep.map((r) => (
               <tr key={r.repId}><td>{r.repName}</td><td>{r.calls}</td><td>{r.answered}</td><td>{mins(r.talkSeconds)}</td></tr>
             ))}</tbody>

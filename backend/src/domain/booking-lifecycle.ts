@@ -17,8 +17,8 @@ export const NEXT_DAY_CALL_HOUR = 10;
 export const AUTO_REMINDER_REASONS = ['no_show', 'unconfirmed'] as const;
 export type AutoReminderReason = (typeof AUTO_REMINDER_REASONS)[number];
 export const AUTO_REMINDER_LABELS: Record<AutoReminderReason, string> = {
-  no_show: 'مجاش الكشف - كلّمه واحجزله معاد جديد',
-  unconfirmed: 'حاجز ومأكّدش - كلّمه يأكد الميعاد',
+  no_show: 'لم يحضر، تواصل معه واحجز موعدًا جديدًا',
+  unconfirmed: 'حجز ولم يؤكد، اتصل به لتأكيد الموعد',
 };
 
 export async function logBookingEvent(em: EntityManager, companyId: string, bookingId: number, kind: string, detail: unknown, byUserId: string | null) {

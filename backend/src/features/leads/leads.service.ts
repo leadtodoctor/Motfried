@@ -156,7 +156,7 @@ export class LeadsService {
   private async findInScope(user: TenantPrincipal, id: number) {
     const s = this.scope(user);
     const lead = await this.base(s).andWhere('l.id = :id', { id }).getOne();
-    if (!lead) throw new NotFoundException({ message: 'العميل ده مش موجود', code: 'LEAD_NOT_FOUND' });
+    if (!lead) throw new NotFoundException({ message: 'العميل غير موجود', code: 'LEAD_NOT_FOUND' });
     return lead;
   }
 
@@ -190,9 +190,9 @@ export class LeadsService {
       .getRawAndEntities();
     const campaign = row.entities[0];
     const teamId = row.raw[0]?.team_id == null ? null : Number(row.raw[0].team_id);
-    if (!campaign) throw new BadRequestException({ message: 'الكامبين ده مش موجود', code: 'CAMPAIGN_NOT_FOUND' });
-    if (!s.all && campaign.doctor_id != null && teamId !== s.teamId) throw new ForbiddenException({ message: 'تقدر تضيف عملاء لكامبينات فريقك بس', code: 'OTHER_TEAM' });
-    if (campaign.doctor_id != null && row.raw[0] && !Number(row.raw[0].doctor_active)) throw new BadRequestException({ message: 'الجهة دي متوقفة، فعّلها الأول', code: 'UNIT_STOPPED' });
+    if (!campaign) throw new BadRequestException({ message: 'الحملة غير موجودة', code: 'CAMPAIGN_NOT_FOUND' });
+    if (!s.all && campaign.doctor_id != null && teamId !== s.teamId) throw new ForbiddenException({ message: 'يمكنك إضافة عملاء لحملات فريقك فقط', code: 'OTHER_TEAM' });
+    if (campaign.doctor_id != null && row.raw[0] && !Number(row.raw[0].doctor_active)) throw new BadRequestException({ message: 'هذه الجهة متوقفة، فعّلها أولًا', code: 'UNIT_STOPPED' });
     return { campaign, teamId };
   }
 
@@ -201,19 +201,19 @@ export class LeadsService {
     if (userId === undefined || userId === null) return null;
     const m = await this.memberships.findOne({ where: { company_id: s.companyId, user_id: userId }, relations: ['user'] });
     if (!m || m.status !== MembershipStatus.ACTIVE || (m.user && m.user.status !== 'active' && m.user.status !== 'pending')) {
-      throw new BadRequestException({ message: 'الموظف ده مش موجود أو موقوف', code: 'OWNER_NOT_FOUND' });
+      throw new BadRequestException({ message: 'الموظف غير موجود أو متوقف', code: 'OWNER_NOT_FOUND' });
     }
     if (teamId !== null && m.team_id !== null && m.team_id !== teamId) {
-      throw new BadRequestException({ message: 'الموظف ده مش في فريق الكامبين ده', code: 'OWNER_OTHER_TEAM' });
+      throw new BadRequestException({ message: 'الموظف ليس في فريق هذه الحملة', code: 'OWNER_OTHER_TEAM' });
     }
-    if (!s.all && m.team_id !== null && m.team_id !== s.teamId) throw new ForbiddenException({ message: 'الموظف ده مش في فريقك', code: 'OTHER_TEAM' });
+    if (!s.all && m.team_id !== null && m.team_id !== s.teamId) throw new ForbiddenException({ message: 'الموظف ليس في فريقك', code: 'OTHER_TEAM' });
     return userId;
   }
 
   private phoneKey(raw: string | null | undefined, label: string): string | null {
     if (raw === undefined || raw === null || raw === '') return null;
     const key = toCanonicalPhone(raw);
-    if (!key) throw new BadRequestException({ message: `${label} مش صحيح: مصري 01… أو دولة عربية بكود الدولة`, code: 'INVALID_PHONE' });
+    if (!key) throw new BadRequestException({ message: `${label} غير صحيح: رقم مصري يبدأ بـ01 أو رقم دولي بمفتاح الدولة`, code: 'INVALID_PHONE' });
     return key;
   }
 
@@ -226,7 +226,7 @@ export class LeadsService {
     for (const [key] of distinct) {
       const other = await repo.findOne({ where: { company_id: companyId, phone_key: key } });
       if (other && Number(other.lead_id) !== leadId) {
-        throw new ConflictException({ message: 'الرقم ده متسجل لعميل تاني', code: 'PHONE_TAKEN', existing_lead_id: Number(other.lead_id) });
+        throw new ConflictException({ message: 'هذا الرقم مسجل لعميل آخر', code: 'PHONE_TAKEN', existing_lead_id: Number(other.lead_id) });
       }
     }
     for (const [kind, key] of wanted) {
@@ -234,7 +234,7 @@ export class LeadsService {
       // the same number typed twice (phone = WhatsApp) is stored once, under the first kind
       if (key && distinct.get(key) === kind) {
         await repo.save(repo.create({ company_id: companyId, lead_id: leadId, kind, phone_key: key })).catch((e) => {
-          if (isDuplicate(e)) throw new ConflictException({ message: 'الرقم ده متسجل لعميل تاني', code: 'PHONE_TAKEN' });
+          if (isDuplicate(e)) throw new ConflictException({ message: 'هذا الرقم مسجل لعميل آخر', code: 'PHONE_TAKEN' });
           throw e;
         });
       }
@@ -246,9 +246,9 @@ export class LeadsService {
     const { campaign, teamId } = await this.campaignInScope(s, dto.campaign_id);
     const owner = await this.ownerFor(s, dto.owner_user_id, teamId);
     const keys = {
-      phone: this.phoneKey(dto.phone, 'رقم التليفون'),
+      phone: this.phoneKey(dto.phone, 'رقم الهاتف'),
       whatsapp: this.phoneKey(dto.whatsapp_phone, 'رقم الواتساب'),
-      alt: this.phoneKey(dto.alt_phone, 'الرقم التاني'),
+      alt: this.phoneKey(dto.alt_phone, 'الرقم الثاني'),
     };
     if (dto.service_id) await this.assertService(s.companyId, dto.service_id);
     return this.dataSource.transaction(async (em) => {
@@ -307,9 +307,9 @@ export class LeadsService {
     }
     if (dto.status !== undefined) changes.status = dto.status as LeadStatus;
     const keys: Partial<Record<PhoneKind, string | null>> = {};
-    if (dto.phone !== undefined) keys.phone = this.phoneKey(dto.phone, 'رقم التليفون');
+    if (dto.phone !== undefined) keys.phone = this.phoneKey(dto.phone, 'رقم الهاتف');
     if (dto.whatsapp_phone !== undefined) keys.whatsapp = this.phoneKey(dto.whatsapp_phone, 'رقم الواتساب');
-    if (dto.alt_phone !== undefined) keys.alt = this.phoneKey(dto.alt_phone, 'الرقم التاني');
+    if (dto.alt_phone !== undefined) keys.alt = this.phoneKey(dto.alt_phone, 'الرقم الثاني');
 
     await this.dataSource.transaction(async (em) => {
       if (Object.keys(keys).length) await this.writePhones(em, s.companyId, id, keys);
@@ -339,7 +339,7 @@ export class LeadsService {
     ]);
     if (results + bookings + reminders + handovers > 0) {
       throw new ConflictException({
-        message: 'العميل ده ليه تاريخ (مكالمات أو حجوزات أو متابعات)، فمينفعش يتمسح. غيّر حالته بدل المسح.',
+        message: 'للعميل سجل (مكالمات أو حجوزات أو متابعات) فلا يمكن حذفه. غيّر حالته بدلًا من الحذف.',
         code: 'LEAD_HAS_HISTORY',
         history: { call_results: results, bookings, reminders, handovers },
       });
@@ -354,7 +354,7 @@ export class LeadsService {
 
   private async assertService(companyId: string, serviceId: number) {
     const ok = await this.dataSource.getRepository(Service).count({ where: { id: serviceId, company_id: companyId } as any });
-    if (!ok) throw new BadRequestException({ message: 'الخدمة دي مش موجودة', code: 'SERVICE_NOT_FOUND' });
+    if (!ok) throw new BadRequestException({ message: 'الخدمة غير موجودة', code: 'SERVICE_NOT_FOUND' });
   }
 
   // ---- timeline ------------------------------------------------------------------------------------------------

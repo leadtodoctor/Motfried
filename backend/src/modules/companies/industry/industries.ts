@@ -127,7 +127,7 @@ export const PRESETS: Record<Industry, { label: string; terms: Terms; features: 
   clinic: {
     label: 'عيادات ومراكز طبية',
     // The original dashboard's own words, so an existing clinic sees no change.
-    terms: { ...COMMON, unit: 'دكتور', units: 'الأطباء', service: 'خدمة', services: 'الخدمات', booking: 'حجز', bookings: 'الحجوزات', attended: 'اتكشف', plan: 'الخطة العلاجية', place: 'عيادة', places: 'العيادات', visit: 'كشف', visits: 'الكشوفات', case: 'حالة', cases: 'الحالات', status_booked: 'تم الحجز', status_examined: 'تم الكشف' },
+    terms: { ...COMMON, unit: 'دكتور', units: 'الأطباء', service: 'خدمة', services: 'الخدمات', booking: 'حجز', bookings: 'الحجوزات', attended: 'تم الكشف', plan: 'الخطة العلاجية', place: 'عيادة', places: 'العيادات', visit: 'كشف', visits: 'الكشوفات', case: 'حالة', cases: 'الحالات', status_booked: 'تم الحجز', status_examined: 'تم الكشف' },
     features: { plan_followup: true, unit_report: true, unit_portal: true, public_form: true },
   },
   kitchens: {
@@ -235,13 +235,13 @@ export function effectiveProfile(industry: unknown, terms: unknown, features: un
 export function applyTermChanges(current: unknown, change: Record<string, unknown>): { ok: true; value: Partial<Terms> | null } | { ok: false; message: string } {
   const next: Partial<Terms> = { ...(current && typeof current === 'object' ? (current as Partial<Terms>) : {}) };
   for (const [k, v] of Object.entries(change)) {
-    if (!(TERM_KEYS as readonly string[]).includes(k)) return { ok: false, message: `المصطلح "${k}" مش معروف` };
+    if (!(TERM_KEYS as readonly string[]).includes(k)) return { ok: false, message: `المصطلح "${k}" غير معروف` };
     const key = k as TermKey;
     if (v === null) {
       delete next[key];
       continue;
     }
-    if (typeof v !== 'string' || !v.trim()) return { ok: false, message: 'المصطلح لازم يكون كلمة مش فاضية' };
+    if (typeof v !== 'string' || !v.trim()) return { ok: false, message: 'يجب ألا يكون المصطلح فارغًا' };
     if (v.trim().length > TERM_MAX_LENGTH) return { ok: false, message: `المصطلح لازم يكون ${TERM_MAX_LENGTH} حرف أو أقل` };
     next[key] = v.trim();
   }
@@ -251,11 +251,11 @@ export function applyTermChanges(current: unknown, change: Record<string, unknow
 export function applyFeatureChanges(current: unknown, change: Record<string, unknown>): { ok: true; value: Partial<Features> | null } | { ok: false; message: string } {
   const next: Partial<Features> = { ...(current && typeof current === 'object' ? (current as Partial<Features>) : {}) };
   for (const [k, v] of Object.entries(change)) {
-    if (!(FEATURE_KEYS as readonly string[]).includes(k)) return { ok: false, message: `الميزة "${k}" مش معروفة` };
+    if (!(FEATURE_KEYS as readonly string[]).includes(k)) return { ok: false, message: `الميزة "${k}" غير معروفة` };
     const key = k as FeatureKey;
     if (v === null) delete next[key];
     else if (typeof v === 'boolean') next[key] = v;
-    else return { ok: false, message: 'الميزة لازم تكون شغالة أو مقفولة' };
+    else return { ok: false, message: 'يجب أن تكون الميزة مفعّلة أو متوقفة' };
   }
   return { ok: true, value: Object.keys(next).length ? next : null };
 }

@@ -56,7 +56,7 @@ export class ServicesService {
       await this.repo.delete({ id, company_id: current.company_id });
     } catch (e) {
       if (code(e) === 'ER_ROW_IS_REFERENCED_2') {
-        throw new ConflictException({ message: 'الخدمة دي مستخدمة في ليدز أو حجوزات، عطّلها بدل ما تمسحها', code: 'SERVICE_IN_USE' });
+        throw new ConflictException({ message: 'الخدمة مستخدمة في ليدز أو حجوزات؛ أوقفها بدلًا من حذفها', code: 'SERVICE_IN_USE' });
       }
       throw e;
     }

@@ -19,24 +19,24 @@ export const GUARDED_OUTCOMES = ['will_start', 'undecided', 'started', 'not_cont
 export const DATED_OUTCOMES = ['will_start', 'undecided'];
 
 export const OUTCOME_LABELS: Record<string, string> = {
-  will_start: 'هيبدأ',
-  undecided: 'لسه مقررش - متابعة لاحقاً',
-  no_answer: 'مردّش',
+  will_start: 'سيبدأ',
+  undecided: 'لم يقرر بعد، متابعة لاحقة',
+  no_answer: 'لم يرد',
   started: 'بدأ الخطة',
-  not_continuing: 'مش هيكمل',
+  not_continuing: 'لن يستمر',
 };
 
 /** What a rep may give as the reason; the rest are the system's and the dashboard's. */
 export const REP_CLOSE_REASONS = ['price', 'other_clinic', 'not_needed', 'other'];
 export const CLOSE_REASON_LABELS: Record<string, string> = {
   price: 'السعر',
-  other_clinic: 'راح عيادة تانية',
-  not_needed: 'مش محتاج دلوقتي',
-  other: 'سبب تاني',
-  tries_exhausted: 'خلصت المحاولات',
-  admin: 'اتقفلت من الداشبورد',
-  twin_started: 'بدأ الخطة في زيارة تانية',
-  twin_newer: 'بيتابع في زيارته الأحدث',
+  other_clinic: 'ذهب إلى عيادة أخرى',
+  not_needed: 'لا يحتاج حاليًا',
+  other: 'سبب آخر',
+  tries_exhausted: 'انتهت المحاولات',
+  admin: 'أُغلقت من لوحة التحكم',
+  twin_started: 'بدأ الخطة في زيارة أخرى',
+  twin_newer: 'يُتابع في زيارته الأحدث',
 };
 
 export const REP_TABS = ['pending', 'started', 'closed'] as const;

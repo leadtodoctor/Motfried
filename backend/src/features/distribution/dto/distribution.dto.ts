@@ -13,7 +13,7 @@ export const MAX_BULK_IDS = 50;
 export class RedistributeDto {
   @IsUUID() fromUserId: string;
 
-  @IsArray() @ArrayMinSize(1, { message: 'اختار الموظفين اللي هيتوزع عليهم' }) @ArrayMaxSize(MAX_BULK_IDS, { message: `أقصى عدد ${MAX_BULK_IDS} في المرة الواحدة` }) @IsUUID('all', { each: true })
+  @IsArray() @ArrayMinSize(1, { message: 'اختر الموظفين المستلمين' }) @ArrayMaxSize(MAX_BULK_IDS, { message: `أقصى عدد ${MAX_BULK_IDS} في المرة الواحدة` }) @IsUUID('all', { each: true })
   toUserIds: string[];
 
   @IsOptional() @IsArray() @ArrayMinSize(1) @IsString({ each: true })
@@ -34,7 +34,7 @@ export class ReturnToPoolDto {
 }
 
 export class WeeklyOffDto {
-  @IsArray() @ArrayMaxSize(6, { message: 'مينفعش كل أيام الأسبوع أجازة' }) @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true })
+  @IsArray() @ArrayMaxSize(6, { message: 'لا يمكن أن تكون كل أيام الأسبوع إجازة' }) @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true })
   days: number[];
 }
 

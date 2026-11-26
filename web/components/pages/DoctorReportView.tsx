@@ -119,13 +119,13 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
               </table>
             </div>
             {r.services.some((sv) => sv.name === NO_SERVICE) && (
-              <p className="hint" style={{ margin: '8px 0 0' }}>«بدون خدمة»: عملاء اترفعوا من غير ما تتحدد الخدمة في صفحة رفع الشيتات.</p>
+              <p className="hint" style={{ margin: '8px 0 0' }}>«بدون خدمة»: عملاء رُفعوا دون تحديد الخدمة.</p>
             )}
           </section>
           {ai && <section className="card" style={{ padding: 16 }}><h3>ملخص ذكي</h3><p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{ai}</p></section>}
           <section className="card report-note" style={{ padding: 16 }}>
             <h3>ملاحظات</h3>
-            <textarea className="no-print" value={note} onChange={(e) => setNote(e.target.value)} rows={4} placeholder="اكتب ملاحظاتك هنا، وتتطبع تحت التقرير" style={{ width: '100%' }} />
+            <textarea className="no-print" value={note} onChange={(e) => setNote(e.target.value)} rows={4} placeholder="اكتب ملاحظاتك هنا لتُطبع أسفل التقرير" style={{ width: '100%' }} />
             {note.trim() && <p className="print-only" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{note}</p>}
           </section>
         </>

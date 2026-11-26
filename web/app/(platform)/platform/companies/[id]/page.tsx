@@ -77,7 +77,7 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
               <tr>
                 <th>الباقة</th>
                 <th>الحالة</th>
-                <th>لحد</th>
+                <th>حتى</th>
                 <th>بدأ</th>
                 <th />
               </tr>

@@ -112,7 +112,7 @@ export class EmailCodesService {
     if (code.length !== 6 || a.length !== b.length || !timingSafeEqual(a, b)) {
       await this.ds.query('UPDATE login_otps SET attempts = attempts + 1 WHERE id = ?', [row.id]);
       const left = OTP_MAX_ATTEMPTS - Number(row.attempts) - 1;
-      throw new BadRequestException({ message: left > 0 ? `الكود غلط - فاضل ${left} محاولات` : 'الكود غلط - سجّل دخول من الأول', code: 'OTP_WRONG', left });
+      throw new BadRequestException({ message: left > 0 ? `الرمز خاطئ، تبقّى ${left} محاولات` : 'الرمز خاطئ، سجّل الدخول من جديد', code: 'OTP_WRONG', left });
     }
     await this.ds.query('UPDATE login_otps SET used_at = CURRENT_TIMESTAMP(3) WHERE id = ?', [row.id]);
     // the code reached this inbox, which proves the address as well as the confirmation link would

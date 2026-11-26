@@ -111,10 +111,10 @@ export class LeadsBulkService {
     const companyId = tenantScope(user) as string;
     const rep = await this.memberships.findOne({ where: { company_id: companyId, user_id: userId }, relations: ['user'] });
     if (!rep || rep.status !== MembershipStatus.ACTIVE || (rep.user && rep.user.status !== 'active' && rep.user.status !== 'pending')) {
-      throw new BadRequestException({ message: 'الموظف ده مش موجود أو موقوف', code: 'OWNER_NOT_FOUND' });
+      throw new BadRequestException({ message: 'الموظف غير موجود أو متوقف', code: 'OWNER_NOT_FOUND' });
     }
     if (!hasPermission(user, 'scope.all_teams') && rep.team_id !== null && rep.team_id !== user.team_id) {
-      throw new BadRequestException({ message: 'الموظف ده مش في فريقك', code: 'OTHER_TEAM' });
+      throw new BadRequestException({ message: 'الموظف ليس في فريقك', code: 'OTHER_TEAM' });
     }
     const found = await this.targets(user, ids);
     // leads never cross teams; a lead already with this rep needs nothing
@@ -147,7 +147,7 @@ export class LeadsBulkService {
     const t = effectiveProfile(company?.industry, company?.terms, company?.features).terms;
     const probe = await this.leads.list(user, { ...f, limit: 1, offset: 0 });
     if (probe.total > MAX_EXPORT_ROWS) {
-      throw new BadRequestException({ message: `التصدير أكبر من ${MAX_EXPORT_ROWS} صف - ضيّق الفلتر (${t.unit}، ${t.campaign}، أو فترة) وحاول تاني`, code: 'EXPORT_TOO_BIG', rows: probe.total });
+      throw new BadRequestException({ message: `التصدير يتجاوز ${MAX_EXPORT_ROWS} صف؛ ضيّق الفلتر (${t.unit} أو ${t.campaign} أو الفترة) وحاول مرة أخرى`, code: 'EXPORT_TOO_BIG', rows: probe.total });
     }
     const labels = STATUS_AR(t);
     const rows: any[] = [];
@@ -159,8 +159,8 @@ export class LeadsBulkService {
       { header: 'الاسم', key: 'name', width: 26 },
       { header: 'رقم الهاتف', key: 'phone', width: 16 },
       { header: 'رقم الواتساب', key: 'whatsapp_phone', width: 16 },
-      { header: 'اسم تاني', key: 'alt_name', width: 18 },
-      { header: 'رقم تاني', key: 'alt_phone', width: 16 },
+      { header: 'اسم آخر', key: 'alt_name', width: 18 },
+      { header: 'رقم آخر', key: 'alt_phone', width: 16 },
       { header: 'ملاحظات', key: 'notes', width: 34 },
       { header: 'الحالة', key: 'status', width: 16 },
       { header: t.rep, key: 'owner_name', width: 20 },

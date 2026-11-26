@@ -75,7 +75,7 @@ describe('Mobile call results and reminders (/api/mobile)', () => {
     expect((await post('rep1', '/call-results', { leadId: ids.basic, outcome: 'wow' })).body.error).toBe('Invalid outcome');
     const booked = await post('rep1', '/call-results', { leadId: ids.basic, outcome: 'booked' });
     expect(booked.status).toBe(400);
-    expect(booked.body.error).toBe('الحجز لازم يتسجل من فورم الحجز، مش من هنا');
+    expect(booked.body.error).toBe('يُسجَّل الحجز من نموذج الحجز فقط');
     expect((await post('rep1', '/call-results', { leadId: ids.basic, outcome: 'no_answer', status: 'booked' })).status).toBe(400); // the whitelist
     expect(await results('basic')).toHaveLength(0);
   });
@@ -122,7 +122,7 @@ describe('Mobile call results and reminders (/api/mobile)', () => {
     await mk('chat', 'rep1');
     const noNote = await post('rep1', '/call-results', { leadId: ids.chat, outcome: 'interested', contactedVia: 'whatsapp' });
     expect(noNote.status).toBe(400);
-    expect(noNote.body.error).toBe('اكتب سبب مختصر - العميل قال إيه في المحادثة');
+    expect(noNote.body.error).toBe('اكتب ملخصًا قصيرًا لما قاله العميل');
     const badChannel = await post('rep1', '/call-results', { leadId: ids.chat, outcome: 'interested', contactedVia: 'telegram', contactNote: 'x' });
     expect(badChannel.status).toBe(400);
     expect(badChannel.body.error).toContain('وسيلة تواصل مش مدعومة');
@@ -170,12 +170,12 @@ describe('Mobile call results and reminders (/api/mobile)', () => {
     expect(Math.abs(rows[0].remind_at.getTime() - Date.parse(when))).toBeLessThan(1500);
 
     await mk('remWrong', 'rep1');
-    expect((await post('rep1', '/call-results', { leadId: ids.remWrong, outcome: 'no_answer', remindAt: when })).body.error).toBe('ميعاد التذكير مع نتيجة متابعة لاحقة بس');
+    expect((await post('rep1', '/call-results', { leadId: ids.remWrong, outcome: 'no_answer', remindAt: when })).body.error).toBe('موعد التذكير متاح مع نتيجة «متابعة لاحقة» فقط');
     await mk('badTime', 'rep1');
     await connectedCall('rep1', 'badTime');
     const bad = await post('rep1', '/call-results', { leadId: ids.badTime, outcome: 'follow_up', remindAt: 'tomorrow-ish' });
     expect(bad.status).toBe(400);
-    expect(bad.body.error).toBe('ميعاد التذكير لازم يكون تاريخ ووقت صحيح');
+    expect(bad.body.error).toBe('يجب أن يكون موعد التذكير تاريخًا ووقتًا صحيحين');
     expect(await results('badTime')).toHaveLength(0); // nothing half-written
   });
 
@@ -218,7 +218,7 @@ describe('Mobile call results and reminders (/api/mobile)', () => {
     await repo(Booking).save({ company_id: ids.A, lead_id: ids.booked, booked_by_user_id: ids.rep1, reminder_owner_user_id: ids.rep1, contacted_at: new Date(), scheduled_for: new Date(Date.now() + DAY), status: 'scheduled' } as any);
     const live = await post('rep1', '/call-results', { leadId: ids.booked, outcome: 'no_answer' });
     expect(live.status).toBe(400);
-    expect(live.body.error).toBe('الليد ده عنده حجز نشط - الغي الحجز الأول أو استخدم مكالمة التذكير');
+    expect(live.body.error).toBe('لدى الليد حجز نشط؛ ألغِه أولًا أو استخدم مكالمة التذكير');
 
     await mk('seen', 'rep1', { status: 'examined' });
     await repo(Booking).save({ company_id: ids.A, lead_id: ids.seen, booked_by_user_id: ids.rep1, reminder_owner_user_id: ids.rep1, contacted_at: hours(30), scheduled_for: hours(5), status: 'examined' } as any);
@@ -265,7 +265,7 @@ describe('Mobile call results and reminders (/api/mobile)', () => {
       expect(nope.status).toBe(400);
       expect(nope.body.code).toBe('NEEDS_REAL_CALL');
       expect((await post('rep1', '/reminders', { leadId: ids.rem })).body.error).toBe('leadId and remindAt required');
-      expect((await post('rep1', '/reminders', { leadId: ids.rem, remindAt: 'soon' })).body.error).toBe('ميعاد التذكير لازم يكون تاريخ ووقت صحيح');
+      expect((await post('rep1', '/reminders', { leadId: ids.rem, remindAt: 'soon' })).body.error).toBe('يجب أن يكون موعد التذكير تاريخًا ووقتًا صحيحين');
       expect(await repo(Reminder).countBy({ company_id: ids.A, lead_id: ids.rem })).toBe(0);
     });
 
@@ -294,7 +294,7 @@ describe('Mobile call results and reminders (/api/mobile)', () => {
       const ok = await h.del('rep1', `/mobile/reminders/${rem.id}`);
       expect(ok.status).toBe(200);
       expect(ok.body).toEqual({ ok: true });
-      expect((await h.del('rep1', `/mobile/reminders/${rem.id}`)).body.error).toBe('التذكير ده مش موجود');
+      expect((await h.del('rep1', `/mobile/reminders/${rem.id}`)).body.error).toBe('التذكير غير موجود');
     });
   });
 });

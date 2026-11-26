@@ -56,7 +56,7 @@ export class AppReleaseService {
   /** The manifest the phones read, with the url answering on the host it was asked on (the app installs only from its own host). */
   async manifest(baseUrl: string): Promise<ReleaseManifest> {
     const m = await this.stored();
-    if (!m) throw new NotFoundException('مفيش نسخة منشورة');
+    if (!m) throw new NotFoundException('لا توجد نسخة منشورة');
     return { versionCode: Number(m.versionCode), versionName: String(m.versionName), url: `${baseUrl}/api/mobile/downloads/app-latest.apk`, notes: m.notes ?? null };
   }
 
@@ -82,27 +82,27 @@ export class AppReleaseService {
 
   private async put(cfg: BucketConfig, key: string, body: Buffer, type: string) {
     const res = await fetch(presign(cfg, 'PUT', key, { expires: 600 }), { method: 'PUT', body: new Uint8Array(body), headers: { 'Content-Type': type } }).catch(() => null);
-    if (!res?.ok) throw new ServiceUnavailableException('مقدرناش نحفظ الملف في التخزين - حاول تاني بعد شوية');
+    if (!res?.ok) throw new ServiceUnavailableException('تعذّر حفظ الملف، حاول مرة أخرى بعد قليل');
   }
 
   async publish(file: { buffer: Buffer } | undefined, body: { versionCode?: unknown; versionName?: unknown; notes?: unknown; force?: unknown }, baseUrl: string) {
     if (!file?.buffer?.length) throw new BadRequestException('لازم ترفع ملف الـAPK');
     const built = readApkVersion(file.buffer);
-    if (!built) throw new BadRequestException('الملف ده مش APK صالح - مفيش فيه AndroidManifest برقم نسخة');
+    if (!built) throw new BadRequestException('الملف ليس APK صالحًا: لا يحتوي على AndroidManifest برقم نسخة');
     if (built.packageName && !ACCEPTED_PACKAGE_NAMES.some((p) => built.packageName!.startsWith(p))) {
-      throw new BadRequestException(`الملف ده تطبيق تاني (${built.packageName}) مش التطبيق ده`);
+      throw new BadRequestException(`هذا الملف لتطبيق آخر (${built.packageName})`);
     }
     const versionCode = built.versionCode;
     const versionName = built.versionName || String(versionCode);
     const typedCode = String(body?.versionCode ?? '').trim();
     const typedName = String(body?.versionName ?? '').trim();
     if ((typedCode && Number(typedCode) !== versionCode) || (typedName && typedName !== versionName)) {
-      throw new BadRequestException(`الملف نفسه رقمه ${versionCode} واسمه ${versionName} - سيب الخانتين فاضيتين أو اكتبهم زي ما هما في الملف`);
+      throw new BadRequestException(`رقم الملف ${versionCode} واسمه ${versionName}؛ اترك الحقلين فارغين أو اكتبهما كما في الملف`);
     }
     // a build no newer than the published one is invisible to the phones and quietly makes "latest" older than they are
     const current = await this.stored();
     if (current && !['1', 'true'].includes(String(body?.force ?? '')) && Number(current.versionCode) >= versionCode) {
-      throw new ConflictException(`المنشور دلوقتي رقمه ${current.versionCode} (${current.versionName}) والملف ده رقمه ${versionCode} (${versionName}) - التحديث مابيوصلش لحد غير لما الرقم يكبر`);
+      throw new ConflictException(`النسخة المنشورة رقمها ${current.versionCode} (${current.versionName}) ورقم هذا الملف ${versionCode} (${versionName})؛ يجب أن يكون الرقم الجديد أكبر`);
     }
     const notes = String(body?.notes ?? '').trim().slice(0, 500) || null;
     const manifest = { versionCode, versionName, notes };
@@ -124,7 +124,7 @@ export class AppReleaseService {
         renameSync(`${apk}.tmp`, apk);
         renameSync(`${man}.tmp`, man);
       } catch (e: any) {
-        if (e?.code === 'EACCES' || e?.code === 'EROFS') throw new ServiceUnavailableException('السيرفر مش قادر يكتب ملف التطبيق على الديسك - اربط التخزين (Bucket) بالـbackend');
+        if (e?.code === 'EACCES' || e?.code === 'EROFS') throw new ServiceUnavailableException('تعذّر على الخادم حفظ ملف التطبيق؛ اربط التخزين (Bucket) بالخادم');
         throw e;
       }
     }

@@ -13,7 +13,7 @@ export const SUGGEST_WINDOW_DAYS = 28;
 export const PERMISSION_AS_ABSENCE_MINUTES = 360;
 const RANKS = ['primary', 'secondary', 'tertiary'] as const;
 type Rank = (typeof RANKS)[number];
-const RANK_LABEL: Record<Rank, string> = { primary: 'الأساسي', secondary: 'الاحتياطي الأول', tertiary: 'الاحتياطي التاني' };
+const RANK_LABEL: Record<Rank, string> = { primary: 'الأساسي', secondary: 'الاحتياطي الأول', tertiary: 'الاحتياطي الثاني' };
 
 interface RepRow {
   id: string; name: string; phone: string | null; teamId: number | null; primary: number | null; secondary: number | null; tertiary: number | null;
@@ -103,7 +103,7 @@ export class LinksService {
   async setLinks(user: TenantPrincipal, repId: string, dto: SetLinksDto) {
     const s = this.scope(user);
     const [rep] = await this.reps(this.ds.manager, s.companyId, null).then((all) => all.filter((r) => r.id === repId));
-    if (!rep) throw new NotFoundException('الموظف ده مش موجود');
+    if (!rep) throw new NotFoundException('الموظف غير موجود');
     const chosen: Record<Rank, number | null> = { primary: dto.primaryDoctorId ?? null, secondary: dto.secondaryDoctorId ?? null, tertiary: dto.tertiaryDoctorId ?? null };
     // a slot may also name a several-doctor campaign alone (no doctor)
     const camp: Record<Rank, number | null> = {
@@ -115,23 +115,23 @@ export class LinksService {
     // the same doctor twice only with two different campaigns; a whole-doctor slot already covers every campaign of it
     for (const a of RANKS) for (const b of RANKS) {
       if (RANKS.indexOf(a) >= RANKS.indexOf(b) || chosen[a] === null || chosen[a] !== chosen[b]) continue;
-      if (camp[a] === null || camp[b] === null || camp[a] === camp[b]) throw new BadRequestException('نفس الدكتور مينفعش يتحط مرتين غير بحملتين مختلفتين');
+      if (camp[a] === null || camp[b] === null || camp[a] === camp[b]) throw new BadRequestException('لا يمكن إضافة الطبيب نفسه مرتين إلا بحملتين مختلفتين');
     }
     for (const rank of RANKS) {
       const id = chosen[rank];
       if (id === null) {
         if (camp[rank] === null) continue;
         const [c] = await this.ds.query('SELECT id FROM campaigns WHERE company_id = ? AND id = ? AND doctor_id IS NULL', [s.companyId, camp[rank]]);
-        if (!c) throw new BadRequestException(`الحملة ${RANK_LABEL[rank]} مش موجودة`);
-        if (RANKS.some((o) => o !== rank && chosen[o] === null && camp[o] === camp[rank])) throw new BadRequestException('نفس الحملة مينفعش تتحط مرتين');
+        if (!c) throw new BadRequestException(`الحملة ${RANK_LABEL[rank]} غير موجودة`);
+        if (RANKS.some((o) => o !== rank && chosen[o] === null && camp[o] === camp[rank])) throw new BadRequestException('لا يمكن إضافة الحملة نفسها مرتين');
         continue;
       }
       const [doc] = await this.ds.query('SELECT id, active FROM doctors WHERE company_id = ? AND id = ?', [s.companyId, id]);
-      if (!doc) throw new NotFoundException(`الدكتور ${RANK_LABEL[rank]} مش موجود`);
+      if (!doc) throw new NotFoundException(`الطبيب ${RANK_LABEL[rank]} غير موجود`);
       if (!doc.active) throw new BadRequestException(`الدكتور ${RANK_LABEL[rank]} متوقف - فعّله الأول من صفحة الدكاترة`);
       if (camp[rank] !== null) {
         const [c] = await this.ds.query('SELECT id FROM campaigns WHERE company_id = ? AND id = ? AND doctor_id = ?', [s.companyId, camp[rank], id]);
-        if (!c) throw new BadRequestException(`الحملة اللي اخترتها مع الدكتور ${RANK_LABEL[rank]} مش من حملاته`);
+        if (!c) throw new BadRequestException(`الحملة المختارة مع الطبيب ${RANK_LABEL[rank]} ليست من حملاته`);
       }
     }
     const before = [rep.primary, rep.secondary, rep.tertiary].filter((x): x is number => x !== null);
@@ -149,7 +149,7 @@ export class LinksService {
          WHERE d.company_id = ? AND d.id = ? GROUP BY d.id, d.name`,
         [s.companyId, doctorId],
       );
-      if (pool && Number(pool.unowned) > 0) warnings.push({ doctorId, doctorName: pool.name, unowned: Number(pool.unowned), message: `${pool.name} بقى من غير أي موظف مربوط بيه وعنده ${pool.unowned} ليد في المخزن محدش هيقدر يسحبها` });
+      if (pool && Number(pool.unowned) > 0) warnings.push({ doctorId, doctorName: pool.name, unowned: Number(pool.unowned), message: `أصبح ${pool.name} دون موظف مرتبط، ولديه ${pool.unowned} ليد في المخزون لن يسحبها أحد` });
     }
     return { ok: true, primaryDoctorId: chosen.primary, secondaryDoctorId: chosen.secondary, tertiaryDoctorId: chosen.tertiary, primaryCampaignId: camp.primary, secondaryCampaignId: camp.secondary, tertiaryCampaignId: camp.tertiary, warnings, warning: warnings.length ? warnings.map((w) => w.message).join(' - ') : null };
   }

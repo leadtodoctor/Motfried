@@ -89,7 +89,7 @@ export class StripeGateway {
       // Never surface provider internals (or keys) to the browser; the log keeps the diagnosis.
       this.logger.error(`Stripe checkout failed for company ${input.companyId}: ${error?.message ?? error}`);
       throw new BadGatewayException({
-        message: 'تعذر بدء الدفع بالبطاقة. جرّب تاني أو اختار طريقة دفع تانية.',
+        message: 'تعذّر بدء الدفع بالبطاقة. حاول مرة أخرى أو اختر طريقة دفع أخرى.',
         code: 'PAYMENT_PROVIDER_ERROR',
       });
     }
@@ -106,7 +106,7 @@ export class StripeGateway {
     } catch (error: any) {
       this.logger.error(`Stripe cancellation failed for ${providerSubscriptionId}: ${error?.message ?? error}`);
       throw new BadGatewayException({
-        message: 'تعذر إلغاء الاشتراك في Stripe. جرّب تاني أو كلّم الدعم.',
+        message: 'تعذّر إلغاء الاشتراك في Stripe. حاول مرة أخرى أو تواصل مع الدعم.',
         code: 'PAYMENT_PROVIDER_ERROR',
       });
     }

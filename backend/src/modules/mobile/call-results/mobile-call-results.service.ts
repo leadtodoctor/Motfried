@@ -104,7 +104,7 @@ export class MobileCallResultsService {
           .andWhere(`(${clauses.join(' OR ')})`, { keys, tails })
           .getCount();
       }
-      if (outcomesToday >= callsToday) return `سجّلت ${outcomesToday} نتيجة النهاردة على ${callsToday} مكالمة لليد ده - اتصل تاني الأول وبعدين سجّل`;
+      if (outcomesToday >= callsToday) return `سجّلت ${outcomesToday} نتيجة اليوم مقابل ${callsToday} مكالمة لهذا الليد؛ اتصل مرة أخرى ثم سجّل`;
       return null;
     }
 
@@ -114,7 +114,7 @@ export class MobileCallResultsService {
       .orderBy('r.id', 'DESC')
       .getOne();
     if (last && now.getTime() - last.created_at.getTime() < DOUBLE_TAP_WINDOW_MS) {
-      return 'لسه مسجّل نتيجة على الليد ده من ثواني - لو اتصلت تاني فعلاً، استنى لحظة وسجّل';
+      return 'سجّلت نتيجة لهذا الليد قبل ثوانٍ؛ إن اتصلت مرة أخرى فانتظر لحظة ثم سجّل';
     }
     return null;
   }
@@ -154,7 +154,7 @@ export class MobileCallResultsService {
         ? Math.min(Math.floor(Number(dto.durationSeconds)), MAX_CALL_DURATION_SECONDS)
         : null;
     // A booking carries an appointment and payment terms only the booking form collects.
-    if (outcome === 'booked') throw new BadRequestException('الحجز لازم يتسجل من فورم الحجز، مش من هنا');
+    if (outcome === 'booked') throw new BadRequestException('يُسجَّل الحجز من نموذج الحجز فقط');
     const resultKind = REP_RESULT_KINDS.includes(String(dto.kind)) ? (String(dto.kind) as 'lead' | 'manual') : 'lead';
 
     const leadId = Number(dto.leadId);
@@ -163,10 +163,10 @@ export class MobileCallResultsService {
 
     // A lead with an active booking is the reminder-call system's territory, not this endpoint's.
     const activeBooking = await this.dataSource.getRepository(Booking).count({ where: { company_id: companyId, lead_id: leadId, status: 'scheduled' } });
-    if (activeBooking) throw new BadRequestException('الليد ده عنده حجز نشط - الغي الحجز الأول أو استخدم مكالمة التذكير');
+    if (activeBooking) throw new BadRequestException('لدى الليد حجز نشط؛ ألغِه أولًا أو استخدم مكالمة التذكير');
     // A client whose last visit was examined is chased from the after-visit card; these outcomes are not for them.
     if (await this.examinedLastVisit(companyId, leadId)) {
-      throw new BadRequestException('العميل ده اتكشف خلاص - سجّل نتيجة المكالمة من تاب «تم الكشف» في المتابعات، أو احجزله معاد جديد من فورم الحجز');
+      throw new BadRequestException('تم الكشف على العميل؛ سجّل النتيجة من تبويب «تم الكشف» في المتابعات، أو احجز له موعدًا جديدًا');
     }
 
     const written = this.evidence.written(dto);
@@ -200,16 +200,16 @@ export class MobileCallResultsService {
     if (outcome === 'unreachable') {
       const [decorated] = await this.reads.decorate(companyId, [lead]);
       if (decorated.closeReason && !free) {
-        throw new BadRequestException({ message: `مينفعش تقفل الليد لسه: ${decorated.closeReason}`, closeReason: decorated.closeReason });
+        throw new BadRequestException({ message: `لا يمكن إغلاق الليد بعد: ${decorated.closeReason}`, closeReason: decorated.closeReason });
       }
     }
 
     // A follow-up may carry the time it was promised for, written with the outcome: the two are one fact.
     let remindWhen: Date | null = null;
     if (dto.remindAt !== undefined && dto.remindAt !== null) {
-      if (outcome !== 'follow_up') throw new BadRequestException('ميعاد التذكير مع نتيجة متابعة لاحقة بس');
+      if (outcome !== 'follow_up') throw new BadRequestException('موعد التذكير متاح مع نتيجة «متابعة لاحقة» فقط');
       remindWhen = parseRemindAt(dto.remindAt);
-      if (!remindWhen) throw new BadRequestException('ميعاد التذكير لازم يكون تاريخ ووقت صحيح');
+      if (!remindWhen) throw new BadRequestException('يجب أن يكون موعد التذكير تاريخًا ووقتًا صحيحين');
     }
 
     let id = 0;
@@ -251,7 +251,7 @@ export class MobileCallResultsService {
   async createReminder(companyId: string, userId: string, dto: CreateReminderDto) {
     if (!dto.leadId || !dto.remindAt) throw new BadRequestException('leadId and remindAt required');
     const when = parseRemindAt(dto.remindAt);
-    if (!when) throw new BadRequestException('ميعاد التذكير لازم يكون تاريخ ووقت صحيح');
+    if (!when) throw new BadRequestException('يجب أن يكون موعد التذكير تاريخًا ووقتًا صحيحين');
     const leadId = Number(dto.leadId);
     if (!Number.isInteger(leadId) || leadId <= 0) throw new NotFoundException('Lead not found for this user');
     const lead = await this.reads.ownLead(companyId, userId, leadId);
@@ -273,7 +273,7 @@ export class MobileCallResultsService {
   /** Scoped by user in the DELETE itself; someone else's reminder reads as missing, never as forbidden. */
   async deleteReminder(companyId: string, userId: string, id: number) {
     const res = await this.dataSource.getRepository(Reminder).delete({ id, company_id: companyId, user_id: userId });
-    if (!res.affected) throw new NotFoundException('التذكير ده مش موجود');
+    if (!res.affected) throw new NotFoundException('التذكير غير موجود');
     return { ok: true };
   }
 }

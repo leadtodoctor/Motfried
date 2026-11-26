@@ -15,7 +15,7 @@ export function ChangePasswordForm({ forced }: { forced: boolean }) {
     const f = new FormData(e.currentTarget);
     const currentPassword = String(f.get('current') ?? '');
     const newPassword = String(f.get('next') ?? '');
-    if (!currentPassword) return setError('اكتب كلمة السر الحالية');
+    if (!currentPassword) return setError('أدخل كلمة المرور الحالية');
     if (newPassword.length < MIN) return setError(`كلمة السر الجديدة يجب أن تتكون من ${MIN} أحرف على الأقل`);
     if (newPassword !== String(f.get('again') ?? '')) return setError('كلمتا السر غير متطابقتين');
     setBusy(true);

@@ -48,14 +48,14 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     const companyId = tenantScope(user) as string;
     const doctor = await this.ds.getRepository(Doctor).findOne({ where: { id: doctorId, company_id: companyId } });
     const all = hasPermission(user, 'scope.all_teams');
-    if (!doctor || (!all && (user.team_id === null || doctor.team_id !== user.team_id))) throw new NotFoundException('الدكتور ده مش موجود');
+    if (!doctor || (!all && (user.team_id === null || doctor.team_id !== user.team_id))) throw new NotFoundException('الطبيب غير موجود');
     return { companyId, doctor };
   }
 
   private async sheetFor(user: TenantPrincipal, id: number) {
     const companyId = tenantScope(user) as string;
     const sheet = await this.ds.getRepository(DoctorSheet).findOne({ where: { id, company_id: companyId } });
-    if (!sheet) throw new NotFoundException('الشيت ده مش موجود');
+    if (!sheet) throw new NotFoundException('الشيت غير موجود');
     if (sheet.doctor_id != null) await this.doctorFor(user, Number(sheet.doctor_id));
     return sheet;
   }
@@ -64,7 +64,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
   async headers(user: TenantPrincipal, sheetUrl: string) {
     tenantScope(user);
     const sheet = await parseLeadSheet(await this.source.fetch(sheetUrl));
-    if (!sheet.headers.length) throw new BadRequestException('الشيت فاضي - اتأكد إن الصف الأول عناوين الأعمدة');
+    if (!sheet.headers.length) throw new BadRequestException('الشيت فارغ؛ تأكد أن الصف الأول عناوين الأعمدة');
     return { headers: sheet.headers, totalRows: sheet.rows.length, sampleRows: sheet.rows.slice(0, 5), guess: guessSheetColumns(sheet.headers) };
   }
 
@@ -76,10 +76,10 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
 
   private async checkColumns(companyId: string, map: ColumnMap, serviceId: number | null | undefined, headers?: string[]) {
     if (!map?.phone) throw new BadRequestException('لازم تختار عمود الرقم');
-    if (headers) for (const [k, v] of Object.entries(map)) if (v && !headers.includes(v)) throw new BadRequestException(`العمود "${v}" مش موجود في الشيت (${k})`);
+    if (headers) for (const [k, v] of Object.entries(map)) if (v && !headers.includes(v)) throw new BadRequestException(`العمود "${v}" غير موجود في الشيت (${k})`);
     if (serviceId) {
       const svc = await this.ds.getRepository(Service).findOne({ where: { id: serviceId, company_id: companyId } });
-      if (!svc || !svc.active) throw new BadRequestException('الخدمة دي مش موجودة أو متوقفة');
+      if (!svc || !svc.active) throw new BadRequestException('الخدمة غير موجودة أو متوقفة');
     }
   }
 
@@ -95,7 +95,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
   private async campaignFor(companyId: string, doctor: Doctor, campaignId?: number) {
     if (!campaignId) return this.autoCampaign(companyId, doctor);
     const found = await this.ds.getRepository(Campaign).findOne({ where: { id: campaignId, company_id: companyId, doctor_id: Number(doctor.id) } });
-    if (!found) throw new BadRequestException('الحملة دي مش موجودة أو مش تابعة للدكتور ده');
+    if (!found) throw new BadRequestException('الحملة غير موجودة أو لا تتبع هذا الطبيب');
     return Number(found.id);
   }
 
@@ -127,7 +127,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
   async createForCampaign(user: TenantPrincipal, campaignId: number, dto: CreateSheetDto) {
     const companyId = tenantScope(user) as string;
     const campaign = await this.ds.getRepository(Campaign).findOne({ where: { id: campaignId, company_id: companyId } });
-    if (!campaign) throw new NotFoundException('الحملة دي مش موجودة');
+    if (!campaign) throw new NotFoundException('الحملة غير موجودة');
     if (campaign.doctor_id != null) await this.doctorFor(user, Number(campaign.doctor_id));
     const bytes = await this.source.fetch(dto.sheetUrl);
     const sheet = await parseLeadSheet(bytes);
