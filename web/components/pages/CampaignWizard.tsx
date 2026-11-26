@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  guessColumns,
   PLACEHOLDER_LABELS,
   randomPassword,
   type CampaignDetail,
@@ -20,6 +19,7 @@ import { withAl, type Terms } from '../../lib/terms';
 import type { Doctor, Service } from '../../lib/types';
 import { FileDrop } from '../ui/FileDrop';
 import { Select } from '../ui/Select';
+import { ColumnMapTable, columnsBody, guessUploadMap, PreviewTiles, type RawSheet, type SheetPreview } from './ColumnMapper';
 import { SyncInterval } from '../ui/SyncInterval';
 import { useToasts } from '../ui/useToasts';
 
@@ -601,35 +601,6 @@ function SettersStep({ t, campaign, onDone, onBack }: { t: Terms; campaign: Camp
 // ───────────────────────────── step 5 ─────────────────────────────
 
 type Mode = 'sheet' | 'file';
-interface Cols { phone: string; name: string; whatsapp: string }
-
-function ColumnPicker({ headers, cols, onChange }: { headers: string[]; cols: Cols; onChange: (c: Cols) => void }) {
-  const row = (key: keyof Cols, label: string, required = false) => (
-    <div className="field">
-      <label>
-        {label}
-        {required && <span className="cw-req"> *</span>}
-      </label>
-      <Select value={cols[key]} onChange={(e) => onChange({ ...cols, [key]: e.target.value })} aria-label={label}>
-        <option value="">{required ? 'اختر العمود…' : 'غير موجود'}</option>
-        {headers.map((h) => (
-          <option key={h} value={h}>
-            {h}
-          </option>
-        ))}
-      </Select>
-    </div>
-  );
-  return (
-    <div className="cw-grid-3">
-      {row('phone', 'عمود رقم الهاتف', true)}
-      {row('name', 'عمود الاسم')}
-      {row('whatsapp', 'عمود الواتساب')}
-    </div>
-  );
-}
-
-const colsBody = (c: Cols) => ({ phone: c.phone, ...(c.name ? { name: c.name } : {}), ...(c.whatsapp ? { whatsapp: c.whatsapp } : {}) });
 
 function LeadsStep({ t, campaign, onDone, onBack }: { t: Terms; campaign: CampaignDetail; onDone: () => void; onBack: () => void }) {
   const [mode, setMode] = useState<Mode>('sheet');
@@ -684,13 +655,76 @@ function LeadsStep({ t, campaign, onDone, onBack }: { t: Terms; campaign: Campai
   );
 }
 
+/** Reads a Google Sheet or a file through the upload endpoint, so the step shows the same column table as «رفع الشيتات». */
+async function readSource(campaignId: number, source: { file?: File; sheetUrl?: string }): Promise<RawSheet> {
+  const fd = new FormData();
+  if (source.file) fd.append('file', source.file);
+  else fd.append('sheetUrl', source.sheetUrl ?? '');
+  const res = await fetch(`/api/campaigns/${campaignId}/upload`, { method: 'POST', body: fd, cache: 'no-store' });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(errorMessage(res.status, body));
+  return body as RawSheet;
+}
+
+/** The column table and, once checked, the three numbers: shared by the sheet link and the file upload. */
+function MapAndPreview({ raw, map, onMap, preview, checking, onCheck }: { raw: RawSheet; map: Record<string, string>; onMap: (m: Record<string, string>) => void; preview: SheetPreview | null; checking: boolean; onCheck: () => void }) {
+  return (
+    <div className="cw-map">
+      <div className="up-head">
+        <h4 style={{ margin: 0 }}>اربط الأعمدة</h4>
+        <span className="up-chip">{raw.totalRows} صف · {raw.headers.length} عمود</span>
+      </div>
+      <p className="hint" style={{ margin: 0 }}>اختر لكل حقل العمود المقابل في الشيت. رقم الجوال وحده مطلوب.</p>
+      {raw.sheetWarning && <p className="up-msg warn">{raw.sheetWarning}</p>}
+      <ColumnMapTable raw={raw} map={map} onChange={onMap} />
+      {!preview && (
+        <div className="up-actions">
+          <button type="button" className="primary" disabled={checking || !map.phone} onClick={onCheck}>{checking ? 'جارٍ المعاينة…' : 'معاينة'}</button>
+        </div>
+      )}
+      <Reveal show={!!preview}>
+        {preview && (
+          <div className="cw-review">
+            <h4 style={{ margin: '4px 0 0' }}>راجع وأكّد</h4>
+            <PreviewTiles preview={preview} />
+            {preview.warning && <p className="up-msg warn">{preview.warning}</p>}
+          </div>
+        )}
+      </Reveal>
+    </div>
+  );
+}
+
+function usePreview(campaign: CampaignDetail) {
+  const [raw, setRaw] = useState<RawSheet | null>(null);
+  const [map, setMapState] = useState<Record<string, string>>({});
+  const [preview, setPreview] = useState<SheetPreview | null>(null);
+  const load = (r: RawSheet | null) => {
+    setRaw(r);
+    setPreview(null);
+    setMapState(r ? guessUploadMap(r.headers) : {});
+  };
+  const setMap = (m: Record<string, string>) => {
+    setMapState(m);
+    setPreview(null);
+  };
+  const check = async () => {
+    if (!raw) return;
+    const body: Record<string, unknown> = { ...columnsBody(map) };
+    if (campaign.service) body.serviceId = campaign.service.id;
+    setPreview(await apiRequest<SheetPreview>(`/campaigns/${campaign.id}/upload/${raw.rawToken}/columns`, { method: 'POST', body }));
+  };
+  const discard = () => {
+    if (raw) apiRequest(`/campaigns/${campaign.id}/upload/${raw.rawToken}`, { method: 'DELETE' }).catch(() => {});
+  };
+  return { raw, map, preview, load, setMap, check, discard };
+}
+
 function SheetLink({ campaign, onAdded }: { campaign: CampaignDetail; onAdded: () => void }) {
   const [url, setUrl] = useState('');
-  const [headers, setHeaders] = useState<string[] | null>(null);
-  const [total, setTotal] = useState(0);
-  const [cols, setCols] = useState<Cols>({ phone: '', name: '', whatsapp: '' });
+  const p = usePreview(campaign);
   const [interval, setIntervalMin] = useState(DEFAULT_SYNC);
-  const [busy, setBusy] = useState<'read' | 'save' | null>(null);
+  const [busy, setBusy] = useState<'read' | 'check' | 'save' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
@@ -700,11 +734,21 @@ function SheetLink({ campaign, onAdded }: { campaign: CampaignDetail; onAdded: (
     setError(null);
     setDone(null);
     try {
-      const r = await apiRequest<{ headers: string[]; totalRows: number; guess: Partial<Cols> }>('/sheet-headers', { method: 'POST', body: { sheetUrl: url.trim() } });
-      setHeaders(r.headers);
-      setTotal(r.totalRows);
-      const g = { ...guessColumns(r.headers), ...r.guess };
-      setCols({ phone: g.phone ?? '', name: g.name ?? '', whatsapp: g.whatsapp ?? '' });
+      p.discard();
+      p.load(await readSource(campaign.id, { sheetUrl: url.trim() }));
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function check() {
+    if (!p.map.phone) return setError('يُرجى اختيار عمود الجوال');
+    setBusy('check');
+    setError(null);
+    try {
+      await p.check();
     } catch (err) {
       setError(errText(err));
     } finally {
@@ -713,17 +757,18 @@ function SheetLink({ campaign, onAdded }: { campaign: CampaignDetail; onAdded: (
   }
 
   async function save() {
-    if (!cols.phone) return setError('يُرجى اختيار عمود رقم الهاتف');
+    if (!p.map.phone) return setError('يُرجى اختيار عمود الجوال');
     setBusy('save');
     setError(null);
     try {
       const r = await apiRequest<{ firstPoll: { status: string; added: number; message: string | null } }>(`/campaigns/${campaign.id}/sheets`, {
         method: 'POST',
-        body: { label: campaign.name.slice(0, 255), sheetUrl: url.trim(), columns: colsBody(cols), intervalMinutes: interval },
+        body: { label: campaign.name.slice(0, 255), sheetUrl: url.trim(), columns: columnsBody(p.map), intervalMinutes: interval, ...(campaign.service ? { serviceId: campaign.service.id } : {}) },
       });
       setDone(r.firstPoll.status === 'ok' ? `تم ربط الشيت وسحب ${r.firstPoll.added} ليد جديد. سيُسحب تلقائيًا ${syncLabel(interval)}.` : `تم ربط الشيت، لكن السحب الأول لم ينجح: ${r.firstPoll.message ?? ''}`);
+      p.discard();
+      p.load(null);
       setUrl('');
-      setHeaders(null);
       onAdded();
     } catch (err) {
       setError(errText(err));
@@ -735,26 +780,29 @@ function SheetLink({ campaign, onAdded }: { campaign: CampaignDetail; onAdded: (
   return (
     <div className="cw-box">
       <div className="cw-url">
-        <input type="url" dir="ltr" value={url} onChange={(e) => { setUrl(e.target.value); setHeaders(null); }} placeholder="https://docs.google.com/spreadsheets/d/…" aria-label="رابط Google Sheet" />
+        <input type="url" dir="ltr" value={url} onChange={(e) => { setUrl(e.target.value); if (p.raw) { p.discard(); p.load(null); } }} placeholder="https://docs.google.com/spreadsheets/d/…" aria-label="رابط Google Sheet" />
         <button type="button" onClick={read} disabled={!url.trim() || busy !== null}>
           {busy === 'read' ? 'جارٍ القراءة…' : 'قراءة الأعمدة'}
         </button>
       </div>
       <p className="cw-note">يجب أن يكون الشيت متاحًا لأي شخص لديه الرابط (عرض فقط)، والصف الأول عناوين الأعمدة.</p>
-      <Reveal show={!!headers}>
-        {headers && (
-          <div className="cw-map">
-            <p className="cw-note">وُجد {total} صفًا. حدّد الأعمدة:</p>
-            <ColumnPicker headers={headers} cols={cols} onChange={setCols} />
-            <div className="cw-interval">
-              <span>سحب الليدز تلقائيًا</span>
-              <SyncInterval value={interval} onChange={setIntervalMin} label="مدة سحب الليدز" />
-            </div>
-            <motion.button type="button" className="primary cw-pull" onClick={save} disabled={busy !== null} whileTap={{ scale: 0.97 }}>
-              {busy === 'save' ? <span className="cw-spin" aria-hidden="true" /> : <PullIcon />}
-              {busy === 'save' ? 'جارٍ الربط والسحب…' : 'ربط الشيت وسحب الليدز الآن'}
-            </motion.button>
-          </div>
+      <Reveal show={!!p.raw}>
+        {p.raw && (
+          <>
+            <MapAndPreview raw={p.raw} map={p.map} onMap={p.setMap} preview={p.preview} checking={busy === 'check'} onCheck={check} />
+            {p.preview && (
+              <div className="cw-map">
+                <div className="cw-interval">
+                  <span>سحب الليدز تلقائيًا</span>
+                  <SyncInterval value={interval} onChange={setIntervalMin} label="مدة سحب الليدز" />
+                </div>
+                <motion.button type="button" className="primary cw-pull" onClick={save} disabled={busy !== null} whileTap={{ scale: 0.97 }}>
+                  {busy === 'save' ? <span className="cw-spin" aria-hidden="true" /> : <PullIcon />}
+                  {busy === 'save' ? 'جارٍ الربط والسحب…' : 'ربط الشيت وسحب الليدز الآن'}
+                </motion.button>
+              </div>
+            )}
+          </>
         )}
       </Reveal>
       <ErrorLine text={error} />
@@ -826,47 +874,35 @@ function SheetRow({ sheet, onChange }: { sheet: CampaignSheet; onChange: () => v
 
 function FileUpload({ campaign }: { campaign: CampaignDetail }) {
   const [file, setFile] = useState<File | null>(null);
-  const [raw, setRaw] = useState<{ token: string; headers: string[]; total: number } | null>(null);
-  const [cols, setCols] = useState<Cols>({ phone: '', name: '', whatsapp: '' });
-  const [preview, setPreview] = useState<{ token: string; valid: number; duplicates: number; invalid: number; warning: string | null } | null>(null);
+  const p = usePreview(campaign);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
   async function start(f: File | null) {
     setFile(f);
-    setRaw(null);
-    setPreview(null);
+    p.discard();
+    p.load(null);
     setDone(null);
     setError(null);
     if (!f) return;
     setBusy('read');
     try {
-      const fd = new FormData();
-      fd.append('file', f);
-      const res = await fetch(`/api/campaigns/${campaign.id}/upload`, { method: 'POST', body: fd });
-      const body = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(errorMessage(res.status, body));
-      setRaw({ token: body.rawToken, headers: body.headers, total: body.totalRows });
-      const g = guessColumns(body.headers);
-      setCols({ phone: g.phone ?? '', name: g.name ?? '', whatsapp: g.whatsapp ?? '' });
+      p.load(await readSource(campaign.id, { file: f }));
     } catch (e) {
       setError(errText(e));
+      setFile(null);
     } finally {
       setBusy(null);
     }
   }
 
   async function check() {
-    if (!raw || !cols.phone) return setError('يُرجى اختيار عمود رقم الهاتف');
+    if (!p.map.phone) return setError('يُرجى اختيار عمود الجوال');
     setBusy('check');
     setError(null);
     try {
-      const r = await apiRequest<{ batchToken: string; validCount: number; duplicateCount: number; invalidCount: number; warning: string | null }>(
-        `/campaigns/${campaign.id}/upload/${raw.token}/columns`,
-        { method: 'POST', body: colsBody(cols) },
-      );
-      setPreview({ token: r.batchToken, valid: r.validCount, duplicates: r.duplicateCount, invalid: r.invalidCount, warning: r.warning });
+      await p.check();
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -875,15 +911,14 @@ function FileUpload({ campaign }: { campaign: CampaignDetail }) {
   }
 
   async function confirm() {
-    if (!preview) return;
+    if (!p.preview) return;
     setBusy('save');
     setError(null);
     try {
-      const r = await apiRequest<{ validCount: number }>(`/campaigns/${campaign.id}/upload/${preview.token}/confirm`, { method: 'POST', body: { force: true } });
+      const r = await apiRequest<{ validCount: number }>(`/campaigns/${campaign.id}/upload/${p.preview.batchToken}/confirm`, { method: 'POST', body: { force: true } });
       setDone(`تم حفظ ${r.validCount} ليد في ${campaign.name}`);
       setFile(null);
-      setRaw(null);
-      setPreview(null);
+      p.load(null);
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -894,27 +929,20 @@ function FileUpload({ campaign }: { campaign: CampaignDetail }) {
   return (
     <div className="cw-box">
       <FileDrop file={file} onFile={start} accept=".xlsx,.xls,.csv" title="اسحب الملف هنا أو اضغط للاختيار" hint="Excel أو CSV، والصف الأول عناوين الأعمدة" disabled={busy !== null} />
-      <Reveal show={!!raw}>
-        {raw && (
-          <div className="cw-map">
-            <p className="cw-note">وُجد {raw.total} صفًا. حدّد الأعمدة:</p>
-            <ColumnPicker headers={raw.headers} cols={cols} onChange={(c) => { setCols(c); setPreview(null); }} />
-            {!preview ? (
-              <button type="button" onClick={check} disabled={busy !== null}>
-                {busy === 'check' ? 'جارٍ الفحص…' : 'فحص الملف'}
-              </button>
-            ) : (
-              <div className="cw-preview">
-                <span><b>{preview.valid}</b> ليد جديد</span>
-                <span><b>{preview.duplicates}</b> مكرر</span>
-                <span><b>{preview.invalid}</b> غير صالح</span>
-                {preview.warning && <p className="cw-note">{preview.warning}</p>}
-                <motion.button type="button" className="primary" onClick={confirm} disabled={busy !== null || preview.valid === 0} whileTap={{ scale: 0.97 }}>
-                  {busy === 'save' ? 'جارٍ الحفظ…' : `حفظ ${preview.valid} ليد`}
+      {busy === 'read' && <p className="cw-note">جارٍ قراءة الملف…</p>}
+      <Reveal show={!!p.raw}>
+        {p.raw && (
+          <>
+            <MapAndPreview raw={p.raw} map={p.map} onMap={p.setMap} preview={p.preview} checking={busy === 'check'} onCheck={check} />
+            {p.preview && (
+              <div className="up-actions">
+                <motion.button type="button" className="primary" onClick={confirm} disabled={busy !== null || p.preview.validCount === 0} whileTap={{ scale: 0.97 }}>
+                  {busy === 'save' ? 'جارٍ الإضافة…' : p.preview.validCount === 0 ? 'لا يوجد عملاء جدد' : `أضف ${p.preview.validCount} عميل`}
                 </motion.button>
+                <button type="button" onClick={() => start(null)} disabled={busy !== null}>إلغاء</button>
               </div>
             )}
-          </div>
+          </>
         )}
       </Reveal>
       <ErrorLine text={error} />

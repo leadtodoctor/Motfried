@@ -348,3 +348,9 @@
 .dl-actions button { height: 40px; border-radius: 12px; }
 @media (max-width: 600px) { .dl-grid { grid-template-columns: 1fr; } .dl-add { width: 100%; } }
 .dl-card { display: flex; flex-direction: column; } .dl-actions { margin-top: auto; }
+
+/* the wizard's leads step: the same column table and numbers as «رفع الشيتات» */
+.cw-review { display: grid; gap: 10px; }
+.cw-map .up-map { margin-top: 2px; }
+.cw-box, .cw-box > *, .cw-map, .cw-review, .cw-map .up-map, .cw-map .up-map-row > * { min-width: 0; }
+.cw-url input { min-width: 0; }
