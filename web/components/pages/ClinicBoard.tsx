@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { DoctorCampaigns, type DoctorCampaignRow } from './DoctorCampaigns';
 
 export interface ClinicEvent { kind: string; detail: any; at: string | null; byName: string | null }
 export interface ClinicBooking {
@@ -18,6 +19,8 @@ export interface ClinicData {
   leadDays?: number;
   leads?: ClinicLead[];
   bookings: ClinicBooking[];
+  /** Each campaign's leads for this clinic and what became of them. */
+  campaigns?: DoctorCampaignRow[];
 }
 
 /** A booking's state in the clinic's words, and its colour. */
@@ -122,6 +125,8 @@ export function ClinicBoard({ data, onRefresh, busy }: { data: ClinicData; onRef
           </button>
         ))}
       </div>
+
+      {data.campaigns && data.campaigns.length > 0 && <DoctorCampaigns rows={data.campaigns} title={`نتائج الحملات (آخر ${data.leadDays ?? 180} يومًا)`} />}
 
       <section className="cr-card">
         <h3>الحجوزات الجاية <small>{upcoming.length}</small></h3>

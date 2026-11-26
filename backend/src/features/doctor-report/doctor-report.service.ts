@@ -6,6 +6,7 @@ import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant
 import { effectiveProfile, statusLabelsOf } from '../../modules/companies/industry/industries';
 import { ReportAi } from './report-ai';
 import { summariseNotes } from './report-notes';
+import { doctorCampaignBreakdown } from '../campaigns/doctor-campaigns';
 
 export const REPORT_STATUS_LABELS: Record<string, string> = {
   new: 'جديد', no_answer: 'لم يرد', very_interested: 'مهتم جداً', interested: 'مهتم', not_interested: 'غير مهتم',
@@ -149,6 +150,8 @@ export class DoctorReportService {
       // Started is measured against the accounts' examinations, not the system's bookings alone: sheet rows are cases too.
       funnel: { bookedPct: pct(madeN, total), examinedPct: pct(visits.examined, visits.total), startedPct: pct(started, Number(cases.examined)) },
       services,
+      // each campaign's share: where this doctor's patients came from and what became of them
+      campaigns: await doctorCampaignBreakdown(this.ds, companyId, doctorId, start, end),
       notes: summariseNotes(notes),
       ai,
     };

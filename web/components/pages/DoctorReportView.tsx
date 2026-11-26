@@ -6,6 +6,7 @@ import { apiRequest } from '../../lib/http';
 import type { Doctor } from '../../lib/types';
 import { useTerms } from '../shell/TermsProvider';
 import { Select } from '../ui/Select';
+import { DoctorCampaigns, type DoctorCampaignRow } from './DoctorCampaigns';
 
 interface Report {
   period: { from: string; to: string };
@@ -15,6 +16,7 @@ interface Report {
   cases: { examined: number; started: number };
   funnel: { bookedPct: number; examinedPct: number; startedPct: number };
   services: { name: string; leads: number; booked: number; examined: number; byStatus?: Record<string, number> }[];
+  campaigns?: DoctorCampaignRow[];
   ai?: { summary?: string; text?: string } | string | null;
 }
 
@@ -86,6 +88,7 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
               ))}
             </div>
           </section>
+          <DoctorCampaigns rows={r.campaigns ?? []} words={{ examined: t.attended, plan: `بدأوا ${t.plan}` }} />
           <section className="card" style={{ padding: 16 }}>
             <h3>الخدمات</h3>
             <div className="table-wrap">

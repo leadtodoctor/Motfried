@@ -7,6 +7,7 @@ import { DataSource } from 'typeorm';
 import { addDays, cairoDay, cairoDayOfStamp, cairoDayRange, cairoWallStamp, sqlStamp } from '../../common/clock/cairo-clock';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { effectiveProfile } from '../../modules/companies/industry/industries';
+import { doctorCampaignBreakdown } from '../campaigns/doctor-campaigns';
 
 const TOKEN_TTL = '30d';
 const PASSWORD_MIN = 1;
@@ -273,6 +274,8 @@ export class ClinicPortalService {
         result, booking: b ? { id: b.id, scheduledFor: b.scheduledFor, state: b.state } : null,
       };
     });
-    return { clinic: { name: clinic.name, city: clinic.city }, today, generatedAt: new Date().toISOString(), leadDays: LEAD_DAYS, leads, bookings: [...own, ...fromCases] };
+    // the same window as the leads list: each campaign's leads for this doctor and what became of them
+    const campaigns = await doctorCampaignBreakdown(this.ds, companyId, doctorId, since, sqlStamp(cairoDayRange(today).end));
+    return { clinic: { name: clinic.name, city: clinic.city }, today, generatedAt: new Date().toISOString(), leadDays: LEAD_DAYS, leads, bookings: [...own, ...fromCases], campaigns };
   }
 }
