@@ -41,11 +41,11 @@ export function ClinicPortalView({ slug }: { slug: string }) {
       <div id="login-view">
         <div className="login-card" style={{ maxWidth: 460, width: '100%' }}>
           <h2>صفحة العيادة</h2>
-          <p>اكتب كلمة المرور اللي اتبعتتلك عشان تشوف نتيجة الحملة وحجوزات عيادتك</p>
+          <p>أدخل كلمة المرور المرسلة إليك لعرض نتائج الحملات وحجوزات عيادتك.</p>
           <form onSubmit={login} style={{ display: 'grid', gap: 12, textAlign: 'start' }}>
             <label className="hint">كلمة المرور<input name="password" type="password" required autoComplete="current-password" /></label>
             {error && <p role="alert" style={{ color: 'var(--critical)', margin: 0 }}>{error}</p>}
-            <button type="submit" className="primary" disabled={busy}>{busy ? 'يدخل…' : 'دخول'}</button>
+            <button type="submit" className="primary" disabled={busy}>{busy ? 'جارٍ الدخول…' : 'دخول'}</button>
           </form>
         </div>
       </div>

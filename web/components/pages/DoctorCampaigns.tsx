@@ -16,8 +16,8 @@ export interface DoctorCampaignRow {
 }
 
 const EASE = [0.23, 1, 0.32, 1] as const;
-const fmt = (n: number) => n.toLocaleString('ar-EG');
-const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '—');
+const fmt = (n: number) => n.toLocaleString('en-US');
+const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : undefined);
 
 /**
  * A doctor's results split by campaign (and the sheet each came from): leads, bookings, examinations, plans started,
@@ -52,7 +52,7 @@ export function DoctorCampaigns({ rows, title = 'النتائج حسب الحم�
               <div className="dc-head">
                 <div className="dc-name">
                   <b>{r.name}</b>
-                  {r.sheets.length > 0 && <small>من شيت: {r.sheets.join('، ')}</small>}
+                  {r.sheets.length > 0 && <small>المصدر: {r.sheets.join('، ')}</small>}
                 </div>
                 <div className="dc-bar" aria-hidden="true">
                   <motion.span initial={reduce ? false : { width: 0 }} animate={{ width: `${(r.leads / max) * 100}%` }} transition={{ duration: 0.7, delay: 0.1 + Math.min(i, 10) * 0.05, ease: EASE }} />

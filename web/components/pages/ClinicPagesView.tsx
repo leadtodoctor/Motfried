@@ -28,7 +28,7 @@ export function ClinicPagesView({ doctors, canManage }: { doctors: Doctor[]; can
     if (!doctorId) return;
     setBusy(true);
     try { setData(await apiRequest<Preview>(`/doctors/${doctorId}/portal/bookings`)); setError(null); }
-    catch (e) { setData(null); setError(e instanceof Error ? e.message : 'حصلت مشكلة'); }
+    catch (e) { setData(null); setError(e instanceof Error ? e.message : 'حدثت مشكلة، حاول مرة أخرى'); }
     finally { setBusy(false); }
   }, [doctorId]);
   useEffect(() => { setData(null); load(); }, [load]);
@@ -51,22 +51,22 @@ export function ClinicPagesView({ doctors, canManage }: { doctors: Doctor[]; can
         </label>
         {data?.portal?.enabled && (
           <div className="cr-link">
-            <span>لينك {withAl(t.unit)}</span>
+            <span>رابط {withAl(t.unit)}</span>
             <code dir="ltr">{url}</code>
-            <button type="button" className="cr-btn" onClick={copy}>{copied ? 'اتنسخ ✓' : 'انسخ اللينك'}</button>
-            <a className="cr-btn" href={url} target="_blank" rel="noreferrer">افتحه</a>
+            <button type="button" className="cr-btn" onClick={copy}>{copied ? 'تم النسخ ✓' : 'نسخ الرابط'}</button>
+            <a className="cr-btn" href={url} target="_blank" rel="noreferrer">فتح الرابط ↗</a>
           </div>
         )}
         {data && !data.portal && (
           <p className="cr-note">
-            {withAl(t.unit)} ده لسه معندوش لينك - مش هيقدر يشوف الصفحة دي لحد ما تعمله لينك وكلمة سر
+            لا يوجد رابط بعد لصفحة {withAl(t.unit)}، ولن يتمكن من فتحها حتى يُنشأ له رابط وكلمة مرور
             {canManage ? <> من <Link href={`/doctors/${doctorId}`}>صفحة {withAl(t.unit)}</Link></> : ''}.
           </p>
         )}
-        {data?.portal && !data.portal.enabled && <p className="cr-note">لينك {withAl(t.unit)} ده موقوف - مش هيقدر يفتحه.</p>}
+        {data?.portal && !data.portal.enabled && <p className="cr-note">رابط {withAl(t.unit)} متوقف حاليًا، ولن يتمكن من فتحه.</p>}
         {error && <p className="cr-note" role="alert">{error}</p>}
       </section>
-      {!data && !error && doctorId && <p className="cr-empty">جاري التحميل…</p>}
+      {!data && !error && doctorId && <p className="cr-empty">جارٍ التحميل…</p>}
       {data && <ClinicBoard data={data} onRefresh={load} busy={busy} />}
     </div>
   );
