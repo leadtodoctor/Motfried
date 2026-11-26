@@ -2,7 +2,7 @@
    Sliced from the original dashboard's stylesheet (backend/public/index.html); test/css-parity.test.ts
    fails if a declaration here is not the original's, apart from the justified allowlist in that test. */
 
-/* The app font is Cairo (loaded from Google Fonts in app/layout.tsx, Arabic and Latin). IBM Plex Sans Arabic below is the
+/* The app font is IBM Plex Sans Arabic (every weight from Google Fonts in app/layout.tsx). The self-hosted copy below is the
    self-hosted fallback while it loads or if it cannot be reached.
    IBM Plex Sans Arabic, self-hosted from public/fonts/. Self-hosted rather than
    pulled from a CDN because the Content-Security-Policy allows fonts from 'self'
@@ -33,7 +33,7 @@ body {
   overflow-x: hidden;
   background: var(--page);
   color: var(--text-primary);
-  font-family: "Cairo", "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+  font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.5;
   min-height: 100vh;

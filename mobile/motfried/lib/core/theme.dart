@@ -26,9 +26,9 @@ class Pal {
   static const whatsapp = Color(0xFF25D366);
 }
 
-/// Cairo, as on the web: one face for the Arabic and the Latin text.
+/// IBM Plex Sans Arabic, as on the web: one face for the Arabic and the Latin text.
 TextTheme _textTheme(TextTheme base) {
-  return GoogleFonts.cairoTextTheme(base).apply(bodyColor: Pal.text, displayColor: Pal.text);
+  return GoogleFonts.ibmPlexSansArabicTextTheme(base).apply(bodyColor: Pal.text, displayColor: Pal.text);
 }
 
 ThemeData buildTheme() {

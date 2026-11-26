@@ -1,5 +1,5 @@
 /* tokens.css: the light "Manzuma" look - white and lavender surfaces, deep-indigo text and primary buttons, violet accent,
-   Cairo, rounded 12-16px corners and soft indigo shadows.
+   IBM Plex Sans Arabic, rounded 12-16px corners and soft indigo shadows.
    Surface ladder (light): lowest #fff > page #f8f6ff > low #fff (cards) > container #f5f3ff > high #ede9fe > highest #ddd6fe. */
 
 :root {
@@ -65,7 +65,7 @@
   --radius-lg: 16px;
   --radius-badge: 999px;
 
-  --font-mono: "Cairo", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
   --rail-w: 56px;
   --sidebar-w: 240px;
   --topbar-h: 56px;
