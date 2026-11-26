@@ -46,7 +46,7 @@ export const NAV: NavItem[] = [
   item('attendance', 'الحضور والغياب', null, { permission: 'accounts.view' }),
 
   item('upload', 'رفع الشيتات', 'البيانات', { permission: 'uploads.manage' }),
-  item('doctors', 'الأطباء والحملات', null, { permission: 'doctors.manage' }),
+  item('doctors', 'الأطباء', null, { permission: 'doctors.manage' }),
   item('doctor-report', 'تقرير الدكتور', null),
 
   item('finance', 'حسابات الموظفين', 'المالية', { permission: 'finance.view' }),
@@ -102,7 +102,7 @@ const TITLES: Partial<Record<string, (t: Terms) => string>> = {
   reminders: (t) => t.followups,
   overdue: (t) => `${t.followups} المتأخرة`,
   'clinic-pages': (t) => `صفحات ${t.places}`,
-  doctors: (t) => `${t.units} و${t.campaigns}`,
+  doctors: (t) => t.units,
   'doctor-report': (t) => `تقرير ${withAl(t.unit)}`,
   campaigns: (t) => t.campaigns,
   services: (t) => t.services,

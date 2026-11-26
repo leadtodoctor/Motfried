@@ -41,9 +41,16 @@ export function CampaignsView({ terms: t, rows, canManage }: { terms: Terms; row
                 <span className={`pill ${c.portal === 'on' ? 'good' : 'muted'}`}>{c.portal === 'on' ? 'رابط النتائج مفعّل' : c.portal === 'off' ? 'رابط النتائج متوقف' : 'بدون رابط نتائج'}</span>
               </div>
               {canManage && (
-                <Link href={`/campaigns/${c.id}`} className="btn">
-                  إدارة
-                </Link>
+                <div className="cw-row-actions">
+                  <Link href={`/upload?campaign=${c.id}`} className="btn primary">
+                    + إضافة ليدز
+                  </Link>
+                  {!c.isGeneral && (
+                    <Link href={`/campaigns/${c.id}`} className="btn">
+                      إدارة
+                    </Link>
+                  )}
+                </div>
               )}
             </motion.div>
           ))}

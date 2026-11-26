@@ -319,3 +319,4 @@
 .cw-map .mf-select, .cw-grid-2 .mf-select, .cw-grid-3 .mf-select { width: 100%; min-width: 0; }
 .cw-url input { min-width: 0; }
 @media (max-width: 700px) { .cw-url input { flex-basis: 100%; } .cw-sheet-main { flex-wrap: wrap; } .cw-sheet-actions > * { flex: 1 1 auto; } }
+.cw-row-actions { display: flex; gap: 8px; flex-wrap: wrap; }

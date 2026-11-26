@@ -42,11 +42,6 @@ export class OnboardingService {
         key: 'basics', label: 'البيانات الأساسية', required: true, done: reachable,
         detail: reachable ? [info?.specialty, info?.phone || info?.whatsapp].filter(Boolean).join(' · ') : 'لا يوجد رقم تليفون أو واتساب',
       },
-      {
-        key: 'sheet', label: 'ربط الشيت', required: true, done: sheets.length > 0,
-        warn: failed ? 'آخر فحص للشيت فشل' : sheets.length && !sheets.some((s) => Number(s.enabled)) ? 'الفحص متوقف' : null,
-        detail: sheets.length ? `${sheets.length} لينك · ${added} ليد دخل` : 'مفيش شيت مربوط',
-      },
       { key: 'messages', label: 'الرسايل الجاهزة', required: false, done: Number(messages) > 0, detail: Number(messages) ? `${Number(messages)} رسالة` : 'مفيش رسايل' },
       { key: 'reps', label: 'تعيين Setter', required: true, done: reps.length > 0, detail: reps.length ? reps.map((r) => r.name).join('، ') : 'مفيش Setter مربوط' },
     ];

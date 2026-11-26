@@ -21,6 +21,9 @@ const CHANGED = 'تغيّر رابط الحملة أو أُوقف. يُرجى ط
 const newSlug = () => randomBytes(9).toString('base64url');
 const iso = (v: unknown) => (v ? new Date(v as any).toISOString() : null);
 const n = (v: unknown) => Number(v ?? 0);
+/** The general-leads campaign's name (and the one it had before, still recognised). */
+export const GENERAL_NAME = 'ليدز عامة';
+const GENERAL_NAMES = [GENERAL_NAME, 'ليدز عامة (بدون طبيب)'];
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 /**
@@ -86,6 +89,7 @@ export class CampaignsService {
     );
     return rows.map((r) => ({
       id: Number(r.id), name: r.name, serviceName: r.serviceName ?? null, createdAt: iso(r.createdAt),
+      isGeneral: r.doctorId == null && GENERAL_NAMES.includes(r.name),
       doctorId: r.doctorId == null ? null : Number(r.doctorId), doctorName: r.doctorName ?? null, allDoctors: !!Number(r.allDoctors),
       doctorCount: r.doctorId != null ? 1 : n(r.doctorCount), leads: n(r.leads), sheets: n(r.sheets), portal: r.portalEnabled == null ? 'none' : Number(r.portalEnabled) ? 'on' : 'off',
     }));
@@ -116,11 +120,14 @@ export class CampaignsService {
    */
   async general(user: TenantPrincipal) {
     const companyId = tenantScope(user) as string;
-    const name = 'ليدز عامة (بدون طبيب)';
+    const name = GENERAL_NAME;
     const id = await this.ds.transaction(async (em) => {
       await em.query('SELECT id FROM companies WHERE id = ? FOR UPDATE', [companyId]); // two first uploads make one campaign
-      const [found] = await em.query('SELECT id FROM campaigns WHERE company_id = ? AND name = ? AND doctor_id IS NULL ORDER BY id LIMIT 1', [companyId, name]);
-      if (found) return Number(found.id);
+      const [found] = await em.query('SELECT id, name FROM campaigns WHERE company_id = ? AND name IN (?, ?) AND doctor_id IS NULL ORDER BY id LIMIT 1', [companyId, ...GENERAL_NAMES]);
+      if (found) {
+        if (found.name !== name) await em.query('UPDATE campaigns SET name = ? WHERE company_id = ? AND id = ?', [name, companyId, found.id]);
+        return Number(found.id);
+      }
       const repo = em.getRepository(Campaign);
       return Number((await repo.save(repo.create({ company_id: companyId, doctor_id: null, name, service_id: null, all_doctors: true }))).id);
     });

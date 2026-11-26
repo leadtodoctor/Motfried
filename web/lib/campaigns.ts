@@ -12,6 +12,8 @@ export interface CampaignRow {
   leads: number;
   sheets: number;
   portal: 'none' | 'on' | 'off';
+  /** The general leads (no campaign of their own): managed from the upload page only. */
+  isGeneral?: boolean;
 }
 
 export interface CampaignMessageDraft { id?: number; title: string; body: string }

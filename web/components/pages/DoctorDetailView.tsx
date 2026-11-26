@@ -7,7 +7,6 @@ import { clinicLink } from '../../lib/clinic-link';
 import { ApiError, apiRequest } from '../../lib/http';
 import { withAl } from '../../lib/terms';
 import { useTerms } from '../shell/TermsProvider';
-import { SheetCard, SheetLinkForm, type LinkedSheet } from './SheetLinker';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'حدث خطأ، يُرجى المحاولة مرة أخرى');
@@ -17,7 +16,7 @@ interface Portal { slug: string; url: string; enabled: boolean; lastSeenAt: stri
 interface Step { key: string; label: string; required: boolean; done: boolean; detail: string; warn?: string | null }
 
 /** Where each setup step is done on this page (the Setter link is on the distribution page). */
-const STEP_TARGET: Record<string, string> = { basics: 'dd-profile', sheet: 'dd-sheets', messages: 'dd-messages', portal: 'dd-portal' };
+const STEP_TARGET: Record<string, string> = { basics: 'dd-profile', messages: 'dd-messages', portal: 'dd-portal' };
 
 function Section({ id, title, lead, count, children, i }: { id: string; title: string; lead?: ReactNode; count?: number; children: ReactNode; i: number }) {
   const reduce = useReducedMotion();
@@ -41,31 +40,25 @@ function Section({ id, title, lead, count, children, i }: { id: string; title: s
   );
 }
 
-/** Everything about one doctor in one place: setup progress, ready messages, linked Google Sheets and the clinic's own page. */
+/** Everything about one doctor in one place: setup progress, profile, ready messages and the clinic's own page. Sheets belong to campaigns. */
 export function DoctorDetailView({ id, features, profile }: { id: number; features: { unit_portal: boolean }; profile?: ReactNode }) {
   const t = useTerms();
   const reduce = useReducedMotion();
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [placeholders, setPlaceholders] = useState<string[]>([]);
-  const [sheets, setSheets] = useState<LinkedSheet[]>([]);
-  const [campaigns, setCampaigns] = useState<{ id: number; name: string }[]>([]);
   const [portal, setPortal] = useState<Portal | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [o, m, s, d] = await Promise.all([
+      const [o, m] = await Promise.all([
         apiRequest<{ steps: Step[] }>(`/doctors/${id}/onboarding`),
         apiRequest<{ messages: Message[]; placeholders?: string[] }>(`/doctors/${id}/messages`),
-        apiRequest<LinkedSheet[]>(`/doctors/${id}/sheets`),
-        apiRequest<{ campaigns?: { id: number; name: string }[] }>(`/doctors/${id}`),
       ]);
       setSteps(o.steps);
       setMessages(m.messages);
       setPlaceholders(m.placeholders ?? Object.keys(PLACEHOLDER_LABELS));
-      setSheets(s);
-      setCampaigns((d.campaigns ?? []).filter((c) => !/\(تلقائي\)$/.test(c.name)));
       if (features.unit_portal) setPortal((await apiRequest<{ portal: Portal | null }>(`/doctors/${id}/portal`)).portal);
       else setPortal(null);
     } catch (e) {
@@ -125,21 +118,12 @@ export function DoctorDetailView({ id, features, profile }: { id: number; featur
 
       {profile && <div id="dd-profile">{profile}</div>}
 
-      <Section id="dd-sheets" i={1} title="شيتات Google" count={sheets.length} lead={`الليدز تُسحب من الشيت تلقائيًا كل فترة تحددها، وتدخل ل${withAl(t.unit)} مباشرة.`}>
-        <div className="dd-sheets">
-          <AnimatePresence initial={false}>
-            {sheets.map((s) => <SheetCard key={s.id} sheet={s} onChange={load} />)}
-          </AnimatePresence>
-        </div>
-        <SheetLinkForm endpoint={`/doctors/${id}/sheets`} defaultLabel={`شيت ${withAl(t.unit)}`} campaigns={campaigns} onAdded={load} />
-      </Section>
-
-      <Section id="dd-messages" i={2} title="الرسائل الجاهزة" count={messages.length} lead="رسائل واتساب التي يرسلها الـ Setter للعميل، بالمتغيرات التي تُملأ تلقائيًا.">
+      <Section id="dd-messages" i={1} title="الرسائل الجاهزة" count={messages.length} lead="رسائل واتساب التي يرسلها الـ Setter للعميل، بالمتغيرات التي تُملأ تلقائيًا.">
         <Messages doctorId={id} messages={messages} placeholders={placeholders} onChange={load} />
       </Section>
 
       {features.unit_portal && portal !== undefined && (
-        <Section id="dd-portal" i={3} title={`صفحة ${withAl(t.place)}`} lead={`صفحة خاصة ب${withAl(t.unit)} بكلمة مرور: يرى منها حجوزاته ونتائج كل حملة.`}>
+        <Section id="dd-portal" i={2} title={`صفحة ${withAl(t.place)}`} lead={`صفحة خاصة ب${withAl(t.unit)} بكلمة مرور: يرى منها حجوزاته ونتائج كل حملة.`}>
           <PortalBox doctorId={id} portal={portal} place={t.place} onChange={load} />
         </Section>
       )}

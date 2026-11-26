@@ -111,18 +111,18 @@ export function DoctorsView({
     <section>
       <div className="section-head">
         <h3>
-          {t.units} و{t.campaigns}
+          {t.units}
         </h3>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {canManage && (
             <button type="button" id="add-doctor-btn2" onClick={addDoctor}>
-              + {t.unit} {gu('جديد', 'جديدة')} (الاسم فقط)
+              + {t.unit} {gu('جديد', 'جديدة')}
             </button>
           )}
         </div>
       </div>
       <p className="hint">
-        كل {t.unit} ينتمي لمجموعة، ويأخذ عملاء محتملين من {withoutAl(t.reps)} هذه المجموعة فقط.
+        بيانات كل {t.unit} ورسائله الجاهزة وصفحته الخاصة. {t.campaigns} ومصادر الليدز تُدار من صفحة «{t.campaigns}».
       </p>
 
       <div id="doctors-list">
@@ -136,7 +136,7 @@ export function DoctorsView({
               <thead>
                 <tr>
                   <th style={{ minWidth: 160 }}>{withAl(t.unit)}</th>
-                  <th>العمل</th>
+                  <th>{t.campaigns}</th>
                   <th style={{ minWidth: 260 }}>الإجراءات</th>
                 </tr>
               </thead>
@@ -177,9 +177,6 @@ export function DoctorsView({
                                     صفحة {withAl(t.unit)}
                                   </Link>
                                 )}
-                                <button type="button" aria-expanded={open} onClick={() => toggleCampaigns(d)}>
-                                  {t.campaigns}
-                                </button>
                                 {canManage && (
                                   <button type="button" title={`${withAl(t.unit)} بطّل يشتغل معانا - يختفي من كل مكان ويفضل تاريخه`} onClick={() => setActive(d, false)}>
                                     أوقف
