@@ -5,6 +5,8 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { AppShell } from '../../../components/shell/AppShell';
 import { NoAccess } from '../../../components/shell/NoAccess';
+import { OnboardingTour } from '../../../components/shell/OnboardingTour';
+import { platformTour } from '../../../lib/tour';
 import { groupedNav, PLATFORM_NAV } from '../../../lib/nav';
 import { getSession } from '../../../lib/server-api';
 
@@ -21,6 +23,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
 
   return (
     <AppShell groups={groupedNav(PLATFORM_NAV)} userName={session.me.name} brandName="إدارة المنصة" roleLabel="مدير المنصة">
+      <OnboardingTour steps={platformTour(PLATFORM_NAV.map((n) => n.id), session.me.name)} userId={session.me.id} autoStart persist={false} />
       {children}
     </AppShell>
   );

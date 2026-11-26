@@ -6,6 +6,9 @@ import { VerifyEmailBanner } from '../../components/auth/VerifyEmailBanner';
 import { AppShell } from '../../components/shell/AppShell';
 import { NoAccess } from '../../components/shell/NoAccess';
 import { TermsProvider } from '../../components/shell/TermsProvider';
+import { OnboardingTour } from '../../components/shell/OnboardingTour';
+import { companyTour } from '../../lib/tour';
+import { readTerms } from '../../lib/terms';
 import { getSession } from '../../lib/server-api';
 import { accessFor } from '../../lib/me';
 import { headers } from 'next/headers';
@@ -97,6 +100,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     >
       {/* the chat corner button: a company's own people only (not the platform admin viewing a company) */}
       {!me.view_as && <ChatWidget />}
+      {/* the welcome windows: open by themselves on a person's first visit, and again from «جولة تعريفية» */}
+      <OnboardingTour
+        steps={companyTour(allowed.map((n) => n.id), readTerms(me.company?.terms), { name: me.name, owner: me.role === 'owner', mediaOnly })}
+        userId={me.id}
+        autoStart={!me.view_as}
+        persist={!me.view_as}
+      />
       <TermsProvider terms={me.company?.terms}>
       {open ? children : (
         <div className="forbidden">

@@ -10,6 +10,7 @@ import '../styles/clinic.css';
 import '../styles/clinic-results.css';
 import '../styles/media.css';
 import '../styles/chat.css';
+import '../styles/tour.css';
 import '../styles/auth.css';
 import '../styles/motion.css';
 import '../styles/loader.css';

@@ -117,7 +117,7 @@ export function AppShell({
             <div key={g.title ?? `g${i}`} style={{ display: 'contents' }}>
               {g.title && <div className="nav-group">{g.title}</div>}
               {g.items.map((n) => (
-                <Link key={n.id} href={to(n.href)} className="nav-item" aria-current={n === current ? 'page' : undefined}>
+                <Link key={n.id} href={to(n.href)} className="nav-item" data-tour={n.id} aria-current={n === current ? 'page' : undefined}>
                   <span className="nav-label"><span className="material-symbols-outlined" aria-hidden="true">{NAV_ICON[n.id] ?? 'circle'}</span>{n.label}</span>
                   {n.badge && <span className="count hidden" id={`nav-badge-${n.badge}`} />}
                 </Link>

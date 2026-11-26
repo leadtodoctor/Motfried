@@ -1,0 +1,44 @@
+/* tour.css: the welcome tour's windows (components/shell/OnboardingTour). Tokens only, logical sides only.
+   The window's top/left come from the item it points at (measured on screen), so they are set inline, not here. */
+
+.tour { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
+.tour > * { pointer-events: auto; }
+
+/* Everything but the explained menu item dims: one ring whose huge shadow is the dim. */
+.tour-scrim { position: fixed; inset: 0; background: var(--scrim); animation: tour-fade 240ms var(--ease-out) both; }
+.tour-spot {
+  position: fixed; border-radius: var(--radius); box-shadow: 0 0 0 9999px var(--scrim), 0 0 0 3px var(--accent);
+  transition: top 320ms var(--ease-out), left 320ms var(--ease-out), width 320ms var(--ease-out), height 320ms var(--ease-out);
+  pointer-events: none;
+}
+.tour-spot::after { content: ''; position: absolute; inset: -6px; border-radius: inherit; border: 2px solid var(--accent); opacity: 0; animation: tour-ping 1600ms var(--ease-out) 400ms infinite; }
+
+.tour-card {
+  position: fixed; inset-inline: 16px; inset-block-end: 16px; margin-inline: auto; width: min(372px, calc(100vw - 32px));
+  display: grid; gap: 10px; padding: 18px 18px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--surface-1); box-shadow: var(--shadow-lg); color: var(--text-primary);
+}
+.tour-card.docked { inset-inline: auto; inset-block-end: auto; margin-inline: 0; width: 372px; }
+@media (min-width: 861px) { .tour-card:not(.docked) { inset-block-end: auto; top: 50%; translate: 0 -50%; } }
+
+.tour-head { display: flex; align-items: center; gap: 10px; }
+.tour-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius); background: var(--brand-soft); color: var(--brand-ink); font-size: 20px; overflow: hidden; flex: none; }
+.tour-count { font-size: 12px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tour-skip { margin-inline-start: auto; background: none; border: none; box-shadow: none; padding: 4px 6px; font-size: 12px; color: var(--text-muted); }
+.tour-skip:hover { background: var(--surface-2); color: var(--text-primary); }
+.tour-title { margin: 2px 0 0; font-size: 17px; font-weight: 700; color: var(--heading); }
+.tour-body { margin: 0; font-size: 14px; line-height: 1.75; color: var(--text-primary); }
+.tour-tip { margin: 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: 12.5px; line-height: 1.7; color: var(--text-secondary); }
+.tour-progress { height: 3px; border-radius: var(--radius-badge); background: var(--surface-3); overflow: hidden; }
+.tour-progress span { display: block; height: 100%; background: var(--accent); transform-origin: right center; transition: transform 320ms var(--ease-out); }
+[dir="ltr"] .tour-progress span { transform-origin: left center; }
+.tour-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
+.tour-actions button { min-width: 92px; justify-content: center; }
+
+@keyframes tour-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tour-ping { 0% { opacity: 0.7; transform: scale(0.96); } 70% { opacity: 0; transform: scale(1.04); } 100% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-spot, .tour-progress span { transition: none; }
+  .tour-spot::after, .tour-scrim { animation: none; }
+}
