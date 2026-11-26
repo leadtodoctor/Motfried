@@ -17,7 +17,7 @@ interface Scope {
   teamId: number | null;
 }
 
-const FIELDS = ['name', 'city', 'phone', 'whatsapp', 'address', 'maps_url', 'hours', 'facebook_url', 'instagram_url', 'notes', 'active'] as const;
+const FIELDS = ['name', 'city', 'specialty', 'experience', 'bio', 'phone', 'whatsapp', 'address', 'maps_url', 'hours', 'facebook_url', 'instagram_url', 'notes', 'active'] as const;
 
 @Injectable()
 export class DoctorsService {
@@ -49,7 +49,7 @@ export class DoctorsService {
     const team = extra.team !== undefined ? extra.team : d.team_id ? await this.teams.findOne({ where: { id: d.team_id, company_id: d.company_id } }) : null;
     return {
       id: d.id, company_id: d.company_id, name: d.name, team_id: d.team_id, team: team ? { id: team.id, code: team.code, name: team.name } : null,
-      city: d.city, phone: d.phone, whatsapp: d.whatsapp, address: d.address, maps_url: d.maps_url, hours: d.hours,
+      city: d.city, specialty: d.specialty, experience: d.experience, bio: d.bio, phone: d.phone, whatsapp: d.whatsapp, address: d.address, maps_url: d.maps_url, hours: d.hours,
       facebook_url: d.facebook_url, instagram_url: d.instagram_url, notes: d.notes, active: d.active, slug: d.slug, created_at: d.created_at,
       ...(extra.campaigns_count !== undefined && { campaigns_count: extra.campaigns_count }),
       ...(extra.campaigns && { campaigns: extra.campaigns }),

@@ -12,6 +12,9 @@ export class CreateDoctorDto {
   team_id?: number | null;
 
   @IsOptional() @IsString() @MaxLength(100) city?: string | null;
+  @IsOptional() @IsString() @MaxLength(150) specialty?: string | null;
+  @IsOptional() @IsString() @MaxLength(150) experience?: string | null;
+  @IsOptional() @IsString() @MaxLength(3000) bio?: string | null;
   @IsOptional() @IsString() @MaxLength(50) phone?: string | null;
   @IsOptional() @IsString() @MaxLength(50) whatsapp?: string | null;
   @IsOptional() @IsString() @MaxLength(2000) address?: string | null;
@@ -35,6 +38,9 @@ export class UpdateDoctorDto {
   team_id?: number | null;
 
   @IsOptional() @IsString() @MaxLength(100) city?: string | null;
+  @IsOptional() @IsString() @MaxLength(150) specialty?: string | null;
+  @IsOptional() @IsString() @MaxLength(150) experience?: string | null;
+  @IsOptional() @IsString() @MaxLength(3000) bio?: string | null;
   @IsOptional() @IsString() @MaxLength(50) phone?: string | null;
   @IsOptional() @IsString() @MaxLength(50) whatsapp?: string | null;
   @IsOptional() @IsString() @MaxLength(2000) address?: string | null;

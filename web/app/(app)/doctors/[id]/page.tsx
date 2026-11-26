@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import '../../../../components/pages/campaigns.css';
 import { DoctorDetailView } from '../../../../components/pages/DoctorDetailView';
+import { DoctorProfileForm } from '../../../../components/pages/DoctorProfileForm';
 import { EmptyState, NO_ACCESS } from '../../../../components/ui/EmptyState';
 import { abilities, serverGet } from '../../../../lib/server-api';
 import type { Doctor } from '../../../../lib/types';
@@ -21,9 +23,10 @@ export default async function DoctorPage({ params }: { params: { id: string } })
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="section-head">
-        <div><h3 style={{ fontSize: 20 }}>{d.data.name}</h3><span className="hint">{d.data.city ?? ''} {d.data.phone ?? ''}</span></div>
+        <div><h3 style={{ fontSize: 20 }}>{d.data.name}</h3><span className="hint">{[d.data.specialty, d.data.city, d.data.phone].filter(Boolean).join(' · ')}</span></div>
         <Link className="btn" href="/doctors">رجوع للقائمة</Link>
       </div>
+      <DoctorProfileForm doctor={d.data} terms={can.terms} industry={can.me.company?.industry ?? 'clinic'} canEdit={can.canWrite} />
       <DoctorDetailView id={id} features={{ unit_portal: can.me.company?.features?.unit_portal !== false }} />
     </div>
   );

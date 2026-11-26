@@ -12,9 +12,17 @@ export interface Doctor {
   id: number;
   name: string;
   city: string | null;
+  specialty?: string | null;
+  experience?: string | null;
+  bio?: string | null;
   phone: string | null;
   whatsapp: string | null;
   address: string | null;
+  maps_url?: string | null;
+  hours?: string | null;
+  facebook_url?: string | null;
+  instagram_url?: string | null;
+  notes?: string | null;
   slug: string | null;
   active: boolean;
   campaigns_count?: number;

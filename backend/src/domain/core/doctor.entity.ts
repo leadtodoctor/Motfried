@@ -36,6 +36,18 @@ export class Doctor {
   @Column({ type: 'varchar', length: 100, nullable: true })
   city: string | null;
 
+  /** What the doctor (or agent, consultant…) specialises in, in the company's own words. */
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  specialty: string | null;
+
+  /** Years or kind of experience, as written (e.g. "15 سنة"). */
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  experience: string | null;
+
+  /** A short description shown to the team. */
+  @Column({ type: 'text', nullable: true })
+  bio: string | null;
+
   @Column({ type: 'varchar', length: 50, nullable: true })
   phone: string | null;
 

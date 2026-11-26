@@ -47,9 +47,15 @@ export function DoctorsView({
     await openDialog({
       title: `${t.unit} ${gu('جديد', 'جديدة')}`,
       confirmLabel: 'إضافة',
-      fields: [{ name: 'name', label: `اسم ${withAl(t.unit)}`, required: true }],
+      fields: [
+        { name: 'name', label: `اسم ${withAl(t.unit)}`, required: true },
+        { name: 'specialty', label: 'التخصص', placeholder: 'مثال: زراعة وتجميل الأسنان' },
+        { name: 'phone', label: 'رقم التليفون', type: 'tel', placeholder: '01xxxxxxxxx' },
+        { name: 'whatsapp', label: 'رقم الواتساب', type: 'tel', placeholder: '01xxxxxxxxx', hint: 'باقي البيانات (الخبرة، الوصف، العنوان…) من صفحة البيانات بعد الإضافة' },
+      ],
       submit: async (v) => {
-        await apiRequest('/doctors', { method: 'POST', body: { name: v.name } });
+        const opt = (s: string | undefined) => (s && s.trim() ? s.trim() : undefined);
+        await apiRequest('/doctors', { method: 'POST', body: { name: v.name, specialty: opt(v.specialty), phone: opt(v.phone), whatsapp: opt(v.whatsapp) } });
         toast(`${gu('أُضيف', 'أُضيفت')} ${v.name}`, 'good');
         await reload();
       },
@@ -151,7 +157,7 @@ export function DoctorsView({
                               </span>
                             </>
                           )}
-                          <div className="sub">{d.city || '—'}</div>
+                          <div className="sub">{[d.specialty, d.city, d.phone].filter(Boolean).join(' · ') || '—'}</div>
                         </td>
                         <td>
                           {d.campaigns_count ?? 0} {t.campaign}
