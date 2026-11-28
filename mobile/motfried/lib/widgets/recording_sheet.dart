@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/device_calls.dart';
 import '../core/helpers.dart';
+import '../core/recording_consent.dart';
 import '../core/recording_matcher.dart';
 import '../core/recording_queue.dart';
 import '../core/recording_uploader.dart';
@@ -26,6 +27,8 @@ class RecordingSheet extends StatefulWidget {
     final call = await _window(phone, openedAt);
     if (call == null) return;
     if (onlyConnected && !call.fromCallLog) return;
+    if (!context.mounted) return;
+    if (!await RecordingConsent.ensure(context)) return;
     if (!context.mounted) return;
     await showModalBottomSheet<void>(
       context: context,

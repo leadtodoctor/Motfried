@@ -112,6 +112,15 @@ class Session {
     if (phone != null) await _p.setString('lastPhone', phone);
   }
 
+  /// Whether the rep accepted the call-recording notice on this phone (asked again after signing out).
+  static bool get recordingConsent => _p.getBool('recordingConsent') ?? false;
+  static Future<void> setRecordingConsent() => _p.setBool('recordingConsent', true);
+
+  /// When the last successful call-log upload ran (ms since epoch); the next one starts from a little before it,
+  /// so calls made while the app stayed closed for days still reach the server. Cleared on sign-out.
+  static int? get callSyncFrom => _p.getInt('callSyncFrom');
+  static Future<void> setCallSyncFrom(int ms) => _p.setInt('callSyncFrom', ms);
+
   /// The phone number last used to sign in on this device (kept through sign-out and an expired session).
   static String get lastPhone => _p.getString('lastPhone') ?? '';
   static Future<void> saveLastPhone(String phone) async {

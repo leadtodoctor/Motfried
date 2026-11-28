@@ -7,6 +7,7 @@ import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
+import 'auto_dialer_screen.dart';
 import 'lead_work_screen.dart';
 
 /// The rep's work in hand: draw a batch («ابدأ الشغل»), call each one, record what happened. Only leads that still need
@@ -75,6 +76,12 @@ class _LeadsScreenState extends State<LeadsScreen> {
     _load();
   }
 
+  Future<void> _autoDial(List<Lead> queue) async {
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => AutoDialerScreen(leads: queue)));
+    _load();
+  }
+
   List<Lead> get _visible {
     final q = _q.trim().toLowerCase();
     return _leads.where((l) {
@@ -120,6 +127,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
   @override
   Widget build(BuildContext context) {
     final list = _visible;
+    final queue = AutoDialerScreen.queueFrom(_leads);
     return SafeArea(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -142,6 +150,14 @@ class _LeadsScreenState extends State<LeadsScreen> {
               ),
             ]),
             if (_claim != null) _claimCard(_claim!),
+            if (queue.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () => _autoDial(queue),
+                icon: const Icon(Icons.phone_forwarded),
+                label: Text('اتصال تلقائي (${queue.length})'),
+              ),
+            ],
             const SizedBox(height: 12),
             TextField(onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(hintText: 'ابحث بالاسم أو الرقم', prefixIcon: Icon(Icons.search))),
             const SizedBox(height: 12),

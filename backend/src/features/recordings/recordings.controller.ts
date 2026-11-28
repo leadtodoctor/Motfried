@@ -21,6 +21,13 @@ export class MobileRecordingsController {
     return this.service.prepare(tenantScope(user) as string, user.id, body ?? {});
   }
 
+  /** The rep accepted the call-recording notice in the app; the first acceptance time is kept. */
+  @Post('recordings/consent')
+  @HttpCode(200)
+  consent(@Tenant() user: TenantPrincipal) {
+    return this.service.recordConsent(user.id);
+  }
+
   /** Step 2: tell the server the file is in the bucket; it checks it and records the call's details. */
   @Post('recordings/confirm')
   @HttpCode(200)

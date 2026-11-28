@@ -22,6 +22,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        registerCalls(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "device" -> result.success(RecordingFinder.device())
@@ -93,6 +94,20 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** Calls placed from inside the app ("motfried/calls"). */
+    private fun registerCalls(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CALLS_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "place" -> {
+                    val phone = call.argument<String>("phone")
+                    if (phone.isNullOrBlank()) result.success("failed")
+                    else result.success(PhoneCaller.place(this, phone, call.argument<String>("workLine")))
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != PICK_REQUEST) return
@@ -121,6 +136,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val CHANNEL = "motfried/recordings"
+        private const val CALLS_CHANNEL = "motfried/calls"
         private const val PICK_REQUEST = 7311
     }
 }

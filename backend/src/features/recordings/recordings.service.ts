@@ -63,6 +63,13 @@ export interface ListFilters {
 export class RecordingsService {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
 
+  /** Keeps the first time the rep accepted the recording notice (a later acceptance does not move it). */
+  async recordConsent(userId: string) {
+    await this.ds.query('UPDATE users SET recording_consent_at = NOW(3) WHERE id = ? AND recording_consent_at IS NULL', [userId]);
+    const [row] = await this.ds.query('SELECT recording_consent_at AS at FROM users WHERE id = ?', [userId]);
+    return { ok: true, consentAt: row?.at ?? null };
+  }
+
   private bucket(): BucketConfig {
     const cfg = bucketConfig();
     if (!cfg) throw new ServiceUnavailableException('تخزين التسجيلات غير مهيأ على الخادم');

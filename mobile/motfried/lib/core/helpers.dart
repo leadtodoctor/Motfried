@@ -1,16 +1,33 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
+import 'device_calls.dart';
 import 'models.dart';
 import 'theme.dart';
 import 'session.dart';
 
 String digits(String s) => s.replaceAll(RegExp(r'[^0-9+]'), '');
 
-/// Opens the phone's dialer with the number typed in (the rep taps call).
+const _calls = MethodChannel('motfried/calls');
+
+/// Calls the number straight from the app, on the work SIM when the phone can tell which one it is. When the call
+/// permission is refused or the phone cannot place the call itself, its dialer opens with the number typed in.
 Future<void> dial(BuildContext context, String phone) async {
-  final ok = await launchUrl(Uri.parse('tel:${digits(phone)}'));
+  final number = digits(phone);
+  if (Platform.isAndroid) {
+    try {
+      if (await DeviceCalls.hasPermission() || await DeviceCalls.request()) {
+        final r = await _calls.invokeMethod<String>('place', {'phone': number, 'workLine': Session.workLine});
+        if (r == 'placed') return;
+      }
+    } catch (_) {
+      // an older build without the channel, or a phone that refuses: the dialer below still works
+    }
+  }
+  final ok = await launchUrl(Uri.parse('tel:$number'));
   if (!ok && context.mounted) toast(context, 'تعذّر فتح الاتصال');
 }
 

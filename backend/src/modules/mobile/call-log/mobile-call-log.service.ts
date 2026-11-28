@@ -89,8 +89,11 @@ export class MobileCallLogService {
     return free.find((r) => r.direction === direction) || free[0] || null;
   }
 
-  async sync(companyId: string, userId: string, entries: unknown) {
+  async sync(companyId: string, userId: string, entries: unknown, workLineParam?: unknown) {
     if (!Array.isArray(entries)) throw new BadRequestException('entries لازم تكون مصفوفة');
+    // The SIM the rep chose for work. Calls from any other line are the rep's private life: they are not stored, and
+    // ones an older build already uploaded (no lead, no recording) are removed below.
+    const workLine = cleanText(workLineParam, 100);
     if (entries.length > MAX_CALL_LOG_SYNC_ENTRIES) throw new BadRequestException(`أقصى عدد في المرة الواحدة ${MAX_CALL_LOG_SYNC_ENTRIES}`);
 
     const now = Date.now();
@@ -123,6 +126,8 @@ export class MobileCallLogService {
         const deviceCallId = isInt(row.deviceCallId) && Number(row.deviceCallId) > 0 ? Math.floor(Number(row.deviceCallId)) : null;
 
         const lead = await this.findLead(companyId, userId, phoneNumber);
+        // a call on another SIM is kept only when it was to a lead (a CRM interaction, not the rep's private life)
+        if (workLine && phoneAccountId && phoneAccountId !== workLine && !lead) { refuse('other_line', row); continue; }
         const stored = await this.findStored(companyId, userId, phoneNumber, occurredAt, direction, deviceCallId, consumed);
         if (stored) {
           consumed.add(stored.id);
@@ -135,7 +140,8 @@ export class MobileCallLogService {
             await this.calls.update(stored.id, {
               direction,
               duration_seconds: duration,
-              cached_name: cachedName ?? stored.cached_name,
+              // the name the rep's own phonebook gives a number is kept only for a lead's number, never for private contacts
+              cached_name: stored.lead_id || lead ? cachedName ?? stored.cached_name : null,
               phone_account_id: phoneAccountId ?? stored.phone_account_id,
               lead_id: stored.lead_id ?? lead?.id ?? null,
               device_call_id: stored.device_call_id ?? deviceCallId,
@@ -147,7 +153,7 @@ export class MobileCallLogService {
         const saved = await this.calls.save(
           this.calls.create({
             company_id: companyId, user_id: userId, phone_number: phoneNumber, lead_id: lead?.id ?? null, direction,
-            duration_seconds: duration, occurred_at: occurredAt, cached_name: cachedName, phone_account_id: phoneAccountId, device_call_id: deviceCallId,
+            duration_seconds: duration, occurred_at: occurredAt, cached_name: lead ? cachedName : null, phone_account_id: phoneAccountId, device_call_id: deviceCallId,
           }),
         );
         consumed.add(saved.id);
@@ -156,6 +162,20 @@ export class MobileCallLogService {
         // the first failure of a batch is written down: a whole batch refused is otherwise invisible
         if (!skippedDetail.some((d) => d.reason === 'rejected')) this.logger.warn(`company ${companyId} rep ${userId}: entry refused: ${e?.message ?? e}`);
         refuse('rejected', row);
+      }
+    }
+    if (workLine) {
+      try {
+        const res: any = await this.calls.query(
+          `DELETE e FROM call_log_entries e
+            WHERE e.company_id = ? AND e.user_id = ? AND e.lead_id IS NULL AND e.phone_account_id IS NOT NULL AND e.phone_account_id <> ?
+              AND NOT EXISTS (SELECT 1 FROM call_recordings r WHERE r.company_id = e.company_id AND r.user_id = e.user_id AND r.device_call_id = e.device_call_id)`,
+          [companyId, userId, workLine],
+        );
+        const purged = Number(res?.affectedRows ?? 0);
+        if (purged) this.logger.log(`company ${companyId} rep ${userId}: removed ${purged} private-line calls`);
+      } catch (e: any) {
+        this.logger.warn(`company ${companyId} rep ${userId}: private-line cleanup failed: ${e?.message ?? e}`);
       }
     }
     // one line per batch, so "the call log page is empty" can be answered from the logs

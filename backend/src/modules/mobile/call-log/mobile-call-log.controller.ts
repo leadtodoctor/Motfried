@@ -41,6 +41,9 @@ export class SyncCallLogDto {
   @ValidateNested({ each: true })
   @Type(() => SyncCallLogEntryDto)
   entries?: SyncCallLogEntryDto[];
+
+  /** The phone account id of the SIM the rep works on; calls from other lines are refused and old ones removed. */
+  @Allow() workLine?: unknown;
 }
 
 export class CallNoteDto {
@@ -63,7 +66,7 @@ export class MobileCallLogController {
   @Post('call-log/sync')
   @HttpCode(200)
   sync(@Body() dto: SyncCallLogDto, @Tenant() user: TenantPrincipal) {
-    return this.service.sync(tenantScope(user) as string, user.id, dto.entries);
+    return this.service.sync(tenantScope(user) as string, user.id, dto.entries, dto.workLine);
   }
 
   @Post('call-log/note')

@@ -35,4 +35,10 @@ Body `{ deviceCallIds: number[] }` (≤ 200). Deletes the caller's own rows with
 - `GET /call-log` and `/call-log/export` accept `match` (matched|unmatched), `recording` (with|without), `notes` (with); `q` also searches notes; rows carry `recordingId` and `note`.
 - `GET /call-analytics?compare=1` adds `previous: { from, to, kpi }`; every response has `hourly[]` and `bestHour`.
 
+## POST /mobile/call-log/sync — added `workLine`
+Optional top-level `workLine` (the work SIM's phone account id). Entries from another line that match no lead are skipped with reason `other_line`; the rep's stored unmatched rows from other lines without a recording are deleted. `cachedName` is stored only when the number matched a lead (the app no longer sends it).
+
+## POST /mobile/recordings/consent — `leads.work`
+No body. Keeps the first acceptance time in `users.recording_consent_at` → `{ ok, consentAt }`.
+
 Existing and unchanged: `POST /mobile/call-log/sync`, `GET /call-log`, `GET /call-log/export`, `POST /mobile/recordings/presign|confirm`, `GET /recordings`, `GET /recordings/:id/audio-url`, `DELETE /recordings/:id`.

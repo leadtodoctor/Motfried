@@ -11,14 +11,20 @@ import '../widgets/recording_sheet.dart';
 import 'booking_screen.dart';
 
 /// Working one lead: call, message, record the outcome (with call-log evidence), notes, follow-up, close, booking.
+///
+/// In an auto-dial session ([autoDial]) the call is placed as soon as the lead loads, and the screen closes with
+/// `true` once a result is recorded, so the session moves on to the next lead.
 class LeadWorkScreen extends StatefulWidget {
-  const LeadWorkScreen({super.key, required this.leadId});
+  const LeadWorkScreen({super.key, required this.leadId, this.autoDial = false, this.position});
   final int leadId;
+  final bool autoDial;
+  /// "3 / 12" in an auto-dial session.
+  final String? position;
   @override
   State<LeadWorkScreen> createState() => _LeadWorkScreenState();
 }
 
-class _LeadWorkScreenState extends State<LeadWorkScreen> {
+class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObserver {
   Lead? _lead;
   List<LeadEvent> _events = [];
   List<Map<String, dynamic>> _messages = [];
@@ -44,11 +50,54 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
   bool _busy = false;
   DateTime _openedAt = DateTime.now();
   final _notes = TextEditingController();
+  /// A call was placed from this screen and no result has been recorded for it yet.
+  bool _callPlaced = false;
+  bool _recorded = false;
+  bool _autoDialed = false;
+  /// The number last called (the main one or the second contact) and what the phone's log says about that call.
+  String? _lastDialed;
+  LastCall? _lastCall;
+  bool _checkingCall = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _notes.dispose();
+    super.dispose();
+  }
+
+  /// Back from the call: read the phone's log to tell an unanswered call (offer to ring again) from an answered one.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _callPlaced && !_recorded) _checkCall();
+  }
+
+  Future<void> _checkCall() async {
+    final number = _lastDialed ?? _lead?.phone;
+    if (number == null || _checkingCall) return;
+    setState(() => _checkingCall = true);
+    final c = await DeviceCalls.lastCallTo(number, _openedAt).catchError((_) => null);
+    if (!mounted) return;
+    setState(() {
+      _checkingCall = false;
+      if (c != null) _lastCall = c;
+      // an unanswered call: «لم يرد» is chosen for the rep, who can still pick another result or ring again
+      if (c != null && c.outgoing && !c.answered && _outcome == null) {
+        for (final o in callOutcomes) {
+          if (o.kind == 'no_answer') {
+            _outcome = o.key;
+            break;
+          }
+        }
+      }
+    });
   }
 
   Future<void> _load() async {
@@ -61,6 +110,10 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
         _error = null;
         if (_notes.text.isEmpty) _notes.text = lead.notes ?? '';
       });
+      if (widget.autoDial && !_autoDialed) {
+        _autoDialed = true;
+        _call(lead.phone);
+      }
       Api.get('/leads/${widget.leadId}/activity').then((a) {
         if (mounted) setState(() => _events = ((a['events'] as List?) ?? const []).map((e) => LeadEvent(Map<String, dynamic>.from(e as Map))).toList().reversed.toList());
       }).catchError((_) {});
@@ -74,7 +127,18 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
 
   Future<void> _call(String phone) async {
     _openedAt = DateTime.now();
+    setState(() {
+      _callPlaced = true;
+      _lastDialed = phone;
+      _lastCall = null;
+    });
     await dial(context, phone);
+  }
+
+  /// Leaving after a call with nothing recorded loses that call (the old app's rule): ask first.
+  Future<void> _confirmLeave() async {
+    final leave = await confirm(context, 'لم تُسجَّل نتيجة المكالمة', 'اتصلت بهذا العميل ولم تسجّل نتيجة المكالمة. هل تريد الخروج دون تسجيل؟', yes: 'خروج');
+    if (leave && mounted) Navigator.pop(context);
   }
 
   Future<void> _saveNotes() async {
@@ -117,10 +181,12 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
     if (l == null || picked == null) return;
     final outcome = picked.kind;
     if (outcome == 'booked') {
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => BookingScreen(lead: l)));
+      final booked = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => BookingScreen(lead: l)));
+      if (booked == true && mounted) setState(() => _recorded = true);
       // the call's recording, offered only when the phone's log shows an answered call to this lead
       if (mounted) await RecordingSheet.maybeShow(context, leadId: l.id, phone: l.phone, openedAt: _openedAt, onlyConnected: true);
-      _load();
+      await _load();
+      if (mounted && _lead?.activeBookingId != null && !_recorded) setState(() => _recorded = true);
       return;
     }
     if (outcome == 'follow_up' && _remindAt == null) {
@@ -139,11 +205,12 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
     try {
       await _post(body);
       if (!mounted) return;
+      setState(() => _recorded = true);
       toast(context, 'تم التسجيل ✓');
       // the result is recorded; attaching the call's recording is offered after it and can always be skipped
       await RecordingSheet.maybeShow(context, leadId: l.id, phone: l.phone, openedAt: _openedAt);
       if (!mounted) return;
-      Navigator.pop(context);
+      Navigator.pop(context, true);
     } on ApiException catch (e) {
       if (e.code == 'NEEDS_REAL_CALL' && mounted) {
         final w = await _askWritten();
@@ -151,8 +218,9 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
           try {
             await Api.post('/call-results', {...body, 'contactedVia': w.$1, 'contactNote': w.$2});
             if (!mounted) return;
+            setState(() => _recorded = true);
             toast(context, 'تم التسجيل ✓');
-            Navigator.pop(context);
+            Navigator.pop(context, true);
             return;
           } catch (e2) {
             if (mounted) toast(context, errorText(e2));
@@ -216,8 +284,9 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
     try {
       await Api.post('/call-results', {'leadId': widget.leadId, 'outcome': 'not_interested', 'notes': _notes.text, ...await _evidence(_lead!)});
       if (!mounted) return;
+      setState(() => _recorded = true);
       await RecordingSheet.maybeShow(context, leadId: _lead!.id, phone: _lead!.phone, openedAt: _openedAt);
-      if (mounted) Navigator.pop(context);
+      if (mounted) Navigator.pop(context, true);
     } on ApiException catch (e) {
       if (mounted) toast(context, e.message);
     }
@@ -258,13 +327,27 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
   @override
   Widget build(BuildContext context) {
     final l = _lead;
-    return Scaffold(
-      appBar: AppBar(title: Text(l?.displayName ?? 'الليد'), actions: [if (l != null) IconButton(onPressed: _edit, icon: const Icon(Icons.edit_outlined))]),
+    return PopScope<Object?>(
+      canPop: !_callPlaced || _recorded,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave();
+      },
+      child: Scaffold(
+      appBar: AppBar(
+        title: Text(widget.position == null ? (l?.displayName ?? 'الليد') : '${l?.displayName ?? 'الليد'} · ${widget.position}'),
+        actions: [if (l != null) IconButton(onPressed: _edit, icon: const Icon(Icons.edit_outlined))],
+      ),
       body: _error != null
           ? ErrorBox(_error!, _load)
           : l == null
               ? const Center(child: CircularProgressIndicator())
               : ListView(padding: const EdgeInsets.all(16), children: [
+                  // a booking keeps the rep on this screen (the confirmation message comes next); the session waits for them
+                  if (widget.autoDial && _recorded)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: FilledButton.icon(onPressed: () => Navigator.pop(context, true), icon: const Icon(Icons.skip_next), label: const Text('العميل التالي')),
+                    ),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(14),
@@ -307,6 +390,10 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
                       const SizedBox(width: 10),
                       Expanded(child: GreenButton(Session.terms['act_whatsapp'], Icons.chat, () => messageOnWhatsapp(context, l), color: Pal.whatsapp, fg: Colors.black)),
                     ]),
+                  if (_checkingCall)
+                    const Padding(padding: EdgeInsets.only(top: 10), child: LinearProgressIndicator(minHeight: 2))
+                  else if (_lastCall != null && !_recorded)
+                    _CallBanner(call: _lastCall!, onRedial: () => _call(_lastDialed ?? l.phone)),
                   if (_messages.isNotEmpty && (l.lastStep || !l.chasing)) ...[
                     const SectionTitle('رسائل جاهزة'),
                     for (final m in _messages)
@@ -364,6 +451,56 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> {
                       ),
                   ],
                 ]),
+      ),
+    );
+  }
+}
+
+/// What the phone's log says about the call just made: unanswered (ring again from here) or answered (its length).
+class _CallBanner extends StatelessWidget {
+  const _CallBanner({required this.call, required this.onRedial});
+  final LastCall call;
+  final VoidCallback onRedial;
+
+  @override
+  Widget build(BuildContext context) {
+    if (call.answered) {
+      final m = call.seconds ~/ 60, sec = call.seconds % 60;
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Card(
+          child: ListTile(
+            leading: const Icon(Icons.call_made, color: Pal.teal),
+            title: Text('مكالمة مدتها $m:${sec.toString().padLeft(2, '0')}'),
+            subtitle: const Text('سجّل نتيجتها بالأسفل', style: TextStyle(color: Pal.muted, fontSize: 12)),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Row(children: [
+            const Icon(Icons.phone_missed, color: Pal.warn),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(call.outgoing ? 'لم يرد العميل' : 'لم تكتمل المكالمة', style: const TextStyle(fontWeight: FontWeight.w700)),
+                const Text('أعد الاتصال من هنا، أو سجّل النتيجة بالأسفل', style: TextStyle(color: Pal.muted, fontSize: 12)),
+              ]),
+            ),
+            FilledButton.icon(
+              onPressed: onRedial,
+              // the theme's full-width minimum would overflow inside a row
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 44), padding: const EdgeInsets.symmetric(horizontal: 14)),
+              icon: const Icon(Icons.call, size: 18),
+              label: const Text('إعادة الاتصال'),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }

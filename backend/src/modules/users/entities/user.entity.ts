@@ -67,6 +67,10 @@ export class User {
   @Column({ name: 'token_version', type: 'int', default: 0 })
   token_version: number;
 
+  /** When the rep accepted the call-recording notice in the app (their responsibility to inform the other party). */
+  @Column({ name: 'recording_consent_at', type: 'datetime', precision: 3, nullable: true })
+  recording_consent_at: Date | null;
+
   /** Set for imported/admin-created accounts with a temporary password; cleared when the user sets their own. */
   @Column({ name: 'must_change_password', type: 'boolean', default: false })
   must_change_password: boolean;

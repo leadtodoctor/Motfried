@@ -4,7 +4,7 @@ Status: **Existing** (was there, reused) · **New** (built now) · **Partial** �
 
 | Feature | Status | Notes |
 |---|---|---|
-| Automatic call-log capture | Existing | Phone call log, work SIM only. |
+| Automatic call-log capture | Existing → fixed | Work SIM only, now enforced: the phone sends only the work line's calls and no phonebook names; the server refuses another SIM's non-lead calls and removes old ones (`workLine` on sync). Syncs from the last successful upload (up to 13 days), not a fixed two days. |
 | Matching calls to leads | Existing | Server-side by phone number within the company. |
 | Per-call list + Excel export | Existing → extended | `/calls`: now filters by Setter, matched/unmatched, recording, notes, text search (number, name, note), pagination, recording and note columns; export carries both. |
 | Call recordings upload + playback | Existing | Lead calls only; consent and queue as designed earlier. |
@@ -27,6 +27,10 @@ Status: **Existing** (was there, reused) · **New** (built now) · **Partial** �
 | Lead name and match state on the phone | **New** | «سجل مكالماتي» reads `GET /mobile/call-log/recent` for the lead name, match and note; filter «دون ليد». |
 | Period comparison | **New** | Analytics tiles show the change against the previous period of the same length. |
 | Best time to call (Salestrail «discover best times to call») | **New** | Hour with the highest outbound answer rate, among hours with ≥ 20 outgoing calls; answer rate per hour in the hour chart tooltip. |
-| In-app dialer | Existing | Lead screen already dials through the native dialer (`dial()` in `core/helpers.dart`); no default-dialer role requested. |
+| In-app calling | **New** | `dial()` places the call straight from the app (`ACTION_CALL`, channel `motfried/calls`, `PhoneCaller.kt`) on the work SIM when the phone can match it; falls back to the dialer screen. No default-dialer role. |
+| Redial on no answer | **New** | Back from a call, the lead screen reads the phone's log: unanswered → «لم يرد العميل» with «إعادة الاتصال» and «لم يرد» preselected; answered → its length. |
+| Auto-dialer (from the old Kotlin app) | **New** | «اتصال تلقائي» on «مهامي»: the leads whose `nextAction` is `call`, in server order; each re-checked before ringing (booked, calls used up, reached by someone else, not yours → skipped); 4-second countdown with pause / call now / skip / stop. Ring time is not measured (needs live call-state tracking). |
+| Leave guard (old `PendingOutcome`) | **New** | Leaving a lead after a call with no result asks first. |
+| Recording notice | **New** | One-time notice before the first upload; `POST /mobile/recordings/consent` stores `users.recording_consent_at`. |
 | Speech-to-text for notes | Deferred | Needs a provider and consent decision. |
 | Saved dashboard views | Deferred | Not built yet. |

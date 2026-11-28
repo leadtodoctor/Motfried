@@ -1,3 +1,22 @@
+import java.io.FileInputStream
+import java.util.Properties
+
+// The release signing key. Locally: android/key.properties (storeFile, storePassword, keyAlias, keyPassword).
+// On CI: the MOTFRIED_* environment variables the workflow fills from GitHub Secrets. Without either, the release
+// build falls back to the debug key and says so - every build would then carry a different signature, and phones
+// refuse to install it over the previous one.
+val keystoreProperties = Properties().apply {
+    val f = rootProject.file("key.properties")
+    if (f.exists()) FileInputStream(f).use { load(it) }
+}
+fun releaseValue(prop: String, env: String): String? =
+    keystoreProperties.getProperty(prop)?.takeIf { it.isNotBlank() } ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+val releaseStoreFile = releaseValue("storeFile", "MOTFRIED_KEYSTORE_PATH")
+val hasReleaseKey = releaseStoreFile != null && file(releaseStoreFile).exists() &&
+    releaseValue("storePassword", "MOTFRIED_KEYSTORE_PASSWORD") != null &&
+    releaseValue("keyAlias", "MOTFRIED_KEY_ALIAS") != null &&
+    releaseValue("keyPassword", "MOTFRIED_KEY_PASSWORD") != null
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -31,11 +50,25 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseValue("storePassword", "MOTFRIED_KEYSTORE_PASSWORD")
+                keyAlias = releaseValue("keyAlias", "MOTFRIED_KEY_ALIAS")
+                keyPassword = releaseValue("keyPassword", "MOTFRIED_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKey) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn("Motfried: no release key found - signing the release build with the debug key")
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

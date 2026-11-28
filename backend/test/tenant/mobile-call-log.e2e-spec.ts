@@ -283,4 +283,39 @@ describe('Mobile call log (/api/mobile)', () => {
       expect(res.status).toBe(400);
     });
   });
+
+  describe('privacy: work line and phonebook names', () => {
+    const syncLine = (who: string, workLine: string, entries: any) => h.post(who, '/mobile/call-log/sync', { workLine, entries });
+    const STRANGER = '01029999901';
+    beforeAll(async () => {
+      ids.repA3 = (await h.mkUser('repA3', 'cl-repA3@t.test', ids.A, 'sales')).id;
+      h.tokenFor('repA3', ids.repA3);
+    });
+
+    it('keeps the phonebook name only for a lead\'s number', async () => {
+      await sync('repA3', [entry(STRANGER, { cachedName: 'أمي', occurredAt: minutesAgo(30) }), entry(P.l2, { cachedName: 'ليد ٢', occurredAt: minutesAgo(29) })]);
+      const rows = await rowsOf('repA3');
+      expect(rows.find((r) => r.phone_number === STRANGER)?.cached_name).toBeNull();
+      expect(rows.find((r) => r.phone_number === P.l2)?.cached_name).toBe('ليد ٢');
+    });
+
+    it('refuses another SIM\'s calls to non-leads, keeps another SIM\'s lead calls, and removes old private-line rows', async () => {
+      // an older build uploaded a personal-SIM call before the work line was reported
+      await sync('repA3', [entry('01029999902', { phoneAccountId: 'sim-personal', occurredAt: minutesAgo(28) })]);
+      expect((await rowsOf('repA3')).some((r) => r.phone_number === '01029999902')).toBe(true);
+      const res = await syncLine('repA3', 'sim-work', [
+        entry('01029999903', { phoneAccountId: 'sim-personal', occurredAt: minutesAgo(27) }),
+        entry(P.l2, { phoneAccountId: 'sim-personal', occurredAt: minutesAgo(26) }),
+        entry('01029999904', { phoneAccountId: 'sim-work', occurredAt: minutesAgo(25) }),
+      ]);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ synced: 2, skipped: 1 });
+      expect(res.body.skippedDetail[0].reason).toBe('other_line');
+      const numbers = (await rowsOf('repA3')).map((r) => r.phone_number);
+      expect(numbers).not.toContain('01029999902'); // the old private-line row is gone
+      expect(numbers).not.toContain('01029999903');
+      expect(numbers).toContain('01029999904');
+      expect(numbers.filter((n) => n === P.l2).length).toBe(2); // the lead call on the other SIM stays
+    });
+  });
 });

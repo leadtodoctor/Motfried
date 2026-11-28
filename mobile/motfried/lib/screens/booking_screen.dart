@@ -118,7 +118,7 @@ class _BookingScreenState extends State<BookingScreen> {
           const SizedBox(height: 10),
           OutlinedButton.icon(onPressed: () => openWhatsapp(context, widget.lead.messagingPhone, text: _summary), icon: const Icon(Icons.chat), label: const Text('أرسله عبر واتساب')),
           const SizedBox(height: 10),
-          OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('رجوع')),
+          OutlinedButton(onPressed: () => Navigator.pop(context, true), child: const Text('رجوع')),
         ]),
       );
     }
