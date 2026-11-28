@@ -22,6 +22,8 @@ Status: **Existing** (was there, reused) · **New** (built now) · **Partial** �
 | Offline call results | **New** | No internet → the rep keeps the result; it is sent in order when the server answers (`clientRequestId`, unique per rep; resend returns the stored row with `duplicate: true`). Refused ones stay listed with the reason. Bookings stay online-only. |
 | Phone setup screen | **New** | «تجهيز الهاتف»: call log, notifications, battery optimisation (system prompt), maker auto-start (Xiaomi/Oppo/Realme/OnePlus/Vivo/Huawei/Honor/Transsion/Asus/LeTV; confirmed by the rep). Battery state reported → «البطارية تقيّد التطبيق» on the devices tab. |
 | In-app update check | **New** | `GET /mobile/downloads/version.json` at most every 6 h; newer `versionCode` → dialog that opens the APK link. |
+| After-call reminder (instead of a caller-ID overlay) | **New** | `CallEndReceiver.kt` (PHONE_STATE → idle) → one-off `SyncWorker` 4 s later: uploads the call; a lead's call with the app not on screen → «مكالمة مع ‹الاسم›» notification that opens the lead (also follow-up notifications). Needs device testing (implicit PHONE_STATE delivery varies by maker). |
+| Voice notes | **New** | Microphone on the lead's notes: the phone's own recogniser (`RecognizerIntent`, ar-EG); nothing sent to any AI provider. |
 | Live call-state tracking / caller-ID overlay | Platform-limited / Deferred | Needs `READ_PHONE_STATE` + overlay permissions and Play policy review. |
 | WhatsApp call tracking | Platform-limited | No public API exposes WhatsApp call logs. |
 | CRM/telephony integrations (webhooks, third-party CRMs) | Deferred | No fake integrations. |
@@ -37,5 +39,5 @@ Status: **Existing** (was there, reused) · **New** (built now) · **Partial** �
 | Auto-dialer (from the old Kotlin app) | **New** | «اتصال تلقائي» on «مهامي»: the leads whose `nextAction` is `call`, in server order; each re-checked before ringing (booked, calls used up, reached by someone else, not yours → skipped); 4-second countdown with pause / call now / skip / stop. Ring time is not measured (needs live call-state tracking). |
 | Leave guard (old `PendingOutcome`) | **New** | Leaving a lead after a call with no result asks first. |
 | Recording notice | **New** | One-time notice before the first upload; `POST /mobile/recordings/consent` stores `users.recording_consent_at`. |
-| Speech-to-text for notes | Deferred | Needs a provider and consent decision. |
+| Speech-to-text for notes | **New** (on-device) | See «Voice notes»; a cloud provider stays deferred. |
 | Saved dashboard views | Deferred | Not built yet. |

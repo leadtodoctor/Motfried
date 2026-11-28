@@ -1,6 +1,7 @@
 package com.motfried.sales
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -54,11 +55,52 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         } catch (e: Exception) {
             // no network or a server hiccup: the next run tries again
         }
+        if (inputData.getString(MODE) == MODE_AFTER_CALL) {
+            try {
+                notifyAfterCall(base, token)
+            } catch (e: Exception) {
+            }
+            return Result.success()
+        }
         try {
             notifyFollowups(base, token)
         } catch (e: Exception) {
         }
         return Result.success()
+    }
+
+    // ───────────── right after a call ─────────────
+
+    /** The call just uploaded, if it was with a lead and the app is not on screen: a reminder to record its result. */
+    private fun notifyAfterCall(base: String, token: String) {
+        val ctx = applicationContext
+        if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        // on screen, the lead screen itself says what happened and offers to ring again
+        val me = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(me)
+        if (me.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) return
+
+        val json = JSONObject(request("GET", "$base/call-log/recent?limit=1", token, null))
+        val entry = json.optJSONArray("entries")?.optJSONObject(0) ?: return
+        if (entry.isNull("leadId")) return
+        val leadId = entry.optLong("leadId")
+        val seconds = entry.optLong("durationSeconds", 0L)
+        val endedAt = entry.optLong("occurredAt", 0L) + seconds * 1000
+        // only the call that just ended (a call on the personal SIM is not uploaded, so the latest row may be older)
+        if (endedAt < System.currentTimeMillis() - 10L * 60 * 1000) return
+        val own = ctx.getSharedPreferences(NATIVE_PREFS, Context.MODE_PRIVATE)
+        val callKey = entry.optLong("deviceCallId", entry.optLong("id")).toString()
+        if (own.getString("lastCallNotified", null) == callKey) return
+        own.edit().putString("lastCallNotified", callKey).apply()
+
+        val name = entry.optString("leadName", "").ifBlank { "عميل" }
+        val outbound = entry.optString("direction") == "outbound"
+        val text = when {
+            seconds > 0 -> "سجّل نتيجة المكالمة الآن"
+            outbound -> "لم يرد؛ سجّل النتيجة أو أعد الاتصال"
+            else -> "مكالمة فائتة؛ اتصل به وسجّل النتيجة"
+        }
+        post(ctx, (leadId % Int.MAX_VALUE).toInt(), "مكالمة مع $name", text, leadId)
     }
 
     // ───────────── call log ─────────────
@@ -142,7 +184,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             if (key in notified) continue
             val name = item.optString("leadName", "").ifBlank { "عميل" }
             val time = java.time.Instant.ofEpochMilli(atMs).atZone(cairo).format(clock).replace("AM", "ص").replace("PM", "م")
-            post(ctx, key.hashCode(), "موعد متابعة الآن", "$name — الساعة $time")
+            post(ctx, key.hashCode(), "موعد متابعة الآن", "$name — الساعة $time", item.optLong("leadId").takeIf { it > 0 })
             notified.add(key)
         }
         // only keys of the last two days are worth keeping
@@ -154,21 +196,21 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         if (hour in 9..13 && own.getString("digestDay", null) != today) {
             val counts = JSONObject(request("GET", "$base/my/followups/counts", token, null))
             val total = counts.optInt("total", 0)
-            if (total > 0) post(ctx, DIGEST_ID, "متابعات اليوم", "لديك $total متابعة اليوم، افتح التطبيق لتبدأ.")
+            if (total > 0) post(ctx, DIGEST_ID, "متابعات اليوم", "لديك $total متابعة اليوم، افتح التطبيق لتبدأ.", null)
             own.edit().putString("digestDay", today).apply()
         }
     }
 
-    private fun post(ctx: Context, id: Int, title: String, text: String) {
+    /** A notification that opens the app, and the lead's screen when [leadId] is given. */
+    private fun post(ctx: Context, id: Int, title: String, text: String, leadId: Long?) {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "المتابعات", NotificationManager.IMPORTANCE_DEFAULT))
         }
-        val open = PendingIntent.getActivity(
-            ctx, 0,
-            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+        val launch = Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (leadId != null) launch.putExtra(MainActivity.EXTRA_LEAD, leadId)
+        val open = PendingIntent.getActivity(ctx, id, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = Notification.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
@@ -221,6 +263,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
     }
 
     companion object {
+        const val MODE = "mode"
+        const val MODE_AFTER_CALL = "after_call"
         private const val FLUTTER_PREFS = "FlutterSharedPreferences"
         private const val NATIVE_PREFS = "motfried_native"
         private const val CHANNEL_ID = "followups"

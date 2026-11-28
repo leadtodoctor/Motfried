@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.speech.RecognizerIntent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -19,11 +20,28 @@ class MainActivity : FlutterActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var pickResult: MethodChannel.Result? = null
+    private var dictateResult: MethodChannel.Result? = null
+    /** The lead a tapped notification asked to open, until the app takes it. */
+    private var pendingLead: Long? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeLeadFrom(intent)
+    }
+
+    private fun takeLeadFrom(intent: Intent?) {
+        val id = intent?.getLongExtra(EXTRA_LEAD, 0L) ?: 0L
+        if (id > 0) {
+            pendingLead = id
+            intent?.removeExtra(EXTRA_LEAD)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         registerCalls(flutterEngine)
         registerSetup(flutterEngine)
+        takeLeadFrom(intent)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "device" -> result.success(RecordingFinder.device())
@@ -131,6 +149,28 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "takeLaunchLead" -> {
+                    result.success(pendingLead)
+                    pendingLead = null
+                }
+                "dictate" -> {
+                    if (dictateResult != null) {
+                        result.error("BUSY", "already listening", null)
+                    } else {
+                        dictateResult = result
+                        val speech = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, call.argument<String>("language") ?: "ar-EG")
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, "تحدّث الآن")
+                        }
+                        try {
+                            startActivityForResult(speech, DICTATE_REQUEST)
+                        } catch (e: Exception) {
+                            dictateResult = null
+                            result.success(null)
+                        }
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -138,6 +178,13 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == DICTATE_REQUEST) {
+            val r = dictateResult ?: return
+            dictateResult = null
+            val text = if (resultCode == Activity.RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
+            r.success(text)
+            return
+        }
         if (requestCode != PICK_REQUEST) return
         val result = pickResult ?: return
         pickResult = null
@@ -167,5 +214,7 @@ class MainActivity : FlutterActivity() {
         private const val CALLS_CHANNEL = "motfried/calls"
         private const val SETUP_CHANNEL = "motfried/setup"
         private const val PICK_REQUEST = 7311
+        private const val DICTATE_REQUEST = 7312
+        const val EXTRA_LEAD = "motfried.leadId"
     }
 }

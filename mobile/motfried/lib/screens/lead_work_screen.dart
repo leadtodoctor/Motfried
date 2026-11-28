@@ -4,6 +4,7 @@ import '../core/api.dart';
 import '../core/device_calls.dart';
 import '../core/helpers.dart';
 import '../core/models.dart';
+import '../core/phone_setup.dart';
 import '../core/result_outbox.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
@@ -142,6 +143,18 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   Future<void> _confirmLeave() async {
     final leave = await confirm(context, 'لم تُسجَّل نتيجة المكالمة', 'اتصلت بهذا العميل ولم تسجّل نتيجة المكالمة. هل تريد الخروج دون تسجيل؟', yes: 'خروج');
     if (leave && mounted) Navigator.pop(context);
+  }
+
+  /// Speaks the note instead of typing it: the phone's recogniser writes it out and it is added to the notes.
+  Future<void> _dictate() async {
+    final said = await PhoneSetup.dictate();
+    if (!mounted) return;
+    if (said == null || said.trim().isEmpty) {
+      toast(context, 'لم يُلتقط كلام؛ تأكد من وجود خدمة التعرّف على الصوت في هاتفك');
+      return;
+    }
+    final now = _notes.text.trim();
+    _notes.text = now.isEmpty ? said.trim() : '$now\n${said.trim()}';
   }
 
   Future<void> _saveNotes() async {
@@ -456,7 +469,15 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                     OutlinedButton.icon(onPressed: _pickRemind, icon: const Icon(Icons.event), label: Text(_remindAt == null ? 'اختر موعد ${Terms.al(Session.terms["followup"])}' : prettyDate(_remindAt!))),
                   ],
                   const SizedBox(height: 12),
-                  TextField(controller: _notes, maxLines: 3, onEditingComplete: _saveNotes, decoration: const InputDecoration(labelText: 'ملاحظات')),
+                  TextField(
+                    controller: _notes,
+                    maxLines: 3,
+                    onEditingComplete: _saveNotes,
+                    decoration: InputDecoration(
+                      labelText: 'ملاحظات',
+                      suffixIcon: IconButton(tooltip: 'إملاء بالصوت', icon: const Icon(Icons.mic_none), onPressed: _dictate),
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   FilledButton(onPressed: (_busy || _outcome == null) ? null : _submit, child: Text(_busy ? 'جارٍ التسجيل…' : (_picked?.kind == 'booked' ? Session.terms['act_book'] : 'تم'))),
                   const SizedBox(height: 8),

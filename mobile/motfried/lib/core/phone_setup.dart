@@ -61,6 +61,27 @@ class PhoneSetup {
     } catch (_) {}
   }
 
+  /// The lead a tapped notification asked to open (once), or null.
+  static Future<int?> takeLaunchLead() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await _ch.invokeMethod<int>('takeLaunchLead');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// What the rep said, written out by the phone's own speech recogniser (Arabic first); null when cancelled or
+  /// when the phone has none.
+  static Future<String?> dictate() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await _ch.invokeMethod<String>('dictate', {'language': 'ar-EG'});
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> cancel() async {
     if (!Platform.isAndroid) return;
     try {

@@ -9,6 +9,7 @@ import '../widgets/nav_bar.dart';
 import '../widgets/subscription_banner.dart';
 import 'followups_screen.dart';
 import 'home_screen.dart';
+import 'lead_work_screen.dart';
 import 'leads_screen.dart';
 
 /// The three tabs of the original app: home, leads, follow-ups.
@@ -35,6 +36,7 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     // the call-log upload and follow-up reminders keep running with the app closed (SyncWorker.kt)
     PhoneSetup.schedule();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openNotifiedLead();
       if (mounted) AppUpdate.check(context);
     });
   }
@@ -52,7 +54,16 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _refreshEntitlement();
       _loadBadge();
+      _openNotifiedLead();
     }
+  }
+
+  /// A tapped "مكالمة مع ‹ليد›" or follow-up notification opens that lead's screen.
+  Future<void> _openNotifiedLead() async {
+    final id = await PhoneSetup.takeLaunchLead();
+    if (id == null || !mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: id)));
+    _loadBadge();
   }
 
   /// Pull-to-refresh on any tab also brings the company's latest words.

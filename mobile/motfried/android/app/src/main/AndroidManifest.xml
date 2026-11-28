@@ -50,6 +50,12 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- the end of a call: upload it and remind the rep to record the result of a lead's call (CallEndReceiver.kt) -->
+        <receiver android:name=".CallEndReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PHONE_STATE" />
+            </intent-filter>
+        </receiver>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
