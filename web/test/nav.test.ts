@@ -28,9 +28,12 @@ describe('navigation', () => {
   it('has the original\'s pages, titles, groups and order (the app-release page moves to the platform area)', () => {
     const original = legacyNav().filter((n) => n.id !== 'app');
     expect(original.length).toBe(19);
-    expect(NAV.map((n) => ({ id: n.id, label: n.label, group: n.group, badge: n.badge }))).toEqual(
-      // The one deliberate change to the original's titles: "sales" is called Setter on screen.
-      original.map((n) => ({ id: n.id, label: n.label === 'السيلز والأداء' ? 'Setter والأداء' : n.label, group: n.group, badge: n.badge })),
+    // Pages added since the original (not in its menu): call analytics.
+    const added = new Set(['call-analytics']);
+    // Deliberate title changes: "sales" is called Setter on screen; campaigns moved to their own page.
+    const renamed: Record<string, string> = { 'السيلز والأداء': 'Setter والأداء', 'الأطباء والحملات': 'الأطباء' };
+    expect(NAV.filter((n) => !added.has(n.id)).map((n) => ({ id: n.id, label: n.label, group: n.group, badge: n.badge }))).toEqual(
+      original.map((n) => ({ id: n.id, label: renamed[n.label] ?? n.label, group: n.group, badge: n.badge })),
     );
   });
 
@@ -66,9 +69,9 @@ describe('navigation', () => {
     const ADMIN = [...TEAM_LEAD, 'scope.all_teams', 'uploads.manage', 'doctors.manage', 'accounts.manage', 'templates.manage', 'services.manage', 'finance.view', 'finance.manage', 'settings.manage'];
     const ids = (p: string[]) => navFor(NAV, p).map((n) => n.id);
 
-    it('an admin sees every page', () => expect(ids(ADMIN)).toHaveLength(19));
+    it('an admin sees every page', () => expect(ids(ADMIN)).toHaveLength(20));
     it('a team lead sees the working pages, not the admin ones (the original hid four; services and templates are admin-managed now too)', () => {
-      expect(ids(TEAM_LEAD)).toHaveLength(13);
+      expect(ids(TEAM_LEAD)).toHaveLength(14); // + call analytics (leads.manage)
       for (const hidden of ['upload', 'doctors', 'finance', 'accounts', 'services', 'templates']) expect(ids(TEAM_LEAD)).not.toContain(hidden);
     });
     it('hiding follows the permission list only, never a role name', () => {

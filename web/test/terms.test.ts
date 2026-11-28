@@ -45,7 +45,7 @@ describe('localizeNav: the menu in the company\'s words', () => {
   it('a kitchen company sees its own words and no clinic-only pages', () => {
     const nav = localizeNav(NAV, company('kitchens'));
     const label = (id: string) => nav.find((n) => n.id === id)?.label;
-    expect(label('doctors')).toBe('الفروع والحملات');
+    expect(label('doctors')).toBe('الفروع');
     expect(label('bookings')).toBe('المعاينات والتذكيرات');
     expect(label('services')).toBe('المنتجات');
     expect(nav.map((n) => n.id)).not.toContain('plan-start');

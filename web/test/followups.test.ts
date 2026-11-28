@@ -17,7 +17,7 @@ describe('follow-ups board', () => {
 
   it('names the system\'s own calls and the rep\'s promises', () => {
     expect(reasonLabel(null, CLINIC_TERMS)).toBe('وعد الموظف');
-    expect(reasonLabel('no_show', CLINIC_TERMS)).toBe('لم يحضر الكشف - تواصل معه واحجز له موعدًا جديدًا');
+    expect(reasonLabel('no_show', CLINIC_TERMS)).toBe('لم يحضر الكشف، تواصل معه واحجز موعدًا جديدًا');
     expect(reasonLabel('no_show', { ...CLINIC_TERMS, attended: 'أُنشئت المعاينة', booking: 'معاينة' })).toContain('لم يحضر المعاينة');
   });
 

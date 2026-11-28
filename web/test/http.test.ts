@@ -9,7 +9,7 @@ describe('errorMessage: what a failed request tells the user', () => {
   });
 
   it('states the entitlement codes in plain words', () => {
-    expect(errorMessage(402, { code: 'SUBSCRIPTION_EXPIRED', message: 'Subscription expired' })).toMatch(/الاشتراك منتهي/);
+    expect(errorMessage(402, { code: 'SUBSCRIPTION_EXPIRED', message: 'Subscription expired' })).toMatch(/انتهى الاشتراك/);
     expect(errorMessage(403, { code: 'COMPANY_SUSPENDED' })).toMatch(/موقوف/);
   });
 

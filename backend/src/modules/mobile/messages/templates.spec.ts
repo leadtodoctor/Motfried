@@ -18,7 +18,7 @@ describe('message templates', () => {
 
   it('formats an appointment as a wall clock, not an instant', () => {
     const afternoon = formatDateTime('2026-08-25 14:30');
-    expect(afternoon).toEqual({ date: '2026-08-25', time: '2:30 م', weekday: 'التلات' });
+    expect(afternoon).toEqual({ date: '2026-08-25', time: '2:30 م', weekday: 'الثلاثاء' });
     expect(formatDateTime('2026-08-25 00:05').time).toBe('12:05 ص'); // midnight is 12 ص, not 0
     expect(formatDateTime('2026-08-25 12:00').time).toBe('12:00 م'); // noon is 12 م
     expect(formatDateTime('2026-08-25T14:30').date).toBe('2026-08-25');
@@ -65,7 +65,7 @@ describe('message templates', () => {
   it('ships the three default templates with their Arabic labels', () => {
     expect(DEFAULT_TEMPLATES.map((t) => [t.key, t.label])).toEqual([
       ['booking_summary', 'ملخص الحجز (للنسخ)'],
-      ['whatsapp_followup', 'رسالة واتساب للي مردش'],
+      ['whatsapp_followup', 'رسالة واتساب لمن لم يرد'],
       ['reminder_call_script', 'نص مكالمة التذكير'],
     ]);
     expect(tpl('booking_summary').body).toContain('{{booking_notes}}');

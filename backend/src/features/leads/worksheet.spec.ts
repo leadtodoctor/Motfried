@@ -32,7 +32,7 @@ describe('worksheet', () => {
 
   it('an untouched lead needs a call and has empty call columns', () => {
     const r = one(lead());
-    expect(r).toMatchObject({ called: 'لا', answered: '', booked: '', statusKey: 'needs_call', status: 'محتاج اتصال', whatsappPhone: '01000000001' });
+    expect(r).toMatchObject({ called: 'لا', answered: '', booked: '', statusKey: 'needs_call', status: 'يحتاج اتصالًا', whatsappPhone: '01000000001' });
     expect(r.attempts).toEqual(['', '', '', '']);
   });
 
@@ -52,7 +52,7 @@ describe('worksheet', () => {
     expect(one(base, [call('2026-11-03T07:00:00Z')]).statusKey).toBe('call_again');
     expect(one(base, [call('2026-11-03T07:00:00Z'), call('2026-11-03T08:00:00Z')]).statusKey).toBe('done_today');
     const twoDays = [call('2026-11-02T07:00:00Z'), call('2026-11-02T08:00:00Z'), call('2026-11-03T07:00:00Z'), call('2026-11-03T08:00:00Z')];
-    expect(one(base, twoDays)).toMatchObject({ statusKey: 'whatsapp', status: 'مردّش — واتساب' });
+    expect(one(base, twoDays)).toMatchObject({ statusKey: 'whatsapp', status: 'لم يرد، أُرسل واتساب' });
     // the phone's own dials count too, as they do on the rep's app
     expect(one(base, [call('2026-11-03T07:00:00Z')], [], new Map([[1, [Date.parse('2026-11-03T07:00:00Z'), Date.parse('2026-11-03T08:00:00Z')]]])).statusKey).toBe('done_today');
   });

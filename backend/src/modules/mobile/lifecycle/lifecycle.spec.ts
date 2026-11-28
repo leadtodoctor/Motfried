@@ -69,8 +69,8 @@ describe('nextAction (the follow-up cadence)', () => {
 
   it('carries the Arabic labels the app shows', () => {
     expect(at('2026-08-23', 'new', 0)!.label).toBe('اتصل');
-    expect(at('2026-08-23', 'new', 2)!.label).toBe('خلّصت مكالمات النهاردة — كمّل بكرة');
-    expect(at('2026-08-20', 'no_answer', 0, null, 2)!.label).toBe('مردّش — ابعتله واتساب');
+    expect(at('2026-08-23', 'new', 2)!.label).toBe('انتهت مكالمات اليوم؛ تابع غدًا');
+    expect(at('2026-08-20', 'no_answer', 0, null, 2)!.label).toBe('لم يرد؛ أرسل له واتساب');
     expect(at('2026-08-20', 'no_answer', 0, '2026-08-23 10:00', 2)!.label).toBe('اقفل الليد');
   });
 });
@@ -286,7 +286,7 @@ describe('closeReason', () => {
   it('explains each refusal in the words the app shows', () => {
     expect(lifecycle.closeReason({ ...ok, status: 'unreachable' })).toBe('الليد مغلق بالفعل');
     expect(lifecycle.closeReason({ ...ok, status: 'interested' })).toBe('ردّ هذا الليد عليك، فلا يُعد «تعذّر الوصول»');
-    expect(lifecycle.closeReason({ ...ok, attemptsTotal: 3 })).toBe('لسه 3 من 4 مكالمات - كمّل المحاولات الأول');
+    expect(lifecycle.closeReason({ ...ok, attemptsTotal: 3 })).toBe('أجريت 3 من 4 مكالمات؛ أكمل المحاولات أولًا');
     expect(lifecycle.closeReason({ ...ok, attemptDays: 1 })).toBe('كل المكالمات في يوم واحد؛ يُغلق بعد مكالمات اليوم الثاني');
     expect(lifecycle.closeReason({ ...ok, whatsappSentAt: null })).toBe('ابعتله واتساب الأول وبعدين اقفله');
   });

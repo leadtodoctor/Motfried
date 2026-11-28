@@ -40,7 +40,7 @@ export const NAV: NavItem[] = [
   item('overdue', 'المتابعات المتأخرة', null, { badge: 'overdue' }),
   item('calls', 'سجل المكالمات', null),
 
-  item('reps', 'الـ Setter والأداء', 'الفريق'),
+  item('reps', 'Setter والأداء', 'الفريق'),
   item('call-analytics', 'تحليلات المكالمات', null, { permission: 'leads.manage' }),
   item('distribution', 'التوزيع والربط', null, { permission: 'leads.manage' }),
   item('workload', 'حمل العمل والتوزيع اليدوي', null, { permission: 'leads.manage' }),
@@ -48,7 +48,7 @@ export const NAV: NavItem[] = [
 
   item('upload', 'رفع الشيتات', 'البيانات', { permission: 'uploads.manage' }),
   item('doctors', 'الأطباء', null, { permission: 'doctors.manage' }),
-  item('doctor-report', 'تقرير الطبيب', null),
+  item('doctor-report', 'تقرير الدكتور', null),
 
   item('finance', 'حسابات الموظفين', 'المالية', { permission: 'finance.view' }),
 
