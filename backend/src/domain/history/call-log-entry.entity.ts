@@ -64,6 +64,13 @@ export class CallLogEntry {
   @Column({ type: 'varchar', length: 100, nullable: true })
   phone_account_id: string | null;
 
+  /** The rep's own note on this call, written from the app's call history. */
+  @Column({ type: 'varchar', length: 1000, nullable: true })
+  note: string | null;
+
+  @Column({ type: 'datetime', precision: 3, nullable: true })
+  note_at: Date | null;
+
   @UtcNow('created_at')
   created_at: Date;
 }

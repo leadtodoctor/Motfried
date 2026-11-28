@@ -10,7 +10,8 @@ import { Select } from '../ui/Select';
 
 interface Kpi { total: number; outgoing: number; incoming: number; missed: number; answered: number; unanswered: number; uniqueNumbers: number; totalDuration: number; avgDuration: number; answerRate: number; withRecording: number; withoutRecording: number; unmatched: number; bookings: number }
 interface SetterRow { userId: string; name: string; total: number; outgoing: number; incoming: number; missed: number; answered: number; unanswered: number; talkSeconds: number; avgDuration: number; answerRate: number; uniqueLeads: number; callsPerActiveHour: number; bookings: number; conversion: number; recordingCoverage: number }
-interface Analytics { from: string; to: string; truncated: boolean; kpi: Kpi; byDay: { day: string; total: number; answered: number; missed: number; unanswered: number }[]; byHour: number[]; heatmap: number[][]; setters: SetterRow[]; definitions: Record<string, string> }
+interface Hourly { hour: number; outgoing: number; answered: number; answerRate: number }
+interface Analytics { from: string; to: string; truncated: boolean; kpi: Kpi; previous: { from: string; to: string; kpi: Kpi } | null; hourly: Hourly[]; bestHour: { hour: number; answerRate: number; outgoing: number; minCalls: number } | null; byDay: { day: string; total: number; answered: number; missed: number; unanswered: number }[]; byHour: number[]; heatmap: number[][]; setters: SetterRow[]; definitions: Record<string, string> }
 interface Device { userId: string; name: string; state: string; appVersion: string | null; androidSdk: number | null; device: string | null; callLogPermission: boolean | null; audioPermission: boolean | null; notificationPermission: boolean | null; recordingSupport: string | null; pendingRecordings: number; lastSyncAt: number | null; lastSyncError: string | null; lastCallSync: string | null; reportedAt: string | null }
 
 const EASE = [0.23, 1, 0.32, 1] as const;
@@ -53,7 +54,7 @@ const SUPPORT: Record<string, string> = {
   manualSelectionRequired: 'اختيار يدوي فقط',
   unsupported: 'غير مدعوم',
 };
-const DEF_LABEL: Record<string, string> = { total: 'كل المكالمات', answered: 'مُجابة', unanswered: 'دون رد', answerRate: 'نسبة الرد', avgDuration: 'متوسط المدة', withRecording: 'بتسجيل', unmatched: 'غير مطابقة', conversion: 'التحويل' };
+const DEF_LABEL: Record<string, string> = { bestHour: 'أفضل وقت للاتصال', total: 'كل المكالمات', answered: 'مُجابة', unanswered: 'دون رد', answerRate: 'نسبة الرد', avgDuration: 'متوسط المدة', withRecording: 'بتسجيل', unmatched: 'غير مطابقة', conversion: 'التحويل' };
 
 /** Single-series bars with a hover tooltip; the y axis starts at zero. */
 function Bars({ values, labels, label, tip, height = 180 }: { values: number[]; labels: string[]; label: string; tip: (i: number) => string; height?: number }) {
@@ -178,6 +179,7 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
   const [reps, setReps] = useState<{ id: string; name: string }[]>([]);
   const [campaigns, setCampaigns] = useState<{ id: number; name: string }[]>([]);
   const [showDefs, setShowDefs] = useState(false);
+  const [compare, setCompare] = useState(true);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
@@ -192,12 +194,13 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
     if (campaignId) p.set('campaignId', campaignId);
     return p.toString();
   }, [from, to, repId, direction, recording, campaignId]);
+  const dataQuery = compare ? `${query}&compare=1` : query;
 
   const load = useCallback(async () => {
     setBusy(true);
     setError(null);
     try {
-      const d = await apiRequest<Analytics>(`/call-analytics?${query}`);
+      const d = await apiRequest<Analytics>(`/call-analytics?${dataQuery}`);
       setData(d);
       // the Setter menu keeps everyone seen so far, so filtering by one Setter keeps the others selectable
       setReps((old) => {
@@ -210,7 +213,7 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
     } finally {
       setBusy(false);
     }
-  }, [query]);
+  }, [dataQuery]);
   useEffect(() => { if (tab === 'calls') load(); }, [load, tab]);
 
   const preset = (days: number) => { setTo(today); setFrom(shift(today, -(days - 1))); };
@@ -222,17 +225,30 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
   const k = data?.kpi;
   const ranked = useMemo(() => (data ? [...data.setters].sort((a, b) => Number(b[rank]) - Number(a[rank])) : []), [data, rank]);
   const rankDef = RANKS.find((r) => r.key === rank)!;
-  const tiles = k ? [
-    { label: 'كل المكالمات', value: num(k.total), sub: `${num(k.uniqueNumbers)} رقم مختلف`, tone: 'brand', def: 'total' },
-    { label: 'صادرة', value: num(k.outgoing), sub: `${num(k.unanswered)} دون رد`, tone: 'brand' },
-    { label: 'واردة', value: num(k.incoming), tone: 'brand' },
-    { label: 'فائتة', value: num(k.missed), tone: 'bad' },
-    { label: 'مُجابة', value: num(k.answered), sub: `نسبة الرد ${k.answerRate}%`, tone: 'good', def: 'answerRate' },
-    { label: 'مدة المكالمات', value: dur(k.totalDuration), sub: `المتوسط ${dur(k.avgDuration)}`, tone: 'brand', def: 'avgDuration' },
-    { label: 'بتسجيل', value: num(k.withRecording), sub: `${num(k.withoutRecording)} مُجابة بلا تسجيل`, tone: 'good', def: 'withRecording' },
-    { label: 'غير مطابقة لليد', value: num(k.unmatched), sub: 'رقم غير موجود في الشركة', tone: 'warn', def: 'unmatched' },
-    { label: t.bookings, value: num(k.bookings), sub: 'سجّلها الـ Setters في الفترة', tone: 'good', def: 'bookings' },
+  const tiles: { label: string; value: string; sub?: string; tone: string; def?: string; key?: keyof Kpi; good?: 'up' | 'down' }[] = k ? [
+    { label: 'كل المكالمات', value: num(k.total), sub: `${num(k.uniqueNumbers)} رقم مختلف`, tone: 'brand', def: 'total', key: 'total', good: 'up' },
+    { label: 'صادرة', value: num(k.outgoing), sub: `${num(k.unanswered)} دون رد`, tone: 'brand', key: 'outgoing', good: 'up' },
+    { label: 'واردة', value: num(k.incoming), tone: 'brand', key: 'incoming' },
+    { label: 'فائتة', value: num(k.missed), tone: 'bad', key: 'missed', good: 'down' },
+    { label: 'مُجابة', value: num(k.answered), sub: `نسبة الرد ${k.answerRate}%`, tone: 'good', def: 'answerRate', key: 'answerRate', good: 'up' },
+    { label: 'مدة المكالمات', value: dur(k.totalDuration), sub: `المتوسط ${dur(k.avgDuration)}`, tone: 'brand', def: 'avgDuration', key: 'totalDuration' },
+    { label: 'بتسجيل', value: num(k.withRecording), sub: `${num(k.withoutRecording)} مُجابة بلا تسجيل`, tone: 'good', def: 'withRecording', key: 'withRecording', good: 'up' },
+    { label: 'غير مطابقة لليد', value: num(k.unmatched), sub: 'رقم غير موجود في الشركة', tone: 'warn', def: 'unmatched', key: 'unmatched', good: 'down' },
+    { label: t.bookings, value: num(k.bookings), sub: 'سجّلها الـ Setters في الفترة', tone: 'good', def: 'bookings', key: 'bookings', good: 'up' },
   ] : [];
+  const prev = data?.previous?.kpi;
+  /** The change against the previous period; answerRate moves in points, everything else in percent. */
+  const delta = (key?: keyof Kpi, good?: 'up' | 'down') => {
+    if (!k || !prev || !key) return null;
+    const a = k[key], b = prev[key];
+    if (key === 'answerRate') {
+      const d = Math.round((a - b) * 10) / 10;
+      return { text: `${d > 0 ? '+' : ''}${d}`, unit: ' نقطة', dir: Math.sign(d), good };
+    }
+    if (!b) return a ? { text: '', unit: 'جديد', dir: 1, good } : null;
+    const d = Math.round(((a - b) / b) * 100);
+    return { text: `${d > 0 ? '+' : ''}${d}%`, unit: '', dir: Math.sign(d), good };
+  };
 
   return (
     <div className="ca">
@@ -284,10 +300,28 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
                     <span className="ca-kpi-l">{x.label}</span>
                     <b>{x.value}</b>
                     {x.sub && <small>{x.sub}</small>}
+                    {(() => {
+                      const d = delta(x.key, x.good);
+                      if (!d) return null;
+                      const tone = d.dir === 0 || !d.good ? 'flat' : (d.dir > 0) === (d.good === 'up') ? 'up' : 'down';
+                      return <span className={`ca-delta ${tone}`} title={`مقارنة بالفترة ${dm(data.previous!.from)} – ${dm(data.previous!.to)}`}>{d.dir > 0 ? '▲' : d.dir < 0 ? '▼' : '•'} <bdi dir="ltr">{d.text}</bdi>{d.unit}</span>;
+                    })()}
                   </motion.div>
                 ))}
               </div>
+              {data.bestHour && (
+                <div className="ca-insight">
+                  <span className="material-symbols-outlined" aria-hidden="true">schedule</span>
+                  <div>
+                    <b>أفضل وقت للاتصال: الساعة {data.bestHour.hour}:00</b>
+                    <small>نسبة الرد على الصادرة {data.bestHour.answerRate}% من {num(data.bestHour.outgoing)} مكالمة. تُقارن فقط الساعات التي فيها {data.bestHour.minCalls} مكالمة صادرة أو أكثر.</small>
+                  </div>
+                </div>
+              )}
+              <div className="ca-row-btns">
               <button type="button" className="ca-defs-btn" onClick={() => setShowDefs((v) => !v)}>{showDefs ? 'إخفاء طريقة الحساب' : 'كيف تُحسب هذه الأرقام؟'}</button>
+              <label className="ca-compare"><input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} /> مقارنة بالفترة السابقة{data.previous ? ` (${dm(data.previous.from)} – ${dm(data.previous.to)})` : ''}</label>
+              </div>
               <AnimatePresence>
                 {showDefs && (
                   <motion.dl className="ca-defs" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
@@ -307,7 +341,7 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
                     </section>
                     <section className="card ca-card">
                       <h3>المكالمات حسب الساعة</h3>
-                      <Bars label="المكالمات حسب الساعة" values={data.byHour} labels={data.byHour.map((_, h) => String(h))} tip={(h) => `الساعة ${h}:00 — ${num(data.byHour[h])} مكالمة`} />
+                      <Bars label="المكالمات حسب الساعة" values={data.byHour} labels={data.byHour.map((_, h) => String(h))} tip={(h) => `الساعة ${h}:00 — ${num(data.byHour[h])} مكالمة${data.hourly?.[h]?.outgoing ? ` · نسبة الرد ${data.hourly[h].answerRate}%` : ''}`} />
                     </section>
                   </div>
                   <section className="card ca-card">

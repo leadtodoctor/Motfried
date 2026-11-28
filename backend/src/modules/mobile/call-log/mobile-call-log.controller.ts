@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, Query, UseFilters } from '@nestjs/common';
 import { Allow, IsOptional, ValidateIf, ValidateNested } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { Throttle } from '@nestjs/throttler';
 import { MobileCallLogService } from './mobile-call-log.service';
 import { TenantApi } from '../../../common/decorators/tenant-api.decorator';
 import { RequirePermission } from '../../../common/decorators/require-permission.decorator';
@@ -42,6 +43,15 @@ export class SyncCallLogDto {
   entries?: SyncCallLogEntryDto[];
 }
 
+export class CallNoteDto {
+  @Allow() deviceCallId?: unknown;
+  @Allow() note?: unknown;
+}
+
+export class UntrackCallsDto {
+  @Allow() deviceCallIds?: unknown;
+}
+
 /** The rep's phone call log on the legacy paths and shapes. Company-scoped through @TenantApi. */
 @Controller('mobile')
 @TenantApi()
@@ -54,6 +64,21 @@ export class MobileCallLogController {
   @HttpCode(200)
   sync(@Body() dto: SyncCallLogDto, @Tenant() user: TenantPrincipal) {
     return this.service.sync(tenantScope(user) as string, user.id, dto.entries);
+  }
+
+  @Post('call-log/note')
+  @HttpCode(200)
+  @Throttle({ default: { ttl: 60000, limit: 60 } })
+  note(@Body() dto: CallNoteDto, @Tenant() user: TenantPrincipal) {
+    return this.service.setNote(tenantScope(user) as string, user.id, dto.deviceCallId, dto.note);
+  }
+
+  /** Calls the rep marked private: their own unmatched calls without a recording leave the company's log. */
+  @Post('call-log/untrack')
+  @HttpCode(200)
+  @Throttle({ default: { ttl: 60000, limit: 20 } })
+  untrack(@Body() dto: UntrackCallsDto, @Tenant() user: TenantPrincipal) {
+    return this.service.untrack(tenantScope(user) as string, user.id, dto.deviceCallIds);
   }
 
   @Get('call-log/recent')

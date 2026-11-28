@@ -164,6 +164,43 @@ export class MobileCallLogService {
     return { ok: true, synced, updated, skipped, skippedDetail };
   }
 
+  /**
+   * The rep's note on one of their own synced calls (empty text clears it). The call must have reached the server
+   * first; the app syncs before it sends a note.
+   */
+  async setNote(companyId: string, userId: string, deviceCallIdParam: unknown, noteParam: unknown) {
+    const deviceCallId = Number(deviceCallIdParam);
+    if (!Number.isSafeInteger(deviceCallId) || deviceCallId <= 0) throw new BadRequestException('المكالمة غير معروفة');
+    if (noteParam != null && typeof noteParam !== 'string') throw new BadRequestException('الملاحظة يجب أن تكون نصًا');
+    const note = cleanText(noteParam, 1000);
+    const res = await this.calls.update(
+      { company_id: companyId, user_id: userId, device_call_id: deviceCallId },
+      { note, note_at: note ? new Date() : null },
+    );
+    if (!res.affected) throw new BadRequestException('لم تصل هذه المكالمة إلى الخادم بعد، زامن السجل ثم حاول مرة أخرى');
+    return { ok: true, note };
+  }
+
+  /**
+   * Removes calls the rep marked private from the company's log. Only the rep's own calls that matched no lead and
+   * carry no recording go: a call to a lead is a CRM interaction and stays. Returns how many went and how many stayed.
+   */
+  async untrack(companyId: string, userId: string, idsParam: unknown) {
+    if (!Array.isArray(idsParam) || idsParam.length > MAX_CALL_LOG_SYNC_ENTRIES) throw new BadRequestException(`أرسل قائمة من ${MAX_CALL_LOG_SYNC_ENTRIES} مكالمة على الأكثر`);
+    const ids = [...new Set(idsParam.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
+    if (!ids.length) return { ok: true, removed: 0, kept: 0 };
+    const marks = ids.map(() => '?').join(',');
+    const res: any = await this.calls.query(
+      `DELETE e FROM call_log_entries e
+        WHERE e.company_id = ? AND e.user_id = ? AND e.device_call_id IN (${marks}) AND e.lead_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM call_recordings r WHERE r.company_id = e.company_id AND r.user_id = e.user_id AND r.device_call_id = e.device_call_id)`,
+      [companyId, userId, ...ids],
+    );
+    const removed = Number(res?.affectedRows ?? 0);
+    const [{ c }] = await this.calls.query(`SELECT COUNT(*) AS c FROM call_log_entries WHERE company_id = ? AND user_id = ? AND device_call_id IN (${marks})`, [companyId, userId, ...ids]);
+    return { ok: true, removed, kept: Number(c) };
+  }
+
   /** The rep's own persisted call log, newest first, joined to the lead's current name. */
   async recent(companyId: string, userId: string, limitParam: unknown) {
     const limit = Math.min(Math.max(Number(limitParam) || 30, 1), 100);
@@ -186,6 +223,8 @@ export class MobileCallLogService {
         phoneAccountId: e.phone_account_id,
         leadId: e.lead_id == null ? null : Number(e.lead_id),
         leadName: e.lead?.name ?? null,
+        deviceCallId: e.device_call_id,
+        note: e.note,
       })),
     };
   }

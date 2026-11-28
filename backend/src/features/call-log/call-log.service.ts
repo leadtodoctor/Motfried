@@ -19,11 +19,14 @@ export const CALL_KIND_LABELS: Record<string, string> = { ring: 'رنين دون
 const callKindOf = (row: { direction: string; durationSeconds: number }) =>
   row.direction === 'outbound' ? (Number(row.durationSeconds) > 0 ? 'answered' : 'ring') : row.direction;
 
-export interface CallLogQuery { from?: string; to?: string; type?: string; repId?: string; q?: string; page?: string; pageSize?: string }
+export interface CallLogQuery { from?: string; to?: string; type?: string; repId?: string; q?: string; page?: string; pageSize?: string; match?: string; recording?: string; notes?: string }
+
+const HAS_REC = 'EXISTS (SELECT 1 FROM call_recordings r WHERE r.company_id = e.company_id AND r.user_id = e.user_id AND r.device_call_id = e.device_call_id)';
 
 const SELECT = `
   SELECT e.id, e.occurred_at AS occurredAt, e.direction, e.duration_seconds AS durationSeconds,
-         e.phone_number AS phoneNumber, e.cached_name AS cachedName,
+         e.phone_number AS phoneNumber, e.cached_name AS cachedName, e.note, e.note_at AS noteAt,
+         (SELECT r.id FROM call_recordings r WHERE r.company_id = e.company_id AND r.user_id = e.user_id AND r.device_call_id = e.device_call_id LIMIT 1) AS recordingId,
          e.user_id AS repId, u.name AS repName,
          l.id AS leadId, l.name AS leadName, l.status AS leadStatus, doc.name AS doctorName
   FROM call_log_entries e
@@ -58,12 +61,19 @@ export class CallLogService {
       else { clauses.push('cm.team_id = ?'); params.push(user.team_id); }
     }
     if (kind) clauses.push(KIND_SQL[kind]);
+    if (q.match === 'matched') clauses.push('e.lead_id IS NOT NULL');
+    else if (q.match === 'unmatched') clauses.push('e.lead_id IS NULL');
+    else if (q.match) throw new BadRequestException('فلتر الربط غير معروف');
+    if (q.recording === 'with') clauses.push(HAS_REC);
+    else if (q.recording === 'without') clauses.push(`e.duration_seconds > 0 AND e.direction <> 'missed' AND NOT ${HAS_REC}`);
+    else if (q.recording) throw new BadRequestException('فلتر التسجيل غير معروف');
+    if (q.notes === 'with') clauses.push('e.note IS NOT NULL');
     const text = String(q.q || '').trim();
     const digits = text.replace(/\D/g, '');
     if (text) {
       const like = `%${text}%`;
-      const parts = ['l.name LIKE ?', 'e.cached_name LIKE ?', 'EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = e.company_id AND b.lead_id = l.id AND b.case_name LIKE ?)'];
-      const ps: any[] = [like, like, like];
+      const parts = ['l.name LIKE ?', 'e.cached_name LIKE ?', 'e.note LIKE ?', 'EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = e.company_id AND b.lead_id = l.id AND b.case_name LIKE ?)'];
+      const ps: any[] = [like, like, like, like];
       if (digits) { parts.unshift('e.phone_number LIKE ?'); ps.unshift(`%${digits}%`); }
       clauses.push(`(${parts.join(' OR ')})`);
       params.push(...ps);
@@ -100,7 +110,7 @@ export class CallLogService {
       byRep: byRep.map((r) => ({ repId: r.repId, repName: r.repName, calls: n(r.calls), answered: n(r.answered), talkSeconds: n(r.talkSeconds), lastSyncAt: r.lastSyncAt })),
       rows: rows.map((r) => {
         const kind = callKindOf(r);
-        return { ...r, id: Number(r.id), occurredAt: Number(r.occurredAt), durationSeconds: Number(r.durationSeconds), leadId: r.leadId === null ? null : Number(r.leadId), kind, kindLabel: CALL_KIND_LABELS[kind] };
+        return { ...r, id: Number(r.id), occurredAt: Number(r.occurredAt), durationSeconds: Number(r.durationSeconds), leadId: r.leadId === null ? null : Number(r.leadId), recordingId: r.recordingId == null ? null : Number(r.recordingId), kind, kindLabel: CALL_KIND_LABELS[kind] };
       }),
       kinds: CALL_KIND_LABELS,
     };
@@ -114,13 +124,13 @@ export class CallLogService {
     const statusAr = outcomeLabelsOf(await companyTerms(this.ds, tenantScope(user) as string));
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Calls', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
-    const heads = ['الوقت', 'الموظف', 'النوع', 'المدة (ثواني)', 'الرقم', 'العميل', 'حالة الليد', 'الدكتور'];
+    const heads = ['الوقت', 'الموظف', 'النوع', 'المدة (ثواني)', 'الرقم', 'العميل', 'حالة الليد', 'الدكتور', 'تسجيل', 'ملاحظة'];
     ws.columns = heads.map((header) => ({ header, width: 18 }));
     ws.getRow(1).font = { bold: true };
     for (const r of rows) {
       ws.addRow([
         cairoWallStamp(new Date(Number(r.occurredAt))), r.repName, CALL_KIND_LABELS[callKindOf(r)], Number(r.durationSeconds), r.phoneNumber,
-        r.leadName || r.cachedName || '', r.leadStatus ? statusAr[r.leadStatus] || r.leadStatus : '', r.doctorName || '',
+        r.leadName || r.cachedName || '', r.leadStatus ? statusAr[r.leadStatus] || r.leadStatus : '', r.doctorName || '', r.recordingId ? 'نعم' : '', r.note || '',
       ]);
     }
     return { file: Buffer.from(await wb.xlsx.writeBuffer()), name: `calls-${f.from}-${f.to}.xlsx` };

@@ -18,4 +18,8 @@
 7. Company A cannot see Company B data (try a repId from another company → empty).
 8. Phone: open the app → «صحة الأجهزة» shows the device within 10 minutes; revoke call-log permission → state becomes «يحتاج إذن سجل المكالمات».
 9. Phone: «سجل مكالماتي» filters; a call with an uploaded recording shows «التسجيل مرفوع».
-10. Turn off internet on the phone: calling and saving call results still work.
+10. Phone: mark an unknown-number call private → it disappears from `/calls`; mark a lead call private → refused with a message; mark a number private → later calls with it never appear.
+11. Phone: add a note → appears on `/calls`, searchable, in the Excel export.
+12. `/calls` filters (Setter, unmatched, recording, notes) and paging past 100 rows.
+13. Analytics «مقارنة بالفترة السابقة» shows changes; «أفضل وقت للاتصال» appears only with enough calls.
+14. Turn off internet on the phone: calling and saving call results still work.

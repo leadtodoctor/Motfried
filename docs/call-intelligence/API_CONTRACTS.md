@@ -24,4 +24,15 @@ Same query. `text/csv` with BOM, one row per Setter, `Content-Disposition` filen
 ## POST /mobile/device-status — `leads.work`, 10/min
 Body: `{ appVersion, androidSdk, manufacturer, model, callLogPermission, audioPermission, notificationPermission, recordingSupport, pendingRecordings, lastSyncAt, lastSyncError }` → `{ ok: true }`.
 
+## POST /mobile/call-log/note — `leads.work`, 60/min
+Body `{ deviceCallId, note }` (empty note clears). The call must already be synced; otherwise 400 with an Arabic message.
+
+## POST /mobile/call-log/untrack — `leads.work`, 20/min
+Body `{ deviceCallIds: number[] }` (≤ 200). Deletes the caller's own rows with those ids that have no lead and no recording. Response `{ ok, removed, kept }`; `kept > 0` means some were lead calls and stayed.
+
+## Extended
+- `GET /mobile/call-log/recent` now also returns `deviceCallId` and `note`.
+- `GET /call-log` and `/call-log/export` accept `match` (matched|unmatched), `recording` (with|without), `notes` (with); `q` also searches notes; rows carry `recordingId` and `note`.
+- `GET /call-analytics?compare=1` adds `previous: { from, to, kpi }`; every response has `hourly[]` and `bestHour`.
+
 Existing and unchanged: `POST /mobile/call-log/sync`, `GET /call-log`, `GET /call-log/export`, `POST /mobile/recordings/presign|confirm`, `GET /recordings`, `GET /recordings/:id/audio-url`, `DELETE /recordings/:id`.

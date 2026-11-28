@@ -1,0 +1,13 @@
+/* سجل المكالمات */
+.calls-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 14px 16px; border-radius: 16px; }
+.calls-f { display: grid; gap: 4px; font-size: 12px; color: var(--text-secondary); min-width: 140px; flex: 0 1 160px; }
+.calls-f.wide { flex: 1 1 220px; }
+.calls-f input, .calls-f .mf-select { min-width: 0; width: 100%; }
+.calls-export { height: 40px; border-radius: 12px; margin-inline-start: auto; }
+.calls-rec { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; background: var(--good-soft, #dcf3e6); color: var(--good, #15803d); white-space: nowrap; }
+.calls-note { max-width: 320px; white-space: pre-wrap; line-height: 1.6; font-size: 13px; }
+@media (max-width: 600px) {
+  .calls-f { flex: 1 1 calc(50% - 6px); min-width: 0; }
+  .calls-f.wide { flex-basis: 100%; }
+  .calls-export { width: 100%; margin: 0; }
+}

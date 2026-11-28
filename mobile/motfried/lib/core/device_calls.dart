@@ -1,6 +1,7 @@
 import 'package:call_log/call_log.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'api.dart';
+import 'call_privacy.dart';
 import 'session.dart';
 
 class DayStats {
@@ -77,7 +78,12 @@ class DeviceCalls {
   /// Returns how many rows the server stored, or -1 when there was nothing to send / no permission.
   static Future<int> sync() async {
     if (!await hasPermission()) return -1;
-    final rows = await since(DateTime.now().subtract(const Duration(days: 2)), onlyWorkLine: false);
+    // calls the rep marked private never leave the phone
+    final privateNumbers = await CallPrivacy.numbers();
+    final privateCalls = await CallPrivacy.calls();
+    final rows = (await since(DateTime.now().subtract(const Duration(days: 2)), onlyWorkLine: false))
+        .where((e) => !privateCalls.contains(e.timestamp) && !privateNumbers.contains(CallPrivacy.key(e.number)))
+        .toList();
     if (rows.isEmpty) {
       lastSyncAt = DateTime.now();
       lastSyncSent = 0;

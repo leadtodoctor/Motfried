@@ -18,6 +18,12 @@
 ## Migration
 `1795800000000-DeviceStatus.ts` — creates `device_status` (PK company_id+user_id, FK companies ON DELETE CASCADE). Additive only; no existing table touched. `DB_SYNCHRONIZE` stays false.
 
+## Migration 2
+`1795900000000-CallNotes.ts` — adds nullable `note` (varchar 1000) and `note_at` to `call_log_entries`. No data changes.
+
+## Private calls
+`lib/core/call_privacy.dart` keeps private numbers (last 9 digits) and private call ids on the phone. `DeviceCalls.sync()` skips them. Marking first syncs, then calls `/call-log/untrack`; if the server keeps any (lead or recording), the mark is refused, so a lead call is never hidden. Daily counts on the phone still include private calls on the work line (counts only, no number leaves the phone).
+
 ## Mobile
 - `lib/core/device_status.dart`: after the recording uploader runs on Home, posts app version, SDK, manufacturer/model, permissions, recording support, pending uploads, last sync result. Throttled to once per 10 minutes. Failures are swallowed — never blocks the Setter. No IMEI, serial, or phone number of the device is sent.
 - `lib/screens/call_history_screen.dart`: reads the phone's own log (work line) and the local recording queue. No network.

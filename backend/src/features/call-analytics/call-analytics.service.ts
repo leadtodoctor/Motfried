@@ -8,7 +8,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_DAYS = 366;
 const MAX_ROWS = 200_000;
 
-export interface AnalyticsQuery { from?: string; to?: string; repId?: string; direction?: string; recording?: string; campaignId?: string; doctorId?: string }
+export interface AnalyticsQuery { from?: string; to?: string; repId?: string; direction?: string; recording?: string; campaignId?: string; doctorId?: string; compare?: string }
 
 /** How each number is worked out; sent with the data so the page can say it. */
 export const KPI_DEFINITIONS: Record<string, string> = {
@@ -21,7 +21,11 @@ export const KPI_DEFINITIONS: Record<string, string> = {
   unmatched: 'المكالمات التي لم يُعثر لرقمها على ليد في الشركة.',
   bookings: 'الحجوزات التي سجّلها الموظف في الفترة (من صفحة الحجوزات).',
   conversion: 'الحجوزات ÷ عدد الليدز المختلفة التي تحدّث معها الموظف (مكالمة مُجابة).',
+  bestHour: 'الساعة التي حققت أعلى نسبة رد على المكالمات الصادرة، من الساعات التي فيها 20 مكالمة صادرة على الأقل.',
 };
+
+/** Fewer outgoing calls than this in an hour and its answer rate is noise, so it cannot be the best hour. */
+const BEST_HOUR_MIN_CALLS = 20;
 
 interface Row { userId: string; repName: string; direction: string; dur: number; at: number; phone: string; leadId: number | null; hasRec: number }
 
@@ -56,7 +60,21 @@ export class CallAnalyticsService {
     return { companyId, where, params };
   }
 
+  /**
+   * The period's numbers, and with `compare=1` the same numbers for the period of the same length just before it
+   * (KPIs only), so each tile can show its change.
+   */
   async analytics(user: TenantPrincipal, q: AnalyticsQuery) {
+    const current = await this.compute(user, q);
+    if (q.compare !== '1') return { ...current, previous: null };
+    const r = this.range(q);
+    const prevTo = addDays(r.from, -1);
+    const prevFrom = addDays(r.from, -r.days);
+    const prev = await this.compute(user, { ...q, from: prevFrom, to: prevTo });
+    return { ...current, previous: { from: prev.from, to: prev.to, kpi: prev.kpi, truncated: prev.truncated } };
+  }
+
+  private async compute(user: TenantPrincipal, q: AnalyticsQuery) {
     const r = this.range(q);
     const s = this.scope(user, q);
     const where = [...s.where, 'e.occurred_at >= ?', 'e.occurred_at < ?'];
@@ -125,6 +143,8 @@ export class CallAnalyticsService {
     const byDay = new Map<string, { total: number; answered: number; missed: number; unanswered: number }>();
     const heat = Array.from({ length: 7 }, () => Array<number>(24).fill(0));
     const byHour = Array<number>(24).fill(0);
+    const outByHour = Array<number>(24).fill(0);
+    const outAnsByHour = Array<number>(24).fill(0);
     type Rep = { userId: string; name: string; total: number; outgoing: number; incoming: number; missed: number; answered: number; unanswered: number; outAnswered: number; talk: number; withRecording: number; leads: Set<number>; hours: Set<string> };
     const reps = new Map<string, Rep>();
     let outAnswered = 0;
@@ -160,6 +180,10 @@ export class CallAnalyticsService {
       }
       heat[t.weekday][t.hour]++;
       byHour[t.hour]++;
+      if (c.direction === 'outbound') {
+        outByHour[t.hour]++;
+        if (c.dur > 0) outAnsByHour[t.hour]++;
+      }
 
       let rep = reps.get(c.userId);
       if (!rep) {
@@ -214,6 +238,10 @@ export class CallAnalyticsService {
     }
     setters.sort((a, b) => b.total - a.total);
 
+    // answer rate of outgoing calls by hour; the best hour needs enough calls to mean anything
+    const hourly = outByHour.map((n, hour) => ({ hour, outgoing: n, answered: outAnsByHour[hour], answerRate: n ? Math.round((outAnsByHour[hour] / n) * 1000) / 10 : 0 }));
+    const best = hourly.filter((h) => h.outgoing >= BEST_HOUR_MIN_CALLS).sort((a, b) => b.answerRate - a.answerRate || b.outgoing - a.outgoing)[0] ?? null;
+
     return {
       from: r.from,
       to: r.to,
@@ -221,6 +249,8 @@ export class CallAnalyticsService {
       kpi,
       byDay: [...byDay.entries()].map(([day, v]) => ({ day, ...v })),
       byHour,
+      hourly,
+      bestHour: best ? { hour: best.hour, answerRate: best.answerRate, outgoing: best.outgoing, minCalls: BEST_HOUR_MIN_CALLS } : null,
       heatmap: heat,
       byDirection: { outbound: kpi.outgoing, inbound: kpi.incoming, missed: kpi.missed },
       setters,
