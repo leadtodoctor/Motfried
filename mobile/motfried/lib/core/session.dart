@@ -1,5 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
+import 'dart:math';
 import 'api.dart';
 import 'models.dart';
 import 'terms.dart';
@@ -108,13 +109,33 @@ class Session {
     final chosen = _p.getBool('workLineChosen') ?? false;
     final phone = _p.getString('lastPhone');
     final autostart = _p.getBool('autostartDone') ?? false;
+    final device = _p.getString('deviceId');
     await _p.clear();
     if (autostart) await _p.setBool('autostartDone', true);
+    if (device != null) await _p.setString('deviceId', device);
     // The line describes the phone's SIM, not the person, so it survives sign-out.
     if (chosen) await _p.setBool('workLineChosen', true);
     if (line != null) await _p.setString('workLine', line);
     // So is the number the rep signs in with: the sign-in screen fills it in again.
     if (phone != null) await _p.setString('lastPhone', phone);
+  }
+
+  /// The leads the app has listed, so the background check announces only leads that arrived without the rep drawing
+  /// them (SyncWorker.kt reads it). Kept as plain comma-separated text.
+  static Future<void> saveKnownLeads(Iterable<int> ids) async {
+    final prev = (_p.getString('known_leads_csv') ?? '').split(',').where((s) => s.isNotEmpty).toSet();
+    await _p.setString('known_leads_csv', {...ids.map((e) => '$e'), ...prev}.take(2000).join(','));
+  }
+
+  /// This phone's id for the one-phone-per-account rule: made once, kept through sign-out (it names the phone, not the
+  /// person). Random, so it says nothing about the phone itself.
+  static Future<String> deviceId() async {
+    final have = _p.getString('deviceId');
+    if (have != null && have.length >= 16) return have;
+    final r = Random.secure();
+    final id = List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+    await _p.setString('deviceId', id);
+    return id;
   }
 
   /// The rep said they turned on the maker's auto-start switch (Android cannot tell). Kept through sign-out: it is the phone's.

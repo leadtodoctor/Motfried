@@ -8,7 +8,9 @@ export interface CallPolicySettings {
   /** Cairo hours the claim window is open: from openHour up to closeHour. */
   openHour: number;
   closeHour: number;
-  limits: { callsPerDay: Range; windowDays: Range; releaseAfterDays: Range };
+  /** Days calls that matched no lead are kept before they are deleted for good; 0 keeps them. */
+  unmatchedRetentionDays?: number;
+  limits: { callsPerDay: Range; windowDays: Range; releaseAfterDays: Range; unmatchedRetentionDays?: Range };
 }
 
 interface Range {
@@ -24,7 +26,11 @@ export interface CallPolicyForm {
   releaseAfterDays: string;
   openHour: string;
   closeHour: string;
+  /** "" or "0" keeps every call; a number of days deletes calls with no lead after that long. */
+  retentionDays?: string;
 }
+
+const RETENTION: Range = { min: 0, max: 365 };
 
 const whole = (v: string, r: Range) => /^\d+$/.test(v.trim()) && Number(v) >= r.min && Number(v) <= r.max;
 
@@ -36,6 +42,9 @@ export function callPolicyProblem(f: CallPolicyForm, limits: CallPolicySettings[
     return `أيام العودة للسحب: رقم من ${limits.releaseAfterDays.min} إلى ${limits.releaseAfterDays.max}`;
   }
   if (Number(f.openHour) >= Number(f.closeHour)) return 'ساعة النهاية لازم تكون بعد ساعة البداية';
+  const keep = f.retentionDays?.trim() ?? '';
+  const r = limits.unmatchedRetentionDays ?? RETENTION;
+  if (keep !== '' && !whole(keep, r)) return `مدة الاحتفاظ بالمكالمات: رقم من ${r.min} إلى ${r.max} يوم (0 = تُحفظ دائمًا)`;
   return null;
 }
 
@@ -56,6 +65,12 @@ export function describePolicy(f: CallPolicyForm): string[] {
     f.finalAction === 'release'
       ? `ثم لا يُغلق الليد: بعد ${days(Number(f.releaseAfterDays))} من آخر مكالمة يعود للمخزون بمتابعة جديدة ويمكن سحبه مرة أخرى.`
       : 'ثم يُغلق الليد «تعذّر الوصول» ولا يُسحب مرة أخرى.',
+  );
+  const keep = Number(f.retentionDays?.trim() || 0);
+  lines.push(
+    keep > 0
+      ? `المكالمات مع أرقام ليست ليدز تُحذف نهائيًا بعد ${days(keep)} ولا تعود للنظام. مكالمات الليدز تبقى دائمًا.`
+      : 'كل المكالمات المرفوعة تُحفظ دائمًا.',
   );
   return lines;
 }

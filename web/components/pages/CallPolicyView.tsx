@@ -20,6 +20,7 @@ const toForm = (s: CallPolicySettings): CallPolicyForm => ({
   releaseAfterDays: String(s.releaseAfterDays),
   openHour: String(s.openHour),
   closeHour: String(s.closeHour),
+  retentionDays: String(s.unmatchedRetentionDays ?? 0),
 });
 
 /**
@@ -53,6 +54,7 @@ export function CallPolicyView({ initial, canWrite }: { initial: CallPolicySetti
           releaseAfterDays: Number(form.releaseAfterDays),
           openHour: Number(form.openHour),
           closeHour: Number(form.closeHour),
+          unmatchedRetentionDays: Number(form.retentionDays?.trim() || 0),
         },
       });
       setSaved(next);
@@ -135,6 +137,27 @@ export function CallPolicyView({ initial, canWrite }: { initial: CallPolicySetti
                 <input id="cp-release" type="number" inputMode="numeric" min={L.releaseAfterDays.min} max={L.releaseAfterDays.max} value={form.releaseAfterDays} onChange={(e) => set('releaseAfterDays', e.target.value)} />
               </div>
             )}
+          </div>
+        </section>
+
+        <section>
+          <h3>الاحتفاظ بالمكالمات</h3>
+          <div className="card settings-card">
+            <div className="field">
+              <label htmlFor="cp-retention">تُحذف المكالمات مع أرقام ليست ليدز بعد (أيام)</label>
+              <input
+                id="cp-retention"
+                type="number"
+                inputMode="numeric"
+                min={L.unmatchedRetentionDays?.min ?? 0}
+                max={L.unmatchedRetentionDays?.max ?? 365}
+                value={form.retentionDays ?? '0'}
+                onChange={(e) => set('retentionDays', e.target.value)}
+              />
+            </div>
+            <div className="settings-hint">
+              0 = تُحفظ كل المكالمات دائمًا. أي رقم آخر: المكالمات التي لم تُطابق ليدًا (وليس لها تسجيل) تُحذف نهائيًا بعد هذه المدة، ولا يستطيع الهاتف رفعها مرة أخرى. مكالمات الليدز لا تُحذف أبدًا لأنها جزء من سجل العمل.
+            </div>
           </div>
         </section>
 

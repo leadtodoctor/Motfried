@@ -84,6 +84,17 @@ export class UsersService {
     return this.findOne(id, tenantScope(actor));
   }
 
+  /**
+   * Unties a Setter's app account from its phone and ends its sessions, so it can sign in on another phone (a new
+   * phone, a lost one). The company's own accounts only; the platform admin any.
+   */
+  async resetMobileDevice(id: string, actor: TenantPrincipal) {
+    const user = await this.findOne(id, isPlatformAdmin(actor) ? undefined : (tenantScope(actor) as string));
+    await this.repo.update(user.id, { mobile_device_id: null, mobile_device_name: null, mobile_device_bound_at: null });
+    await this.repo.increment({ id: user.id }, 'token_version', 1);
+    return { ok: true };
+  }
+
   async findByEmail(email: string) {
     return this.repo.findOne({ where: { email } });
   }

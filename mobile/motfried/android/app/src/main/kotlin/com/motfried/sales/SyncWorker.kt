@@ -66,7 +66,69 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             notifyFollowups(base, token)
         } catch (e: Exception) {
         }
+        if (!appOnScreen()) {
+            try {
+                notifyNewLeads(prefs, base, token)
+            } catch (e: Exception) {
+            }
+            try {
+                notifyChat(base, token)
+            } catch (e: Exception) {
+            }
+        }
         return Result.success()
+    }
+
+    private fun appOnScreen(): Boolean {
+        val me = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(me)
+        return me.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }
+
+    private fun canNotify(): Boolean =
+        Build.VERSION.SDK_INT < 33 || applicationContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    // ───────────── new leads and messages ─────────────
+
+    /**
+     * Leads that reached the rep without them drawing them (a manager handed them over or distributed them). The app
+     * writes the leads it has shown (known_leads_csv), so leads the rep drew themselves are never announced.
+     */
+    private fun notifyNewLeads(prefs: SharedPreferences, base: String, token: String) {
+        if (!canNotify() || !prefs.contains("flutter.known_leads_csv")) return
+        val known = csv(prefs.getString("flutter.known_leads_csv", null)).toMutableSet()
+        val own = applicationContext.getSharedPreferences(NATIVE_PREFS, Context.MODE_PRIVATE)
+        val announced = HashSet(own.getStringSet("announcedLeads", emptySet()) ?: emptySet())
+        val leads = JSONObject(request("GET", "$base/leads", token, null)).optJSONArray("leads") ?: JSONArray()
+        val fresh = mutableListOf<String>()
+        var firstName = ""
+        for (k in 0 until leads.length()) {
+            val l = leads.getJSONObject(k)
+            val id = l.optLong("id").toString()
+            if (id in known || id in announced) continue
+            fresh.add(id)
+            if (firstName.isEmpty()) firstName = l.optString("name", "")
+        }
+        if (fresh.isEmpty()) return
+        val text = if (fresh.size == 1) "${firstName.ifBlank { "ليد جديد" }} — افتح التطبيق واتصل به" else "${fresh.size} ليد جديد في قائمتك، افتح التطبيق للاتصال"
+        post(applicationContext, NEW_LEADS_ID, "وصلتك ليدز جديدة", text, if (fresh.size == 1) fresh[0].toLongOrNull() else null)
+        announced.addAll(fresh)
+        // the set only needs the leads still listed
+        val listed = (0 until leads.length()).map { leads.getJSONObject(it).optLong("id").toString() }.toSet()
+        own.edit().putStringSet("announcedLeads", announced.filter { it in listed }.toSet()).apply()
+    }
+
+    /** A new message from the company in the app's chat (read nothing: GET /mobile/chat/unread leaves it unread). */
+    private fun notifyChat(base: String, token: String) {
+        if (!canNotify()) return
+        val json = JSONObject(request("GET", "$base/chat/unread", token, null))
+        if (json.optInt("unread", 0) <= 0) return
+        val at = json.optString("lastMessageAt", "")
+        val own = applicationContext.getSharedPreferences(NATIVE_PREFS, Context.MODE_PRIVATE)
+        if (at.isEmpty() || own.getString("chatNotifiedAt", null) == at) return
+        val preview = json.optString("lastPreview", "").ifBlank { "لديك رسالة جديدة" }
+        post(applicationContext, CHAT_ID, "رسالة من الإدارة", preview, null)
+        own.edit().putString("chatNotifiedAt", at).apply()
     }
 
     // ───────────── right after a call ─────────────
@@ -269,6 +331,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         private const val NATIVE_PREFS = "motfried_native"
         private const val CHANNEL_ID = "followups"
         private const val DIGEST_ID = 4401
+        private const val NEW_LEADS_ID = 4402
+        private const val CHAT_ID = 4403
         private const val UNIQUE = "motfried-sync"
         private const val CHUNK = 100
         private const val DAY_MS = 24L * 60 * 60 * 1000

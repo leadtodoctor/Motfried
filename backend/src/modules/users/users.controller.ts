@@ -41,6 +41,13 @@ export class UsersController {
     return this.service.update(id, dto, user);
   }
 
+  /** «إلغاء ربط الهاتف»: the Setter's app account may sign in on another phone; the current session ends. */
+  @Post(':id/mobile-device/reset')
+  @RequirePermissionOrPlatform('accounts.manage')
+  resetMobileDevice(@Param('id') id: string, @Tenant() user: TenantPrincipal) {
+    return this.service.resetMobileDevice(id, user);
+  }
+
   @Patch(':id/status')
   @RequirePermissionOrPlatform('accounts.admin')
   changeStatus(@Param('id') id: string, @Body('status') status: UserStatus, @Tenant() user: TenantPrincipal) {

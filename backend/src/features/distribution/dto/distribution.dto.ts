@@ -71,4 +71,8 @@ export class CallPolicyDto {
 
   @IsInt({ message: 'ساعة نهاية العمل لازم تكون رقم' }) @Min(1) @Max(24)
   closeHour: number;
+
+  /** Days to keep calls that matched no lead (0 = keep). Optional: a page that does not send it leaves it as it is. */
+  @IsOptional() @IsInt({ message: 'مدة الاحتفاظ بالمكالمات لازم تكون رقم' }) @Min(0, { message: 'مدة الاحتفاظ من 0 إلى 365 يوم' }) @Max(365, { message: 'مدة الاحتفاظ من 0 إلى 365 يوم' })
+  unmatchedRetentionDays?: number;
 }

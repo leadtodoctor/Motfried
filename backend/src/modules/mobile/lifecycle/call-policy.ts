@@ -71,6 +71,18 @@ export function callPolicyError(input: Partial<Record<keyof CallPolicy, unknown>
 /** Total calls a lead gets before the WhatsApp step: calls per day over the window. */
 export const maxAttempts = (p: CallPolicy) => p.callsPerDay * p.windowDays;
 
+/**
+ * How long a company keeps synced calls that matched no lead (the reps' calls to anyone else). 0 keeps them; N deletes
+ * them N days after the call, and the phone may not upload them again. Calls with a lead are CRM evidence: never deleted.
+ */
+export const CALL_RETENTION_KEY = 'call_log_retention_days';
+export const CALL_RETENTION_LIMITS = { min: 0, max: 365 } as const;
+
+export async function loadCallRetentionDays(db: DataSource | EntityManager, companyId: string): Promise<number> {
+  const rows: { value: string | null }[] = await db.query('SELECT value FROM spec_company_settings WHERE company_id = ? AND `key` = ? LIMIT 1', [companyId, CALL_RETENTION_KEY]);
+  return intIn(rows[0]?.value, CALL_RETENTION_LIMITS.min, CALL_RETENTION_LIMITS.max) ?? 0;
+}
+
 /** The company's policy. Reads one row, so callers load it once per request rather than once per lead. */
 export async function loadCallPolicy(db: DataSource | EntityManager, companyId: string): Promise<CallPolicy> {
   const rows: { value: string | null }[] = await db.query('SELECT value FROM spec_company_settings WHERE company_id = ? AND `key` = ? LIMIT 1', [companyId, CALL_POLICY_KEY]);

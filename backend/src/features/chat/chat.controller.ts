@@ -51,6 +51,13 @@ export class ChatController {
 export class MobileChatController {
   constructor(private readonly chat: ChatService) {}
 
+  /** Unread count and last message, without marking anything read: the phone's background check for a new message. */
+  @Get('unread')
+  async unread(@Tenant() user: TenantPrincipal) {
+    const t = await this.chat.mine(user);
+    return this.chat.unreadOf(user, t.id);
+  }
+
   @Get()
   async mine(@Query('after') after: string | undefined, @Tenant() user: TenantPrincipal) {
     const t = await this.chat.mine(user);

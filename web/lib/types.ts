@@ -52,6 +52,10 @@ export interface Membership {
     phone: string | null;
     whatsapp_phone?: string | null;
     status: UserStatus;
+    /** The phone a Setter's app account is tied to (one phone per account), and since when. */
+    mobile_device_id?: string | null;
+    mobile_device_name?: string | null;
+    mobile_device_bound_at?: string | null;
   } | null;
 }
 

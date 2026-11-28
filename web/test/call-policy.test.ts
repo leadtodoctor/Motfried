@@ -35,4 +35,13 @@ describe('call policy form', () => {
     expect(release[3]).toContain('بعد 5 أيام');
     expect(release[3]).toContain('يعود للمخزون');
   });
+
+  it('keeps calls with no lead for the number of days the company chose (0 keeps them)', () => {
+    expect(callPolicyProblem(form({ retentionDays: '0' }), limits)).toBeNull();
+    expect(callPolicyProblem(form({ retentionDays: '30' }), limits)).toBeNull();
+    expect(callPolicyProblem(form({ retentionDays: '400' }), limits)).toMatch(/مدة الاحتفاظ/);
+    expect(callPolicyProblem(form({ retentionDays: '-1' }), limits)).toMatch(/مدة الاحتفاظ/);
+    expect(describePolicy(form({ retentionDays: '30' })).at(-1)).toContain('بعد 30 أيام');
+    expect(describePolicy(form()).at(-1)).toContain('تُحفظ دائمًا');
+  });
 });

@@ -7,7 +7,7 @@ import { CompanySetting } from '../../modules/company-settings/entities/company-
 import { DEFAULT_WEEKLY_OFF, parseWeeklyOffDays, WEEKLY_OFF_KEY } from '../../modules/mobile/lifecycle/lifecycle';
 import { WORKED_SINCE_CLAIM_SQL } from '../../modules/mobile/claim/claim.constants';
 import { CallPolicyDto, RedistributeDto, ReturnToPoolDto, WORKLOAD_KINDS, WorkloadKind } from './dto/distribution.dto';
-import { CALL_POLICY_KEY, CALL_POLICY_LIMITS, callPolicyError, DEFAULT_CALL_POLICY, loadCallPolicy } from '../../modules/mobile/lifecycle/call-policy';
+import { CALL_POLICY_KEY, CALL_POLICY_LIMITS, CALL_RETENTION_KEY, CALL_RETENTION_LIMITS, callPolicyError, DEFAULT_CALL_POLICY, loadCallPolicy, loadCallRetentionDays } from '../../modules/mobile/lifecycle/call-policy';
 import { CLAIM_CLOSE_KEY, CLAIM_OPEN_KEY, DEFAULT_CLAIM_CLOSE_HOUR, DEFAULT_CLAIM_OPEN_HOUR } from '../../modules/mobile/claim/claim.constants';
 
 /** Everything a rep may still be working: the statuses that are not a final answer. */
@@ -218,7 +218,14 @@ export class DistributionService {
     let openHour = await this.hour(companyId, CLAIM_OPEN_KEY, DEFAULT_CLAIM_OPEN_HOUR);
     let closeHour = await this.hour(companyId, CLAIM_CLOSE_KEY, DEFAULT_CLAIM_CLOSE_HOUR);
     if (openHour >= closeHour) { openHour = DEFAULT_CLAIM_OPEN_HOUR; closeHour = DEFAULT_CLAIM_CLOSE_HOUR; }
-    return { ...(await loadCallPolicy(this.ds, companyId)), openHour, closeHour, limits: CALL_POLICY_LIMITS, defaults: DEFAULT_CALL_POLICY };
+    return {
+      ...(await loadCallPolicy(this.ds, companyId)),
+      openHour,
+      closeHour,
+      unmatchedRetentionDays: await loadCallRetentionDays(this.ds, companyId),
+      limits: { ...CALL_POLICY_LIMITS, unmatchedRetentionDays: CALL_RETENTION_LIMITS },
+      defaults: DEFAULT_CALL_POLICY,
+    };
   }
 
   async setCallPolicy(user: TenantPrincipal, dto: CallPolicyDto) {
@@ -229,6 +236,7 @@ export class DistributionService {
     await this.upsertSetting(companyId, CALL_POLICY_KEY, JSON.stringify({ callsPerDay: dto.callsPerDay, windowDays: dto.windowDays, finalAction: dto.finalAction, releaseAfterDays: dto.releaseAfterDays }));
     await this.upsertSetting(companyId, CLAIM_OPEN_KEY, String(dto.openHour));
     await this.upsertSetting(companyId, CLAIM_CLOSE_KEY, String(dto.closeHour));
+    if (dto.unmatchedRetentionDays !== undefined) await this.upsertSetting(companyId, CALL_RETENTION_KEY, String(dto.unmatchedRetentionDays));
     return this.callPolicy(user);
   }
 

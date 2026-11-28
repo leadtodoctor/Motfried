@@ -44,24 +44,30 @@ jobs:
       # every build gets a higher version than the one before it (the run number), so the platform's release page
       # accepts it as an update and replaces the published build with it; pubspec's 1.0.0+1 is only the local default
       # Phones only (ARM 32 and 64 bit; no x86_64, which is for emulators), obfuscated with the debug symbols kept
-      # out of the APK: about a third of the old size. The 32-bit build stays for Android Go phones.
+      # out of the APK, and one APK per CPU (--split-per-abi): each carries only its own engine, about half the size
+      # of a combined one. motfried.apk is the 64-bit build every current phone runs; motfried-arm32.apk is for old
+      # 32-bit (Android Go) phones.
       - env:
           MOTFRIED_KEYSTORE_PASSWORD: ${{ secrets.MOTFRIED_KEYSTORE_PASSWORD }}
           MOTFRIED_KEY_ALIAS: ${{ secrets.MOTFRIED_KEY_ALIAS }}
           MOTFRIED_KEY_PASSWORD: ${{ secrets.MOTFRIED_KEY_PASSWORD }}
-        run: flutter build apk --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/debug-info --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }} --dart-define=APP_VERSION=1.0.${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
+        run: flutter build apk --release --target-platform android-arm,android-arm64 --split-per-abi --obfuscate --split-debug-info=build/debug-info --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }} --dart-define=APP_VERSION=1.0.${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:
           name: motfried-apk
-          path: mobile/motfried/build/app/outputs/flutter-apk/app-release.apk
+          path: |
+            mobile/motfried/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+            mobile/motfried/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
           retention-days: 30
       - name: Publish APK to a GitHub Release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk motfried.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk motfried.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk motfried-arm32.apk
+          ls -la motfried.apk motfried-arm32.apk
           gh release delete mobile-latest --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
-          gh release create mobile-latest motfried.apk --repo "$GITHUB_REPOSITORY" \
+          gh release create mobile-latest motfried.apk motfried-arm32.apk --repo "$GITHUB_REPOSITORY" \
             --title "متفرّد — Android APK" \
             --notes "Latest build from commit $GITHUB_SHA" --target "$GITHUB_SHA"

@@ -25,7 +25,7 @@ export class MobileAuthController {
   @AllowFields('token') // the app's contract: the session token is part of the login response
   @Throttle({ default: { ttl: 60000, limit: 30 } })
   login(@Body() dto: MobileLoginDto) {
-    return this.service.login(dto.phone, dto.password);
+    return this.service.login(dto.phone, dto.password, dto.deviceId, dto.deviceName);
   }
 
   @Post('logout')

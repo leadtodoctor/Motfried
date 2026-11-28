@@ -47,4 +47,16 @@ Optional, 8–64 of `[A-Za-z0-9_-]`. Stored in `call_results.client_request_id` 
 ## POST /mobile/device-status — added
 `batteryRestricted` (boolean; omitted by older builds → stored null) and `backgroundSyncAt` (ms). `GET /call-analytics/devices` returns both and a new state `BATTERY_RESTRICTED` (after `PERMISSION_REQUIRED`).
 
+## Settings — `GET/PUT /settings/call-policy`
+Adds `unmatchedRetentionDays` (0–365, optional on PUT) and `limits.unmatchedRetentionDays`. `call-log/sync` skips non-lead entries older than it (reason `retention`).
+
+## POST /mobile/login — added `deviceId`, `deviceName`
+Errors: `NOT_A_SETTER` (403, not a `sales` membership), `DEVICE_LOCKED` (403, tied to another phone), `APP_UPDATE_REQUIRED` (403, no deviceId while tied).
+
+## POST /users/:id/mobile-device/reset — `accounts.manage` (or platform admin)
+Clears the tie and bumps `token_version` → `{ ok: true }`.
+
+## GET /mobile/chat/unread
+`{ unread, lastPreview, lastMessageAt }`; does not mark the thread read.
+
 Existing and unchanged: `POST /mobile/call-log/sync`, `GET /call-log`, `GET /call-log/export`, `POST /mobile/recordings/presign|confirm`, `GET /recordings`, `GET /recordings/:id/audio-url`, `DELETE /recordings/:id`.

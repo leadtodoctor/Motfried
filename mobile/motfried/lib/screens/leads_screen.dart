@@ -37,6 +37,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
       if (!mounted) return;
       setState(() {
         _leads = ((r[0]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
+        Session.saveKnownLeads(_leads.map((l) => l.id));
         _claim = ClaimStatus(r[1]);
         _loading = false;
         _error = null;

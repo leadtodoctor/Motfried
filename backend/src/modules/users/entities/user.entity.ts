@@ -67,6 +67,16 @@ export class User {
   @Column({ name: 'token_version', type: 'int', default: 0 })
   token_version: number;
 
+  /** The one phone this Setter's app account is tied to: an id the app makes, the maker and model, and since when. */
+  @Column({ name: 'mobile_device_id', type: 'varchar', length: 64, nullable: true })
+  mobile_device_id: string | null;
+
+  @Column({ name: 'mobile_device_name', type: 'varchar', length: 120, nullable: true })
+  mobile_device_name: string | null;
+
+  @Column({ name: 'mobile_device_bound_at', type: 'datetime', precision: 3, nullable: true })
+  mobile_device_bound_at: Date | null;
+
   /** When the rep accepted the call-recording notice in the app (their responsibility to inform the other party). */
   @Column({ name: 'recording_consent_at', type: 'datetime', precision: 3, nullable: true })
   recording_consent_at: Date | null;

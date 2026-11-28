@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../../../common/auth/password-policy';
 import { IsStrongPassword, PASSWORD_LENGTH_MESSAGE } from '../../../common/validation/validators';
 
@@ -12,6 +12,18 @@ export class MobileLoginDto {
   @IsNotEmpty()
   @MaxLength(PASSWORD_MAX_LENGTH)
   password: string;
+
+  /** The id the app made for this phone (kept through sign-out); an account works on one phone only. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  deviceId?: string;
+
+  /** Maker and model, shown to the company next to the account. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  deviceName?: string;
 }
 
 export class MobileChangePasswordDto {

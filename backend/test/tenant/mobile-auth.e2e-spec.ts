@@ -2,6 +2,7 @@
  * B1 — mobile authentication on /api/mobile (legacy-compatible contract) and token revocation.
  * Written before the implementation.
  */
+import { JwtService } from '@nestjs/jwt';
 import { bootstrap, PASSWORD } from './harness';
 import { Company, CompanyStatus } from '../../src/modules/companies/entities/company.entity';
 import { User, UserStatus } from '../../src/modules/users/entities/user.entity';
@@ -103,6 +104,31 @@ describe('Mobile auth (/api/mobile)', () => {
       expect(noCo.body.code).toBe('NO_COMPANY');
       expect((await login('+201001110007')).status).toBe(403); // company set, no active membership
       expect((await login('+201001110008')).status).toBe(403); // platform admin: not a mobile account
+      const owner = await login('+201001110009'); // the company's owner: the app is for the Setters it adds
+      expect(owner.status).toBe(403);
+      expect(owner.body.code).toBe('NOT_A_SETTER');
+    });
+
+    it('ties a Setter account to one phone; another phone is refused until the company unties it', async () => {
+      const phone = '+201001110010';
+      const id = (await h.mkUser('One Phone', 'one-phone@m.test', ids.A, 'sales', undefined, { phone })).id;
+      const on = (deviceId?: string) => h.http().post('/api/mobile/login').send({ phone, password: PASSWORD, ...(deviceId ? { deviceId, deviceName: 'Samsung A15' } : {}) });
+      expect((await on()).status).toBe(200); // an old build, account tied to nothing: still allowed
+      const first = await on('phone-aaaaaaaaaaaaaaaa');
+      expect(first.status).toBe(200);
+      expect((await on('phone-aaaaaaaaaaaaaaaa')).status).toBe(200); // the same phone again
+      const other = await on('phone-bbbbbbbbbbbbbbbb');
+      expect(other.status).toBe(403);
+      expect(other.body.code).toBe('DEVICE_LOCKED');
+      expect(other.body.error).toContain('Samsung A15');
+      const old = await on();
+      expect(old.status).toBe(403);
+      expect(old.body.code).toBe('APP_UPDATE_REQUIRED');
+      // the owner unties it: the session on the first phone ends, and another phone may sign in
+      const reset = await h.post('owner', `/users/${id}/mobile-device/reset`);
+      expect(reset.status).toBe(201);
+      expect((await h.http().get('/api/auth/me').set(bearer(first.body.token))).status).toBe(401);
+      expect((await on('phone-bbbbbbbbbbbbbbbb')).status).toBe(200);
     });
 
     it('lets users of a suspended or expired company sign in, so the app can explain why (D6)', async () => {
@@ -172,7 +198,7 @@ describe('Mobile auth (/api/mobile)', () => {
     });
 
     it('/api/auth/change-password also revokes old tokens and returns a fresh one', async () => {
-      const t = (await login('+201001110009')).body.token; // owner
+      const t = h.tok.owner; // the owner signs in on the website; the app is for Setters
       const res = await h.http().post('/api/auth/change-password').set(bearer(t)).send({ currentPassword: PASSWORD, newPassword: 'Ceo#NewPass123' });
       expect(res.status).toBe(200);
       expect((await h.http().get('/api/auth/me').set(bearer(t))).status).toBe(401);
@@ -194,7 +220,10 @@ describe('Mobile auth (/api/mobile)', () => {
 
   describe('phone uniqueness among active users (D7)', () => {
     // the CEO's password was changed (and the old token revoked) in the revocation tests above
-    beforeAll(async () => { h.tok.owner = (await login('+201001110009', 'Ceo#NewPass123')).body.token; });
+    beforeAll(async () => {
+      const { token_version } = await h.db.getRepository(User).findOneByOrFail({ id: ids.owner });
+      h.tok.owner = h.app.get(JwtService, { strict: false }).sign({ sub: ids.owner, email: 'owner-a@m.test', tv: token_version });
+    });
     const mk = (who: string, body: any) => h.post(who, '/users', { name: 'New', email: `n-${Date.now()}-${Math.random()}@m.test`, password: PASSWORD, role: 'sales', ...body });
 
     it('refuses a second active user with the same phone, in any spelling, even in another company', async () => {

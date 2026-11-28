@@ -127,6 +127,21 @@ export function AccountsView({
     });
   }
 
+  /** Unties a Setter's app account from its phone: it may sign in on another phone, and the current session ends. */
+  async function untiePhone(m: Membership) {
+    const name = m.user!.name;
+    const ok = await confirmDialog(`إلغاء ربط هاتف ${name}`, {
+      sub: `سيخرج ${name} من التطبيق على ${m.user!.mobile_device_name || 'هاتفه الحالي'}، ويستطيع الدخول بعدها من هاتف آخر. استخدمه عند تغيير الهاتف أو فقده.`,
+      confirmLabel: 'ألغِ الربط',
+    });
+    if (!ok) return;
+    await attempt(async () => {
+      await apiRequest(`/users/${m.user_id}/mobile-device/reset`, { method: 'POST' });
+      toast(`أُلغي ربط هاتف ${name}، ويمكنه الدخول من هاتف آخر الآن.`, 'good');
+      await reload();
+    });
+  }
+
   /** The original's "حذف": the account stops and cannot sign in, and stays listed so it can come back. */
   async function deactivate(m: Membership) {
     const name = m.user!.name;
@@ -208,13 +223,14 @@ export function AccountsView({
               <tr>
                 <th>الاسم</th>
                 <th>الهاتف</th>
+                <th>الهاتف المرتبط بالتطبيق</th>
                 {canAddSales && <th />}
               </tr>
             </thead>
             <tbody id="accounts-tbody">
               {reps.length === 0 ? (
                 <tr>
-                  <td colSpan={canAddSales ? 3 : 2} className="empty-row">
+                  <td colSpan={canAddSales ? 4 : 3} className="empty-row">
                     لا يوجد حسابات {withoutAl(terms.reps)} بعد
                   </td>
                 </tr>
@@ -223,11 +239,25 @@ export function AccountsView({
                   <tr key={m.id}>
                     <td>{m.user!.name}</td>
                     <td>{m.user!.phone ? <span dir="ltr">{m.user!.phone}</span> : '—'}</td>
+                    <td>
+                      {m.user!.mobile_device_id ? (
+                        <span title={m.user!.mobile_device_bound_at ? `منذ ${new Date(m.user!.mobile_device_bound_at).toLocaleDateString('ar-EG')}` : undefined}>
+                          {m.user!.mobile_device_name || 'هاتف مسجّل'}
+                        </span>
+                      ) : (
+                        <span className="muted">لم يدخل بعد</span>
+                      )}
+                    </td>
                     {canAddSales && (
-                      <td>
+                      <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         <button type="button" onClick={() => editAccount(m)}>
                           تعديل
                         </button>
+                        {m.user!.mobile_device_id && (
+                          <button type="button" onClick={() => untiePhone(m)}>
+                            إلغاء ربط الهاتف
+                          </button>
+                        )}
                       </td>
                     )}
                   </tr>

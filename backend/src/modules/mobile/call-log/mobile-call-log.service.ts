@@ -4,6 +4,7 @@ import { In, IsNull, Repository } from 'typeorm';
 import { Lead } from '../../../domain/core/lead.entity';
 import { CallLogEntry } from '../../../domain/history/call-log-entry.entity';
 import { callPhoneKey, callPhoneTail, phoneMatchSets } from '../../../common/phone/call-phone';
+import { loadCallRetentionDays } from '../lifecycle/call-policy';
 
 export const CALL_DIRECTIONS = ['outbound', 'inbound', 'missed'];
 export const MAX_CALL_DURATION_SECONDS = 6 * 60 * 60;
@@ -97,6 +98,9 @@ export class MobileCallLogService {
     if (entries.length > MAX_CALL_LOG_SYNC_ENTRIES) throw new BadRequestException(`أقصى عدد في المرة الواحدة ${MAX_CALL_LOG_SYNC_ENTRIES}`);
 
     const now = Date.now();
+    // a call to no lead older than the company keeps such calls was deleted on purpose: it does not come back
+    const retentionDays = await loadCallRetentionDays(this.calls.manager, companyId);
+    const keepAfter = retentionDays > 0 ? now - retentionDays * 86400000 : 0;
     let synced = 0;
     let updated = 0;
     let skipped = 0;
@@ -128,6 +132,7 @@ export class MobileCallLogService {
         const lead = await this.findLead(companyId, userId, phoneNumber);
         // a call on another SIM is kept only when it was to a lead (a CRM interaction, not the rep's private life)
         if (workLine && phoneAccountId && phoneAccountId !== workLine && !lead) { refuse('other_line', row); continue; }
+        if (!lead && keepAfter && occurredAt < keepAfter) { refuse('retention', row); continue; }
         const stored = await this.findStored(companyId, userId, phoneNumber, occurredAt, direction, deviceCallId, consumed);
         if (stored) {
           consumed.add(stored.id);

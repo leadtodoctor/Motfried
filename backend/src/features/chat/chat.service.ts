@@ -167,6 +167,13 @@ export class ChatService {
     return { thread: await this.summary(await this.thread(threadId), side), messages: rows.map(toMessage) };
   }
 
+  /** The thread's unread count for this user and its last message, leaving it unread. */
+  async unreadOf(user: TenantPrincipal, threadId: number) {
+    const t = await this.thread(threadId);
+    const s = await this.summary(t, this.sideOf(user, t));
+    return { unread: s.unread, lastPreview: s.lastPreview ?? null, lastMessageAt: s.lastMessageAt ?? null };
+  }
+
   private async markRead(t: ThreadRow, side: Side) {
     await this.ds.query(`UPDATE chat_threads SET ${side === 'asker' ? 'asker_read_at' : 'answerer_read_at'} = CURRENT_TIMESTAMP(3) WHERE id = ?`, [t.id]);
   }

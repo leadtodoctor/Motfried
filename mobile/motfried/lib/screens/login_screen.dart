@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/api.dart';
 import '../core/helpers.dart';
+import '../core/recording_queue.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/motion.dart';
@@ -55,7 +56,15 @@ class _LoginScreenState extends State<LoginScreen> {
     await Session.saveLastPhone(_phone.text);
     try {
       // Phone + password signs in directly; the Setter goes on to choosing the work line.
-      final res = await Api.request('POST', '/login', body: {'phone': _phone.text.trim(), 'password': _pass.text}, auth: false);
+      // the account works on one phone: this phone's id (and its maker and model, for the company to recognise it)
+      final dev = await RecordingChannel.device();
+      final deviceName = [dev['manufacturer'], dev['model']].whereType<Object>().map((e) => '$e').where((s) => s.isNotEmpty).join(' ');
+      final res = await Api.request('POST', '/login', body: {
+        'phone': _phone.text.trim(),
+        'password': _pass.text,
+        'deviceId': await Session.deviceId(),
+        if (deviceName.isNotEmpty) 'deviceName': deviceName,
+      }, auth: false);
       final user = (res['user'] as Map?) ?? {};
       final company = (res['company'] as Map?) ?? {};
       await Session.save(token: '${res['token']}', name: '${user['name'] ?? ''}', company: '${company['name'] ?? ''}');
