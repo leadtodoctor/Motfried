@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'shell.dart';
 import '../core/api.dart';
 import '../core/device_calls.dart';
+import '../core/device_status.dart';
 import '../core/helpers.dart';
 import '../core/models.dart';
 import '../core/session.dart';
@@ -10,6 +11,7 @@ import '../widgets/common.dart';
 import '../widgets/motion.dart';
 import '../core/recording_uploader.dart';
 import 'chat_screen.dart';
+import 'call_history_screen.dart';
 import 'daily_report_screen.dart';
 import 'login_screen.dart';
 
@@ -73,7 +75,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         DeviceCalls.pushDailyStats().catchError((_) {});
         // both run in the background; the card below shows how they went once they finish
         DeviceCalls.sync().catchError((_) => 0).then((_) { if (mounted) setState(() {}); });
-        RecordingUploader.run().catchError((_) => 0).then((_) { if (mounted) setState(() {}); });
+        RecordingUploader.run().catchError((_) => 0).then((_) {
+          DeviceStatus.report();
+          if (mounted) setState(() {});
+        });
       }
       if (!mounted) return;
       setState(() {
@@ -270,6 +275,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DailyReportScreen())),
             icon: const Icon(Icons.assignment_outlined),
             label: const Text('التقرير اليومي'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CallHistoryScreen())),
+            icon: const Icon(Icons.history),
+            label: const Text('سجل مكالماتي'),
           ),
           const SizedBox(height: 16),
           Center(child: Text('متفرّد $appVersionName', style: const TextStyle(color: Pal.muted, fontSize: 12))),

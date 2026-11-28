@@ -13,7 +13,7 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
   }
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    throw new ApiError(res.status, typeof body?.message === 'string' && /[؀-ۿ]/.test(body.message) ? body.message : res.status === 429 ? 'تصدير كثير في وقت قصير، انتظر دقيقة وحاول مرة أخرى' : 'التصدير ماتمّش، حاول مرة أخرى');
+    throw new ApiError(res.status, typeof body?.message === 'string' && /[؀-ۿ]/.test(body.message) ? body.message : res.status === 429 ? 'تصدير كثير في وقت قصير، انتظر دقيقة وحاول مرة أخرى' : 'تعذّر التصدير، حاول مرة أخرى');
   }
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement('a');

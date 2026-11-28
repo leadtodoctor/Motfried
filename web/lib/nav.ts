@@ -41,6 +41,7 @@ export const NAV: NavItem[] = [
   item('calls', 'سجل المكالمات', null),
 
   item('reps', 'الـ Setter والأداء', 'الفريق'),
+  item('call-analytics', 'تحليلات المكالمات', null, { permission: 'leads.manage' }),
   item('distribution', 'التوزيع والربط', null, { permission: 'leads.manage' }),
   item('workload', 'حمل العمل والتوزيع اليدوي', null, { permission: 'leads.manage' }),
   item('attendance', 'الحضور والغياب', null, { permission: 'accounts.view' }),
@@ -165,7 +166,7 @@ export const currentItem = (items: NavItem[], pathname: string) =>
 /** Material Symbols icon per page, used by the icon rail. */
 export const NAV_ICON: Record<string, string> = {
   overview: 'query_stats', leads: 'group', worksheet: 'fact_check', bookings: 'event', reminders: 'notifications_active',
-  'plan-start': 'healing', overdue: 'alarm', calls: 'call', reps: 'groups', distribution: 'hub', workload: 'balance',
+  'plan-start': 'healing', overdue: 'alarm', calls: 'call', reps: 'groups', 'call-analytics': 'monitoring', distribution: 'hub', workload: 'balance',
   attendance: 'event_available', upload: 'database', doctors: 'stethoscope', 'doctor-report': 'summarize', campaigns: 'ads_click', 'clinic-pages': 'storefront', media: 'campaign', finance: 'payments',
   services: 'tune', templates: 'chat', accounts: 'manage_accounts', 'company-settings': 'settings', 'call-policy': 'phone_in_talk', 'lead-statuses': 'label', recordings: 'graphic_eq', roles: 'admin_panel_settings',
   billing: 'receipt_long', platform: 'dashboard', 'platform-companies': 'apartment',

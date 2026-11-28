@@ -1,0 +1,13 @@
+# Call Intelligence — Android Compatibility
+
+| Capability | Android 8–9 | Android 10+ | Notes |
+|---|---|---|---|
+| Read call log | Yes (READ_CALL_LOG) | Yes | Needs the Setter to grant the permission; reported as `callLogPermission`. |
+| Record call audio inside our app | No (not attempted) | Blocked by OS | We do not use accessibility-service tricks, root or hidden recording. |
+| Pick up recordings the phone's dialer saved | Yes | Samsung, Xiaomi, Oppo/Realme, Huawei dialers usually save files; Google Phone does not expose them | `READ_MEDIA_AUDIO` (13+) / storage (≤12). Reported as `recordingSupport`. |
+| Manual pick of a recording | Yes | Yes | Fallback: `manualSelectionRequired`. |
+| Notifications | — | 13+ needs POST_NOTIFICATIONS | Reported only. |
+
+States the dashboard shows: «جاهز», «يحتاج إذن سجل المكالمات», «التسجيلات غير متاحة», «غير مدعوم», «تسجيلات بانتظار الرفع», «فشلت المزامنة», «غير نشط», «لم يرسل تقريرًا بعد».
+
+Device tests still needed (not possible from the build environment): Samsung (One UI 5/6), Xiaomi (MIUI/HyperOS), a Pixel with Google Phone, Oppo/Realme, Android 9 device.
