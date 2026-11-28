@@ -11,3 +11,6 @@
 States the dashboard shows: «جاهز», «يحتاج إذن سجل المكالمات», «التسجيلات غير متاحة», «غير مدعوم», «تسجيلات بانتظار الرفع», «فشلت المزامنة», «غير نشط», «لم يرسل تقريرًا بعد».
 
 Device tests still needed (not possible from the build environment): Samsung (One UI 5/6), Xiaomi (MIUI/HyperOS), a Pixel with Google Phone, Oppo/Realme, Android 9 device.
+
+## Background work (SyncWorker)
+WorkManager periodic job, ~15 minutes, needs a network. Android may delay it in Doze, and makers with aggressive battery managers (Xiaomi, Oppo/Realme, Vivo, Huawei/Honor, Transsion) stop it unless the rep turns off battery optimisation and allows auto-start («تجهيز الهاتف»). The devices tab shows «البطارية تقيّد التطبيق» and the last background run. Auto-start cannot be read by any app; it is the rep's confirmation. Needs testing on each maker above.

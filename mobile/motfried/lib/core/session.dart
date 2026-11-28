@@ -10,6 +10,8 @@ class Session {
   static Future<void> init() async {
     _p = await SharedPreferences.getInstance();
     Api.token = _p.getString('token');
+    // the background upload (SyncWorker.kt) calls the same server
+    await _p.setString('apiBase', apiBase);
     _entitlement = _loadEntitlement();
     _terms = Terms.fromJson(_p.getString('terms'));
   }
@@ -86,6 +88,7 @@ class Session {
   static Future<void> save({required String token, required String name, String? company}) async {
     Api.token = token;
     await _p.setString('token', token);
+    await _p.setString('apiBase', apiBase);
     await _p.setString('name', name);
     if (company != null) await _p.setString('company', company);
   }
@@ -104,12 +107,25 @@ class Session {
     final line = _p.getString('workLine');
     final chosen = _p.getBool('workLineChosen') ?? false;
     final phone = _p.getString('lastPhone');
+    final autostart = _p.getBool('autostartDone') ?? false;
     await _p.clear();
+    if (autostart) await _p.setBool('autostartDone', true);
     // The line describes the phone's SIM, not the person, so it survives sign-out.
     if (chosen) await _p.setBool('workLineChosen', true);
     if (line != null) await _p.setString('workLine', line);
     // So is the number the rep signs in with: the sign-in screen fills it in again.
     if (phone != null) await _p.setString('lastPhone', phone);
+  }
+
+  /// The rep said they turned on the maker's auto-start switch (Android cannot tell). Kept through sign-out: it is the phone's.
+  static bool get autostartDone => _p.getBool('autostartDone') ?? false;
+  static Future<void> setAutostartDone() => _p.setBool('autostartDone', true);
+
+  /// When the background upload last ran (written by SyncWorker.kt, so read fresh from disk).
+  static Future<DateTime?> backgroundSyncAt() async {
+    await _p.reload();
+    final ms = _p.getInt('backgroundSyncAt');
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
   }
 
   /// Whether the rep accepted the call-recording notice on this phone (asked again after signing out).

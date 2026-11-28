@@ -10,6 +10,10 @@ import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
 import '../core/recording_uploader.dart';
+import '../core/result_outbox.dart';
+import '../core/phone_setup.dart';
+import 'phone_setup_screen.dart';
+import 'lead_work_screen.dart';
 import 'chat_screen.dart';
 import 'call_history_screen.dart';
 import 'daily_report_screen.dart';
@@ -32,6 +36,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _loading = true;
   String? _error;
   final List<int> _week = List.filled(7, 0);
+  /// Call results saved offline: waiting to be sent, and ones the server refused.
+  int _queued = 0;
+  int _queueFailed = 0;
+  /// Phone settings still missing for the background work (0 when ready or unknown).
+  int _setupMissing = 0;
 
   @override
   void initState() {
@@ -51,7 +60,84 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) _load();
   }
 
+  Future<void> _flushOutbox() async {
+    await ResultOutbox.flush().catchError((_) => 0);
+    final p = await ResultOutbox.pendingCount();
+    final f = await ResultOutbox.failedCount();
+    if (mounted) setState(() {
+          _queued = p;
+          _queueFailed = f;
+        });
+  }
+
+  Future<void> _showFailed() async {
+    final items = (await ResultOutbox.all()).where((i) => i.error != null).toList();
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Pal.card,
+      builder: (c) => SafeArea(
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
+          const Text('نتائج لم يقبلها الخادم', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          const SizedBox(height: 4),
+          const Text('سجّلها من جديد من صفحة العميل، ثم احذفها من هنا.', style: TextStyle(color: Pal.muted, fontSize: 13)),
+          const SizedBox(height: 8),
+          for (final i in items)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(i.leadName.isEmpty ? 'ليد ${i.leadId}' : i.leadName),
+              subtitle: Text(i.error ?? '', style: const TextStyle(color: Pal.error, fontSize: 12)),
+              onTap: () {
+                Navigator.pop(c);
+                Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: i.leadId)));
+              },
+              trailing: IconButton(
+                tooltip: 'حذف',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  await ResultOutbox.dismiss(i.id);
+                  if (c.mounted) Navigator.pop(c);
+                  _flushOutbox();
+                },
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _outboxCard() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (_queued > 0)
+            Row(children: [
+              const Icon(Icons.cloud_upload_outlined, color: Pal.warn),
+              const SizedBox(width: 10),
+              Expanded(child: Text('$_queued نتيجة محفوظة على الهاتف، تُرسل عند عودة الإنترنت')),
+              TextButton(onPressed: _flushOutbox, child: const Text('أرسل الآن')),
+            ]),
+          if (_queueFailed > 0)
+            Row(children: [
+              const Icon(Icons.error_outline, color: Pal.error),
+              const SizedBox(width: 10),
+              Expanded(child: Text('$_queueFailed نتيجة لم يقبلها الخادم')),
+              TextButton(onPressed: _showFailed, child: const Text('عرض')),
+            ]),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _loadSetup() async {
+    final s = await PhoneSetup.state();
+    if (mounted) setState(() => _setupMissing = s?.missing ?? 0);
+  }
+
   Future<void> _load() async {
+    _flushOutbox();
+    _loadSetup();
     try {
       final perm = await DeviceCalls.hasPermission();
       DayStats stats = DayStats();
@@ -109,6 +195,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _logout() async {
     if (!await confirm(context, 'تسجيل الخروج', 'هل أنت متأكد من رغبتك في الخروج؟', yes: 'خروج')) return;
+    await PhoneSetup.cancel();
     await Session.clear();
     if (!mounted) return;
     Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen()), (_) => false);
@@ -137,7 +224,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ? 'سجل المكالمات: تعذّر الرفع - ${DeviceCalls.lastSyncError}'
         : DeviceCalls.lastSyncAt == null
             ? 'سجل المكالمات: جارٍ الرفع…'
-            : 'سجل المكالمات: رُفع ${_hm(DeviceCalls.lastSyncAt!)} (${DeviceCalls.lastSyncSent} مكالمة من آخر يومين)';
+            : 'سجل المكالمات: رُفع ${_hm(DeviceCalls.lastSyncAt!)} (${DeviceCalls.lastSyncSent} مكالمة)';
     final recLine = rec == null ? 'التسجيلات: جارٍ البحث…' : 'التسجيلات: ${rec.summary}';
     final recBad = rec != null && (!rec.allowed || rec.folders == 0 || rec.files == 0 || rec.failed > 0);
     return Card(
@@ -193,6 +280,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(height: 12),
           if (_error != null) ErrorBox(_error!, _load),
           if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+          if (_queued > 0 || _queueFailed > 0) _outboxCard(),
+          if (_setupMissing > 0)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.settings_suggest_outlined, color: Pal.warn),
+                title: const Text('جهّز هاتفك'),
+                subtitle: Text('متبقٍّ $_setupMissing ${_setupMissing == 1 ? 'خطوة' : 'خطوات'} لتعمل المزامنة والتنبيهات والتطبيق مغلق'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const PhoneSetupScreen()));
+                  _loadSetup();
+                },
+              ),
+            ),
           if (!_perm)
             Card(
               child: ListTile(

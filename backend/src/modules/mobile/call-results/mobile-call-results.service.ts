@@ -132,6 +132,12 @@ export class MobileCallResultsService {
 
   // ───────────────────────────── POST /mobile/call-results ─────────────────────────────
   async record(companyId: string, userId: string, dto: CallResultDto) {
+    // A result the app resends (its first try reached the server but the reply was lost) is answered from the stored row.
+    const clientRequestId = typeof dto.clientRequestId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(dto.clientRequestId) ? dto.clientRequestId : null;
+    if (clientRequestId) {
+      const seen = await this.alreadyRecorded(companyId, userId, clientRequestId);
+      if (seen) return seen;
+    }
     // The company's own status names the outcome: its kind is what the system does with the lead. An app that still sends
     // a bare outcome gets the company's first status of that kind, so the results count it either way.
     let outcome = dto.outcome;
@@ -214,36 +220,53 @@ export class MobileCallResultsService {
 
     let id = 0;
     let reminder: { id: number; updated: boolean; remindAt: string | null } | null = null;
-    await this.dataSource.transaction(async (em) => {
-      if (correcting) {
-        await em.getRepository(CallResult).update({ id: correcting.id, company_id: companyId }, { outcome: String(outcome), status_id: statusId });
-        // A promise made under the old answer is withdrawn unless the new one renews it below.
-        if (correcting.outcome === 'follow_up' && outcome !== 'follow_up') {
-          await em.getRepository(Reminder).delete({ company_id: companyId, lead_id: leadId, user_id: userId });
+    try {
+      await this.dataSource.transaction(async (em) => {
+        if (correcting) {
+          await em.getRepository(CallResult).update({ id: correcting.id, company_id: companyId }, { outcome: String(outcome), status_id: statusId, ...(clientRequestId ? { client_request_id: clientRequestId } : {}) });
+          // A promise made under the old answer is withdrawn unless the new one renews it below.
+          if (correcting.outcome === 'follow_up' && outcome !== 'follow_up') {
+            await em.getRepository(Reminder).delete({ company_id: companyId, lead_id: leadId, user_id: userId });
+          }
+          id = Number(correcting.id);
+        } else {
+          const inserted = await em.getRepository(CallResult).insert({
+            company_id: companyId,
+            lead_id: leadId,
+            user_id: userId,
+            outcome: String(outcome),
+            status_id: statusId,
+            kind: onWrittenContact ? 'manual' : resultKind,
+            direction: onWrittenContact ? null : safeDirection,
+            duration_seconds: onWrittenContact ? null : safeDuration,
+            client_request_id: clientRequestId,
+          });
+          id = Number(inserted.identifiers[0].id);
         }
-        id = Number(correcting.id);
-      } else {
-        const inserted = await em.getRepository(CallResult).insert({
-          company_id: companyId,
-          lead_id: leadId,
-          user_id: userId,
-          outcome: String(outcome),
-          status_id: statusId,
-          kind: onWrittenContact ? 'manual' : resultKind,
-          direction: onWrittenContact ? null : safeDirection,
-          duration_seconds: onWrittenContact ? null : safeDuration,
-        });
-        id = Number(inserted.identifiers[0].id);
+        if (written.via) await this.evidence.recordWrittenContact(em, companyId, leadId, written);
+        await em.getRepository(Lead).update({ id: leadId, company_id: companyId }, { status: outcome as Lead['status'], status_id: statusId, ...(hasNotes ? { notes: cleanNotes } : {}) });
+        if (remindWhen) {
+          const saved = await upsertReminder(em, companyId, leadId, userId, remindWhen);
+          reminder = { ...saved, remindAt: stamp(remindWhen) };
+        }
+      });
+    } catch (e: any) {
+      // the same submission arriving twice at once: the second meets the unique index and gets the first one's answer
+      if (clientRequestId && e?.code === 'ER_DUP_ENTRY') {
+        const seen = await this.alreadyRecorded(companyId, userId, clientRequestId);
+        if (seen) return seen;
       }
-      if (written.via) await this.evidence.recordWrittenContact(em, companyId, leadId, written);
-      await em.getRepository(Lead).update({ id: leadId, company_id: companyId }, { status: outcome as Lead['status'], status_id: statusId, ...(hasNotes ? { notes: cleanNotes } : {}) });
-      if (remindWhen) {
-        const saved = await upsertReminder(em, companyId, leadId, userId, remindWhen);
-        reminder = { ...saved, remindAt: stamp(remindWhen) };
-      }
-    });
+      throw e;
+    }
 
     return { id, leadId, outcome, statusId, reminder, contactedVia: written.via || null, corrected: correcting ? (correcting as CallResult).outcome : null };
+  }
+
+  /** The stored answer to a submission the app already made (same client request id), or null. */
+  private async alreadyRecorded(companyId: string, userId: string, clientRequestId: string) {
+    const row = await this.dataSource.getRepository(CallResult).findOne({ where: { company_id: companyId, user_id: userId, client_request_id: clientRequestId } });
+    if (!row) return null;
+    return { id: Number(row.id), leadId: Number(row.lead_id), outcome: row.outcome, statusId: row.status_id, reminder: null, contactedVia: null, corrected: null, duplicate: true };
   }
 
   // ───────────────────────────── POST /mobile/reminders ─────────────────────────────

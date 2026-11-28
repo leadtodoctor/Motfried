@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/api.dart';
+import '../core/app_update.dart';
+import '../core/phone_setup.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
@@ -30,6 +32,11 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _refreshEntitlement();
     _loadBadge();
+    // the call-log upload and follow-up reminders keep running with the app closed (SyncWorker.kt)
+    PhoneSetup.schedule();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) AppUpdate.check(context);
+    });
   }
 
   @override

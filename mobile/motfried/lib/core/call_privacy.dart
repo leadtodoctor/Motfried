@@ -33,12 +33,20 @@ class CallPrivacy {
     final cutoff = DateTime.now().subtract(const Duration(days: 30)).millisecondsSinceEpoch;
     // the phone only ever sends the last two days, so ids older than a month can go
     _calls = (p.getStringList(_callsKey) ?? const []).map(int.tryParse).whereType<int>().where((t) => t > cutoff).toSet();
+    await _mirror(p);
+  }
+
+  /// The same two lists as plain comma-separated text, which the background upload (SyncWorker.kt) reads.
+  static Future<void> _mirror(SharedPreferences p) async {
+    await p.setString('private_numbers_csv', _numbers!.join(','));
+    await p.setString('private_calls_csv', _calls!.join(','));
   }
 
   static Future<void> _save() async {
     final p = await SharedPreferences.getInstance();
     await p.setStringList(_numbersKey, _numbers!.toList());
     await p.setStringList(_callsKey, _calls!.map((e) => '$e').toList());
+    await _mirror(p);
   }
 
   static Future<bool> isPrivate(int? callId, String? phone) async {

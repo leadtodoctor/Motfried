@@ -23,6 +23,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         registerCalls(flutterEngine)
+        registerSetup(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "device" -> result.success(RecordingFinder.device())
@@ -108,6 +109,33 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** Background work and the phone settings it needs ("motfried/setup"). */
+    private fun registerSetup(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SETUP_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "state" -> result.success(PhoneSetup.state(this))
+                "requestBattery" -> result.success(PhoneSetup.requestBattery(this))
+                "openAutostart" -> result.success(PhoneSetup.openAutostart(this))
+                "schedule" -> {
+                    try {
+                        SyncWorker.schedule(applicationContext)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+                "cancel" -> {
+                    try {
+                        SyncWorker.cancel(applicationContext)
+                    } catch (e: Exception) {
+                    }
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != PICK_REQUEST) return
@@ -137,6 +165,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "motfried/recordings"
         private const val CALLS_CHANNEL = "motfried/calls"
+        private const val SETUP_CHANNEL = "motfried/setup"
         private const val PICK_REQUEST = 7311
     }
 }

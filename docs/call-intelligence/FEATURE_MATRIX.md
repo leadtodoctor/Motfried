@@ -17,6 +17,11 @@ Status: **Existing** (was there, reused) · **New** (built now) · **Partial** �
 | Setter call history on the phone | **New** | «سجل مكالماتي»: today/yesterday/outgoing/incoming/missed/answered, recording state per call. Local only. |
 | Lead name on the phone's call history | Partial | Shows the contact name from the phone; lead link is shown only via the recording queue. |
 | Recording from Google Phone / devices that hide recordings | Platform-limited | Android 10+ blocks third-party call-audio capture; we only pick up files the dialer itself saved. Reported honestly as «التسجيلات غير متاحة». |
+| Background call-log upload | **New** | `SyncWorker.kt` (WorkManager, ~15 min, network required): the work line's calls since the last upload, same privacy rules as the app (reads `private_*_csv` mirrors), survives reboots; `backgroundSyncAt` reported. |
+| Follow-up reminders on the phone | **New** | The same worker notifies a scheduled follow-up due within ±15 min (once per follow-up) and a morning digest (9:00–13:59 Cairo, once a day). No Firebase. |
+| Offline call results | **New** | No internet → the rep keeps the result; it is sent in order when the server answers (`clientRequestId`, unique per rep; resend returns the stored row with `duplicate: true`). Refused ones stay listed with the reason. Bookings stay online-only. |
+| Phone setup screen | **New** | «تجهيز الهاتف»: call log, notifications, battery optimisation (system prompt), maker auto-start (Xiaomi/Oppo/Realme/OnePlus/Vivo/Huawei/Honor/Transsion/Asus/LeTV; confirmed by the rep). Battery state reported → «البطارية تقيّد التطبيق» on the devices tab. |
+| In-app update check | **New** | `GET /mobile/downloads/version.json` at most every 6 h; newer `versionCode` → dialog that opens the APK link. |
 | Live call-state tracking / caller-ID overlay | Platform-limited / Deferred | Needs `READ_PHONE_STATE` + overlay permissions and Play policy review. |
 | WhatsApp call tracking | Platform-limited | No public API exposes WhatsApp call logs. |
 | CRM/telephony integrations (webhooks, third-party CRMs) | Deferred | No fake integrations. |

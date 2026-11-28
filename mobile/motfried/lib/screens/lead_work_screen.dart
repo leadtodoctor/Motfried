@@ -4,6 +4,7 @@ import '../core/api.dart';
 import '../core/device_calls.dart';
 import '../core/helpers.dart';
 import '../core/models.dart';
+import '../core/result_outbox.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
@@ -58,6 +59,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   String? _lastDialed;
   LastCall? _lastCall;
   bool _checkingCall = false;
+  /// This screen's id for the result it submits: a retry, or a result queued offline, is stored once on the server.
+  String? _requestId;
 
   @override
   void initState() {
@@ -201,6 +204,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       'notes': _notes.text,
       if (outcome == 'follow_up') 'remindAt': _remindAt!.toUtc().toIso8601String(),
       ...await _evidence(l),
+      'clientRequestId': _requestId ??= ResultOutbox.newRequestId(),
     };
     try {
       await _post(body);
@@ -226,6 +230,9 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
             if (mounted) toast(context, errorText(e2));
           }
         }
+      } else if (e.status == 0 && mounted) {
+        await _queueOffline(body, l);
+        return;
       } else if (mounted) {
         toast(context, e.message);
       }
@@ -233,6 +240,21 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       if (mounted) toast(context, errorText(e));
     }
     if (mounted) setState(() => _busy = false);
+  }
+
+  /// No internet: the result is kept on the phone and sent on its own once the server answers again.
+  Future<void> _queueOffline(Map<String, dynamic> body, Lead l) async {
+    final keep = await confirm(context, 'لا يوجد اتصال بالإنترنت', 'احفظ النتيجة الآن، وستُرسل تلقائيًا عند عودة الاتصال.', yes: 'احفظها');
+    if (!mounted) return;
+    if (!keep) {
+      setState(() => _busy = false);
+      return;
+    }
+    await ResultOutbox.add(body, leadName: l.displayName);
+    if (!mounted) return;
+    setState(() => _recorded = true);
+    toast(context, 'حُفظت النتيجة، وستُرسل عند عودة الإنترنت');
+    Navigator.pop(context, true);
   }
 
   /// Uploads the call log first, then posts; the server may need a moment to see the call, so it retries with a growing delay.

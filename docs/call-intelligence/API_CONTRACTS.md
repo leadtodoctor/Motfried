@@ -41,4 +41,10 @@ Optional top-level `workLine` (the work SIM's phone account id). Entries from an
 ## POST /mobile/recordings/consent — `leads.work`
 No body. Keeps the first acceptance time in `users.recording_consent_at` → `{ ok, consentAt }`.
 
+## POST /mobile/call-results — added `clientRequestId`
+Optional, 8–64 of `[A-Za-z0-9_-]`. Stored in `call_results.client_request_id` (unique per company + rep). A second request with the same id returns the stored row: `{ id, leadId, outcome, statusId, reminder: null, contactedVia: null, corrected: null, duplicate: true }`. Any other shape is ignored.
+
+## POST /mobile/device-status — added
+`batteryRestricted` (boolean; omitted by older builds → stored null) and `backgroundSyncAt` (ms). `GET /call-analytics/devices` returns both and a new state `BATTERY_RESTRICTED` (after `PERMISSION_REQUIRED`).
+
 Existing and unchanged: `POST /mobile/call-log/sync`, `GET /call-log`, `GET /call-log/export`, `POST /mobile/recordings/presign|confirm`, `GET /recordings`, `GET /recordings/:id/audio-url`, `DELETE /recordings/:id`.

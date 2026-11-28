@@ -280,14 +280,16 @@ export class CallAnalyticsService {
     const support = str('recordingSupport', 30);
     const allowed = ['fullySupported', 'partiallySupported', 'manualSelectionRequired', 'unsupported'];
     await this.ds.query(
-      `INSERT INTO device_status (company_id, user_id, app_version, android_sdk, manufacturer, model, call_log_permission, audio_permission, notification_permission, recording_support, pending_recordings, last_sync_at, last_sync_error, reported_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(3))
+      `INSERT INTO device_status (company_id, user_id, app_version, android_sdk, manufacturer, model, call_log_permission, audio_permission, notification_permission, recording_support, pending_recordings, last_sync_at, last_sync_error, battery_restricted, background_sync_at, reported_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(3))
        ON DUPLICATE KEY UPDATE app_version = VALUES(app_version), android_sdk = VALUES(android_sdk), manufacturer = VALUES(manufacturer), model = VALUES(model),
          call_log_permission = VALUES(call_log_permission), audio_permission = VALUES(audio_permission), notification_permission = VALUES(notification_permission),
          recording_support = VALUES(recording_support), pending_recordings = VALUES(pending_recordings), last_sync_at = VALUES(last_sync_at),
-         last_sync_error = VALUES(last_sync_error), reported_at = CURRENT_TIMESTAMP(3)`,
+         last_sync_error = VALUES(last_sync_error), battery_restricted = VALUES(battery_restricted), background_sync_at = VALUES(background_sync_at), reported_at = CURRENT_TIMESTAMP(3)`,
       [companyId, userId, str('appVersion', 30), int('androidSdk'), str('manufacturer', 60), str('model', 80), bool('callLogPermission'), bool('audioPermission'), bool('notificationPermission'),
-        support && allowed.includes(support) ? support : null, Math.min(int('pendingRecordings') ?? 0, 100000), int('lastSyncAt'), str('lastSyncError', 255)],
+        support && allowed.includes(support) ? support : null, Math.min(int('pendingRecordings') ?? 0, 100000), int('lastSyncAt'), str('lastSyncError', 255),
+        // an older build sends neither: unknown, not "restricted"
+        typeof body?.batteryRestricted === 'boolean' ? (body.batteryRestricted ? 1 : 0) : null, int('backgroundSyncAt')],
     );
     return { ok: true };
   }
@@ -305,7 +307,7 @@ export class CallAnalyticsService {
       `SELECT cm.user_id AS userId, u.name, d.app_version AS appVersion, d.android_sdk AS androidSdk, d.manufacturer, d.model,
               d.call_log_permission AS callLog, d.audio_permission AS audio, d.notification_permission AS notifications,
               d.recording_support AS recordingSupport, d.pending_recordings AS pendingRecordings, d.last_sync_at AS lastSyncAt,
-              d.last_sync_error AS lastSyncError, d.reported_at AS reportedAt,
+              d.last_sync_error AS lastSyncError, d.reported_at AS reportedAt, d.battery_restricted AS batteryRestricted, d.background_sync_at AS backgroundSyncAt,
               (SELECT MAX(e.created_at) FROM call_log_entries e WHERE e.company_id = cm.company_id AND e.user_id = cm.user_id) AS lastCallSync
          FROM company_memberships cm
          JOIN users u ON u.id = cm.user_id
@@ -322,6 +324,7 @@ export class CallAnalyticsService {
       else if (now - reported > 3 * 86400000) state = 'INACTIVE';
       else if (r.androidSdk != null && Number(r.androidSdk) < 26) state = 'UNSUPPORTED';
       else if (!Number(r.callLog)) state = 'PERMISSION_REQUIRED';
+      else if (Number(r.batteryRestricted) === 1) state = 'BATTERY_RESTRICTED';
       else if (r.lastSyncError) state = 'SYNC_FAILED';
       else if (Number(r.pendingRecordings) > 0) state = 'SYNC_PENDING';
       else if (r.recordingSupport !== 'fullySupported') state = 'RECORDING_ACCESS_UNAVAILABLE';
@@ -340,6 +343,8 @@ export class CallAnalyticsService {
         pendingRecordings: Number(r.pendingRecordings ?? 0),
         lastSyncAt: r.lastSyncAt == null ? null : Number(r.lastSyncAt),
         lastSyncError: r.lastSyncError ?? null,
+        batteryRestricted: r.batteryRestricted == null ? null : !!Number(r.batteryRestricted),
+        backgroundSyncAt: r.backgroundSyncAt == null ? null : Number(r.backgroundSyncAt),
         lastCallSync: r.lastCallSync ? new Date(r.lastCallSync).toISOString() : null,
         reportedAt: reported ? new Date(reported).toISOString() : null,
       };

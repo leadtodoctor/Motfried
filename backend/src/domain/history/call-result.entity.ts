@@ -13,6 +13,7 @@ import { Booking } from './booking.entity';
 @Entity('call_results')
 @Index('IDX_call_results_user', ['company_id', 'user_id', 'created_at'])
 @Index('IDX_call_results_lead', ['company_id', 'lead_id', 'created_at'])
+@Index('UQ_call_results_client_request', ['company_id', 'user_id', 'client_request_id'], { unique: true })
 export class CallResult {
   @IdPk()
   id: number;
@@ -53,6 +54,10 @@ export class CallResult {
 
   @UtcNow('created_at')
   created_at: Date;
+
+  /** The app's own id for the submission, so a result resent after a lost reply is stored once (null from the web). */
+  @Column({ name: 'client_request_id', type: 'varchar', length: 64, nullable: true })
+  client_request_id: string | null;
 
   @Column({ type: 'enum', enum: CALL_RESULT_KINDS, default: 'lead' })
   kind: (typeof CALL_RESULT_KINDS)[number];

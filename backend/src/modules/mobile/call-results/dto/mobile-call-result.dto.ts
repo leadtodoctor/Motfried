@@ -17,6 +17,8 @@ export class CallResultDto {
   @IsOptional() remindAt?: unknown;
   @IsOptional() contactedVia?: unknown;
   @IsOptional() contactNote?: unknown;
+  /** The app's id for this submission (a queued result may be sent more than once). */
+  @IsOptional() clientRequestId?: unknown;
 }
 
 export class CreateReminderDto {

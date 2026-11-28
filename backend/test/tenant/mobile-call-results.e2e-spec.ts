@@ -90,6 +90,20 @@ describe('Mobile call results and reminders (/api/mobile)', () => {
     expect(await lead('basic')).toMatchObject({ status: 'no_answer', notes: 'مشغول' });
   });
 
+  it('a result resent with the same client request id (a lost reply, an offline queue) is stored once', async () => {
+    await mk('resent', 'rep1');
+    const body = { leadId: ids.resent, outcome: 'no_answer', direction: 'outbound', durationSeconds: 0, clientRequestId: 'req-0123456789abcdef' };
+    const first = await post('rep1', '/call-results', body);
+    expect(first.status).toBe(201);
+    const again = await post('rep1', '/call-results', body);
+    expect(again.status).toBe(201);
+    expect(again.body).toMatchObject({ id: first.body.id, leadId: ids.resent, outcome: 'no_answer', duplicate: true });
+    expect(await results('resent')).toHaveLength(1);
+    // an id in the wrong shape is ignored (the result goes through the usual checks), never a server error
+    const unreadable = await post('rep1', '/call-results', { ...body, clientRequestId: 'no spaces allowed!' });
+    expect(unreadable.status).not.toBe(500);
+  });
+
   it('an outcome that says the client answered is refused without a connected call, with the way out attached', async () => {
     await mk('guarded', 'rep1');
     const res = await post('rep1', '/call-results', { leadId: ids.guarded, outcome: 'interested' });

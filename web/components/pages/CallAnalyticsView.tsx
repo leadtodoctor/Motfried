@@ -12,7 +12,7 @@ interface Kpi { total: number; outgoing: number; incoming: number; missed: numbe
 interface SetterRow { userId: string; name: string; total: number; outgoing: number; incoming: number; missed: number; answered: number; unanswered: number; talkSeconds: number; avgDuration: number; answerRate: number; uniqueLeads: number; callsPerActiveHour: number; bookings: number; conversion: number; recordingCoverage: number }
 interface Hourly { hour: number; outgoing: number; answered: number; answerRate: number }
 interface Analytics { from: string; to: string; truncated: boolean; kpi: Kpi; previous: { from: string; to: string; kpi: Kpi } | null; hourly: Hourly[]; bestHour: { hour: number; answerRate: number; outgoing: number; minCalls: number } | null; byDay: { day: string; total: number; answered: number; missed: number; unanswered: number }[]; byHour: number[]; heatmap: number[][]; setters: SetterRow[]; definitions: Record<string, string> }
-interface Device { userId: string; name: string; state: string; appVersion: string | null; androidSdk: number | null; device: string | null; callLogPermission: boolean | null; audioPermission: boolean | null; notificationPermission: boolean | null; recordingSupport: string | null; pendingRecordings: number; lastSyncAt: number | null; lastSyncError: string | null; lastCallSync: string | null; reportedAt: string | null }
+interface Device { userId: string; name: string; state: string; appVersion: string | null; androidSdk: number | null; device: string | null; callLogPermission: boolean | null; audioPermission: boolean | null; notificationPermission: boolean | null; recordingSupport: string | null; pendingRecordings: number; lastSyncAt: number | null; lastSyncError: string | null; batteryRestricted?: boolean | null; backgroundSyncAt?: number | null; lastCallSync: string | null; reportedAt: string | null }
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -41,6 +41,7 @@ const RANKS: { key: keyof SetterRow; label: string; fmt: (r: SetterRow) => strin
 const STATE: Record<string, { label: string; tone: string }> = {
   READY: { label: 'جاهز', tone: 'good' },
   PERMISSION_REQUIRED: { label: 'يحتاج إذن سجل المكالمات', tone: 'bad' },
+  BATTERY_RESTRICTED: { label: 'البطارية تقيّد التطبيق', tone: 'bad' },
   SYNC_PENDING: { label: 'تسجيلات بانتظار الرفع', tone: 'warn' },
   SYNC_FAILED: { label: 'فشلت المزامنة', tone: 'bad' },
   RECORDING_ACCESS_UNAVAILABLE: { label: 'التسجيلات غير متاحة', tone: 'warn' },
@@ -131,10 +132,10 @@ function DeviceHealth() {
       <div className="ca-states">
         {Object.entries(counts).map(([k, n]) => <span key={k} className={`ca-pill ${STATE[k]?.tone ?? 'muted'}`}>{STATE[k]?.label ?? k}: <b>{n}</b></span>)}
       </div>
-      <p className="hint" style={{ margin: 0 }}>يرسل كل هاتف حالته عند فتح التطبيق (مرة كل 10 دقائق على الأكثر). لا تظهر حالة «جاهز» إلا بعد أن يُثبت الهاتف إذن سجل المكالمات ووجود تسجيلات مكالمات عليه. لا يُجمع IMEI ولا الرقم التسلسلي.</p>
+      <p className="hint" style={{ margin: 0 }}>يرسل كل هاتف حالته عند فتح التطبيق (مرة كل 10 دقائق على الأكثر)، ويرفع مكالماته في الخلفية كل 15 دقيقة تقريبًا ما لم تقيّده البطارية. لا تظهر حالة «جاهز» إلا بعد أن يُثبت الهاتف إذن سجل المكالمات ووجود تسجيلات مكالمات عليه. لا يُجمع IMEI ولا الرقم التسلسلي.</p>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>الموظف</th><th>الحالة</th><th>الهاتف</th><th>Android</th><th>إصدار التطبيق</th><th>سجل المكالمات</th><th>الملفات الصوتية</th><th>الإشعارات</th><th>التسجيلات</th><th>بانتظار الرفع</th><th>آخر تقرير</th></tr></thead>
+          <thead><tr><th>الموظف</th><th>الحالة</th><th>الهاتف</th><th>Android</th><th>إصدار التطبيق</th><th>سجل المكالمات</th><th>الملفات الصوتية</th><th>الإشعارات</th><th>التسجيلات</th><th>بانتظار الرفع</th><th>البطارية</th><th>مزامنة في الخلفية</th><th>آخر تقرير</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.userId}>
@@ -148,6 +149,8 @@ function DeviceHealth() {
                 <td>{yes(r.notificationPermission)}</td>
                 <td>{r.recordingSupport ? SUPPORT[r.recordingSupport] ?? r.recordingSupport : '—'}</td>
                 <td>{num(r.pendingRecordings)}</td>
+                <td>{r.batteryRestricted == null ? '—' : r.batteryRestricted ? 'مقيّدة' : 'حرّة'}</td>
+                <td>{r.backgroundSyncAt ? ago(new Date(r.backgroundSyncAt).toISOString()) : '—'}</td>
                 <td>{ago(r.reportedAt)}</td>
               </tr>
             ))}
