@@ -23,6 +23,6 @@
 12. `/calls` filters (Setter, unmatched, recording, notes) and paging past 100 rows.
 13. Analytics «مقارنة بالفترة السابقة» shows changes; «أفضل وقت للاتصال» appears only with enough calls.
 14. Turn off internet on the phone: calling still works; saving a call result offers to keep it, and it is sent once the internet is back (stored once).
-15. Privacy, in-app calling, redial, auto-dialer and the recording notice: see section 21 of `tasks-ceo-session-2026-11-26.md`.
-17. P1 (offline results, update check, phone setup, background upload and reminders): section 22 of `tasks-ceo-session-2026-11-26.md`. Tenant e2e: `mobile-call-results.e2e-spec.ts` → «resent with the same client request id».
+15. Privacy, in-app calling, redial, auto-dialer and the recording notice: see section 21 of `CHECKLIST.md`.
+17. P1 (offline results, update check, phone setup, background upload and reminders): section 22 of `CHECKLIST.md`. Tenant e2e: `mobile-call-results.e2e-spec.ts` → «resent with the same client request id».
 16. Tenant e2e `test/tenant/mobile-call-log.e2e-spec.ts` → «privacy: work line and phonebook names» (needs the test MySQL).
