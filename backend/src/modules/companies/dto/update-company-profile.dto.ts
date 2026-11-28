@@ -24,4 +24,8 @@ export class UpdateCompanyProfileDto {
 
   @IsOptional() @IsObject()
   features?: Record<string, unknown>;
+
+  /** Menu icons: page id → Material Symbols name, or null to return a page to its default icon. */
+  @IsOptional() @IsObject()
+  nav_icons?: Record<string, unknown>;
 }

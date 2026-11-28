@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { NAV_ICON, currentItem, type NavGroup } from '../../lib/nav';
+import { currentItem, navIcon, type NavGroup } from '../../lib/nav';
 import { ShellFooter } from './ShellFooter';
 import { inView, outOfView } from '../../lib/view';
 
@@ -92,7 +92,7 @@ export function AppShell({
           <div className="sep" />
           {railItems.map((n) => (
             <Link key={n.id} href={to(n.href)} title={group(n)?.title ?? n.label} aria-current={(groups.length > 1 ? group(n) === activeGroup : n === current) ? 'page' : undefined}>
-              <span className="material-symbols-outlined">{NAV_ICON[n.id] ?? 'circle'}</span>
+              <span className="material-symbols-outlined">{navIcon(n)}</span>
             </Link>
           ))}
         </div>
@@ -118,7 +118,7 @@ export function AppShell({
               {g.title && <div className="nav-group">{g.title}</div>}
               {g.items.map((n) => (
                 <Link key={n.id} href={to(n.href)} className="nav-item" data-tour={n.id} aria-current={n === current ? 'page' : undefined}>
-                  <span className="nav-label"><span className="material-symbols-outlined" aria-hidden="true">{NAV_ICON[n.id] ?? 'circle'}</span>{n.label}</span>
+                  <span className="nav-label"><span className="material-symbols-outlined" aria-hidden="true">{navIcon(n)}</span>{n.label}</span>
                   {n.badge && <span className="count hidden" id={`nav-badge-${n.badge}`} />}
                 </Link>
               ))}

@@ -16,6 +16,8 @@ export interface CompanyProfile {
   industry: string;
   terms: Terms;
   features: Features;
+  /** Page id → Material Symbol the company picked for its menu. */
+  nav_icons?: Record<string, string>;
 }
 
 export interface Me {
@@ -76,7 +78,16 @@ export function readCompany(raw: unknown): CompanyProfile | null {
     industry: typeof raw.industry === 'string' ? raw.industry : 'clinic',
     terms: readTerms(raw.terms),
     features: readFeatures(raw.features),
+    nav_icons: readNavIcons(raw.nav_icons),
   };
+}
+
+/** Only well-formed pairs (a page id and an icon name) reach the menu; anything else is dropped. */
+export function readNavIcons(raw: unknown): Record<string, string> {
+  if (!isObject(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw).filter(([k, v]) => /^[a-z0-9-]{2,40}$/.test(k) && typeof v === 'string' && /^[a-z0-9_]{2,40}$/.test(v)),
+  ) as Record<string, string>;
 }
 
 /**

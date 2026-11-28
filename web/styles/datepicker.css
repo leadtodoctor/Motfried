@@ -1,0 +1,147 @@
+/* datepicker.css: the date fields (components/ui/DatePicker.tsx). The trigger looks like the other fields; the panel is
+   a month grid where a chosen range reads as one continuous band with rounded ends, and today carries a small dot. */
+
+/* ------------------------------------------------------------ trigger */
+button.mf-date {
+  font-family: inherit; font-size: 13.5px; font-weight: 500; color: var(--text-primary);
+  position: relative; display: inline-flex; align-items: center; gap: 9px;
+  min-height: var(--field-h); min-width: 168px; max-width: 100%; padding: 8px 12px;
+  background: var(--field-bg); border: none; border-radius: var(--field-radius);
+  box-shadow: inset 0 0 0 1px var(--field-ring), var(--field-shadow);
+  height: auto; line-height: 1.4; justify-content: flex-start;
+  text-align: start; cursor: pointer; white-space: nowrap;
+  transition: box-shadow 220ms var(--field-ease), transform 160ms var(--field-ease);
+}
+button.mf-date:hover { background: var(--field-bg); }
+button.mf-date:hover:not(:disabled):not(.open) { box-shadow: inset 0 0 0 1px var(--field-ring-hover), var(--field-shadow-hover); }
+button.mf-date:focus-visible, button.mf-date.open { outline: none; box-shadow: var(--field-focus); }
+button.mf-date:active:not(:disabled) { transform: scale(0.985); }
+button.mf-date:disabled { opacity: 0.55; cursor: not-allowed; background: var(--surface-2); }
+.mf-date-glyph {
+  flex: none; box-sizing: content-box; padding: 4px; margin-inline-start: -4px; border-radius: 8px;
+  color: var(--brand-ink); background: var(--brand-container); transition: background-color 200ms ease, color 200ms ease;
+}
+button.mf-date:hover .mf-date-glyph, button.mf-date.open .mf-date-glyph { background: var(--accent); color: #fff; }
+.mf-date-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+button.mf-date.empty .mf-date-value { color: var(--text-muted); font-weight: 400; }
+.mf-date-range:not(.empty) .mf-date-value { color: var(--heading); font-weight: 600; }
+.mf-date-clear {
+  flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-inline-end: -4px; border-radius: 50%;
+  color: var(--text-muted); transition: background-color 160ms ease, color 160ms ease;
+}
+.mf-date-clear:hover, .mf-date-clear:focus-visible { outline: none; color: var(--critical); background: var(--critical-soft); }
+.field button.mf-date { width: 100%; }
+
+/* ------------------------------------------------------------ panel (portalled to <body>) */
+.mf-date-panel {
+  position: fixed; z-index: 1100; box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.97); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+  border-radius: 18px; box-shadow: 0 0 0 1px rgba(45, 27, 105, 0.08), 0 22px 56px -14px rgba(45, 27, 105, 0.34), 0 6px 14px -6px rgba(45, 27, 105, 0.16);
+  font-family: inherit; font-size: 13.5px; color: var(--text-primary); overflow: hidden;
+}
+
+/* ------------------------------------------------------------ month grid */
+.mf-cal { padding: 14px 14px 10px; }
+.mf-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.mf-cal-title { flex: 1; text-align: center; font-size: 15px; font-weight: 700; color: var(--heading); font-variant-numeric: tabular-nums; }
+button.mf-cal-nav {
+  display: grid; place-items: center; width: 32px; height: 32px; border: none; border-radius: 10px;
+  background: var(--surface-2); color: var(--brand-ink); cursor: pointer; padding: 0; box-shadow: none;
+  transition: background-color 160ms ease, color 160ms ease, transform 120ms var(--field-ease);
+}
+button.mf-cal-nav:hover { background: var(--accent); color: #fff; }
+button.mf-cal-nav:active { transform: scale(0.92); }
+button.mf-cal-nav:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mf-cal-heads { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 4px; }
+.mf-cal-heads span { text-align: center; font-size: 11.5px; font-weight: 600; color: var(--text-muted); padding: 4px 0; }
+.mf-cal-heads span:last-child { color: var(--brand-ink); } /* الجمعة، the weekend */
+.mf-cal-clip { overflow: hidden; }
+.mf-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 3px; }
+
+button.mf-day {
+  position: relative; display: grid; place-items: center; height: 38px; padding: 0; border: none; background: none; box-shadow: none; border-radius: 0;
+  font: inherit; font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--text-primary); cursor: pointer;
+}
+button.mf-day > span {
+  position: relative; z-index: 1; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px;
+  transition: background-color 140ms ease, color 140ms ease, transform 140ms var(--field-ease);
+}
+button.mf-day:hover, button.mf-day:active { background: none; transform: none; }
+button.mf-day:hover:not(:disabled):not(.picked) > span { background: var(--surface-3); }
+button.mf-day:active:not(:disabled) > span { transform: scale(0.9); }
+button.mf-day:focus-visible { outline: none; }
+button.mf-day:focus-visible > span { box-shadow: 0 0 0 2px var(--accent); }
+button.mf-day.out { color: var(--text-muted); opacity: 0.5; }
+button.mf-day:disabled { color: var(--text-muted); opacity: 0.3; cursor: not-allowed; text-decoration: line-through; }
+
+/* today: a dot under the number */
+button.mf-day.today > span { font-weight: 700; color: var(--brand-ink); }
+button.mf-day.today > span::after {
+  content: ''; position: absolute; bottom: 5px; inset-inline: 0; width: 4px; height: 4px; margin-inline: auto; border-radius: 50%; background: var(--accent);
+}
+
+/* the band: in-between days fill the whole cell so the range reads as one stripe */
+button.mf-day.inside::before, button.mf-day.start::before, button.mf-day.end::before {
+  content: ''; position: absolute; top: 1px; bottom: 1px; inset-inline: 0; background: var(--brand-soft);
+}
+/* RTL: the range starts on the right, so the start cell's band runs to its left half only */
+button.mf-day.start::before { inset-inline-start: 50%; }
+button.mf-day.end::before { inset-inline-end: 50%; }
+button.mf-day.inside > span { color: var(--brand-ink); font-weight: 600; }
+/* rounded ends where a week row breaks the band */
+.mf-cal-grid button.mf-day.inside:nth-child(7n + 1)::before { border-start-start-radius: 12px; border-end-start-radius: 12px; }
+.mf-cal-grid button.mf-day.inside:nth-child(7n)::before { border-start-end-radius: 12px; border-end-end-radius: 12px; }
+
+button.mf-day.picked > span { background: var(--accent); color: #fff; font-weight: 700; box-shadow: 0 6px 14px -6px rgba(124, 58, 237, 0.7); }
+button.mf-day.picked.today > span::after { background: #fff; }
+
+/* ------------------------------------------------------------ footer of the single-day panel */
+.mf-date-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px 14px; border-top: 1px solid var(--gridline); }
+button.mf-date-chip {
+  border: none; font: inherit; font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 999px; height: auto; box-shadow: none;
+  background: var(--brand-container); color: var(--brand-ink); cursor: pointer; transition: background-color 160ms ease, color 160ms ease;
+}
+button.mf-date-chip:hover:not(:disabled) { background: var(--accent); color: #fff; }
+button.mf-date-chip:disabled { opacity: 0.45; cursor: not-allowed; }
+button.mf-date-chip:focus-visible, button.mf-date-link:focus-visible, button.mf-preset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.mf-date-link { border: none; background: none; box-shadow: none; height: auto; font: inherit; font-size: 13px; color: var(--text-muted); cursor: pointer; padding: 6px 8px; border-radius: 8px; }
+button.mf-date-link:hover { color: var(--critical); background: var(--critical-soft); }
+
+/* ------------------------------------------------------------ range panel: presets beside the month */
+.mf-range { display: grid; grid-template-columns: 176px 1fr; }
+.mf-range-presets {
+  display: flex; flex-direction: column; gap: 2px; padding: 12px 10px;
+  background: var(--surface-2); border-inline-end: 1px solid var(--gridline);
+}
+button.mf-preset {
+  position: relative; border: none; background: none; font: inherit; font-size: 13.5px; text-align: start;
+  padding: 9px 12px; border-radius: 10px; color: var(--text-secondary); cursor: pointer; transition: color 160ms ease;
+  height: auto; box-shadow: none; display: block; font-weight: 500; line-height: 1.4;
+}
+button.mf-preset > span:last-child { position: relative; z-index: 1; }
+button.mf-preset:hover, button.mf-preset:active { background: none; transform: none; }
+button.mf-preset:hover:not(.on) { color: var(--heading); background: rgba(124, 58, 237, 0.07); }
+button.mf-preset.on { color: #fff; font-weight: 600; }
+.mf-preset-hl { position: absolute; inset: 0; border-radius: 10px; background: var(--accent); box-shadow: 0 6px 14px -8px rgba(124, 58, 237, 0.8); }
+.mf-range-cal { min-width: 0; }
+.mf-range-hint { margin: 0; padding: 0 16px 14px; font-size: 12.5px; color: var(--text-muted); text-align: center; }
+
+/* phones: presets become a scrolling row of chips above the month */
+@media (max-width: 600px) {
+  .mf-range { grid-template-columns: 1fr; }
+  .mf-range-presets {
+    flex-direction: row; overflow-x: auto; gap: 6px; padding: 10px; scrollbar-width: none;
+    border-inline-end: none; border-bottom: 1px solid var(--gridline);
+  }
+  .mf-range-presets::-webkit-scrollbar { display: none; }
+  button.mf-preset { flex: none; white-space: nowrap; padding: 7px 13px; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1px var(--field-ring); }
+  .mf-preset-hl { border-radius: 999px; }
+  button.mf-day { height: 40px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.mf-date, button.mf-day > span, button.mf-cal-nav { transition: none; }
+}
+
+/* filter columns that stack a small label over the field */
+:is(.ca-f, .calls-f, .md-field) button.mf-date { width: 100%; min-width: 0; }

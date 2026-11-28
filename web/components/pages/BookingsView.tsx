@@ -29,6 +29,7 @@ import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 import type { Rep } from './LeadForm';
 import { Select } from '../ui/Select';
+import { DateField, DateRangeField, PAST_PRESETS } from '../ui/DatePicker';
 
 const failed = (e: unknown) => (e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى');
 
@@ -245,27 +246,26 @@ export function BookingsView({
       <div className="toolbar bk-ranges">
         <fieldset className="bk-range" disabled={isSearch || filters.needs_attendance}>
           <legend>معاد {withAl(t.booking)}</legend>
-          <label className="sr-only" htmlFor="bookings-from">
-            من
-          </label>
-          <input type="date" id="bookings-from" value={filters.from} max={filters.to || undefined} onChange={(e) => set('from', e.target.value)} />
-          <span aria-hidden="true">–</span>
-          <label className="sr-only" htmlFor="bookings-to">
-            إلى
-          </label>
-          <input type="date" id="bookings-to" value={filters.to} min={filters.from || undefined} onChange={(e) => set('to', e.target.value)} />
+          <DateRangeField
+            id="bookings-from"
+            aria-label={`معاد ${withAl(t.booking)}`}
+            from={filters.from}
+            to={filters.to}
+            presets={['today', 'tomorrow', 'yesterday', 'thisWeek', 'nextWeek', 'last7', 'thisMonth', 'lastMonth', 'all']}
+            onChange={(r) => setFilters((f) => ({ ...f, ...r, needs_attendance: false }))}
+          />
         </fieldset>
         <fieldset className="bk-range" disabled={isSearch}>
           <legend>تاريخ الحجز</legend>
-          <label className="sr-only" htmlFor="bookings-booked-from">
-            من
-          </label>
-          <input type="date" id="bookings-booked-from" value={filters.booked_from} max={filters.booked_to || undefined} onChange={(e) => set('booked_from', e.target.value)} />
-          <span aria-hidden="true">–</span>
-          <label className="sr-only" htmlFor="bookings-booked-to">
-            إلى
-          </label>
-          <input type="date" id="bookings-booked-to" value={filters.booked_to} min={filters.booked_from || undefined} onChange={(e) => set('booked_to', e.target.value)} />
+          <DateRangeField
+            id="bookings-booked-from"
+            aria-label="تاريخ الحجز"
+            from={filters.booked_from}
+            to={filters.booked_to}
+            presets={PAST_PRESETS}
+            max={today}
+            onChange={(r) => setFilters((f) => ({ ...f, booked_from: r.from, booked_to: r.to }))}
+          />
         </fieldset>
         {doctors.length > 1 && (
           <>
@@ -283,14 +283,6 @@ export function BookingsView({
           </>
         )}
         <span className="spacer" />
-        <button
-          type="button"
-          className="link-btn"
-          onClick={() => setFilters((f) => ({ ...f, from: today, to: today, needs_attendance: false }))}
-          disabled={isSearch}
-        >
-          {withoutAl(t.bookings)} اليوم
-        </button>
         {filtered && (
           <button
             type="button"
@@ -555,7 +547,7 @@ function MoveVisit({ booking: b, today, onClose, onSaved }: { booking: BookingRo
         <div className="lead-form-row">
           <div className="field">
             <label htmlFor="move-day">اليوم</label>
-            <input id="move-day" type="date" value={day} max={recorded ? today : undefined} onChange={(e) => setDay(e.target.value)} required />
+            <DateField id="move-day" value={day} max={recorded ? today : undefined} onChange={setDay} required />
           </div>
           <div className="field">
             <label htmlFor="move-time">الساعة</label>

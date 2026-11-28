@@ -9,7 +9,7 @@
 /* A labelled pair of days. Disabled as a whole while a search or the worklist overrides it, so it is visibly off. */
 .bk-range { display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
 .bk-range legend { float: inline-start; padding: 0; margin-inline-end: 4px; font-weight: 650; color: var(--text-secondary); }
-.bk-range input { width: 9.5em; min-width: 0; }
+.bk-range .mf-date { min-width: 200px; }
 .bk-range:disabled { opacity: 0.5; }
 
 /* The name stays in view while the table scrolls sideways, as on the worksheet. */
@@ -38,7 +38,7 @@ tbody tr.warn-row:hover { background: var(--warning-soft); }
 
 @media (max-width: 560px) {
   .bk-range { flex-wrap: wrap; width: 100%; }
-  .bk-range input { flex: 1 1 8em; }
+  .bk-range .mf-date { flex: 1 1 auto; min-width: 0; }
   .bk-ranges .mf-select { flex: 1 1 100%; max-width: none; }
   #bookings-table .bk-name { min-width: 140px; max-width: 48vw; }
 }

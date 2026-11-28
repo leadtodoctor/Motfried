@@ -7,6 +7,7 @@ import { downloadFile } from '../../lib/download';
 import { apiRequest } from '../../lib/http';
 import { withAl, type Terms } from '../../lib/terms';
 import { Select } from '../ui/Select';
+import { DateField } from '../ui/DatePicker';
 
 interface Kpi { total: number; outgoing: number; incoming: number; missed: number; answered: number; unanswered: number; uniqueNumbers: number; totalDuration: number; avgDuration: number; answerRate: number; withRecording: number; withoutRecording: number; unmatched: number; bookings: number }
 interface SetterRow { userId: string; name: string; total: number; outgoing: number; incoming: number; missed: number; answered: number; unanswered: number; talkSeconds: number; avgDuration: number; answerRate: number; uniqueLeads: number; callsPerActiveHour: number; bookings: number; conversion: number; recordingCoverage: number }
@@ -272,8 +273,8 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
                 <button key={n} type="button" className={from === shift(today, -(n - 1)) && to === today ? 'on' : ''} onClick={() => preset(n)}>{l}</button>
               ))}
             </div>
-            <label className="ca-f"><span>من</span><input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
-            <label className="ca-f"><span>إلى</span><input type="date" value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} /></label>
+            <div className="ca-f"><span>من</span><DateField value={from} max={to} onChange={setFrom} aria-label="من" /></div>
+            <div className="ca-f"><span>إلى</span><DateField value={to} min={from} max={today} onChange={setTo} aria-label="إلى" /></div>
             <label className="ca-f"><span>Setter</span>
               <Select value={repId} onChange={(e) => setRepId(e.target.value)}><option value="">الكل</option>{reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select>
             </label>

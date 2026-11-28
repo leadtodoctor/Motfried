@@ -14,6 +14,25 @@ export interface CompanyProfile {
   industry_label: string;
   terms: Record<string, string>;
   features: Record<string, boolean>;
+  /** The company's own menu icons (page id → Material Symbols name); empty = the defaults. */
+  nav_icons: Record<string, string>;
+}
+
+const NAV_ICON_KEY = /^[a-z0-9-]{2,40}$/;
+const ICON_NAME = /^[a-z0-9_]{2,40}$/;
+const MAX_NAV_ICONS = 80;
+
+/** Applies a partial change (a name sets the icon, null returns the page to its default); a message when unusable. */
+export function applyNavIconChanges(current: Record<string, string> | null, changes: Record<string, unknown>): { value: Record<string, string> | null } | { message: string } {
+  const next: Record<string, string> = { ...(current ?? {}) };
+  for (const [page, icon] of Object.entries(changes)) {
+    if (!NAV_ICON_KEY.test(page)) return { message: 'صفحة غير معروفة في القائمة' };
+    if (icon === null) delete next[page];
+    else if (typeof icon === 'string' && ICON_NAME.test(icon)) next[page] = icon;
+    else return { message: 'أيقونة غير صالحة' };
+  }
+  if (Object.keys(next).length > MAX_NAV_ICONS) return { message: 'عدد الأيقونات أكبر من المسموح' };
+  return { value: Object.keys(next).length ? next : null };
 }
 
 @Injectable()
@@ -22,7 +41,7 @@ export class CompanyProfileService {
 
   private view(c: Company): CompanyProfile {
     const p = effectiveProfile(c.industry, c.terms, c.features);
-    return { id: c.id, name: c.name, logo_url: c.logo_url ?? null, industry: p.industry, industry_label: PRESETS[p.industry].label, terms: p.terms, features: p.features };
+    return { id: c.id, name: c.name, logo_url: c.logo_url ?? null, industry: p.industry, industry_label: PRESETS[p.industry].label, terms: p.terms, features: p.features, nav_icons: c.nav_icons ?? {} };
   }
 
   /** The profile as every member sees it (null when the company does not exist). */
@@ -55,6 +74,11 @@ export class CompanyProfileService {
       const r = applyFeatureChanges(c.features, dto.features);
       if ('message' in r) throw new BadRequestException({ message: r.message, code: 'INVALID_FEATURES' });
       changes.features = r.value;
+    }
+    if (dto.nav_icons !== undefined) {
+      const r = applyNavIconChanges(c.nav_icons, dto.nav_icons);
+      if ('message' in r) throw new BadRequestException({ message: r.message, code: 'INVALID_ICONS' });
+      changes.nav_icons = r.value;
     }
     if (Object.keys(changes).length) await this.repo.update({ id: companyId }, changes as any);
     return this.details(companyId);

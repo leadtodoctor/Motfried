@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { cairoToday } from '../../lib/bookings';
 import { apiRequest } from '../../lib/http';
+import { DateField } from '../ui/DatePicker';
 
 interface Badge { status: string; reason: string | null; callsTarget: number | null; minutesTarget: number | null; calls: number; minutes: number }
 interface RepBadge { id: string; name: string; teamId: number | null; badge: Badge }
@@ -46,7 +47,7 @@ export function RepsView() {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card" style={{ padding: 12 }}>
-        <label className="hint">اليوم <input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <span className="hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>اليوم <DateField value={date} onChange={setDate} aria-label="اليوم" /></span>
       </div>
       {error && <p className="hint" role="alert">{error}</p>}
       {reps && (

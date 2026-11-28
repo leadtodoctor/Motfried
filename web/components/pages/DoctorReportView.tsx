@@ -7,6 +7,7 @@ import type { Doctor } from '../../lib/types';
 import { useTerms } from '../shell/TermsProvider';
 import { Select } from '../ui/Select';
 import { DoctorCampaigns, type DoctorCampaignRow } from './DoctorCampaigns';
+import { DateField } from '../ui/DatePicker';
 
 interface Report {
   period: { from: string; to: string };
@@ -58,8 +59,8 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
           <option value="">اختر {terms.unit}…</option>
           {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </Select>
-        <label className="hint">من <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="hint">إلى <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <span className="hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>من <DateField value={from} max={to || undefined} onChange={setFrom} aria-label="من" /></span>
+        <span className="hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>إلى <DateField value={to} min={from || undefined} onChange={setTo} aria-label="إلى" /></span>
         {r && <button type="button" onClick={print}>طباعة</button>}
       </div>
       {error && <p className="hint" role="alert" style={{ color: 'var(--critical)' }}>{error}</p>}

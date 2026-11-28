@@ -84,6 +84,10 @@ export class Company {
   @Column({ type: 'json', nullable: true })
   features: Record<string, boolean> | null;
 
+  /** The owner's own icon per menu page ({ pageId: Material Symbols name }); a page not listed keeps its default. */
+  @Column({ name: 'nav_icons', type: 'json', nullable: true })
+  nav_icons: Record<string, string> | null;
+
   @Column({ name: 'logo_url', type: 'varchar', length: 1000, nullable: true })
   logo_url: string | null;
 

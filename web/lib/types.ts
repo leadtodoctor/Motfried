@@ -77,4 +77,6 @@ export interface CompanyProfileDetails {
   terms: import('./terms').Terms;
   features: import('./terms').Features;
   overrides: { terms: Partial<import('./terms').Terms>; features: Partial<import('./terms').Features> };
+  /** Page id → Material Symbol the company picked for its menu (only the pages it changed). */
+  nav_icons?: Record<string, string>;
 }

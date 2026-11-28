@@ -8,6 +8,7 @@ import { TERM_KEYS, withAl, type FeatureKey, type TermKey, type Terms } from '..
 import type { CompanyProfileDetails, IndustryTemplate } from '../../lib/types';
 import { useToasts } from '../ui/useToasts';
 import { Select } from '../ui/Select';
+import { NavIconsSection } from './NavIconsSection';
 
 type TermRow = { label: string; hint?: string; one: TermKey; many?: TermKey };
 
@@ -142,6 +143,7 @@ export function CompanySettingsView({ initial, industries, canWrite }: { initial
   }
 
   return (
+    <>
     <form onSubmit={save} noValidate>
       {!canWrite && <p className="hint">الاشتراك منتهٍ: يمكنك الاطلاع على الإعدادات فقط، ولن تتمكن من تغييرها حتى يتجدد الاشتراك.</p>}
       <fieldset disabled={!canWrite || busy} className="settings-fieldset">
@@ -256,5 +258,7 @@ export function CompanySettingsView({ initial, industries, canWrite }: { initial
       </p>
       {toasts}
     </form>
+    <NavIconsSection profile={saved} canWrite={canWrite} />
+    </>
   );
 }

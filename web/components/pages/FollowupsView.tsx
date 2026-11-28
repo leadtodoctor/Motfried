@@ -20,6 +20,7 @@ import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 import type { Rep } from './LeadForm';
 import { Select } from '../ui/Select';
+import { DateRangeField } from '../ui/DatePicker';
 
 const PAGE_SIZE = 50;
 export type FollowupLists = Record<FollowupKind, FollowupItem[]>;
@@ -246,21 +247,15 @@ export function FollowupsView({
         {/* only the two appointment tabs read dates: a range shown on a state tab would be a control that does nothing */}
         {tab.dated && (
           <fieldset className="bk-range fu-range">
-            <legend>من</legend>
-            <label className="sr-only" htmlFor="followups-from">
-              من تاريخ
-            </label>
-            <input type="date" id="followups-from" value={filters.from} max={filters.to || undefined} onChange={(e) => setFilters((f) => ({ ...f, from: e.target.value }))} />
-            <span>لـ</span>
-            <label className="sr-only" htmlFor="followups-to">
-              لـ تاريخ
-            </label>
-            <input type="date" id="followups-to" value={filters.to} min={filters.from || undefined} onChange={(e) => setFilters((f) => ({ ...f, to: e.target.value }))} />
-            {(filters.from || filters.to) && (
-              <button type="button" className="link-btn" onClick={() => setFilters((f) => ({ ...f, from: '', to: '' }))} title="احذف التاريخين واعرض كل الأيام">
-                كل الأيام
-              </button>
-            )}
+            <legend>الفترة</legend>
+            <DateRangeField
+              id="followups-from"
+              aria-label="فترة المواعيد"
+              from={filters.from}
+              to={filters.to}
+              presets={['today', 'tomorrow', 'yesterday', 'thisWeek', 'next7', 'last7', 'thisMonth', 'all']}
+              onChange={(r) => setFilters((f) => ({ ...f, ...r }))}
+            />
           </fieldset>
         )}
       </div>

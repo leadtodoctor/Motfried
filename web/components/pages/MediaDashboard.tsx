@@ -8,6 +8,7 @@ import { withAl } from '../../lib/terms';
 import { downloadFile } from '../../lib/download';
 import { ApiError, apiRequest } from '../../lib/http';
 import { Select } from '../ui/Select';
+import { DateField } from '../ui/DatePicker';
 
 interface MediaDoctor { id: number; name: string; active: boolean; firstLeadDay: string | null }
 interface Tally { leads: number; bookings: number; examined: number }
@@ -371,11 +372,11 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
             </label>
             <label className="md-field">
               <span>من</span>
-              <input type="date" value={from} min={first ?? undefined} max={to || today} onChange={(e) => e.target.value && setFrom(clamp(e.target.value))} />
+              <DateField value={from} min={first ?? undefined} max={to || today} onChange={(v) => v && setFrom(clamp(v))} aria-label="من" />
             </label>
             <label className="md-field">
               <span>إلى</span>
-              <input type="date" value={to} min={from || first || undefined} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} />
+              <DateField value={to} min={from || first || undefined} max={today} onChange={(v) => v && setTo(v)} aria-label="إلى" />
             </label>
             <div className="md-quick">
               <button type="button" className="md-btn" onClick={() => { setTo(today); setFrom(clamp(shift(today, -6))); }}>آخر ٧ أيام</button>

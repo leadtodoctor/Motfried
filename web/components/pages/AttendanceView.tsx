@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { cairoToday } from '../../lib/bookings';
 import { apiRequest } from '../../lib/http';
 import { Select } from '../ui/Select';
+import { DateField } from '../ui/DatePicker';
 
 interface Rec { kind: string; fromTime: string | null; toTime: string | null; approved: boolean; note: string | null }
 interface Rep {
@@ -108,7 +109,7 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
         <div className="ops-head">
           <h3>الحضور والغياب</h3>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="اليوم" />
+            <DateField value={date} onChange={setDate} aria-label="اليوم" />
             {canEdit && data && data.reps.length > 0 && (
               picking ? (
                 <Select autoFocus aria-label="اختار الموظف" defaultValue="" onChange={(e) => { const r = data.reps.find((x) => x.id === e.target.value); setPicking(false); if (r) setEditing(r); }} onBlur={() => setPicking(false)}>

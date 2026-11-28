@@ -19,6 +19,8 @@ export interface NavItem {
   permission?: string;
   /** Name of a live counter shown on the item (filled by the page that owns it). */
   badge?: string;
+  /** The Material Symbol the company picked for this page (settings → أيقونات القائمة); NAV_ICON otherwise. */
+  icon?: string;
 }
 
 const item = (id: string, label: string, group: string | null, extra: Partial<NavItem> = {}): NavItem => ({
@@ -117,7 +119,10 @@ const FEATURE_OF: Partial<Record<string, FeatureKey>> = {
 };
 
 /** The menu in a company's own words, without the optional pages it has switched off. */
-export function localizeNav(nav: NavItem[], company: { terms: Terms; features: Record<FeatureKey, boolean> } | null): NavItem[] {
+export function localizeNav(
+  nav: NavItem[],
+  company: { terms: Terms; features: Record<FeatureKey, boolean>; nav_icons?: Record<string, string> } | null,
+): NavItem[] {
   if (!company) return nav;
   return nav
     .filter((n) => {
@@ -126,7 +131,8 @@ export function localizeNav(nav: NavItem[], company: { terms: Terms; features: R
     })
     .map((n) => {
       const title = TITLES[n.id];
-      return title ? { ...n, label: title(company.terms) } : n;
+      const icon = company.nav_icons?.[n.id];
+      return title || icon ? { ...n, ...(title ? { label: title(company.terms) } : {}), ...(icon ? { icon } : {}) } : n;
     });
 }
 
@@ -172,6 +178,9 @@ export const NAV_ICON: Record<string, string> = {
   billing: 'receipt_long', platform: 'dashboard', 'platform-companies': 'apartment',
   'platform-payments': 'fact_check', 'platform-plans': 'sell', 'platform-app-release': 'system_update', 'platform-recordings': 'graphic_eq', 'platform-support': 'support_agent',
 };
+
+/** The icon a menu item shows: the company's pick, the default for the page, or a plain circle. */
+export const navIcon = (n: Pick<NavItem, 'id' | 'icon'>) => n.icon ?? NAV_ICON[n.id] ?? 'circle';
 
 /** Whether a principal may open this address: true for addresses that are no menu page (the API still checks). */
 export function canOpen(nav: NavItem[], allowed: NavItem[], pathname: string): boolean {

@@ -6,6 +6,7 @@ import { cairoToday } from '../../lib/bookings';
 import { downloadFile } from '../../lib/download';
 import { apiRequest } from '../../lib/http';
 import { Select } from '../ui/Select';
+import { DateField } from '../ui/DatePicker';
 
 interface CallRow {
   id: number;
@@ -105,8 +106,8 @@ export function CallsView() {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card calls-filters">
-        <label className="calls-f"><span>من</span><input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="calls-f"><span>إلى</span><input type="date" value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} /></label>
+        <div className="calls-f"><span>من</span><DateField value={from} max={to} onChange={setFrom} aria-label="من" /></div>
+        <div className="calls-f"><span>إلى</span><DateField value={to} min={from} max={today} onChange={setTo} aria-label="إلى" /></div>
         <label className="calls-f"><span>النوع</span><Select value={type} onChange={(e) => setType(e.target.value)}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
         <label className="calls-f"><span>Setter</span><Select value={repId} onChange={(e) => setRepId(e.target.value)}><option value="">الكل</option>{reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></label>
         <label className="calls-f"><span>الربط</span><Select value={match} onChange={(e) => setMatch(e.target.value)}><option value="">الكل</option><option value="matched">مرتبطة بعميل</option><option value="unmatched">غير مرتبطة</option></Select></label>

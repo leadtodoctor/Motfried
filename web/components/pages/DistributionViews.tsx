@@ -7,6 +7,7 @@ import { apiRequest } from '../../lib/http';
 import { useTerms } from '../shell/TermsProvider';
 import { withAl } from '../../lib/terms';
 import { Select } from '../ui/Select';
+import { DateField } from '../ui/DatePicker';
 
 interface WorkRep { id: string; name: string; active: boolean; primaryDoctorName: string | null; activeCount: number; todayCount: number; totalCount: number }
 interface PoolDoctor { id: number; name: string; unowned: number; oldestCreatedAt: string | null; linkedReps: { id: string; name: string; rank: string }[] }
@@ -49,7 +50,7 @@ function BacklogTable() {
     <section className="card ops-card">
       <div className="ops-head">
         <h3>العمل المنتظر</h3>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="اليوم" />
+        <DateField value={date} onChange={setDate} aria-label="اليوم" />
       </div>
       <p className="hint">التبويبات نفسها التي يراها الموظفون في التطبيق. «متابعة لاحقة» و«الحجوزات» تُحسب لليوم المختار، و«لم يتصل بها أحد» حالة حتى هذا اليوم وتحتاج إلى متابعتك.</p>
       {error && <p className="hint" role="alert">{error}</p>}

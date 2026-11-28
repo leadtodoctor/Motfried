@@ -83,6 +83,25 @@ describe('Company profile: industry words, features, name and logo', () => {
     expect(res.body.overrides.terms).toEqual({ unit: 'معرض' });
   });
 
+  it('the menu icons: a page gets the icon the company picked, null puts the page\'s own back, nonsense is refused', async () => {
+    let res = await h.patch('owner_A', '/company-profile', { nav_icons: { bookings: 'calendar_month', leads: 'groups_2' } });
+    expect(res.status).toBe(200);
+    expect(res.body.nav_icons).toEqual({ bookings: 'calendar_month', leads: 'groups_2' });
+    expect((await me('sales_A')).nav_icons).toEqual({ bookings: 'calendar_month', leads: 'groups_2' });
+
+    res = await h.patch('owner_A', '/company-profile', { nav_icons: { leads: null } });
+    expect(res.body.nav_icons).toEqual({ bookings: 'calendar_month' });
+
+    for (const bad of [{ 'Bad Page': 'event' }, { bookings: '<svg>' }, { bookings: 5 }]) {
+      res = await h.patch('owner_A', '/company-profile', { nav_icons: bad });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('INVALID_ICONS');
+    }
+    expect((await h.patch('sales_A', '/company-profile', { nav_icons: { bookings: 'event' } })).status).not.toBe(200);
+    res = await h.patch('owner_A', '/company-profile', { nav_icons: { bookings: null } });
+    expect(res.body.nav_icons).toEqual({});
+  });
+
   it('an owner\'s own words survive a change of industry', async () => {
     const res = await h.patch('owner_A', '/company-profile', { industry: 'real_estate' });
     expect(res.body.terms.unit).toBe('معرض');
