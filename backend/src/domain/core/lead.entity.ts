@@ -7,9 +7,12 @@ import { Doctor } from './doctor.entity';
 import { Service } from './service.entity';
 import { Upload } from './upload.entity';
 
-/** The ten statuses of the original product. */
+/**
+ * The original product's statuses, plus `archived`: a lead is never deleted from the database. «حذف» moves it to
+ * `archived` (lead-archive.ts) with everything it went through kept, and it can be brought back.
+ */
 export const LEAD_STATUSES = [
-  'new', 'no_answer', 'interested', 'very_interested', 'follow_up', 'booked', 'examined', 'no_show', 'not_interested', 'unreachable', 'won',
+  'new', 'no_answer', 'interested', 'very_interested', 'follow_up', 'booked', 'examined', 'no_show', 'not_interested', 'unreachable', 'won', 'archived',
 ] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
@@ -151,4 +154,16 @@ export class Lead {
 
   @UtcNow('created_at')
   created_at: Date;
+
+  /** When the lead was «deleted» (moved to `archived`); NULL for a live lead. */
+  @Utc('archived_at', true)
+  archived_at: Date | null;
+
+  /** Who archived it (a user id; kept as text so the archive survives the account). */
+  @UserRef('archived_by', true)
+  archived_by: string | null;
+
+  /** The status it had before, which a restore puts back. */
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  status_before_archive: string | null;
 }

@@ -47,19 +47,15 @@ const TERM_GROUPS: { title: string; hint: string; single?: boolean; rows: TermRo
   },
   {
     title: 'حالات الليد',
-    hint: 'اسم كل حالة كما تظهر في الليدز والتقارير والتطبيق. طريقة عمل الحالة لا تتغير، يتغير اسمها فقط.',
+    // one place for each name: the call-result statuses (مهتم، لم يرد، غير مهتم…) are named on «حالات العملاء»
+    // (settings/lead-statuses), and that name reaches the Setter's buttons, the badge beside the lead and the reports
+    hint: 'الحالات التي يضعها النظام نفسه. أسماء حالات نتيجة المكالمة (مهتم، لم يرد، متابعة، غير مهتم، تعذّر الوصول) تتغير من صفحة «حالات العملاء» فقط، وتظهر بنفس الاسم على الزرار وعلى شارة الليد وفي التقارير.',
     single: true,
     rows: [
       { label: 'جديد', one: 'status_new' },
-      { label: 'لم يرد', one: 'status_no_answer' },
-      { label: 'مهتم جداً', one: 'status_very_interested' },
-      { label: 'مهتم', one: 'status_interested' },
-      { label: 'متابعة لاحقة', one: 'status_follow_up' },
       { label: 'تم الحجز', one: 'status_booked' },
       { label: 'العميل حضر', hint: 'تم الكشف، تمت المعاينة…', one: 'status_examined' },
       { label: 'لم يحضر', one: 'status_no_show' },
-      { label: 'غير مهتم', one: 'status_not_interested' },
-      { label: 'تعذّر الوصول', hint: 'بعد آخر محاولة', one: 'status_unreachable' },
     ],
   },
   {

@@ -145,7 +145,10 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
                   if (at != null) Text(prettyDate(at), style: const TextStyle(color: Pal.primary, fontSize: 13)),
                 ]),
               ),
-              IconButton(onPressed: () => dial(context, f.leadPhone), icon: const Icon(Icons.call, color: Pal.teal)),
+              IconButton(
+                onPressed: () => Session.callOpen ? dial(context, f.leadPhone) : toast(context, Session.closedHoursText),
+                icon: Icon(Icons.call, color: Session.callOpen ? Pal.teal : Pal.muted),
+              ),
               IconButton(onPressed: () => openWhatsapp(context, f.messagingPhone), icon: const Icon(Icons.chat, color: Pal.whatsapp)),
             ]),
           ),

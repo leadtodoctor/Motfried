@@ -59,7 +59,7 @@ export class RepTodoService {
     const scheduled = await this.dataSource
       .getRepository(Reminder)
       .createQueryBuilder('r')
-      .innerJoin(Lead, 'l', 'l.id = r.lead_id AND l.company_id = r.company_id')
+      .innerJoin(Lead, 'l', "l.id = r.lead_id AND l.company_id = r.company_id AND l.status <> 'archived'")
       .where('r.company_id = :c AND r.user_id = :u AND l.owner_user_id = :u AND r.remind_at <= :now', { c: companyId, u: userId, now })
       .getCount();
 

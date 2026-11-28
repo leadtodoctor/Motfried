@@ -76,7 +76,7 @@ export function CallPolicyView({ initial, canWrite }: { initial: CallPolicySetti
           <h3>مواعيد العمل</h3>
           <div className="card settings-card policy-hours">
             <div className="field">
-              <label htmlFor="cp-open">يبدأ السحب من</label>
+              <label htmlFor="cp-open">يبدأ العمل من</label>
               <Select id="cp-open" value={form.openHour} onChange={(e) => set('openHour', e.target.value)}>
                 {HOURS.slice(0, 24).map((h) => (
                   <option key={h} value={h}>
@@ -86,7 +86,7 @@ export function CallPolicyView({ initial, canWrite }: { initial: CallPolicySetti
               </Select>
             </div>
             <div className="field">
-              <label htmlFor="cp-close">ينتهي السحب عند</label>
+              <label htmlFor="cp-close">ينتهي العمل عند</label>
               <Select id="cp-close" value={form.closeHour} onChange={(e) => set('closeHour', e.target.value)}>
                 {HOURS.slice(1).map((h) => (
                   <option key={h} value={h}>
@@ -95,7 +95,10 @@ export function CallPolicyView({ initial, canWrite }: { initial: CallPolicySetti
                 ))}
               </Select>
             </div>
-            <div className="settings-hint">بتوقيت القاهرة. بعد ساعة الانتهاء لا يستطيع أي موظف سحب ليدز جديدة.</div>
+            <div className="settings-hint">
+              بتوقيت القاهرة. خارج هذه المواعيد لا يستطيع الـ Setter سحب ليدز، ولا الاتصال من التطبيق، ولا تسجيل نتائج المكالمات. بعد ساعة الانتهاء
+              تُقبل النتائج نصف ساعة فقط لإنهاء آخر مكالمة، والنتائج المحفوظة على الهاتف وقت انقطاع الإنترنت تُقبل إن سُجّلت داخل المواعيد. الحساب «بلا قيود» مستثنى.
+            </div>
           </div>
         </section>
 
@@ -110,7 +113,7 @@ export function CallPolicyView({ initial, canWrite }: { initial: CallPolicySetti
               <label htmlFor="cp-days">أيام المتابعة</label>
               <input id="cp-days" type="number" inputMode="numeric" min={L.windowDays.min} max={L.windowDays.max} value={form.windowDays} onChange={(e) => set('windowDays', e.target.value)} />
             </div>
-            <div className="settings-hint">اليوم هنا هو يوم اتصل فيه الموظف بالليد فعلًا، لا يوم تقويمي. بعد آخر مكالمة يرسل الموظف رسالة واتساب، ثم تُنفَّذ الخطوة الأخيرة.</div>
+            <div className="settings-hint">اليوم هنا هو يوم اتصل فيه الموظف بالليد فعلًا، لا يوم تقويمي. لما تخلص مكالمات اليوم لليد يُقفل زر الاتصال له في التطبيق حتى اليوم التالي. بعد آخر مكالمة يرسل الموظف رسالة واتساب، ثم تُنفَّذ الخطوة الأخيرة.</div>
           </div>
         </section>
 

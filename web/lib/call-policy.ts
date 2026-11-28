@@ -57,7 +57,7 @@ export function describePolicy(f: CallPolicyForm): string[] {
   const perDay = Number(f.callsPerDay);
   const window = Number(f.windowDays);
   const lines = [
-    `يُسمح بالسحب من ${hh(f.openHour)} إلى ${hh(f.closeHour)} بتوقيت القاهرة، وبعدها لا يسحب أحد ليدًا ولا يتصل به.`,
+    `العمل من ${hh(f.openHour)} إلى ${hh(f.closeHour)} بتوقيت القاهرة: خارجها لا يسحب أحد ليدًا ولا يتصل به ولا يسجّل نتيجة مكالمة.`,
     `كل ليد يُتصل به ${times(perDay)} في اليوم على مدى ${days(window)}، أي ${perDay * window} مكالمة على الأكثر.`,
     'بعد آخر مكالمة بلا رد يرسل الموظف رسالة واتساب.',
   ];

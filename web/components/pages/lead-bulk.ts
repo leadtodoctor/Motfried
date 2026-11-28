@@ -36,14 +36,23 @@ export async function runLeadBulk(kind: LeadBulkKind, ids: number[], { terms: t,
     const rest = preview.skipped - (preview.skipped_booked ?? 0) - (preview.skipped_worked?.length ?? 0);
     const why = [
       preview.skipped_booked ? `${preview.skipped_booked} لديهم ${t.booking} قادم` : '',
-      preview.skipped_worked?.length ? `${preview.skipped_worked.length} لهم تاريخ (مكالمات أو ${withoutAl(t.bookings)})` : '',
+      preview.skipped_worked?.length
+        ? kind === 'delete'
+          ? `${preview.skipped_worked.length} لديهم ${t.booking} قائم؛ ألغِه أولًا`
+          : `${preview.skipped_worked.length} لهم تاريخ (مكالمات أو ${withoutAl(t.bookings)})`
+        : '',
       rest > 0 ? `${rest} لن يتأثروا (متقفلين أصلًا، أو مع نفس ${withAl(t.rep)})` : '',
     ].filter(Boolean);
     if (!preview.affected) {
       toast(`لا يوجد ما يمكن تنفيذه: ${why.join('، ') || 'جميع المحدد نُفِّذ عليه ذلك سابقًا'}`, 'warning');
       return false;
     }
-    const verb = kind === 'close' ? 'سيُغلقون (مغلق - لا يرد)' : kind === 'delete' ? 'سيُحذفون نهائي' : `سيذهبون لـ${preview.rep_name ?? t.rep}`;
+    const verb =
+      kind === 'close'
+        ? 'سيُغلقون (مغلق - لا يرد)'
+        : kind === 'delete'
+          ? 'سيُنقلون إلى «المحذوفين» بكل تاريخهم، ولا يُمسحون من النظام، ويمكن استرجاعهم'
+          : `سيذهبون لـ${preview.rep_name ?? t.rep}`;
     const ok = await confirmDialog(kind === 'close' ? 'قفل المتحدد' : kind === 'delete' ? 'حذف المتحدد' : `نقل لـ${preview.rep_name ?? t.rep}`, {
       sub: `${preview.affected} من ${ids.length} ${verb}.${why.length ? `\nولن يتأثروا: ${why.join('، ')}.` : ''}`,
       confirmLabel: kind === 'close' ? 'أغلق' : kind === 'delete' ? 'احذف' : 'انقل',
@@ -51,7 +60,7 @@ export async function runLeadBulk(kind: LeadBulkKind, ids: number[], { terms: t,
     });
     if (!ok) return false;
     const done = await apiRequest<{ affected: number }>(path, { method: 'POST', body });
-    toast(`${kind === 'close' ? 'أُغلق' : kind === 'delete' ? 'حُذف' : 'نُقل'} ${done.affected}`, 'good');
+    toast(`${kind === 'close' ? 'أُغلق' : kind === 'delete' ? 'نُقل إلى المحذوفين' : 'نُقل'} ${done.affected}`, 'good');
     return true;
   } catch (e) {
     toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');

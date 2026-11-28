@@ -107,6 +107,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   Future<void> _load() async {
     try {
       final r = await Api.get('/leads/${widget.leadId}');
+      Session.setCallWindow(r['callWindow']);
       final lead = Lead(Map<String, dynamic>.from(r['lead'] as Map));
       if (!mounted) return;
       setState(() {
@@ -114,7 +115,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
         _error = null;
         if (_notes.text.isEmpty) _notes.text = lead.notes ?? '';
       });
-      if (widget.autoDial && !_autoDialed) {
+      if (widget.autoDial && !_autoDialed && lead.callBlock == null) {
         _autoDialed = true;
         _call(lead.phone);
       }
@@ -130,6 +131,11 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   }
 
   Future<void> _call(String phone) async {
+    final block = _lead?.callBlock;
+    if (block != null) {
+      toast(context, block);
+      return;
+    }
     _openedAt = DateTime.now();
     setState(() {
       _callPlaced = true;
@@ -218,6 +224,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       if (outcome == 'follow_up') 'remindAt': _remindAt!.toUtc().toIso8601String(),
       ...await _evidence(l),
       'clientRequestId': _requestId ??= ResultOutbox.newRequestId(),
+      // when it was recorded here: a result sent later from the offline queue is judged against the hours by this
+      'recordedAt': DateTime.now().toUtc().toIso8601String(),
     };
     try {
       await _post(body);
@@ -387,7 +395,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [Avatar(l.displayName), const SizedBox(width: 12), Expanded(child: Text(l.phone, style: mono.copyWith(fontSize: 17))), StatusChip(l.status)]),
+                        Row(children: [Avatar(l.displayName), const SizedBox(width: 12), Expanded(child: Text(l.phone, style: mono.copyWith(fontSize: 17))), StatusChip(l.status, label: l.statusLabel)]),
                         if (l.doctorName != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${Terms.al(Session.terms.unit)}: ${l.doctorName}', style: const TextStyle(color: Pal.muted))),
                         if (l.chasing || l.nextAction != null)
                           Padding(
@@ -414,6 +422,18 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                     ),
                   ),
                   const SizedBox(height: 12),
+                  // Outside the working hours, or today's calls used up: the call button is locked and says why.
+                  if (l.callBlock != null && !l.lastStep)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: Pal.warn.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
+                      child: Row(children: [
+                        const Icon(Icons.lock_clock, color: Pal.warn),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(l.callBlock!, style: const TextStyle(color: Pal.warn, fontWeight: FontWeight.w600))),
+                      ]),
+                    ),
                   // Being chased: calls only. Calls used up: the last try is WhatsApp. Answered: either.
                   if (l.lastStep)
                     GreenButton('راسله عبر واتساب', Icons.chat, () => messageOnWhatsapp(context, l), color: Pal.whatsapp, fg: Colors.black)

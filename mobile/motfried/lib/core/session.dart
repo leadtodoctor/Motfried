@@ -17,6 +17,21 @@ class Session {
     _terms = Terms.fromJson(_p.getString('terms'));
   }
 
+  // The working hours (سياسة المكالمات) ---------------
+  // Sent with every lead read; outside them the call buttons are locked and results are refused by the server.
+  static bool _callOpen = true;
+  static String _callFrom = '';
+  static String _callTo = '';
+  static bool get callOpen => _callOpen;
+  static String get closedHoursText =>
+      _callFrom.isEmpty ? 'خارج مواعيد العمل' : 'خارج مواعيد العمل؛ الاتصال من $_callFrom إلى $_callTo';
+  static void setCallWindow(dynamic j) {
+    if (j is! Map) return;
+    _callOpen = j['open'] != false;
+    _callFrom = '${j['from'] ?? ''}';
+    _callTo = '${j['to'] ?? ''}';
+  }
+
   // The company's words ---------------
   static Terms _terms = Terms();
   static Terms get terms => _terms;

@@ -39,6 +39,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
         _leads = ((r[0]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
         Session.saveKnownLeads(_leads.map((l) => l.id));
         _claim = ClaimStatus(r[1]);
+        Session.setCallWindow(r[0]['callWindow']);
         _loading = false;
         _error = null;
       });
@@ -195,14 +196,19 @@ class _LeadCard extends StatelessWidget {
                 Text(l.phone, style: mono.copyWith(color: Pal.muted, fontSize: 13)),
                 const SizedBox(height: 6),
                 Wrap(spacing: 6, runSpacing: 4, children: [
-                  StatusChip(l.status),
+                  StatusChip(l.status, label: l.statusLabel),
                   if (l.chasing) Chip2(l.attemptsLabel, color: Pal.muted),
                   if (l.nextAction != null && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: l.lastStep ? Pal.whatsapp : Pal.warn),
                 ]),
               ]),
             ),
             // A lead still being chased gets calls; once its calls are used up the last try is a WhatsApp message.
-            if (!l.lastStep) IconButton(tooltip: 'اتصال', onPressed: () => dial(context, l.phone), icon: const Icon(Icons.call, color: Pal.teal)),
+            if (!l.lastStep)
+              IconButton(
+                tooltip: l.callBlock ?? 'اتصال',
+                onPressed: () => l.callBlock == null ? dial(context, l.phone) : toast(context, l.callBlock!),
+                icon: Icon(Icons.call, color: l.callBlock == null ? Pal.teal : Pal.muted),
+              ),
             if (l.lastStep || !l.chasing)
               IconButton(tooltip: 'واتساب', onPressed: () => messageOnWhatsapp(context, l), icon: const Icon(Icons.chat, color: Pal.whatsapp)),
           ]),

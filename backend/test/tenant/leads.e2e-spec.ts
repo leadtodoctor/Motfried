@@ -135,15 +135,29 @@ describe('Leads (dashboard)', () => {
     expect(a[0]).toMatchObject({ to: 'sales', from: null });
   });
 
-  it('a lead without history is deleted (with its numbers); one with history is refused with the reason', async () => {
+  it('«حذف» never removes a lead: it is archived with its history, hidden from the list, and can be restored', async () => {
     const gone = await h.http().delete(`/api/leads/${ids.l3}`).set(h.as('admin_A'));
     expect(gone.status).toBe(200);
-    expect(await h.db.getRepository(Lead).count({ where: { id: ids.l3 } })).toBe(0);
-    expect((await h.post('admin_A', '/leads', { name: 'سارة تاني', phone: '01223334445', campaign_id: ids.c1 })).status).toBe(201); // the number is free again
-    const kept = await del('admin_A', `/leads/${ids.l2}`);
-    expect(kept.status).toBe(409);
-    expect(kept.body).toMatchObject({ code: 'LEAD_HAS_HISTORY', history: { handovers: 1 } });
+    expect(await h.db.getRepository(Lead).findOneByOrFail({ id: ids.l3 })).toMatchObject({ status: 'archived', status_before_archive: 'new' });
+    expect((await h.get('admin_A', '/leads')).body.leads.map((l: any) => l.id)).not.toContain(ids.l3);
+    expect((await h.get('admin_A', '/leads?status=archived')).body.leads.map((l: any) => l.id)).toEqual([ids.l3]);
+    expect((await h.get('admin_A', '/leads/counts')).body.by_status.archived).toBe(1);
+
+    // a lead with history is archived too, and keeps it
+    expect((await del('admin_A', `/leads/${ids.l2}`)).status).toBe(200);
+    expect((await h.get('admin_A', `/leads/${ids.l2}/activity`)).body.map((e: any) => e.kind)).toEqual(expect.arrayContaining(['handover', 'archived']));
+    expect((await h.patch('admin_A', `/leads/${ids.l2}`, { name: 'x' })).body.code).toBe('LEAD_ARCHIVED');
+    expect((await h.patch('admin_A', `/leads/${ids.l1}`, { status: 'archived' })).body.code).toBe('USE_DELETE');
     expect((await del('sales_A', `/leads/${ids.l1}`)).status).toBe(403);
+
+    // its number is freed: the same client can be added again, and the archived one then cannot come back over it
+    const again = await h.post('admin_A', '/leads', { name: 'سارة تاني', phone: '01223334445', campaign_id: ids.c1 });
+    expect(again.status).toBe(201);
+    expect((await h.post('admin_A', `/leads/${ids.l3}/restore`, {})).body.code).toBe('PHONE_TAKEN');
+    const back = await h.post('admin_A', `/leads/${ids.l2}/restore`, {});
+    expect(back.status).toBe(200);
+    expect(await h.db.getRepository(Lead).findOneByOrFail({ id: ids.l2 })).toMatchObject({ archived_at: null, status_before_archive: null });
+    expect((await h.db.getRepository(Lead).findOneByOrFail({ id: ids.l2 })).status).not.toBe('archived');
   });
 
   it('a lapsed company\'s owner reads but cannot change leads', async () => {

@@ -189,14 +189,15 @@ describe('Uploads: Excel / CSV import', () => {
       const mine = res.body.find((u: any) => u.id === ids.up1);
       expect(mine).toMatchObject({ filename: 'leads.csv', totalRows: 6, validCount: 3, duplicateCount: 2, invalidCount: 1, remainingLeadCount: 3, contactedCount: 0 });
     });
-    it('undo deletes untouched leads, keeps worked ones, and a fully deleted upload disappears', async () => {
+    it('undo archives untouched leads (never deletes them), keeps worked ones, and frees their numbers', async () => {
       const leads = await h.db.getRepository(Lead).find({ where: { company_id: ids.A, upload_id: ids.up1 }, order: { id: 'ASC' } });
       await fx.mkResult(ids.A, leads[0].id, ids.sales_A, 'interested', new Date());
       expect((await h.del('sales_A', `/campaigns/${ids.campA}/uploads/${ids.up1}`)).status).toBe(403);
       expect((await h.del('owner_B', `/campaigns/${ids.campA}/uploads/${ids.up1}`)).status).toBe(404);
       const res = await h.del('admin_A', `/campaigns/${ids.campA}/uploads/${ids.up1}`);
-      expect(res.body).toEqual({ ok: true, deletedCount: 2, skippedCount: 1 });
-      expect(await h.db.getRepository(Lead).count({ where: { company_id: ids.A, upload_id: ids.up1 } })).toBe(1);
+      expect(res.body).toEqual({ ok: true, deletedCount: 2, archived: true, skippedCount: 1 });
+      expect(await h.db.getRepository(Lead).count({ where: { company_id: ids.A, upload_id: ids.up1 } })).toBe(3);
+      expect(await h.db.getRepository(Lead).count({ where: { company_id: ids.A, upload_id: ids.up1, status: 'archived' } })).toBe(2);
       expect(await h.db.getRepository(LeadPhone).count({ where: { company_id: ids.A, phone_key: leads[1].phone } })).toBe(0);
       // the numbers are free again
       const up = await send('admin_A', ids.campA, csv('p\n' + leads[1].phone));

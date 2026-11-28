@@ -25,10 +25,12 @@ Color statusColor(String status) => switch (status) {
     };
 
 class StatusChip extends StatelessWidget {
-  const StatusChip(this.status, {super.key});
+  const StatusChip(this.status, {super.key, this.label});
   final String status;
+  /// The name the server sent («حالات العملاء»); the app's own word when absent.
+  final String? label;
   @override
-  Widget build(BuildContext context) => Chip2(statusLabelOf(status), color: statusColor(status));
+  Widget build(BuildContext context) => Chip2(label ?? statusLabelOf(status), color: statusColor(status));
 }
 
 class Avatar extends StatelessWidget {

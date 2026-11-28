@@ -19,6 +19,8 @@ export class CallResultDto {
   @IsOptional() contactNote?: unknown;
   /** The app's id for this submission (a queued result may be sent more than once). */
   @IsOptional() clientRequestId?: unknown;
+  /** When the rep recorded it on the phone (ISO); a result queued offline is judged against the working hours by this. */
+  @IsOptional() recordedAt?: unknown;
 }
 
 export class CreateReminderDto {

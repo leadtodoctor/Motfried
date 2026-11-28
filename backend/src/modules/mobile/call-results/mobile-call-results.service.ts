@@ -16,6 +16,7 @@ import { stamp } from '../leads/mobile-lead.wire';
 import { str } from '../leads/mobile-lead-writes.service';
 import { CallResultDto, CreateReminderDto } from './dto/mobile-call-result.dto';
 import { LeadStatusesService } from '../../../features/lead-statuses/lead-statuses.service';
+import { loadWorkWindow, outsideHoursReason } from '../claim/work-window';
 
 const MAX_LEAD_NOTES = 2000;
 export const NEEDS_NEW_CALL_CODE = 'NEEDS_NEW_CALL';
@@ -178,6 +179,14 @@ export class MobileCallResultsService {
     const written = this.evidence.written(dto);
     if (written.error) throw new BadRequestException(written.error);
     const now = new Date();
+    // Outside the company's working hours nobody calls or records results (an unrestricted account excepted). A result the
+    // app kept while offline carries the time it was recorded, and is judged by that.
+    if (!(await this.evidence.isUnrestricted(companyId, userId))) {
+      const w = await loadWorkWindow(this.dataSource, companyId, now);
+      const recordedAt = typeof dto.recordedAt === 'string' ? new Date(dto.recordedAt) : null;
+      const late = outsideHoursReason(w.openHour, w.closeHour, now, recordedAt && !Number.isNaN(recordedAt.getTime()) ? recordedAt : null);
+      if (late) throw new BadRequestException({ message: late, code: 'OUTSIDE_WORK_HOURS', window: { from: w.from, to: w.to } });
+    }
     const realCall = await this.evidence.hasRecentConnectedCall(companyId, userId, EvidenceService.phonesOf(lead), now.getTime());
     const guarded = REQUIRES_REAL_CALL_OUTCOMES.includes(String(outcome));
     // An unrestricted account is not asked for the evidence; what it records without a call is written 'manual'.

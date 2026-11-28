@@ -86,9 +86,17 @@ export class LeadsController {
     return this.leads.update(user, id, dto);
   }
 
+  /** «حذف»: the lead moves to the archived ones (never removed from the database). */
   @Delete(':id')
   @RequirePermission('leads.manage')
   remove(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {
     return this.leads.remove(user, id);
+  }
+
+  @Post(':id/restore')
+  @HttpCode(200)
+  @RequirePermission('leads.manage')
+  restore(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {
+    return this.leads.restore(user, id);
   }
 }

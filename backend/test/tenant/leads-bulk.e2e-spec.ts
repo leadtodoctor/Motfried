@@ -67,18 +67,24 @@ describe('Leads: bulk actions and export', () => {
     expect((await h.db.getRepository(Lead).findOneByOrFail({ id: ids.foreign })).status).toBe('new');
   });
 
-  it('delete: only leads nobody worked; the worked ones are named, nothing else is touched', async () => {
+  it('delete: never removes a lead; the selection moves to the archived ones with its history, a standing booking holds one back', async () => {
     const fresh = await mk('fresh', ids.c1);
-    const worked = await mk('worked', ids.c1, ids.sales_A); // has a hand-over? no: entered with an owner, no history
+    const worked = await mk('worked', ids.c1, ids.sales_A);
     await h.db.getRepository(Reminder).save({ company_id: ids.A, lead_id: worked, user_id: ids.sales_A, remind_at: new Date(), reason: 'x' } as any);
-    const dry = (await h.post('owner_A', '/leads/bulk-delete', { ids: [fresh, worked, ids.foreign], dry_run: true })).body;
-    expect(dry).toEqual({ dry_run: true, affected: 1, skipped_worked: [worked], skipped: 2 });
-    expect(await h.db.getRepository(Lead).count({ where: { id: fresh } })).toBe(1);
-    const real = (await h.post('owner_A', '/leads/bulk-delete', { ids: [fresh, worked, ids.foreign] })).body;
-    expect(real).toMatchObject({ affected: 1, skipped_worked: [worked] });
-    expect(await h.db.getRepository(Lead).count({ where: { id: fresh } })).toBe(0);
-    expect(await h.db.getRepository(Lead).count({ where: { id: worked } })).toBe(1);
-    expect(await h.db.getRepository(Lead).count({ where: { id: ids.foreign } })).toBe(1);
+    const booked = await mk('booked', ids.c1, ids.sales_A);
+    const now = new Date();
+    await h.db.getRepository(Booking).save({ company_id: ids.A, lead_id: booked, booked_by_user_id: ids.sales_A, reminder_owner_user_id: ids.sales_A, contacted_at: now, scheduled_for: new Date(now.getTime() + 864e5), status: 'scheduled' } as any);
+    const dry = (await h.post('owner_A', '/leads/bulk-delete', { ids: [fresh, worked, booked, ids.foreign], dry_run: true })).body;
+    expect(dry).toMatchObject({ dry_run: true, affected: 2, skipped_worked: [booked], skipped: 2 });
+    expect(await statusOf(fresh)).toBe('new');
+    const real = (await h.post('owner_A', '/leads/bulk-delete', { ids: [fresh, worked, booked, ids.foreign] })).body;
+    expect(real).toMatchObject({ affected: 2, skipped_worked: [booked] });
+    for (const id of [fresh, worked]) {
+      expect(await h.db.getRepository(Lead).findOneByOrFail({ id })).toMatchObject({ status: 'archived', archived_by: ids.owner_A });
+    }
+    expect(await h.db.getRepository(Reminder).count({ where: { lead_id: worked } })).toBe(1); // the history stays
+    expect(await statusOf(booked)).toBe('new');
+    expect((await h.db.getRepository(Lead).findOneByOrFail({ id: ids.foreign })).status).toBe('new');
   });
 
   it('assign: moves the selection to one rep with its follow-ups and reminder calls, never across teams', async () => {

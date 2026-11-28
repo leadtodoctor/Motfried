@@ -94,7 +94,7 @@ export class FollowupsService {
       const qb = this.dataSource
         .getRepository(Reminder)
         .createQueryBuilder('r')
-        .innerJoin(Lead, 'l', 'l.id = r.lead_id AND l.company_id = r.company_id')
+        .innerJoin(Lead, 'l', "l.id = r.lead_id AND l.company_id = r.company_id AND l.status <> 'archived'")
         .where('r.company_id = :company', { company: s.companyId });
       this.leadJoins(qb, s, 'r.user_id');
       if (f.from) qb.andWhere('r.remind_at >= :from', { from: cairoDateTime(f.from) });

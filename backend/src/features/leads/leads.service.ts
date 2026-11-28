@@ -9,6 +9,7 @@ import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant
 import { Campaign } from '../../domain/core/campaign.entity';
 import { Doctor } from '../../domain/core/doctor.entity';
 import { Lead, LEAD_STATUSES, LeadStatus } from '../../domain/core/lead.entity';
+import { archiveLeads, restoreLead } from '../../domain/core/lead-archive';
 import { LeadPhone } from '../../domain/core/lead-phone.entity';
 import { Service } from '../../domain/core/service.entity';
 import { Booking } from '../../domain/history/booking.entity';
@@ -64,7 +65,8 @@ export class LeadsService {
       .innerJoin(Campaign, 'c', 'c.id = l.campaign_id AND c.company_id = l.company_id')
       .leftJoin(Doctor, 'd', 'd.id = COALESCE(l.doctor_id, c.doctor_id) AND d.company_id = l.company_id')
       // the company's own word for the last call's result
-      .leftJoin('lead_statuses', 'ls', 'ls.id = l.status_id AND ls.company_id = l.company_id')
+      // (only while it still describes the lead: a booking or a visit moves the status past the last call's word)
+      .leftJoin('lead_statuses', 'ls', 'ls.id = l.status_id AND ls.company_id = l.company_id AND ls.kind = l.status')
       .where('l.company_id = :company', { company: s.companyId });
     if (!s.all) qb.andWhere(s.teamId === null ? '1 = 0' : 'd.team_id = :team', { team: s.teamId });
     return qb;
@@ -76,6 +78,8 @@ export class LeadsService {
       .map((x) => x.trim())
       .filter((x): x is LeadStatus => (LEAD_STATUSES as readonly string[]).includes(x));
     if (statuses.length) qb.andWhere('l.status IN (:...statuses)', { statuses });
+    // «deleted» (archived) leads are only listed when asked for by name
+    else qb.andWhere("l.status <> 'archived'");
     if (f.source) qb.andWhere('l.source = :source', { source: f.source });
     if (f.owner === 'none') qb.andWhere('l.owner_user_id IS NULL');
     else if (f.owner) qb.andWhere('l.owner_user_id = :owner', { owner: f.owner });
@@ -150,6 +154,9 @@ export class LeadsService {
       by_status[r.status] = (by_status[r.status] ?? 0) + n;
       if (Number(r.pooled) && (r.status === 'new' || r.status === 'no_answer')) unassigned_live += n;
     }
+    // the «deleted» leads are counted on their own, outside the total, so the list can offer them
+    const archived = await this.applyFilters(this.base(s), { ...f, status: 'archived' }).getCount();
+    if (archived) by_status.archived = archived;
     return { total, by_status, unassigned_live };
   }
 
@@ -280,6 +287,7 @@ export class LeadsService {
   async update(user: TenantPrincipal, id: number, dto: UpdateLeadDto) {
     const s = this.scope(user);
     const lead = await this.findInScope(user, id);
+    if (lead.status === 'archived') throw new ConflictException({ message: 'العميل محذوف؛ استرجعه أولًا ثم عدّل بياناته', code: 'LEAD_ARCHIVED' });
     let teamId: number | null | undefined;
     const changes: Partial<Lead> = {};
     if (dto.campaign_id !== undefined && dto.campaign_id !== Number(lead.campaign_id)) {
@@ -305,7 +313,10 @@ export class LeadsService {
       if (dto.service_id) await this.assertService(s.companyId, dto.service_id);
       changes.service_id = dto.service_id;
     }
-    if (dto.status !== undefined) changes.status = dto.status as LeadStatus;
+    if (dto.status !== undefined) {
+      if (dto.status === 'archived') throw new BadRequestException({ message: 'استخدم «حذف» لنقل العميل إلى المحذوفين', code: 'USE_DELETE' });
+      changes.status = dto.status as LeadStatus;
+    }
     const keys: Partial<Record<PhoneKind, string | null>> = {};
     if (dto.phone !== undefined) keys.phone = this.phoneKey(dto.phone, 'رقم الهاتف');
     if (dto.whatsapp_phone !== undefined) keys.whatsapp = this.phoneKey(dto.whatsapp_phone, 'رقم الواتساب');
@@ -324,32 +335,24 @@ export class LeadsService {
   }
 
   /**
-   * A lead with a history is not deleted (decision in docs/rebuild/14): its device call-log lines are unlinked,
-   * and anything else (outcomes, bookings, reminders, handovers) refuses with what is there.
+   * «حذف» never removes a lead: it moves to `archived` (lead-archive.ts) with all its history, and can be restored.
+   * A lead with a booking still standing is refused until the booking is cancelled.
    */
   async remove(user: TenantPrincipal, id: number) {
     const s = this.scope(user);
     await this.findInScope(user, id);
-    const where = { company_id: s.companyId, lead_id: id };
-    const [results, bookings, reminders, handovers] = await Promise.all([
-      this.dataSource.getRepository(CallResult).count({ where }),
-      this.dataSource.getRepository(Booking).count({ where }),
-      this.dataSource.getRepository(Reminder).count({ where }),
-      this.dataSource.getRepository(LeadHandover).count({ where }),
-    ]);
-    if (results + bookings + reminders + handovers > 0) {
-      throw new ConflictException({
-        message: 'للعميل سجل (مكالمات أو حجوزات أو متابعات) فلا يمكن حذفه. غيّر حالته بدلًا من الحذف.',
-        code: 'LEAD_HAS_HISTORY',
-        history: { call_results: results, bookings, reminders, handovers },
-      });
-    }
-    await this.dataSource.transaction(async (em) => {
-      await em.getRepository(CallLogEntry).update(where, { lead_id: null });
-      await em.getRepository(LeadPhone).delete(where);
-      await em.getRepository(Lead).delete({ id, company_id: s.companyId });
-    });
-    return { deleted: true };
+    const booked = await this.dataSource.getRepository(Booking).count({ where: { company_id: s.companyId, lead_id: id, status: 'scheduled' } });
+    if (booked) throw new ConflictException({ message: 'للعميل حجز قائم؛ ألغِ الحجز أولًا ثم احذفه', code: 'LEAD_HAS_BOOKING' });
+    await this.dataSource.transaction((em) => archiveLeads(em, s.companyId, [id], user.id));
+    return { deleted: true, archived: true };
+  }
+
+  /** Brings a «deleted» (archived) lead back with the status it had before. */
+  async restore(user: TenantPrincipal, id: number) {
+    const s = this.scope(user);
+    await this.findInScope(user, id);
+    await this.dataSource.transaction((em) => restoreLead(em, s.companyId, id));
+    return this.get(user, id);
   }
 
   private async assertService(companyId: string, serviceId: number) {
@@ -387,6 +390,7 @@ export class LeadsService {
       ...handovers.map((h) => ({ at: h.created_at, kind: 'handover', reason: h.reason, from: who(h.from_user_id), to: who(h.to_user_id), by: null })),
       ...reminders.map((r) => ({ at: r.created_at, kind: 'reminder', remind_at: r.remind_at, reason: r.reason, by: who(r.user_id) })),
       ...bookings.map((b) => ({ at: b.contacted_at, kind: 'booking', scheduled_for: b.scheduled_for, by: who(b.booked_by_user_id) })),
+      ...(lead.archived_at ? [{ at: lead.archived_at, kind: 'archived', by: who(lead.archived_by) }] : []),
     ];
     return events.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
   }

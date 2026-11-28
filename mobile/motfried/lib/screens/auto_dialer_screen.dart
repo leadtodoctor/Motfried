@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
+import '../core/session.dart';
 import '../core/theme.dart';
 import 'lead_work_screen.dart';
 
@@ -89,6 +90,7 @@ class _AutoDialerScreenState extends State<AutoDialerScreen> {
     String? skip;
     try {
       final r = await Api.get('/leads/${queued.id}');
+      Session.setCallWindow(r['callWindow']);
       fresh = Lead(Map<String, dynamic>.from(r['lead'] as Map));
       skip = _skipReason(fresh, queued);
     } on ApiException catch (e) {
@@ -96,6 +98,15 @@ class _AutoDialerScreenState extends State<AutoDialerScreen> {
       if (e.status == 404 || e.status == 403) skip = 'لم يعد في قائمتك';
     } catch (_) {}
     if (!mounted || _stopped) return;
+
+    // the working hours ended: the session stops instead of skipping through every lead
+    if (!Session.callOpen) {
+      setState(() {
+        _phase = _Phase.done;
+        _notice = Session.closedHoursText;
+      });
+      return;
+    }
 
     if (skip != null) {
       setState(() {
@@ -162,9 +173,9 @@ class _AutoDialerScreenState extends State<AutoDialerScreen> {
           Text('${_index.clamp(0, widget.leads.length)} من ${widget.leads.length} · اتصلت بـ $_called · تخطّيت $_skipped', style: const TextStyle(color: Pal.muted)),
           const Spacer(),
           if (_phase == _Phase.done) ...[
-            const Icon(Icons.check_circle, color: Pal.teal, size: 64),
+            Icon(Session.callOpen ? Icons.check_circle : Icons.lock_clock, color: Session.callOpen ? Pal.teal : Pal.warn, size: 64),
             const SizedBox(height: 12),
-            const Text('انتهت قائمة الاتصال', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            Text(Session.callOpen ? 'انتهت قائمة الاتصال' : Session.closedHoursText, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             Text('اتصلت بـ $_called، وتخطّيت $_skipped', textAlign: TextAlign.center, style: const TextStyle(color: Pal.muted)),
           ] else if (_phase == _Phase.checking) ...[

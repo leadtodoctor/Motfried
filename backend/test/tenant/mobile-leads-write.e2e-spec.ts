@@ -289,13 +289,14 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
 
   // ───────────────────────────── DELETE /leads/:id ─────────────────────────────
   describe('DELETE /leads/:id', () => {
-    it('deletes a lead the rep added, with its results', async () => {
+    it('«deletes» a lead the rep added: it leaves the list, and stays archived with its results', async () => {
       const id = mob.delRep;
+      const results = await repo(CallResult).countBy({ lead_id: ids.delRep });
       const res = await api.del('repA1', `/leads/${id}`);
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ ok: true, id });
-      expect(await repo(Lead).countBy({ id: ids.delRep })).toBe(0);
-      expect(await repo(CallResult).countBy({ lead_id: ids.delRep })).toBe(0);
+      expect((await repo(Lead).findOneByOrFail({ id: ids.delRep })).status).toBe('archived');
+      expect(await repo(CallResult).countBy({ lead_id: ids.delRep })).toBe(results);
     });
 
     it('refuses a lead that has a booking, and keeps it', async () => {

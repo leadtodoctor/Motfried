@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { withStatusNames } from '../../common/terms/company-wording';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as ExcelJS from 'exceljs';
 import { DataSource, In, Repository } from 'typeorm';
@@ -14,6 +15,7 @@ import { LeadHandover } from '../../domain/history/lead-handover.entity';
 import { Reminder } from '../../domain/history/reminder.entity';
 import { Company } from '../../modules/companies/entities/company.entity';
 import { effectiveProfile, statusLabelsOf, Terms } from '../../modules/companies/industry/industries';
+import { archiveLeads } from '../../domain/core/lead-archive';
 import { CompanyMembership, MembershipStatus } from '../../modules/company-memberships/entities/company-membership.entity';
 import { LeadListQuery } from './dto/leads.dto';
 import { LeadsService } from './leads.service';
@@ -56,7 +58,9 @@ export class LeadsBulkService {
       .createQueryBuilder('l')
       .innerJoin(Campaign, 'c', 'c.id = l.campaign_id AND c.company_id = l.company_id')
       .leftJoin(Doctor, 'd', 'd.id = COALESCE(l.doctor_id, c.doctor_id) AND d.company_id = l.company_id')
-      .where('l.company_id = :company AND l.id IN (:...ids)', { company: companyId, ids: [...new Set(ids)] });
+      .where('l.company_id = :company AND l.id IN (:...ids)', { company: companyId, ids: [...new Set(ids)] })
+      // a «deleted» (archived) lead takes no bulk action until it is restored
+      .andWhere("l.status <> 'archived'");
     if (!hasPermission(user, 'scope.all_teams')) qb.andWhere(user.team_id == null ? '1 = 0' : 'd.team_id = :team', { team: user.team_id });
     const rows = await qb.select(['l.id AS id', 'l.status AS status', 'l.owner_user_id AS owner_user_id', 'd.team_id AS team_id']).getRawMany();
     return rows.map((r) => ({ id: Number(r.id), status: r.status, owner_user_id: r.owner_user_id, team_id: r.team_id == null ? null : Number(r.team_id) }));
@@ -82,28 +86,21 @@ export class LeadsBulkService {
     return { dry_run: dryRun, affected: closing.length, skipped_booked: booked.size, skipped: ids.length - closing.length - booked.size };
   }
 
-  /** Delete leads nobody has worked; anything with history stays and is named, so nothing worked is lost. */
+  /**
+   * «حذف» for a selection: the leads move to the archived ones with all their history (nothing leaves the database).
+   * A lead with a booking still standing is skipped and named.
+   */
   async remove(user: TenantPrincipal, ids: number[], dryRun = false) {
     const companyId = tenantScope(user) as string;
     const found = await this.targets(user, ids);
     const leadIds = found.map((l) => l.id);
-    const worked = new Set<number>();
-    if (leadIds.length) {
-      const where = { company_id: companyId, lead_id: In(leadIds) };
-      for (const repo of [CallResult, Booking, Reminder, LeadHandover] as const) {
-        for (const r of await this.dataSource.getRepository(repo as any).find({ where, select: { lead_id: true } as any })) worked.add(Number((r as any).lead_id));
-      }
-    }
-    const deleting = leadIds.filter((id) => !worked.has(id));
-    if (!dryRun && deleting.length) {
-      await this.dataSource.transaction(async (em) => {
-        const where = { company_id: companyId, lead_id: In(deleting) };
-        await em.getRepository(CallLogEntry).update(where, { lead_id: null });
-        await em.getRepository(LeadPhone).delete(where);
-        await em.getRepository(Lead).delete({ company_id: companyId, id: In(deleting) });
-      });
-    }
-    return { dry_run: dryRun, affected: deleting.length, skipped_worked: [...worked], skipped: ids.length - deleting.length };
+    const booked = leadIds.length
+      ? new Set((await this.dataSource.getRepository(Booking).find({ where: { company_id: companyId, lead_id: In(leadIds), status: 'scheduled' }, select: { lead_id: true } })).map((b) => Number(b.lead_id)))
+      : new Set<number>();
+    const archiving = leadIds.filter((id) => !booked.has(id));
+    if (!dryRun && archiving.length) await this.dataSource.transaction((em) => archiveLeads(em, companyId, archiving, user.id));
+    // skipped_worked keeps its name for older pages: here it lists the leads held back by a standing booking
+    return { dry_run: dryRun, affected: archiving.length, archived: true, skipped_worked: [...booked], skipped: ids.length - archiving.length };
   }
 
   /** Give the selection to one rep; follow-ups and booking reminder calls go with the lead. */
@@ -144,7 +141,7 @@ export class LeadsBulkService {
   async export(user: TenantPrincipal, f: LeadListQuery): Promise<Buffer> {
     const companyId = tenantScope(user) as string;
     const company = await this.dataSource.getRepository(Company).findOne({ where: { id: companyId } });
-    const t = effectiveProfile(company?.industry, company?.terms, company?.features).terms;
+    const t = await withStatusNames(this.dataSource, companyId, effectiveProfile(company?.industry, company?.terms, company?.features).terms);
     const probe = await this.leads.list(user, { ...f, limit: 1, offset: 0 });
     if (probe.total > MAX_EXPORT_ROWS) {
       throw new BadRequestException({ message: `التصدير يتجاوز ${MAX_EXPORT_ROWS} صف؛ ضيّق الفلتر (${t.unit} أو ${t.campaign} أو الفترة) وحاول مرة أخرى`, code: 'EXPORT_TOO_BIG', rows: probe.total });

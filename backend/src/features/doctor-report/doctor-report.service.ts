@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { withStatusNames } from '../../common/terms/company-wording';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { addDays, cairoDay, cairoDayRange, cairoWallStamp, sqlStamp } from '../../common/clock/cairo-clock';
@@ -34,6 +35,7 @@ export class DoctorReportService {
     const companyId = tenantScope(user) as string;
     const [c] = await this.ds.query('SELECT industry, terms, features FROM companies WHERE id = ?', [companyId]);
     const profile = effectiveProfile(c?.industry, parseJson(c?.terms), parseJson(c?.features));
+    profile.terms = await withStatusNames(this.ds, companyId, profile.terms);
     const statusLabels = statusLabelsOf(profile.terms) as Record<string, string>;
     if (!profile.features.unit_report) {
       throw new ForbiddenException('تقرير الطبيب غير مفعّل لهذه الشركة');

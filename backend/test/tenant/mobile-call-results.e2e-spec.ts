@@ -7,6 +7,7 @@
 import { bootstrap } from './harness';
 import { mobileFixtures } from './mobile-fixtures';
 import { Company } from '../../src/modules/companies/entities/company.entity';
+import { CompanySetting } from '../../src/modules/company-settings/entities/company-setting.entity';
 import { CompanyMembership } from '../../src/modules/company-memberships/entities/company-membership.entity';
 import { Lead } from '../../src/domain/core/lead.entity';
 import { Booking } from '../../src/domain/history/booking.entity';
@@ -66,8 +67,46 @@ describe('Mobile call results and reminders (/api/mobile)', () => {
     ids.camp = await f.mkCampaign(A.id, ids.doc);
     ids.docB = await f.mkDoctor(B.id, 'Dr B');
     ids.campB = await f.mkCampaign(B.id, ids.docB);
+    // the working hours are tested on their own below; everything else runs whatever the hour
+    await hoursOf(A.id, 0, 24);
+    await hoursOf(B.id, 0, 24);
   });
   afterAll(async () => { await h.app?.close(); });
+
+  const hoursOf = async (company: string, open: number, close: number) => {
+    for (const [key, value] of [['claim_open_hour', open], ['claim_close_hour', close]] as const) {
+      const r = await repo(CompanySetting).findOne({ where: { company_id: company, key } });
+      if (r) await repo(CompanySetting).update({ id: r.id }, { value: String(value) });
+      else await repo(CompanySetting).save({ company_id: company, key, value: String(value) } as any);
+    }
+  };
+
+  it('outside the working hours a result is refused, unless the phone recorded it inside them while offline', async () => {
+    const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+    // a window that holds neither now nor half an hour ago: before now when there is room, otherwise after it
+    const [open, close] = hour >= 4 ? [hour - 4, hour - 2] : [hour + 2, hour + 3];
+    await hoursOf(ids.A, open, close);
+    try {
+      await mk('late', 'rep1');
+      const res = await post('rep1', '/call-results', { leadId: ids.late, outcome: 'no_answer' });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('OUTSIDE_WORK_HOURS');
+      expect(await results('late')).toHaveLength(0);
+      const list = await h.get('rep1', '/mobile/leads');
+      expect(list.body.callWindow).toMatchObject({ open: false });
+      if (hour >= 4) {
+        const queued = await post('rep1', '/call-results', { leadId: ids.late, outcome: 'no_answer', recordedAt: new Date(Date.now() - 3 * 3600e3).toISOString() });
+        expect(queued.status).toBe(201);
+      }
+      // an unrestricted account is never held to the hours
+      await repo(CompanyMembership).update({ company_id: ids.A, user_id: ids.free }, { unrestricted: true } as any);
+      await mk('lateFree', 'free');
+      expect((await post('free', '/call-results', { leadId: ids.lateFree, outcome: 'no_answer' })).status).toBe(201);
+      await repo(CompanyMembership).update({ company_id: ids.A, user_id: ids.free }, { unrestricted: false } as any);
+    } finally {
+      await hoursOf(ids.A, 0, 24);
+    }
+  });
 
   it('refuses a body without leadId and outcome, an unknown outcome and a direct "booked"', async () => {
     await mk('basic', 'rep1');

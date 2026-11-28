@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { archiveLeads } from '../../domain/core/lead-archive';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import { cleanLeadRows, ColumnMap, parseLeadSheet } from '../../common/sheet/lead-sheet';
@@ -231,12 +232,14 @@ export class UploadsService {
       .createQueryBuilder('u')
       .leftJoin('users', 'usr', 'usr.id = u.uploaded_by')
       .select(['u.id AS id', 'u.filename AS filename', 'u.total_rows AS total_rows', 'u.valid_count AS valid_count', 'u.duplicate_count AS duplicate_count', 'u.invalid_count AS invalid_count', 'u.created_at AS created_at', 'u.uploaded_by AS uploaded_by', 'usr.name AS uploaded_by_name'])
-      .addSelect((q) => q.select('COUNT(*)').from(Lead, 'l').where('l.company_id = u.company_id AND l.upload_id = u.id AND l.owner_user_id IS NULL AND l.first_claimed_at IS NULL'), 'remaining')
+      .addSelect((q) => q.select('COUNT(*)').from(Lead, 'l').where("l.company_id = u.company_id AND l.upload_id = u.id AND l.owner_user_id IS NULL AND l.first_claimed_at IS NULL AND l.status <> 'archived'"), 'remaining')
       .addSelect(
-        (q) => q.select('COUNT(*)').from(Lead, 'l').where('l.company_id = u.company_id AND l.upload_id = u.id AND (l.status <> :fresh OR l.first_claimed_at IS NOT NULL)', { fresh: 'new' }),
+        (q) => q.select('COUNT(*)').from(Lead, 'l').where("l.company_id = u.company_id AND l.upload_id = u.id AND l.status <> 'archived' AND (l.status <> :fresh OR l.first_claimed_at IS NOT NULL)", { fresh: 'new' }),
         'contacted',
       )
       .where('u.company_id = :c AND u.campaign_id = :camp', { c: companyId, camp: campaignId })
+      // an upload that was undone in full (every lead archived) leaves the list, as it did when its leads were deleted
+      .andWhere("(EXISTS (SELECT 1 FROM leads la WHERE la.company_id = u.company_id AND la.upload_id = u.id AND la.status <> 'archived') OR NOT EXISTS (SELECT 1 FROM leads lb WHERE lb.company_id = u.company_id AND lb.upload_id = u.id))")
       .orderBy('u.created_at', 'DESC')
       .addOrderBy('u.id', 'DESC')
       .getRawMany();
@@ -248,8 +251,9 @@ export class UploadsService {
   }
 
   /**
-   * Undoes an upload: deletes its leads that nobody touched. Leads with a call result, a booking or a handover stay;
-   * reminders are dropped and the call log keeps its entries with the lead detached.
+   * Undoes an upload: its leads that nobody touched move to the archived ones (nothing is removed from the database,
+   * and their numbers are freed so a corrected file can be uploaded again). Leads with a call result, a booking or a
+   * handover stay as they are.
    */
   async undo(user: TenantPrincipal, campaignId: number, uploadId: number) {
     const { companyId } = await this.campaignFor(user, campaignId);
@@ -267,15 +271,10 @@ export class UploadsService {
         }
       }
       const doomed = ids.filter((i) => !used.has(i));
-      for (const part of chunks(doomed, 1000)) {
-        const q = part.map(() => '?').join(',');
-        await em.query(`DELETE FROM reminders WHERE company_id = ? AND lead_id IN (${q})`, [companyId, ...part]);
-        await em.query(`UPDATE call_log_entries SET lead_id = NULL WHERE company_id = ? AND lead_id IN (${q})`, [companyId, ...part]);
-        await em.query(`DELETE FROM lead_phones WHERE company_id = ? AND lead_id IN (${q})`, [companyId, ...part]);
-        await em.query(`DELETE FROM leads WHERE company_id = ? AND id IN (${q})`, [companyId, ...part]);
-      }
-      if (doomed.length === ids.length) await em.getRepository(Upload).delete({ company_id: companyId, id: uploadId });
-      return { ok: true, deletedCount: doomed.length, skippedCount: ids.length - doomed.length };
+      let archived = 0;
+      for (const part of chunks(doomed, 1000)) archived += await archiveLeads(em, companyId, part, user.id);
+      // the upload row stays: its archived leads still point at it
+      return { ok: true, deletedCount: archived, archived: true, skippedCount: ids.length - doomed.length };
     });
   }
 }

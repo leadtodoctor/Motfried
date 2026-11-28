@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { archiveLeads } from '../../../domain/core/lead-archive';
 import { DataSource, EntityManager } from 'typeorm';
 import { cairoDay, addDays, cairoDayRange } from '../../../common/clock/cairo-clock';
 import { extractPhone, toCanonicalPhone } from '../../../common/phone/phone';
@@ -205,15 +206,8 @@ export class MobileLeadWritesService {
     if (await this.dataSource.getRepository(Booking).count({ where: { company_id: companyId, lead_id: Number(lead.id) } })) {
       throw new BadRequestException('لدى الليد حجز فلا يمكن حذفه');
     }
-    // Its own call history goes with it, as the legacy backend deleted it; the phone's call-log lines are only unlinked.
-    const where = { company_id: companyId, lead_id: Number(lead.id) };
-    await this.dataSource.transaction(async (em) => {
-      await em.getRepository(CallLogEntry).update(where, { lead_id: null });
-      await em.getRepository(CallResult).delete(where);
-      await em.getRepository(Reminder).delete(where);
-      await em.getRepository(LeadHandover).delete(where);
-      await em.getRepository(Lead).delete({ id: lead.id, company_id: companyId });
-    });
+    // Never removed from the database: it moves to the archived leads with its calls and results, out of the rep's list.
+    await this.dataSource.transaction((em) => archiveLeads(em, companyId, [Number(lead.id)], userId));
     return { ok: true, id: leadId };
   }
 

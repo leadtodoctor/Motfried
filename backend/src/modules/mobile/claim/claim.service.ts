@@ -15,6 +15,7 @@ import {
   NO_WORK_GAP_MINUTES, NO_WORK_REQUIRED, POOL_LEAD_STATUSES, UNRESTRICTED_HOLD_LIMIT, WORKED_SINCE_CLAIM_SQL,
 } from './claim.constants';
 import { RepTodoService } from './rep-todo.service';
+import { loadWorkWindow } from './work-window';
 import { NoWorkBell } from '../../../features/no-work/no-work-bell';
 
 const hh = (n: number) => `${String(n).padStart(2, '0')}:00`;
@@ -52,14 +53,8 @@ export class ClaimService {
 
   /** Whether claiming is open right now, in Cairo hours. An inverted or empty setting falls back to the defaults, never to "always closed". */
   async window(companyId: string, now: Date = new Date()) {
-    let open = await this.hourSetting(this.dataSource.manager, companyId, CLAIM_OPEN_KEY, DEFAULT_CLAIM_OPEN_HOUR);
-    let close = await this.hourSetting(this.dataSource.manager, companyId, CLAIM_CLOSE_KEY, DEFAULT_CLAIM_CLOSE_HOUR);
-    if (open >= close) {
-      open = DEFAULT_CLAIM_OPEN_HOUR;
-      close = DEFAULT_CLAIM_CLOSE_HOUR;
-    }
-    const hour = cairoHour(now);
-    return { open: hour >= open && hour < close, from: hh(open), to: hh(close) };
+    const w = await loadWorkWindow(this.dataSource, companyId, now);
+    return { open: w.open, from: w.from, to: w.to };
   }
 
   /** Read per request, not carried in the token, so switching it off takes effect on the next tap. */

@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { callWindowFor } from '../claim/work-window';
 import { DataSource, EntityManager, In } from 'typeorm';
 import { companyTerms, outcomeLabelsOf } from '../../../common/terms/company-wording';
 import { cairoDay, cairoDayRange } from '../../../common/clock/cairo-clock';
@@ -79,8 +80,38 @@ export class MobileLeadsService {
   async decorate(companyId: string, rows: Lead[]) {
     const history = await this.historyFor(companyId, rows);
     const bookings = await this.liveBookings(companyId, rows.map((l) => Number(l.id)));
-    const wire = rows.map((l) => toWireLead(l, history.get(Number(l.id))!.outcomes, bookings.get(Number(l.id)) ?? null));
+    const names = await this.statusNames(companyId);
+    const wire = rows.map((l) => ({
+      ...toWireLead(l, history.get(Number(l.id))!.outcomes, bookings.get(Number(l.id)) ?? null),
+      ...names(l),
+    }));
     return decorateLeads(wire, history, new Date(), await loadCallPolicy(this.dataSource, companyId));
+  }
+
+  /**
+   * The badge beside a lead, named as «حالات العملاء» names it: the status the last call ended on while it still
+   * describes the lead, otherwise the company's first status of that kind. Null leaves the app's own word (statuses the
+   * page has no kind for: new, booked, examined, no-show).
+   */
+  private async statusNames(companyId: string) {
+    const rows: { id: string; kind: string; label: string; color: string | null; active: number }[] = await this.dataSource.query(
+      'SELECT id, kind, label, color, active FROM lead_statuses WHERE company_id = ? ORDER BY sort_order ASC, id ASC',
+      [companyId],
+    );
+    const byId = new Map(rows.map((r) => [Number(r.id), r]));
+    const firstOfKind = new Map<string, (typeof rows)[number]>();
+    for (const r of rows) if (Number(r.active) && !firstOfKind.has(r.kind)) firstOfKind.set(r.kind, r);
+    return (l: Lead) => {
+      if (l.status === 'archived') return { statusLabel: 'محذوف', statusColor: null };
+      const own = l.status_id != null ? byId.get(Number(l.status_id)) : undefined;
+      const s = own && own.kind === l.status ? own : firstOfKind.get(l.status);
+      return { statusLabel: s?.label ?? null, statusColor: s?.color ?? null };
+    };
+  }
+
+  /** Whether this Setter may call and record results now (the company's working hours), for the app to lock its call buttons. */
+  callWindow(companyId: string, userId: string) {
+    return callWindowFor(this.dataSource, companyId, userId);
   }
 
   /**
@@ -94,7 +125,7 @@ export class MobileLeadsService {
       .orderBy('l.created_at', 'DESC')
       .addOrderBy('l.id', 'DESC')
       .getMany();
-    return { leads: orderForCalling(await this.decorate(companyId, rows)) };
+    return { leads: orderForCalling(await this.decorate(companyId, rows)), callWindow: await this.callWindow(companyId, userId) };
   }
 
   async ownLead(companyId: string, userId: string, leadId: number, withOwner = false, em?: EntityManager) {
@@ -108,7 +139,7 @@ export class MobileLeadsService {
   /** One of the rep's own leads, fresh, in the same shape the list sends. */
   async get(companyId: string, userId: string, leadId: number) {
     const row = await this.ownLead(companyId, userId, leadId);
-    return { lead: (await this.decorate(companyId, [row]))[0] };
+    return { lead: (await this.decorate(companyId, [row]))[0], callWindow: await this.callWindow(companyId, userId) };
   }
 
   /**

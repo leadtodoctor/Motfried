@@ -10,8 +10,12 @@ export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
 /** The company's own word for each status (settings → المصطلحات → الحالات). */
 export function statusLabel(s: string, t: Terms): string {
+  if (s === ARCHIVED) return 'محذوف';
   return outcomeLabel(s, t);
 }
+
+/** «حذف» never removes a lead: it moves here, with its whole history, and can be restored (POST /leads/:id/restore). */
+export const ARCHIVED = 'archived';
 
 /** The original's STATUS_COLORS. */
 export const STATUS_COLOR: Record<string, string> = {
@@ -25,6 +29,7 @@ export const STATUS_COLOR: Record<string, string> = {
   no_show: 'var(--critical)',
   follow_up: 'var(--warning)',
   unreachable: 'var(--text-muted)',
+  archived: 'var(--text-muted)',
 };
 
 export const SOURCE_LABEL: Record<string, string> = {
@@ -44,7 +49,7 @@ export interface LeadRow {
   whatsapp_phone: string | null;
   alt_name: string | null;
   alt_phone: string | null;
-  status: LeadStatus;
+  status: LeadStatus | 'archived';
   /** The company's own status the last call ended on (its word), when one was picked. */
   status_label?: string | null;
   status_color?: string | null;
@@ -69,7 +74,7 @@ export interface LeadPage {
 
 export interface LeadCounts {
   total: number;
-  by_status: Partial<Record<LeadStatus, number>>;
+  by_status: Partial<Record<LeadStatus | 'archived', number>>;
   unassigned_live: number;
 }
 
@@ -106,7 +111,7 @@ export function leadQuery(f: LeadFilters, opts: { withStatus?: boolean; paged?: 
 /** GET /api/leads/:id/activity item. */
 export interface LeadEvent {
   at: string;
-  kind: 'created' | 'call_result' | 'handover' | 'reminder' | 'booking';
+  kind: 'created' | 'call_result' | 'handover' | 'reminder' | 'booking' | 'archived';
   by?: string | null;
   source?: string | null;
   outcome?: string;
@@ -130,6 +135,8 @@ export function eventText(e: LeadEvent, t: Terms): string {
       return `متابعة يوم ${formatDate(e.remind_at)}${e.reason ? `: ${e.reason}` : ''}${e.by ? ` — ${e.by}` : ''}`;
     case 'booking':
       return `${t.booking} يوم ${formatDate(e.scheduled_for)}${e.by ? ` — ${e.by}` : ''}`;
+    case 'archived':
+      return `حُذف (نُقل إلى المحذوفين)${e.by ? ` — ${e.by}` : ''}`;
     default:
       return e.kind;
   }

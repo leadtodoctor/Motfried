@@ -1,4 +1,5 @@
 import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { withStatusNames } from '../../common/terms/company-wording';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import * as argon2 from 'argon2';
@@ -97,7 +98,7 @@ export class MobileAuthService {
         phone_whatsapp: company.phone_whatsapp,
         phone_telephone: company.phone_telephone,
         // The company's own words and status names, so every screen in the app reads like its dashboard.
-        terms: effectiveProfile(company.industry, company.terms, company.features).terms,
+        terms: await withStatusNames(this.companies.manager, company.id, effectiveProfile(company.industry, company.terms, company.features).terms),
       },
       must_change_password: !!user.must_change_password,
       // Login stays possible in every state so the app can explain a restriction (D6).
@@ -109,7 +110,7 @@ export class MobileAuthService {
   async terms(companyId: string | null) {
     const company = companyId ? await this.companies.findOne({ where: { id: companyId } }) : null;
     const statuses = companyId ? (await this.statuses.active(companyId)).map((s) => ({ id: s.id, label: s.label, kind: s.kind, color: s.color })) : [];
-    return { terms: effectiveProfile(company?.industry, company?.terms, company?.features).terms, statuses };
+    return { terms: await withStatusNames(this.companies.manager, companyId, effectiveProfile(company?.industry, company?.terms, company?.features).terms), statuses };
   }
 
   async logout(userId: string) {

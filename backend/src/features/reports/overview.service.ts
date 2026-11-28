@@ -34,9 +34,10 @@ export class OverviewService {
   }
 
   /** WHERE pieces on a leads alias `l` joined to campaigns `c` and doctors `d`. A campaign stands in for its doctor. */
-  private leadWhere(s: ReportScope, f: Filters, ownerColumn = 'l.owner_user_id') {
+  private leadWhere(s: ReportScope, f: Filters, ownerColumn = 'l.owner_user_id', withArchived = true) {
     const t = teamClause(s, 'd.team_id');
-    const where = ['l.company_id = ?'];
+    // the «deleted» (archived) leads stay out of the lead counts; work done on them (bookings, visits) still counts
+    const where = withArchived ? ['l.company_id = ?'] : ["l.company_id = ?", "l.status <> 'archived'"];
     const params: any[] = [s.companyId];
     if (f.campaignId) { where.push('c.id = ?'); params.push(f.campaignId); } else if (f.doctorId) { where.push('d.id = ?'); params.push(f.doctorId); }
     if (f.repId) { where.push(`${ownerColumn} = ?`); params.push(f.repId); }
@@ -48,7 +49,7 @@ export class OverviewService {
   async overview(user: TenantPrincipal, q: OverviewQuery) {
     const s = reportScope(user);
     const f = this.filters(q);
-    const w = this.leadWhere(s, f);
+    const w = this.leadWhere(s, f, 'l.owner_user_id', false);
     const statusCounts: any[] = await this.ds.query(`SELECT l.status, COUNT(*) AS count FROM leads l ${LEAD_JOIN} WHERE ${w.where} GROUP BY l.status`, w.params);
     const [calls] = await this.ds.query(
       `SELECT COUNT(*) AS count FROM call_results cr JOIN leads l ON l.company_id = cr.company_id AND l.id = cr.lead_id ${LEAD_JOIN} WHERE cr.kind = 'lead' AND ${w.where}`,
@@ -91,7 +92,7 @@ export class OverviewService {
   }
 
   private async arrivals(s: ReportScope, f: Filters, from: string | null, to: string | null, isRange: boolean) {
-    const w = this.leadWhere(s, f);
+    const w = this.leadWhere(s, f, 'l.owner_user_id', false);
     const where = [w.where];
     const params = [...w.params];
     if (from) { where.push('l.created_at >= ?'); params.push(cairoDayRange(from).start); }

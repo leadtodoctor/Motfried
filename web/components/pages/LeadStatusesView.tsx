@@ -66,7 +66,8 @@ export function LeadStatusesView({ initial, kinds, max, canWrite }: { initial: L
       </div>
       <p className="hint">
         هذه هي الاختيارات التي تظهر للـ Setter في نهاية كل مكالمة، وبها تُحسب نتائج الحملات. أضف ما تحتاجه من حالات بأسماء شركتك، ورتّبها بالسحب.
-        نوع كل حالة يحدد ما يفعله النظام بالعميل بعدها.
+        نوع كل حالة يحدد ما يفعله النظام بالعميل بعدها. الاسم هنا هو الاسم الوحيد للحالة: يظهر على زرار الـ Setter، وعلى شارة العميل في
+        التطبيق والموقع، وفي التقارير.
       </p>
 
       <Reorder.Group axis="y" values={rows} onReorder={setRows} className="ls-list" as="div">

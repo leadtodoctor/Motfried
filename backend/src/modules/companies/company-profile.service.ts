@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { withStatusNames } from '../../common/terms/company-wording';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Company } from './entities/company.entity';
@@ -47,7 +48,11 @@ export class CompanyProfileService {
   /** The profile as every member sees it (null when the company does not exist). */
   async profile(companyId: string): Promise<CompanyProfile | null> {
     const c = await this.repo.findOne({ where: { id: companyId } });
-    return c ? this.view(c) : null;
+    if (!c) return null;
+    const v = this.view(c);
+    // every screen names a status as «حالات العملاء» does (the settings page reads details(), with the raw words)
+    v.terms = await withStatusNames(this.repo.manager, companyId, v.terms as any);
+    return v;
   }
 
   /** The profile plus the owner's own overrides, so a settings screen can show what differs from the template. */

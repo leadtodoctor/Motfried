@@ -9,6 +9,7 @@ import {
   EMPTY_FILTERS,
   eventText,
   LEAD_STATUSES,
+  ARCHIVED,
   leadQuery,
   PAGE_SIZE,
   SOURCE_LABEL,
@@ -125,13 +126,23 @@ export function LeadsView({
 
   async function remove(lead: LeadRow) {
     const ok = await confirmDialog(`حذف ${lead.name}`, {
-      sub: `${withAl(t.client)} سيُحذف نهائيًا. وإذا كانت له مكالمات أو ${withoutAl(t.bookings)} أو متابعات، فسيُرفض الحذف، ويمكنك تغيير حالته بدلًا من ذلك.`,
+      sub: `${withAl(t.client)} يختفي من القوائم ويُنقل إلى «المحذوفين» بكل مكالماته و${withoutAl(t.bookings)}ه ومتابعاته، ولا يُمسح من النظام. يمكنك استرجاعه في أي وقت.`,
       confirmLabel: 'احذف',
     });
     if (!ok) return;
     try {
       await apiRequest(`/leads/${lead.id}`, { method: 'DELETE' });
-      toast(`حُذف ${lead.name}`, 'good');
+      toast(`نُقل ${lead.name} إلى المحذوفين`, 'good');
+      reload();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
+    }
+  }
+
+  async function restore(lead: LeadRow) {
+    try {
+      await apiRequest(`/leads/${lead.id}/restore`, { method: 'POST' });
+      toast(`رجع ${lead.name} بحالته السابقة`, 'good');
       reload();
     } catch (e) {
       toast(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى', 'bad');
@@ -260,6 +271,12 @@ export function LeadsView({
             {statusLabel(s, t)} <span className="tab-count">{counts.by_status[s] ?? 0}</span>
           </button>
         ))}
+        {/* the «deleted» leads: kept with their history, outside «الكل», and restorable from here */}
+        {(counts.by_status.archived || filters.status === ARCHIVED) && (
+          <button type="button" role="tab" aria-selected={filters.status === ARCHIVED} onClick={() => setFilter('status', ARCHIVED)}>
+            المحذوفون <span className="tab-count">{counts.by_status.archived ?? 0}</span>
+          </button>
+        )}
       </div>
       {counts.unassigned_live > 0 && (
         <p className="hint">
@@ -362,7 +379,12 @@ export function LeadsView({
                     <button type="button" title="سجل النشاط" aria-label={`سجل نشاط ${lead.name}`} onClick={() => openHistory(lead)}>
                       🕘
                     </button>{' '}
-                    {canManage && (
+                    {canManage && lead.status === ARCHIVED && (
+                      <button type="button" title="استرجاع" aria-label={`استرجاع ${lead.name}`} onClick={() => restore(lead)}>
+                        استرجاع
+                      </button>
+                    )}
+                    {canManage && lead.status !== ARCHIVED && (
                       <>
                         <button type="button" title="تعديل" aria-label={`تعديل ${lead.name}`} onClick={() => setEditing(lead)}>
                           ✎

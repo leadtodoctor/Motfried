@@ -94,7 +94,9 @@ export class MobileFollowupsService {
 
     if (kind === 'scheduled') {
       const qb = this.withLead(this.dataSource.getRepository(Reminder).createQueryBuilder('r'), 'r.lead')
-        .where('r.company_id = :companyId AND r.user_id = :userId', { companyId, userId });
+        .where('r.company_id = :companyId AND r.user_id = :userId', { companyId, userId })
+        // a «deleted» (archived) lead owes nobody a call
+        .andWhere("l.status <> 'archived'");
       if (fromDate) qb.andWhere('r.remind_at >= :fromDate', { fromDate });
       if (toDate) qb.andWhere('r.remind_at < :toDate', { toDate });
       return qb.orderBy('r.remind_at', 'ASC').addOrderBy('r.id', 'ASC');

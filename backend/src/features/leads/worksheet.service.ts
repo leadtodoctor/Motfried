@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { withStatusNames } from '../../common/terms/company-wording';
 import * as ExcelJS from 'exceljs';
 import { DataSource, In } from 'typeorm';
 import { TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
@@ -30,7 +31,7 @@ export class WorksheetService {
 
   private async terms(companyId: string): Promise<Terms> {
     const company = await this.dataSource.getRepository(Company).findOne({ where: { id: companyId } });
-    return effectiveProfile(company?.industry, company?.terms, company?.features).terms;
+    return withStatusNames(this.dataSource, companyId, effectiveProfile(company?.industry, company?.terms, company?.features).terms);
   }
 
   private chunks(ids: number[]) {

@@ -89,7 +89,8 @@ class Lead {
         mine = j['mine'] == null ? true : _b(j['mine']),
         ownerName = _s(j['ownerName']),
         claimedAt = _s(j['claimed_at']),
-        closeReason = _s(j['closeReason']);
+        closeReason = _s(j['closeReason']),
+        _statusName = _s(j['statusLabel']);
 
   final int id;
   final String name;
@@ -128,7 +129,19 @@ class Lead {
   bool get unnamed => name.trim().isEmpty || name == 'بدون اسم';
   String get displayName => unnamed ? 'بدون اسم' : name;
   String get messagingPhone => whatsappPhone ?? phone;
-  String get statusLabel => statusLabelOf(status);
+  /// The badge, named as «حالات العملاء» names it (the server's word); the app's own word when it sends none.
+  final String? _statusName;
+  String get statusLabel => _statusName ?? statusLabelOf(status);
+
+  /// Why the call button is locked for this lead now, or null when it may be rung: outside the company's working hours,
+  /// or (still being chased) today's calls are used up. The WhatsApp step has its own button (lastStep).
+  String? get callBlock {
+    if (!Session.callOpen) return Session.closedHoursText;
+    if (chasing && !lastStep && nextAction != null && nextAction!.action != 'call') {
+      return nextAction!.action == 'wait_tomorrow' ? 'استنفدت محاولات اليوم لهذا العميل؛ اتصل به غدًا' : 'انتهت محاولات الاتصال بهذا العميل';
+    }
+    return null;
+  }
 }
 
 class ClaimStatus {
