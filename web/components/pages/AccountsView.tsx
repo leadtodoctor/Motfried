@@ -149,9 +149,14 @@ export function AccountsView({
       ],
       validate: (v) => (v.role === 'sales' && !v.phone.trim() ? `رقم الهاتف مطلوب لحساب ${terms.rep}` : passwordCheck(v)),
       submit: async (v) => {
-        await create({ ...v, phone: v.phone.trim() || undefined } as DialogValues, v.role);
+        const made = await create({ ...v, phone: v.phone.trim() || undefined } as DialogValues, v.role);
         toast(`أُنشئ حساب ${v.name} بصلاحية ${roleLabel(v.role)}`, 'good');
         await reload();
+        // a new Setter: offer to email the app straight away
+        const id = (made as { id?: string } | null)?.id;
+        if (v.role === 'sales' && id && v.email && (await confirmDialog(`إرسال التطبيق لـ${v.name}؟`, { sub: `يصله رابط تحميل التطبيق على ${v.email}، يفتحه من موبايله ويضغط «تحميل التطبيق».`, confirmLabel: 'أرسل التطبيق' }))) {
+          await attempt(() => mailApp(id, v.name));
+        }
       },
     });
   }
@@ -363,6 +368,19 @@ export function AccountsView({
                                 <button type="button" onClick={() => editAccount(m)}>
                                   تعديل
                                 </button>
+                                {m.role === 'sales' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => sendApp(m)}
+                                    disabled={sending === m.user_id}
+                                    title={m.user!.email ? `يُرسل رابط تحميل التطبيق إلى ${m.user!.email}` : 'أضف بريدًا إلكترونيًا أولًا'}
+                                  >
+                                    <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 16 }}>
+                                      send_to_mobile
+                                    </span>
+                                    {sending === m.user_id ? 'جارٍ الإرسال…' : 'إرسال التطبيق'}
+                                  </button>
+                                )}
                                 <button type="button" style={{ color: 'var(--critical)' }} onClick={() => deactivate(m)}>
                                   حذف
                                 </button>

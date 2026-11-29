@@ -5,6 +5,8 @@
   html, body { background: #fff !important; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .rail, .sidebar, .topbar, .bulk-bar, .view-bar, .no-print, .menu-btn { display: none !important; }
+  /* everything that floats over the page (the chat button and window, toasts, the tour, open menus) stays on screen */
+  .chat-fab, .chat-window, .toast-stack, .tour, .scrim, .mf-select-panel, .mf-date-panel, .ip-backdrop { display: none !important; }
   .print-only { display: block; }
   .main { margin: 0 !important; min-height: 0; }
   .content { padding: 0 !important; max-width: none; }
