@@ -63,6 +63,8 @@ android {
 
     buildTypes {
         release {
+            // shrunk as Flutter does by default, but with readable names so a crash report can be read
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (hasReleaseKey) {
                 signingConfigs.getByName("release")
             } else {
