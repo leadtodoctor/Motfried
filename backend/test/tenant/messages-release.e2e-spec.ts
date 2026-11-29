@@ -189,12 +189,37 @@ describe('Messages admin + app release', () => {
       expect(r.body.url).toMatch(/\/api\/mobile\/downloads\/app-latest\.apk$/);
       const v = await h.http().get('/api/mobile/downloads/version.json');
       expect(v.status).toBe(200);
-      expect(v.body).toEqual({ versionCode: 27, versionName: '1.11.1', url: expect.stringMatching(/^https?:\/\/[^/]+\/api\/mobile\/downloads\/app-latest\.apk$/), notes: 'نسخة فيها إصلاح التذكيرات' });
+      expect(v.body).toEqual({ versionCode: 27, versionName: '1.11.1', url: expect.stringMatching(/^https?:\/\/[^/]+\/api\/mobile\/downloads\/app-latest\.apk$/), notes: 'نسخة فيها إصلاح التذكيرات', mandatory: false });
       const apk = await h.http().get('/api/mobile/downloads/app-latest.apk').buffer().parse(binary);
       expect(apk.status).toBe(200);
       expect(apk.headers['content-type']).toContain('application/vnd.android.package-archive');
       expect((apk.body as Buffer).equals(FIXTURE)).toBe(true);
       expect((await h.get('pa', '/app-release')).body.current).toMatchObject({ versionCode: 27 });
+    });
+
+    it('turns the forced update on and off for the published build, without a re-upload', async () => {
+      expect((await h.post('admin', '/app-release/mandatory', { mandatory: true })).status).toBe(403);
+      expect((await h.post('pa', '/app-release/mandatory', { mandatory: true })).body).toEqual({ ok: true, mandatory: true });
+      expect((await h.http().get('/api/mobile/downloads/version.json')).body).toMatchObject({ versionCode: 27, mandatory: true });
+      expect((await h.get('pa', '/app-release')).body.current).toMatchObject({ mandatory: true });
+      expect((await h.post('pa', '/app-release/mandatory', { mandatory: false })).body).toEqual({ ok: true, mandatory: false });
+      expect((await h.http().get('/api/mobile/downloads/version.json')).body).toMatchObject({ mandatory: false });
+    });
+
+    it('lets the build pipeline publish with its own token, and refuses everything else', async () => {
+      const prev = process.env.APP_RELEASE_TOKEN;
+      try {
+        delete process.env.APP_RELEASE_TOKEN;
+        const none = await h.http().post('/api/app-release/ci').set('x-release-token', 'anything').attach('file', FIXTURE, 'app-latest.apk');
+        expect(none.status).toBe(401); // no token configured: refuses even a correct-looking one
+        process.env.APP_RELEASE_TOKEN = 'ci-secret-for-the-test-1234567890';
+        expect((await h.http().post('/api/app-release/ci').attach('file', FIXTURE, 'app-latest.apk')).status).toBe(401);
+        expect((await h.http().post('/api/app-release/ci').set('x-release-token', 'wrong').attach('file', FIXTURE, 'app-latest.apk')).status).toBe(401);
+        const same = await h.http().post('/api/app-release/ci').set('x-release-token', process.env.APP_RELEASE_TOKEN).attach('file', FIXTURE, 'app-latest.apk');
+        expect(same.status).toBe(409); // version 27 is already published: a repeat is refused like any other
+      } finally {
+        if (prev === undefined) delete process.env.APP_RELEASE_TOKEN; else process.env.APP_RELEASE_TOKEN = prev;
+      }
     });
 
     it('refuses a build that is not newer unless forced', async () => {

@@ -64,6 +64,7 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
       _refreshEntitlement();
       _loadBadge();
       _openNotifiedLead();
+      if (mounted) AppUpdate.check(context); // a forced update stops the app here, the moment a newer build exists
     }
   }
 

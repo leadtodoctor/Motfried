@@ -13,8 +13,9 @@ export const ACCEPTED_PACKAGE_NAMES = [APP_PACKAGE_NAME, 'com.leadtodoctor.sales
 export const baseUrlOf = (req: any): string =>
   String(process.env.API_BASE_URL || '').replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`;
 
-export interface ReleaseManifest { versionCode: number; versionName: string; url: string; notes: string | null }
-interface Stored { versionCode: number; versionName: string; notes: string | null }
+/** `mandatory`: every phone on an older build is stopped at the update dialog until it installs this one. */
+export interface ReleaseManifest { versionCode: number; versionName: string; url: string; notes: string | null; mandatory: boolean }
+interface Stored { versionCode: number; versionName: string; notes: string | null; mandatory?: boolean }
 
 /** Where the build lives in the bucket. */
 const APK_KEY = 'releases/app-latest.apk';
@@ -57,12 +58,12 @@ export class AppReleaseService {
   async manifest(baseUrl: string): Promise<ReleaseManifest> {
     const m = await this.stored();
     if (!m) throw new NotFoundException('لا توجد نسخة منشورة');
-    return { versionCode: Number(m.versionCode), versionName: String(m.versionName), url: `${baseUrl}/api/mobile/downloads/app-latest.apk`, notes: m.notes ?? null };
+    return { versionCode: Number(m.versionCode), versionName: String(m.versionName), url: `${baseUrl}/api/mobile/downloads/app-latest.apk`, notes: m.notes ?? null, mandatory: m.mandatory === true };
   }
 
   async current() {
     const m = await this.stored();
-    return m ? { versionCode: Number(m.versionCode), versionName: m.versionName, notes: m.notes ?? null } : null;
+    return m ? { versionCode: Number(m.versionCode), versionName: m.versionName, notes: m.notes ?? null, mandatory: m.mandatory === true } : null;
   }
 
   /** Where the phone gets the file: a short-lived link into the bucket, or the file on disk. Null when nothing is published. */
@@ -85,7 +86,7 @@ export class AppReleaseService {
     if (!res?.ok) throw new ServiceUnavailableException('تعذّر حفظ الملف، حاول مرة أخرى بعد قليل');
   }
 
-  async publish(file: { buffer: Buffer } | undefined, body: { versionCode?: unknown; versionName?: unknown; notes?: unknown; force?: unknown }, baseUrl: string) {
+  async publish(file: { buffer: Buffer } | undefined, body: { versionCode?: unknown; versionName?: unknown; notes?: unknown; force?: unknown; mandatory?: unknown }, baseUrl: string) {
     if (!file?.buffer?.length) throw new BadRequestException('لازم ترفع ملف الـAPK');
     const built = readApkVersion(file.buffer);
     if (!built) throw new BadRequestException('الملف ليس APK صالحًا: لا يحتوي على AndroidManifest برقم نسخة');
@@ -105,7 +106,8 @@ export class AppReleaseService {
       throw new ConflictException(`النسخة المنشورة رقمها ${current.versionCode} (${current.versionName}) ورقم هذا الملف ${versionCode} (${versionName})؛ يجب أن يكون الرقم الجديد أكبر`);
     }
     const notes = String(body?.notes ?? '').trim().slice(0, 500) || null;
-    const manifest = { versionCode, versionName, notes };
+    const mandatory = ['1', 'true'].includes(String(body?.mandatory ?? ''));
+    const manifest = { versionCode, versionName, notes, mandatory };
     const json = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
 
     const cfg = this.bucket();
@@ -118,16 +120,37 @@ export class AppReleaseService {
       try {
         mkdirSync(this.dir(), { recursive: true });
         const apk = this.apkPath();
-        const man = this.manifestPath();
         writeFileSync(`${apk}.tmp`, file.buffer);
-        writeFileSync(`${man}.tmp`, json);
         renameSync(`${apk}.tmp`, apk);
-        renameSync(`${man}.tmp`, man);
       } catch (e: any) {
         if (e?.code === 'EACCES' || e?.code === 'EROFS') throw new ServiceUnavailableException('تعذّر على الخادم حفظ ملف التطبيق؛ اربط التخزين (Bucket) بالخادم');
         throw e;
       }
+      await this.writeManifestLocal(json);
     }
-    return { ok: true, versionCode, versionName, url: `${baseUrl}/api/mobile/downloads/app-latest.apk`, notes };
+    return { ok: true, versionCode, versionName, url: `${baseUrl}/api/mobile/downloads/app-latest.apk`, notes, mandatory };
+  }
+
+  /** Turns the forced update on or off for the build that is published now, without uploading it again. */
+  async setMandatory(mandatory: boolean) {
+    const m = await this.stored();
+    if (!m) throw new NotFoundException('لا توجد نسخة منشورة');
+    const json = Buffer.from(`${JSON.stringify({ versionCode: Number(m.versionCode), versionName: m.versionName, notes: m.notes ?? null, mandatory }, null, 2)}\n`);
+    const cfg = this.bucket();
+    if (cfg) await this.put(cfg, MANIFEST_KEY, json, 'application/json');
+    else await this.writeManifestLocal(json);
+    return { ok: true, mandatory };
+  }
+
+  private async writeManifestLocal(json: Buffer) {
+    try {
+      mkdirSync(this.dir(), { recursive: true });
+      const man = this.manifestPath();
+      writeFileSync(`${man}.tmp`, json);
+      renameSync(`${man}.tmp`, man);
+    } catch (e: any) {
+      if (e?.code === 'EACCES' || e?.code === 'EROFS') throw new ServiceUnavailableException('تعذّر على الخادم حفظ ملف التطبيق؛ اربط التخزين (Bucket) بالخادم');
+      throw e;
+    }
   }
 }

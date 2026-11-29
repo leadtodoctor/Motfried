@@ -21,4 +21,11 @@ export class AppReleaseController {
   publish(@UploadedFile() file: { buffer: Buffer } | undefined, @Body() body: Record<string, any>, @Req() req: any) {
     return this.service.publish(file, body, baseUrlOf(req));
   }
+
+  /** Turns the forced update on or off for the build already published (no re-upload). */
+  @Post('mandatory') @HttpCode(200)
+  setMandatory(@Body() body: Record<string, any>) {
+    const on = body?.mandatory === true || ['1', 'true'].includes(String(body?.mandatory ?? ''));
+    return this.service.setMandatory(on);
+  }
 }
