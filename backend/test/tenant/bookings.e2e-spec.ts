@@ -173,7 +173,7 @@ describe('Bookings', () => {
     const res = await h.get('owner_A', `/bookings/${ids.past}/summary`);
     expect(res.status).toBe(200);
     expect(res.body.text).toContain('اسم الحالة: ابنها يوسف');
-    expect(res.body.text).toContain('الدكتور: د. سارة');
+    expect(res.body.text).toContain('الحملة: '); // the summary names the campaign, not the doctor
     expect(res.body.text).toContain('ملاحظات: أول زيارة');
     expect(res.body.whatsappUrl).toMatch(/^https:\/\/wa\.me\/20/);
     await h.db.getRepository(Company).update({ id: ids.A }, { industry: 'kitchens' } as any);

@@ -16,7 +16,8 @@ import { Reminder } from '../../../domain/history/reminder.entity';
 import { MessageTemplate } from '../../message-templates/entities/message-template.entity';
 import { UserStatus } from '../../users/entities/user.entity';
 import { MobileCallLogService } from '../call-log/mobile-call-log.service';
-import { ContextBooking, DEFAULT_TEMPLATES, NO_BOOKING_BLANKS, buildContext, fill, renderTemplate, toInternational } from '../messages/templates';
+import { ContextBooking, NO_BOOKING_BLANKS, buildContext, fill, renderTemplate, toInternational } from '../messages/templates';
+import { companyTemplate } from '../messages/company-templates';
 import { CreateMobileLeadDto, UpdateMobileLeadDto, WrittenContactDto } from './dto/mobile-lead-write.dto';
 import { MobileLeadsService } from './mobile-leads.service';
 import { LEAD_GONE_MESSAGE, TERMINAL_LEAD_STATUSES, stamp, wallTime } from './mobile-lead.wire';
@@ -327,7 +328,7 @@ export class MobileLeadWritesService {
 
   private contextFor(lead: Lead, booking: ContextBooking | null) {
     return buildContext({
-      lead: { name: lead.name, phone: lead.phone, whatsapp_phone: lead.whatsapp_phone, rep_name: lead.owner?.user?.name ?? null, doctor_name: leadDoctor(lead)?.name ?? null },
+      lead: { name: lead.name, phone: lead.phone, whatsapp_phone: lead.whatsapp_phone, rep_name: lead.owner?.user?.name ?? null, doctor_name: leadDoctor(lead)?.name ?? null, campaign_name: lead.campaign?.name ?? null },
       booking,
     });
   }
@@ -355,8 +356,7 @@ export class MobileLeadWritesService {
 
   async messageFor(companyId: string, userId: string, leadId: number, key: string) {
     const lead = await this.reads.ownLead(companyId, userId, leadId, true);
-    const own = await this.dataSource.getRepository(MessageTemplate).findOne({ where: { company_id: companyId, key } });
-    const template = own ? { key: own.key, label: own.label, body: own.body } : DEFAULT_TEMPLATES.find((t) => t.key === key);
+    const template = await companyTemplate(this.dataSource, companyId, key);
     if (!template) throw new NotFoundException('القالب غير موجود');
     // Newest booking, so a rescheduled appointment is the one the message quotes.
     const booking = await this.bookingFor(this.dataSource.manager, companyId, Number(lead.id), false);

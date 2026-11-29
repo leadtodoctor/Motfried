@@ -1,4 +1,5 @@
 import {
+  defaultTemplatesFor,
   DEFAULT_TEMPLATES, PLACEHOLDER_KEYS, buildContext, fill, formatDateTime, renderTemplate, toInternational, unknownPlaceholders, withCaseLine,
 } from './templates';
 
@@ -25,10 +26,19 @@ describe('message templates', () => {
     expect(formatDateTime('nonsense').time).toBe(''); // unparseable gives empty, never a wrong date
   });
 
-  it('fills every placeholder in the booking summary', () => {
-    const r = renderTemplate(tpl('booking_summary'), buildContext({ lead, booking }));
-    for (const part of ['منى خالد', 'د. كرماني', '2026-08-25', '2:30 م']) expect(r.text).toContain(part);
+  it('fills every placeholder in the booking summary, which names the campaign rather than the doctor', () => {
+    const r = renderTemplate(tpl('booking_summary'), buildContext({ lead: { ...lead, campaign_name: 'حملة تقويم نوفمبر' }, booking }));
+    for (const part of ['منى خالد', 'الحملة: حملة تقويم نوفمبر', '2026-08-25', '2:30 م']) expect(r.text).toContain(part);
+    expect(r.text).not.toContain('الطبيب');
     expect(r.text).not.toContain('{{');
+  });
+
+  it('speaks each industry\'s words: a real-estate company reads its own labels', () => {
+    const t = defaultTemplatesFor({ case: 'صفقة', client: 'عميل', campaign: 'حملة', service: 'وحدة', booking: 'معاينة' });
+    const summary = t.find((x) => x.key === 'booking_summary')!;
+    expect(summary.label).toBe('ملخص المعاينة (للنسخ)');
+    for (const part of ['اسم الصفقة:', 'اسم العميل:', 'الحملة: {{campaign_name}}', 'الوحدة: {{service_name}}']) expect(summary.body).toContain(part);
+    expect(summary.body).not.toContain('الحالة');
   });
 
   it('a booking note appears labelled; no note leaves no trailing label at all', () => {

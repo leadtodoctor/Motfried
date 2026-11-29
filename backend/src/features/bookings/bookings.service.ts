@@ -15,7 +15,8 @@ import { Company } from '../../modules/companies/entities/company.entity';
 import { effectiveProfile } from '../../modules/companies/industry/industries';
 import { CompanyMembership, MembershipStatus } from '../../modules/company-memberships/entities/company-membership.entity';
 import { MessageTemplate } from '../../modules/message-templates/entities/message-template.entity';
-import { buildContext, DEFAULT_TEMPLATES, renderTemplate } from '../../modules/mobile/messages/templates';
+import { buildContext, renderTemplate } from '../../modules/mobile/messages/templates';
+import { companyTemplate } from '../../modules/mobile/messages/company-templates';
 import { AttendanceDto, BookingListQuery, UpdateBookingDto } from './dto/bookings.dto';
 
 /** The most rows one list answers; the page says when there are more and asks for a narrower filter. */
@@ -359,23 +360,17 @@ export class BookingsService {
       .leftJoin('l.owner', 'om')
       .leftJoin('om.user', 'ou')
       .select([
-        'l.name AS name', 'l.phone AS phone', 'l.whatsapp_phone AS whatsapp_phone', 'ou.name AS rep_name', 'd.name AS doctor_name',
+        'l.name AS name', 'l.phone AS phone', 'l.whatsapp_phone AS whatsapp_phone', 'ou.name AS rep_name', 'd.name AS doctor_name', 'c.name AS campaign_name',
         'b.scheduled_for AS scheduled_for', 'b.contacted_at AS contacted_at', 'b.notes AS notes', 'b.case_name AS case_name',
         's.name AS service_name', 'bu.name AS booked_by',
       ])
       .getRawOne();
-    const own = await this.dataSource.getRepository(MessageTemplate).findOne({ where: { company_id: s.companyId, key: 'booking_summary' } });
-    let template = own ? { key: own.key, label: own.label, body: own.body } : DEFAULT_TEMPLATES.find((t) => t.key === 'booking_summary')!;
-    if (!own) {
-      // the shipped wording says "الدكتور:"; a company that is not a clinic reads its own word for the unit
-      const company = await this.dataSource.getRepository(Company).findOne({ where: { id: s.companyId } });
-      const unit = effectiveProfile(company?.industry, company?.terms, company?.features).terms.unit.replace(/^ال/, '');
-      template = { ...template, body: template.body.replace('الدكتور:', `ال${unit}:`) };
-    }
+    // the company's own wording, else the shipped one in its industry's words (campaign, not doctor)
+    const template = (await companyTemplate(this.dataSource, s.companyId, 'booking_summary'))!;
     return renderTemplate(
       template,
       buildContext({
-        lead: { name: r.name, phone: r.phone, whatsapp_phone: r.whatsapp_phone, rep_name: r.rep_name, doctor_name: r.doctor_name },
+        lead: { name: r.name, phone: r.phone, whatsapp_phone: r.whatsapp_phone, rep_name: r.rep_name, doctor_name: r.doctor_name, campaign_name: r.campaign_name },
         booking: { scheduled_for: wall(r.scheduled_for), contacted_at: wall(r.contacted_at), notes: r.notes, case_name: r.case_name, service_name: r.service_name, booked_by: r.booked_by },
       }),
     );

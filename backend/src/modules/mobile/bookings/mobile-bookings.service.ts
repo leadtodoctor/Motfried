@@ -16,7 +16,8 @@ import { loadCallPolicy } from '../lifecycle/call-policy';
 import { RepTodoService } from '../claim/rep-todo.service';
 import { stamp, wallTime } from '../leads/mobile-lead.wire';
 import { str } from '../leads/mobile-lead-writes.service';
-import { DEFAULT_TEMPLATES, NO_BOOKING_BLANKS, buildContext, renderTemplate } from '../messages/templates';
+import { NO_BOOKING_BLANKS, buildContext, renderTemplate } from '../messages/templates';
+import { companyTemplate } from '../messages/company-templates';
 import { AttendanceDto, BookingDto, CaseNameDto, ReminderCallDto } from './dto/mobile-booking.dto';
 import { leadDoctor } from '../../../domain/core/lead-doctor';
 import { Campaign } from '../../../domain/core/campaign.entity';
@@ -64,8 +65,7 @@ export class MobileBookingsService {
       .where('l.company_id = :companyId AND l.id = :leadId', { companyId, leadId })
       .getOne();
     if (!lead) return null;
-    const own = await this.dataSource.getRepository(MessageTemplate).findOne({ where: { company_id: companyId, key } });
-    const template = own ? { key: own.key, label: own.label, body: own.body } : DEFAULT_TEMPLATES.find((t) => t.key === key);
+    const template = await companyTemplate(this.dataSource, companyId, key);
     if (!template) return null;
     let booking = null;
     if (bookingId) {
@@ -90,7 +90,7 @@ export class MobileBookingsService {
     }
     const context = {
       ...buildContext({
-        lead: { name: lead.name, phone: lead.phone, whatsapp_phone: lead.whatsapp_phone, rep_name: lead.owner?.user?.name ?? null, doctor_name: leadDoctor(lead)?.name ?? null },
+        lead: { name: lead.name, phone: lead.phone, whatsapp_phone: lead.whatsapp_phone, rep_name: lead.owner?.user?.name ?? null, doctor_name: leadDoctor(lead)?.name ?? null, campaign_name: lead.campaign?.name ?? null },
         booking,
       }),
       ...(booking ? {} : NO_BOOKING_BLANKS),

@@ -13,23 +13,48 @@ export interface MessageTemplateDef {
   body: string;
 }
 
-const BOOKING_SUMMARY_BODY =
-  'اسم الحالة: {{case_name}}\nاسم العميل: {{lead_name}}\nرقم الهاتف: {{lead_phone}}\nالطبيب: {{doctor_name}}\nالخدمة: {{service_name}}\nاليوم: {{scheduled_weekday}}\nالتاريخ: {{scheduled_date}}\nالساعة: {{scheduled_time}}\nالموظف: {{rep_name}}{{booking_notes}}';
+/** The words a shipped template needs from the company's industry (its terms; the clinic's when none). */
+export interface TemplateWords {
+  case: string;
+  client: string;
+  campaign: string;
+  service: string;
+  booking: string;
+}
+const CLINIC_WORDS: TemplateWords = { case: 'حالة', client: 'عميل', campaign: 'حملة', service: 'خدمة', booking: 'حجز' };
+const al = (w: string) => (w.startsWith('ال') || /\s/.test(w) ? w : `ال${w}`);
 
-/** The shipped templates, used when a company has not reworded one. */
-export const DEFAULT_TEMPLATES: MessageTemplateDef[] = [
-  { key: 'booking_summary', label: 'ملخص الحجز (للنسخ)', body: BOOKING_SUMMARY_BODY },
-  {
-    key: 'whatsapp_followup',
-    label: 'رسالة واتساب لمن لم يرد',
-    body: 'مرحبًا {{lead_name}} 👋\nحاولنا التواصل معك أكثر من مرة بخصوص حجز موعد مع {{doctor_name}}.\nنرجو الرد وإخبارنا بالموعد المناسب لك لنحجزه فورًا.\nشكرًا لوقتك 🌟',
-  },
-  {
-    key: 'reminder_call_script',
-    label: 'نص مكالمة التذكير',
-    body: 'تذكير: {{lead_name}} - {{lead_phone}}\nموعده اليوم {{scheduled_time}} مع {{doctor_name}}\nالخدمة: {{service_name}}\nأكّد الحضور واسأل إن كان يحتاج إلى التأجيل.',
-  },
-];
+/**
+ * The shipped templates in a company's own words: a real-estate company reads «اسم الصفقة» and «الوحدة», a clinic «اسم
+ * الحالة» and «الخدمة». The summary names the campaign the lead came from, not the doctor, so it reads right in every
+ * industry (and for a campaign of several doctors). Used when a company has not reworded a template.
+ */
+export function defaultTemplatesFor(words: Partial<TemplateWords> = {}): MessageTemplateDef[] {
+  const w = { ...CLINIC_WORDS, ...Object.fromEntries(Object.entries(words).filter(([, v]) => typeof v === 'string' && v.trim())) } as TemplateWords;
+  const bare = (s: string) => s.replace(/^ال/, '');
+  return [
+    {
+      key: 'booking_summary',
+      label: `ملخص ${al(bare(w.booking))} (للنسخ)`,
+      body:
+        `اسم ${al(bare(w.case))}: {{case_name}}\nاسم ${al(bare(w.client))}: {{lead_name}}\nرقم الهاتف: {{lead_phone}}\n${al(bare(w.campaign))}: {{campaign_name}}\n` +
+        `${al(bare(w.service))}: {{service_name}}\nاليوم: {{scheduled_weekday}}\nالتاريخ: {{scheduled_date}}\nالساعة: {{scheduled_time}}\nالموظف: {{rep_name}}{{booking_notes}}`,
+    },
+    {
+      key: 'whatsapp_followup',
+      label: 'رسالة واتساب لمن لم يرد',
+      body: 'مرحبًا {{lead_name}} 👋\nحاولنا التواصل معك أكثر من مرة بخصوص طلبك معنا.\nنرجو الرد وإخبارنا بالوقت المناسب لك لنكمل معك فورًا.\nشكرًا لوقتك 🌟',
+    },
+    {
+      key: 'reminder_call_script',
+      label: 'نص مكالمة التذكير',
+      body: `تذكير: {{lead_name}} - {{lead_phone}}\nموعده اليوم الساعة {{scheduled_time}} ({{campaign_name}})\n${al(bare(w.service))}: {{service_name}}\nأكّد الحضور واسأل إن كان يحتاج إلى التأجيل.`,
+    },
+  ];
+}
+
+/** The shipped templates in the clinic's words (the keys and labels; a company's own words come from defaultTemplatesFor). */
+export const DEFAULT_TEMPLATES: MessageTemplateDef[] = defaultTemplatesFor();
 
 const ARABIC_WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
@@ -71,6 +96,8 @@ export interface ContextLead {
   whatsapp_phone?: string | null;
   rep_name?: string | null;
   doctor_name?: string | null;
+  /** The campaign the lead came from. */
+  campaign_name?: string | null;
 }
 export interface ContextBooking {
   scheduled_for?: string | null;
@@ -96,6 +123,7 @@ export function buildContext({ lead, booking = null }: { lead: ContextLead; book
     // The line the client messages from, often not the one they answer calls on.
     lead_phone_intl: toInternational(lead.whatsapp_phone || lead.phone),
     doctor_name: lead.doctor_name || '',
+    campaign_name: lead.campaign_name || '',
     rep_name: booking?.booked_by || lead.rep_name || '',
     service_name: booking?.service_name || '',
     scheduled_date: scheduled.date,
@@ -151,7 +179,7 @@ export function renderTemplate(template: MessageTemplateDef, context: TemplateCo
 
 /** Every name fill() knows; a template save is checked against this so a typo is refused, not blanked in every message. */
 export const PLACEHOLDER_KEYS = [
-  'lead_name', 'case_name', 'lead_phone', 'lead_whatsapp', 'lead_phone_intl', 'doctor_name', 'rep_name',
+  'lead_name', 'case_name', 'lead_phone', 'lead_whatsapp', 'lead_phone_intl', 'doctor_name', 'campaign_name', 'rep_name',
   'service_name', 'scheduled_date', 'scheduled_time', 'scheduled_weekday', 'contacted_date', 'contacted_time', 'booking_notes',
 ];
 

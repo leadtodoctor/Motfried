@@ -4,6 +4,7 @@ import { DataSource } from 'typeorm';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { MessageTemplate } from '../../modules/message-templates/entities/message-template.entity';
 import { DEFAULT_TEMPLATES, PLACEHOLDER_KEYS, unknownPlaceholders } from '../../modules/mobile/messages/templates';
+import { companyDefaultTemplates } from '../../modules/mobile/messages/company-templates';
 
 export const MAX_TITLE = 60;
 export const MAX_BODY = 4000;
@@ -15,6 +16,7 @@ export const PLACEHOLDER_HELP: Record<string, string> = {
   lead_whatsapp: 'رقم واتساب العميل',
   lead_phone_intl: 'رقم الواتساب بصيغة دولية (+20…)',
   doctor_name: 'اسم الدكتور',
+  campaign_name: 'اسم الحملة اللي جه منها العميل',
   rep_name: 'اسم الموظف',
   service_name: 'الخدمة',
   scheduled_date: 'تاريخ الموعد',
@@ -45,8 +47,10 @@ export class MessagesAdminService {
     const companyId = tenantScope(user) as string;
     const own = await this.ds.getRepository(MessageTemplate).find({ where: { company_id: companyId } });
     const byKey = new Map(own.map((t) => [t.key, t]));
+    // what «استرجاع الأصلي» puts back: the shipped wording in this company's own words
+    const shipped = await companyDefaultTemplates(this.ds, companyId);
     return {
-      templates: DEFAULT_TEMPLATES.map((d) => {
+      templates: shipped.map((d) => {
         const mine = byKey.get(d.key);
         return { key: d.key, label: d.label, body: mine ? mine.body : d.body, shippedBody: d.body, custom: Boolean(mine), updatedAt: iso(mine?.updated_at) };
       }),

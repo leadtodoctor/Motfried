@@ -465,7 +465,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({ key: 'booking_summary', label: 'ملخص الحجز (للنسخ)' });
       expect(res.body.text).toContain('اسم العميل: own');
-      expect(res.body.text).toContain('الدكتور: د. أحمد');
+      expect(res.body.text).toContain('الحملة: '); // the summary names the campaign, not the doctor
       expect(res.body.text).toContain('الموظف: repA1');
       expect(res.body.text).not.toContain('{{');
       expect(res.body.whatsappUrl).toContain('https://wa.me/201512345678?text=');
