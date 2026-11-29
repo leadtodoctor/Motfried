@@ -38,7 +38,7 @@ class SubscriptionBanner extends StatelessWidget {
               Icon(icon, color: color, size: 18),
               const SizedBox(width: 8),
               Expanded(child: Text(text, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w600))),
-              if (readOnly) const Text('للقراءة فقط', style: TextStyle(color: Pal.muted, fontSize: 12)),
+              if (readOnly) Text('للقراءة فقط', style: TextStyle(color: Pal.muted, fontSize: 12)),
             ]),
           ),
         ),

@@ -6,15 +6,18 @@ import '../core/theme.dart';
 import 'motion.dart';
 
 class Chip2 extends StatelessWidget {
-  const Chip2(this.label, {super.key, this.color = Pal.primary});
+  const Chip2(this.label, {super.key, this.color});
   final String label;
-  final Color color;
+  final Color? color;
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(99)),
-        child: Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
-      );
+  Widget build(BuildContext context) {
+    final c = color ?? Pal.primary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(color: c.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(99)),
+      child: Text(label, style: TextStyle(color: c, fontSize: 12, fontWeight: FontWeight.w600)),
+    );
+  }
 }
 
 Color statusColor(String status) => switch (status) {
@@ -40,10 +43,13 @@ class Avatar extends StatelessWidget {
   final String name;
   final double size;
   static const _hues = [Color(0xFF7CC4FF), Color(0xFFFFB547), Color(0xFF34D399), Color(0xFFF472B6), Color(0xFFA78BFA), Color(0xFF5EEAD4)];
+  /// The same hues, deep enough to read on a light page.
+  static const _huesLight = [Color(0xFF0369A1), Color(0xFFB45309), Color(0xFF047857), Color(0xFFBE185D), Color(0xFF6D28D9), Color(0xFF0F766E)];
   @override
   Widget build(BuildContext context) {
     final t = name.trim();
-    final c = _hues[t.isEmpty ? 0 : t.codeUnits.fold<int>(0, (a, b) => a + b) % _hues.length];
+    final hues = AppLook.dark ? _hues : _huesLight;
+    final c = hues[t.isEmpty ? 0 : t.codeUnits.fold<int>(0, (a, b) => a + b) % hues.length];
     return Container(
       width: size,
       height: size,
@@ -62,7 +68,7 @@ class SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 22, bottom: 10),
         child: Row(children: [
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Pal.muted))),
+          Expanded(child: Text(text, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Pal.muted))),
           if (trailing != null) trailing!,
         ]),
       );
@@ -73,7 +79,7 @@ class EmptyBox extends StatelessWidget {
   final String text;
   @override
   Widget build(BuildContext context) =>
-      Padding(padding: const EdgeInsets.all(32), child: Center(child: Text(text, style: const TextStyle(color: Pal.muted), textAlign: TextAlign.center)));
+      Padding(padding: const EdgeInsets.all(32), child: Center(child: Text(text, style: TextStyle(color: Pal.muted), textAlign: TextAlign.center)));
 }
 
 class ErrorBox extends StatelessWidget {
@@ -84,7 +90,7 @@ class ErrorBox extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.all(32),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(text, style: const TextStyle(color: Pal.error), textAlign: TextAlign.center),
+          Text(text, style: TextStyle(color: Pal.error), textAlign: TextAlign.center),
           const SizedBox(height: 12),
           OutlinedButton(onPressed: onRetry, child: const Text('حاول مرة أخرى')),
         ]),
@@ -92,14 +98,17 @@ class ErrorBox extends StatelessWidget {
 }
 
 class GreenButton extends StatelessWidget {
-  const GreenButton(this.label, this.icon, this.onTap, {super.key, this.color = Pal.teal, this.fg = Pal.onTeal});
+  const GreenButton(this.label, this.icon, this.onTap, {super.key, this.color, this.fg});
   final String label;
   final IconData icon;
   final VoidCallback? onTap;
-  final Color color;
-  final Color fg;
+  final Color? color;
+  final Color? fg;
   @override
-  Widget build(BuildContext context) => PressScale(
+  Widget build(BuildContext context) {
+    final color = this.color ?? Pal.teal;
+    final fg = this.fg ?? Pal.onTeal;
+    return PressScale(
         child: FilledButton.icon(
           onPressed: onTap,
           icon: Icon(icon, size: 20),
@@ -107,30 +116,32 @@ class GreenButton extends StatelessWidget {
           style: FilledButton.styleFrom(backgroundColor: color, foregroundColor: fg, minimumSize: const Size.fromHeight(52)),
         ),
       );
+  }
 }
 
 class StatTile extends StatelessWidget {
-  const StatTile(this.label, this.value, {super.key, this.sub, this.icon, this.color = Pal.accent});
+  const StatTile(this.label, this.value, {super.key, this.sub, this.icon, this.color});
   final String label;
   final String value;
   final String? sub;
   final IconData? icon;
-  final Color color;
+  final Color? color;
   @override
   Widget build(BuildContext context) {
+    final color = this.color ?? Pal.accent;
     final n = int.tryParse(value);
-    const big = TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Pal.heading, fontFeatures: [FontFeature.tabularFigures()]);
+    final big = TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Pal.heading, fontFeatures: [FontFeature.tabularFigures()]);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
           Row(children: [
             if (icon != null) ...[Icon(icon, size: 16, color: color), const SizedBox(width: 6)],
-            Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.muted, fontSize: 12, fontWeight: FontWeight.w600))),
+            Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 12, fontWeight: FontWeight.w600))),
           ]),
           const SizedBox(height: 6),
           n == null ? Text(value, style: big) : CountUp(n, style: big),
-          if (sub != null) Text(sub!, style: const TextStyle(color: Pal.muted, fontSize: 11)),
+          if (sub != null) Text(sub!, style: TextStyle(color: Pal.muted, fontSize: 11)),
         ]),
       ),
     );
@@ -149,8 +160,8 @@ class ScreenHeader extends StatelessWidget {
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Pal.heading, height: 1.15)),
-              if (subtitle != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(subtitle!, style: const TextStyle(color: Pal.muted, fontSize: 13))),
+              Text(title, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Pal.heading, height: 1.15)),
+              if (subtitle != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(subtitle!, style: TextStyle(color: Pal.muted, fontSize: 13))),
             ]),
           ),
           if (trailing != null) trailing!,
@@ -160,15 +171,17 @@ class ScreenHeader extends StatelessWidget {
 
 /// A row in a settings-like list: icon tile, title, a line of explanation, and a chevron.
 class ActionRow extends StatelessWidget {
-  const ActionRow({super.key, required this.icon, required this.title, this.subtitle, this.onTap, this.color = Pal.accent, this.trailing});
+  const ActionRow({super.key, required this.icon, required this.title, this.subtitle, this.onTap, this.color, this.trailing});
   final IconData icon;
   final String title;
   final String? subtitle;
   final VoidCallback? onTap;
-  final Color color;
+  final Color? color;
   final Widget? trailing;
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) {
+    final color = this.color ?? Pal.accent;
+    return InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Padding(
@@ -184,25 +197,27 @@ class ActionRow extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: color == Pal.error ? Pal.error : Pal.text)),
-                if (subtitle != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(subtitle!, style: const TextStyle(color: Pal.muted, fontSize: 12))),
+                if (subtitle != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(subtitle!, style: TextStyle(color: Pal.muted, fontSize: 12))),
               ]),
             ),
-            trailing ?? const Icon(Icons.chevron_left, color: Pal.muted),
+            trailing ?? Icon(Icons.chevron_left, color: Pal.muted),
           ]),
         ),
       );
+  }
 }
 
 /// A ring that fills to [value] (0..1) with a soft track, drawn once on load and again when the value changes.
 class RingGauge extends StatelessWidget {
-  const RingGauge({super.key, required this.value, required this.child, this.size = 168, this.stroke = 14, this.color = Pal.primaryFill});
+  const RingGauge({super.key, required this.value, required this.child, this.size = 168, this.stroke = 14, this.color});
   final double value;
   final Widget child;
   final double size;
   final double stroke;
-  final Color color;
+  final Color? color;
   @override
   Widget build(BuildContext context) {
+    final color = this.color ?? Pal.primaryFill;
     final d = MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 1200);
     return SizedBox(
       width: size,

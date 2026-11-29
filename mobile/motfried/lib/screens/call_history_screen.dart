@@ -160,7 +160,7 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('ملاحظة على المكالمة', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
           const SizedBox(height: 4),
-          const Text('تظهر للإدارة في صفحة المكالمات.', style: TextStyle(color: Pal.muted, fontSize: 12)),
+          Text('تظهر للإدارة في صفحة المكالمات.', style: TextStyle(color: Pal.muted, fontSize: 12)),
           const SizedBox(height: 12),
           TextField(controller: ctrl, autofocus: true, maxLines: 4, maxLength: 1000, decoration: const InputDecoration(hintText: 'اكتب ما دار في المكالمة')),
           const SizedBox(height: 8),
@@ -241,7 +241,7 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
             'السجل',
             subtitle: 'مكالماتك على خط العمل',
             trailing: IconButton.filledTonal(
-              tooltip: '${Session.terms.leads} النهارده وإرجاع ${Session.terms.lead}',
+              tooltip: '${Session.terms.leads} اليوم وإرجاع ${Session.terms.lead}',
               style: IconButton.styleFrom(backgroundColor: Pal.card2, foregroundColor: Pal.text),
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TodayLeadsScreen())),
               icon: const Icon(Icons.restore_rounded),
@@ -260,9 +260,9 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
           const SizedBox(height: 8),
           Text(
             _f == _Filter.yesterday ? 'مكالمات أمس على خط العمل' : _f == _Filter.private ? 'المكالمات الخاصة لا تُرسل إلى الشركة' : 'مكالمات اليوم على خط العمل. اضغط على مكالمة لإضافة ملاحظة أو جعلها خاصة.',
-            style: const TextStyle(color: Pal.muted, fontSize: 12),
+            style: TextStyle(color: Pal.muted, fontSize: 12),
           ),
-          if (_offline) const Padding(padding: EdgeInsets.only(top: 6), child: Text('لا يوجد اتصال: لا تظهر حالة الربط والملاحظات الآن.', style: TextStyle(color: Pal.warn, fontSize: 12))),
+          if (_offline) Padding(padding: EdgeInsets.only(top: 6), child: Text('لا يوجد اتصال: لا تظهر حالة الربط والملاحظات الآن.', style: TextStyle(color: Pal.warn, fontSize: 12))),
           const SizedBox(height: 10),
           if (_loading)
             const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
@@ -271,7 +271,7 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
           else if (!_perm)
             Card(
               child: ListTile(
-                leading: const Icon(Icons.phone_locked, color: Pal.warn),
+                leading: Icon(Icons.phone_locked, color: Pal.warn),
                 title: const Text('إذن سجل المكالمات غير مفعّل'),
                 subtitle: const Text('يحتاج التطبيق هذا الإذن ليعرض مكالماتك.'),
                 trailing: TextButton(onPressed: _ask, child: const Text('تفعيل')),
@@ -320,9 +320,9 @@ class _CallTile extends StatelessWidget {
         isThreeLine: lines.length > 1,
         trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
           if (private)
-            const _Badge('خاصة', Pal.muted)
+            _Badge('خاصة', Pal.muted)
           else if (s != null)
-            s.matched ? _Badge(Session.terms.lead, Pal.teal) : const _Badge('غير مرتبطة', Pal.warn),
+            s.matched ? _Badge(Session.terms.lead, Pal.teal) : _Badge('غير مرتبطة', Pal.warn),
           if (rec != null) ...[const SizedBox(height: 4), _recBadge(rec!)],
         ]),
       ),
@@ -330,11 +330,11 @@ class _CallTile extends StatelessWidget {
   }
 
   static Widget _recBadge(RecordingTask t) => switch (t.status) {
-        UploadStatus.uploaded => const _Badge('التسجيل مرفوع', Pal.teal),
-        UploadStatus.uploading => const _Badge('جارٍ الرفع', Pal.accent),
-        UploadStatus.failed => const _Badge('فشل الرفع', Pal.error),
-        UploadStatus.cancelled => const _Badge('أُلغي التسجيل', Pal.muted),
-        _ => const _Badge('بانتظار الرفع', Pal.warn),
+        UploadStatus.uploaded => _Badge('التسجيل مرفوع', Pal.teal),
+        UploadStatus.uploading => _Badge('جارٍ الرفع', Pal.accent),
+        UploadStatus.failed => _Badge('فشل الرفع', Pal.error),
+        UploadStatus.cancelled => _Badge('أُلغي التسجيل', Pal.muted),
+        _ => _Badge('بانتظار الرفع', Pal.warn),
       };
 
   static String _dur(int s) => s < 60 ? '$s ث' : '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')} د';

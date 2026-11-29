@@ -113,7 +113,7 @@ class _LoginScreenState extends State<LoginScreen> {
           title: const Text('يجب تغيير كلمة المرور'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: next, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة')),
-            if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: const TextStyle(color: Pal.error))),
+            if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: TextStyle(color: Pal.error))),
           ]),
           actions: [
             TextButton(
@@ -138,16 +138,16 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF13243C), Color(0xFF0B1626), Color(0xFF0A1422), Color(0xFF07111F)],
+            colors: [Pal.heroTop, Pal.bg, Pal.bg, Pal.ink],
             stops: [0, 0.35, 0.7, 1],
           ),
         ),
         child: Stack(children: [
-          const Positioned.fill(child: DriftingGlow(colors: [Color(0x33FFB547), Color(0x407CC4FF)])),
+          Positioned.fill(child: DriftingGlow(colors: [Pal.primaryFill.withValues(alpha: 0.2), Pal.accent.withValues(alpha: 0.25)])),
           SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -157,14 +157,14 @@ class _LoginScreenState extends State<LoginScreen> {
                   dy: 28,
                   duration: const Duration(milliseconds: 900),
                   child: Container(
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), boxShadow: const [BoxShadow(color: Color(0x55FFB547), blurRadius: 48, offset: Offset(0, 16))]),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), boxShadow: [BoxShadow(color: Pal.primaryFill.withValues(alpha: 0.33), blurRadius: 48, offset: Offset(0, 16))]),
                     child: ClipRRect(borderRadius: BorderRadius.circular(28), child: Image.asset('assets/logo.png', width: 112, height: 112)),
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Reveal(delay: Duration(milliseconds: 120), child: Text('متفرّد', style: TextStyle(color: Pal.heading, fontSize: 30, fontWeight: FontWeight.w800))),
+                Reveal(delay: Duration(milliseconds: 120), child: Text('متفرّد', style: TextStyle(color: Pal.heading, fontSize: 30, fontWeight: FontWeight.w800))),
                 const SizedBox(height: 4),
-                const Reveal(delay: Duration(milliseconds: 200), child: Text('تطبيق فريق المبيعات', style: TextStyle(color: Pal.muted))),
+                Reveal(delay: Duration(milliseconds: 200), child: Text('تطبيق فريق المبيعات', style: TextStyle(color: Pal.muted))),
                 const SizedBox(height: 28),
                 Reveal(
                   delay: const Duration(milliseconds: 300),
@@ -172,7 +172,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(20),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      const Text('دخول موظف المبيعات', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Pal.heading)),
+                      Text('دخول موظف المبيعات', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Pal.heading)),
                       const SizedBox(height: 16),
                       TextField(
                         controller: _phone,
@@ -199,7 +199,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(color: Pal.error.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
-                            child: Text(_error!, style: const TextStyle(color: Pal.error)),
+                            child: Text(_error!, style: TextStyle(color: Pal.error)),
                           ),
                         ),
                       const SizedBox(height: 18),
@@ -209,7 +209,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                const Reveal(delay: Duration(milliseconds: 420), child: Text('نسخة $appVersionName', style: TextStyle(color: Pal.muted, fontSize: 12))),
+                Reveal(delay: Duration(milliseconds: 420), child: Text('نسخة $appVersionName', style: TextStyle(color: Pal.muted, fontSize: 12))),
               ]),
             ),
           ),

@@ -24,10 +24,10 @@ class AutoRecordHelp {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('تشغيل تسجيل المكالمات تلقائيًا', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Pal.heading)),
+            Text('تشغيل تسجيل المكالمات تلقائيًا', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Pal.heading)),
             const SizedBox(height: 8),
-            const Text(
-              'Android يسمح لتطبيق الاتصال الأصلي بس إنه يسجّل المكالمات. شغّل التسجيل التلقائي مرة واحدة، وبعدها متفرّد بيلاقي تسجيل كل مكالمة مع ليد ويرفعه لوحده.',
+            Text(
+              'لا يسمح نظام Android بتسجيل المكالمات إلا لتطبيق الاتصال الأصلي. فعّل التسجيل التلقائي مرة واحدة، وبعدها يعثر متفرّد على تسجيل كل مكالمة مع ليد ويرفعه تلقائيًا.',
               style: TextStyle(color: Pal.muted, fontSize: 13.5),
             ),
             const SizedBox(height: 14),
@@ -41,7 +41,7 @@ class AutoRecordHelp {
                 ]),
               ),
             const SizedBox(height: 6),
-            const Text('لو تطبيق الاتصال مفيهوش خيار تسجيل، يبقى الموبايل ده مش بيسجّل المكالمات (زي بعض موبايلات Google Phone).',
+            Text('إذا لم يتضمّن تطبيق الاتصال خيار التسجيل، فهذا الهاتف لا يدعم تسجيل المكالمات (مثل بعض الهواتف التي تستخدم Google Phone).',
                 style: TextStyle(color: Pal.muted, fontSize: 12.5)),
             const SizedBox(height: 14),
             FilledButton.icon(
@@ -50,7 +50,7 @@ class AutoRecordHelp {
               label: const Text('افتح تطبيق الاتصال'),
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
             ),
-            TextButton(onPressed: () => Navigator.pop(c), child: const Text('تمام', style: TextStyle(color: Pal.muted))),
+            TextButton(onPressed: () => Navigator.pop(c), child: Text('حسنًا', style: TextStyle(color: Pal.muted))),
           ]),
         ),
       ),
@@ -59,16 +59,16 @@ class AutoRecordHelp {
 
   static List<String> _steps(String brand) {
     if (brand.contains('samsung')) {
-      return ['افتح تطبيق «الهاتف» ← النقاط الثلاث ← «الإعدادات».', '«تسجيل المكالمات» ← فعّل «تسجيل المكالمات تلقائيًا».', 'اختار «كل المكالمات».'];
+      return ['افتح تطبيق «الهاتف» ← النقاط الثلاث ← «الإعدادات».', '«تسجيل المكالمات» ← فعّل «تسجيل المكالمات تلقائيًا».', 'اختر «كل المكالمات».'];
     }
     if (brand.contains('xiaomi') || brand.contains('redmi') || brand.contains('poco')) {
-      return ['افتح تطبيق «الهاتف» ← النقاط الثلاث أو ⚙️ ← «الإعدادات».', '«تسجيل المكالمات» ← فعّل «تسجيل المكالمات تلقائيًا».', 'اختار «كل الأرقام».'];
+      return ['افتح تطبيق «الهاتف» ← النقاط الثلاث أو ⚙️ ← «الإعدادات».', '«تسجيل المكالمات» ← فعّل «تسجيل المكالمات تلقائيًا».', 'اختر «كل الأرقام».'];
     }
     if (brand.contains('huawei') || brand.contains('honor')) {
-      return ['افتح تطبيق «الهاتف» ← النقاط الثلاث ← «الإعدادات».', 'لو فيه «تسجيل المكالمات تلقائيًا» فعّله. لو مش موجود، اضغط زرار «تسجيل» أثناء كل مكالمة.'];
+      return ['افتح تطبيق «الهاتف» ← النقاط الثلاث ← «الإعدادات».', 'إن وُجد خيار «تسجيل المكالمات تلقائيًا» ففعّله، وإلا فاضغط زر «تسجيل» أثناء كل مكالمة.'];
     }
     if (brand.contains('oppo') || brand.contains('realme') || brand.contains('oneplus')) {
-      return ['افتح تطبيق «الهاتف» ← ⚙️ «الإعدادات».', '«تسجيل المكالمات» ← فعّل «التسجيل التلقائي للمكالمات».', 'اختار «كل المكالمات».'];
+      return ['افتح تطبيق «الهاتف» ← ⚙️ «الإعدادات».', '«تسجيل المكالمات» ← فعّل «التسجيل التلقائي للمكالمات».', 'اختر «كل المكالمات».'];
     }
     if (brand.contains('vivo') || brand.contains('iqoo')) {
       return ['افتح تطبيق «الهاتف» ← ⚙️ «الإعدادات».', '«تسجيل المكالمات» ← فعّل «تسجيل كل المكالمات تلقائيًا».'];
@@ -76,6 +76,6 @@ class AutoRecordHelp {
     if (brand.contains('infinix') || brand.contains('tecno') || brand.contains('itel')) {
       return ['افتح تطبيق «الهاتف» ← النقاط الثلاث ← «الإعدادات».', '«تسجيل المكالمات» ← فعّل «التسجيل التلقائي».'];
     }
-    return ['افتح تطبيق «الهاتف» ← «الإعدادات».', 'دوّر على «تسجيل المكالمات» وفعّل «تسجيل المكالمات تلقائيًا» لكل المكالمات.'];
+    return ['افتح تطبيق «الهاتف» ← «الإعدادات».', 'ابحث عن «تسجيل المكالمات» وفعّل «تسجيل المكالمات تلقائيًا» لكل المكالمات.'];
   }
 }

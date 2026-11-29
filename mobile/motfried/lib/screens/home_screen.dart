@@ -83,13 +83,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
           const Text('نتائج لم يقبلها الخادم', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           const SizedBox(height: 4),
-          const Text('سجّلها من جديد من صفحة العميل، ثم احذفها من هنا.', style: TextStyle(color: Pal.muted, fontSize: 13)),
+          Text('سجّلها من جديد من صفحة العميل، ثم احذفها من هنا.', style: TextStyle(color: Pal.muted, fontSize: 13)),
           const SizedBox(height: 8),
           for (final i in items)
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(i.leadName.isEmpty ? 'ليد ${i.leadId}' : i.leadName),
-              subtitle: Text(i.error ?? '', style: const TextStyle(color: Pal.error, fontSize: 12)),
+              subtitle: Text(i.error ?? '', style: TextStyle(color: Pal.error, fontSize: 12)),
               onTap: () {
                 Navigator.pop(c);
                 Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: i.leadId)));
@@ -218,7 +218,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: TextButton.icon(
                 onPressed: () => AutoRecordHelp.show(context),
                 icon: const Icon(Icons.mic_none, size: 18),
-                label: const Text('إزاي أشغّل التسجيل التلقائي؟'),
+                label: const Text('كيف أفعّل التسجيل التلقائي؟'),
               ),
             ),
         ]),
@@ -243,8 +243,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: const TextStyle(color: Pal.muted, fontSize: 12)),
-              DefaultTextStyle.merge(style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Pal.heading, fontFeatures: [FontFeature.tabularFigures()]), child: value),
+              Text(label, style: TextStyle(color: Pal.muted, fontSize: 12)),
+              DefaultTextStyle.merge(style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Pal.heading, fontFeatures: [FontFeature.tabularFigures()]), child: value),
             ]),
           ),
         ]),
@@ -264,7 +264,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-              if (sub != null) Text(sub, style: const TextStyle(color: Pal.muted, fontSize: 12)),
+              if (sub != null) Text(sub, style: TextStyle(color: Pal.muted, fontSize: 12)),
             ]),
           ),
           TextButton(onPressed: onTap, child: Text(action, style: TextStyle(color: color))),
@@ -295,8 +295,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(_greeting, style: const TextStyle(color: Pal.muted, fontSize: 13)),
-                Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Pal.heading)),
+                Text(_greeting, style: TextStyle(color: Pal.muted, fontSize: 13)),
+                Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Pal.heading)),
               ]),
             ),
             Container(
@@ -308,7 +308,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 _LiveDot(color: Session.callOpen ? Pal.teal : Pal.warn, pulse: Session.callOpen && !reduce),
                 const SizedBox(width: 6),
-                Text(Session.callOpen ? 'وقت الشغل' : 'خارج المواعيد',
+                Text(Session.callOpen ? 'وقت العمل' : 'خارج أوقات العمل',
                     style: TextStyle(color: Session.callOpen ? Pal.teal : Pal.warn, fontSize: 12, fontWeight: FontWeight.w700)),
               ]),
             ),
@@ -316,36 +316,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(height: 18),
           if (_error != null) ErrorBox(_error!, _load),
           if (_queued > 0)
-            _alert(icon: Icons.cloud_upload_outlined, color: Pal.warn, title: '$_queued نتيجة محفوظة على الهاتف', sub: 'تتبعت أول ما النت يرجع', action: 'ابعت دلوقتي', onTap: _flushOutbox),
+            _alert(icon: Icons.cloud_upload_outlined, color: Pal.warn, title: '$_queued نتيجة محفوظة على الهاتف', sub: 'تُرسل تلقائيًا عند عودة الاتصال بالإنترنت', action: 'أرسل الآن', onTap: _flushOutbox),
           if (_queueFailed > 0)
-            _alert(icon: Icons.error_outline, color: Pal.error, title: '$_queueFailed نتيجة الخادم رفضها', sub: 'سجّلها تاني من صفحة العميل', action: 'اعرض', onTap: _showFailed),
+            _alert(icon: Icons.error_outline, color: Pal.error, title: '$_queueFailed نتيجة رفضها الخادم', sub: 'سجّلها مرة أخرى من صفحة العميل', action: 'عرض', onTap: _showFailed),
           if (_setupMissing > 0)
             _alert(
               icon: Icons.settings_suggest_outlined,
               color: Pal.warn,
-              title: 'جهّز هاتفك',
-              sub: 'ناقص $_setupMissing ${_setupMissing == 1 ? 'خطوة' : 'خطوات'} عشان الشغل يكمل والتطبيق مقفول',
-              action: 'كمّل',
+              title: 'أكمل تجهيز هاتفك',
+              sub: 'متبقٍّ $_setupMissing ${_setupMissing == 1 ? 'خطوة' : 'خطوات'} ليستمر العمل والتطبيق مغلق',
+              action: 'إكمال',
               onTap: () async {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => const PhoneSetupScreen()));
                 _loadSetup();
               },
             ),
           if (!_perm)
-            _alert(icon: Icons.phone_locked, color: Pal.warn, title: 'محتاجين إذن سجل المكالمات', sub: 'عشان نحسب مكالماتك ونثبّت نتايجك', action: 'اسمح', onTap: _askPermission),
+            _alert(icon: Icons.phone_locked, color: Pal.warn, title: 'نحتاج إلى إذن سجل المكالمات', sub: 'لاحتساب مكالماتك وتثبيت نتائجها', action: 'اسمح', onTap: _askPermission),
           // the shift: target ring + the day's numbers
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(26),
-              gradient: const LinearGradient(begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [Color(0xFF1B3050), Pal.card]),
+              gradient: LinearGradient(begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [Pal.heroTop, Pal.card]),
               border: Border.all(color: Pal.border),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                const Expanded(child: Text('وردية النهارده', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Pal.heading))),
+                Expanded(child: Text('حصيلة اليوم', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Pal.heading))),
                 if (_loading) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                if (reached) const Chip2('الهدف اتحقق', color: Pal.teal),
+                if (reached) Chip2('تحقّق الهدف', color: Pal.teal),
               ]),
               const SizedBox(height: 14),
               Row(children: [
@@ -354,16 +354,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   size: 148,
                   color: reached ? Pal.teal : Pal.primaryFill,
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    CountUp(_stats.outgoing, style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: Pal.heading, height: 1, fontFeatures: [FontFeature.tabularFigures()])),
+                    CountUp(_stats.outgoing, style: TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: Pal.heading, height: 1, fontFeatures: [FontFeature.tabularFigures()])),
                     const SizedBox(height: 4),
-                    Text(callsT == null ? 'مكالمة صادرة' : 'من $callsT مكالمة', style: const TextStyle(color: Pal.muted, fontSize: 12)),
+                    Text(callsT == null ? 'مكالمة صادرة' : 'من $callsT مكالمة', style: TextStyle(color: Pal.muted, fontSize: 12)),
                   ]),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(children: [
-                    _miniStat(Icons.call_received_rounded, 'اترد عليها', CountUp(_stats.answered), Pal.teal),
-                    _miniStat(Icons.timer_outlined, t?.minutesTarget != null ? 'دقايق من ${t!.minutesTarget}' : 'مدة المكالمات',
+                    _miniStat(Icons.call_received_rounded, 'تم الرد', CountUp(_stats.answered), Pal.teal),
+                    _miniStat(Icons.timer_outlined, t?.minutesTarget != null ? 'دقيقة من ${t!.minutesTarget}' : 'مدة المكالمات',
                         t?.minutesTarget != null ? CountUp(minutes) : Text(duration(_stats.talkSeconds)), Pal.accent),
                     _miniStat(Icons.event_available_rounded, Session.terms.bookings, CountUp(_bookings), Pal.primary),
                   ]),
@@ -387,17 +387,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       width: 44,
                       height: 44,
                       decoration: BoxDecoration(color: Pal.onPrimary.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
-                      child: const Icon(Icons.play_arrow_rounded, color: Pal.onPrimary, size: 28),
+                      child: Icon(Icons.play_arrow_rounded, color: Pal.onPrimary, size: 28),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const Text('ابدأ الشغل', style: TextStyle(color: Pal.onPrimary, fontWeight: FontWeight.w800, fontSize: 18)),
-                        Text(_leads == 0 ? 'اسحب ${Session.terms.leads} جديدة واتصل' : 'معاك $_leads ${Session.terms.lead} مستني مكالمتك',
+                        Text('ابدأ العمل', style: TextStyle(color: Pal.onPrimary, fontWeight: FontWeight.w800, fontSize: 18)),
+                        Text(_leads == 0 ? 'استلم ${Session.terms.leads} جديدة وابدأ الاتصال' : 'لديك $_leads ${Session.terms.lead} بانتظار اتصالك',
                             style: TextStyle(color: Pal.onPrimary.withValues(alpha: 0.75), fontSize: 13, fontWeight: FontWeight.w600)),
                       ]),
                     ),
-                    const Icon(Icons.arrow_back_rounded, color: Pal.onPrimary),
+                    Icon(Icons.arrow_back_rounded, color: Pal.onPrimary),
                   ]),
                 ),
               ),
@@ -425,14 +425,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(8),
                               gradient: i == 6
-                                  ? const LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0xFFE08A1E), Pal.primaryFill])
+                                  ? LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Pal.primaryFill.withValues(alpha: 0.55), Pal.primaryFill])
                                   : null,
                               color: i == 6 ? null : Pal.high,
                             ),
                           ),
                         ),
                         const SizedBox(height: 6),
-                        Text(_dayLetter(6 - i), style: const TextStyle(fontSize: 11, color: Pal.muted)),
+                        Text(_dayLetter(6 - i), style: TextStyle(fontSize: 11, color: Pal.muted)),
                       ]),
                     ),
                 ]),
@@ -448,7 +448,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// The weekday's name, [ago] days back from today (اليوم for today).
   String _dayLetter(int ago) {
     if (ago == 0) return 'اليوم';
-    const names = ['اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت', 'أحد'];
+    const names = ['الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
     return names[DateTime.now().subtract(Duration(days: ago)).weekday - 1];
   }
 }

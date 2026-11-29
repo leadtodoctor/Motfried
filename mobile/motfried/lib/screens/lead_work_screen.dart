@@ -396,7 +396,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                       padding: const EdgeInsets.all(14),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [Avatar(l.displayName), const SizedBox(width: 12), Expanded(child: Text(l.phone, style: mono.copyWith(fontSize: 17))), StatusChip(l.status, label: l.statusLabel)]),
-                        if (l.doctorName != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${Terms.al(Session.terms.unit)}: ${l.doctorName}', style: const TextStyle(color: Pal.muted))),
+                        if (l.doctorName != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${Terms.al(Session.terms.unit)}: ${l.doctorName}', style: TextStyle(color: Pal.muted))),
                         if (l.chasing || l.nextAction != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 8),
@@ -406,15 +406,15 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                             ]),
                           ),
                         if (l.lastStep)
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.only(top: 8),
                             child: Text('انتهت المحاولات ولم يرد؛ أرسل له واتساب بدلًا من الاتصال', style: TextStyle(color: Pal.muted, fontSize: 13)),
                           ),
                         if (l.altPhone != null) Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Row(children: [
-                            Expanded(child: Text('${l.altName ?? 'رقم آخر'}: ${l.altPhone}', style: const TextStyle(color: Pal.muted))),
-                            IconButton(onPressed: () => _call(l.altPhone!), icon: const Icon(Icons.call, color: Pal.teal)),
+                            Expanded(child: Text('${l.altName ?? 'رقم آخر'}: ${l.altPhone}', style: TextStyle(color: Pal.muted))),
+                            IconButton(onPressed: () => _call(l.altPhone!), icon: Icon(Icons.call, color: Pal.teal)),
                             IconButton(onPressed: () => openWhatsapp(context, l.altPhone!), icon: const Icon(Icons.chat, color: Pal.whatsapp)),
                           ]),
                         ),
@@ -429,9 +429,9 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(color: Pal.warn.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
                       child: Row(children: [
-                        const Icon(Icons.lock_clock, color: Pal.warn),
+                        Icon(Icons.lock_clock, color: Pal.warn),
                         const SizedBox(width: 10),
-                        Expanded(child: Text(l.callBlock!, style: const TextStyle(color: Pal.warn, fontWeight: FontWeight.w600))),
+                        Expanded(child: Text(l.callBlock!, style: TextStyle(color: Pal.warn, fontWeight: FontWeight.w600))),
                       ]),
                     ),
                   // Being chased: calls only. Calls used up: the last try is WhatsApp. Answered: either.
@@ -501,16 +501,16 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                   const SizedBox(height: 12),
                   FilledButton(onPressed: (_busy || _outcome == null) ? null : _submit, child: Text(_busy ? 'جارٍ التسجيل…' : (_picked?.kind == 'booked' ? Session.terms['act_book'] : 'تم'))),
                   const SizedBox(height: 8),
-                  TextButton(onPressed: _closeLead, child: Text(Session.terms['act_close'], style: const TextStyle(color: Pal.error))),
+                  TextButton(onPressed: _closeLead, child: Text(Session.terms['act_close'], style: TextStyle(color: Pal.error))),
                   if (_events.isNotEmpty) ...[
                     const SectionTitle('السجل'),
                     for (final e in _events)
                       ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.circle, size: 8, color: Pal.primary),
+                        leading: Icon(Icons.circle, size: 8, color: Pal.primary),
                         title: Text(e.label),
-                        subtitle: Text([e.time, e.repName].whereType<String>().join(' • '), style: const TextStyle(color: Pal.muted, fontSize: 12)),
+                        subtitle: Text([e.time, e.repName].whereType<String>().join(' • '), style: TextStyle(color: Pal.muted, fontSize: 12)),
                       ),
                   ],
                 ]),
@@ -533,9 +533,9 @@ class _CallBanner extends StatelessWidget {
         padding: const EdgeInsets.only(top: 10),
         child: Card(
           child: ListTile(
-            leading: const Icon(Icons.call_made, color: Pal.teal),
+            leading: Icon(Icons.call_made, color: Pal.teal),
             title: Text('مكالمة مدتها $m:${sec.toString().padLeft(2, '0')}'),
-            subtitle: const Text('سجّل نتيجتها بالأسفل', style: TextStyle(color: Pal.muted, fontSize: 12)),
+            subtitle: Text('سجّل نتيجتها بالأسفل', style: TextStyle(color: Pal.muted, fontSize: 12)),
           ),
         ),
       );
@@ -546,12 +546,12 @@ class _CallBanner extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           child: Row(children: [
-            const Icon(Icons.phone_missed, color: Pal.warn),
+            Icon(Icons.phone_missed, color: Pal.warn),
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(call.outgoing ? 'لم يرد العميل' : 'لم تكتمل المكالمة', style: const TextStyle(fontWeight: FontWeight.w700)),
-                const Text('أعد الاتصال من هنا، أو سجّل النتيجة بالأسفل', style: TextStyle(color: Pal.muted, fontSize: 12)),
+                Text('أعد الاتصال من هنا، أو سجّل النتيجة بالأسفل', style: TextStyle(color: Pal.muted, fontSize: 12)),
               ]),
             ),
             FilledButton.icon(

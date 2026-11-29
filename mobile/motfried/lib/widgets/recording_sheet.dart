@@ -212,7 +212,7 @@ class _RecordingSheetState extends State<RecordingSheet> {
         onTap: selectable ? () => setState(() => _selected = f) : null,
         leading: Icon(selectable ? (on ? Icons.radio_button_checked : Icons.radio_button_off) : Icons.graphic_eq, color: Pal.accent),
         title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: sub.isEmpty ? null : Text(sub, style: const TextStyle(color: Pal.muted, fontSize: 12.5)),
+        subtitle: sub.isEmpty ? null : Text(sub, style: TextStyle(color: Pal.muted, fontSize: 12.5)),
       ),
     );
   }
@@ -233,7 +233,7 @@ class _RecordingSheetState extends State<RecordingSheet> {
     final actions = <Widget>[];
     void primary(String label, VoidCallback onTap) => actions.add(FilledButton(onPressed: onTap, style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), child: Text(label)));
     void secondary(String label, VoidCallback onTap) => actions.add(OutlinedButton(onPressed: onTap, style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)), child: Text(label)));
-    void skip([String label = 'تخطٍّ']) => actions.add(TextButton(onPressed: () => Navigator.pop(context), child: Text(label, style: const TextStyle(color: Pal.muted))));
+    void skip([String label = 'تخطٍّ']) => actions.add(TextButton(onPressed: () => Navigator.pop(context), child: Text(label, style: TextStyle(color: Pal.muted))));
     switch (_step) {
       case _Step.searching:
         skip();
@@ -247,7 +247,7 @@ class _RecordingSheetState extends State<RecordingSheet> {
         skip();
       case _Step.none:
       case _Step.unsupported:
-        primary('إزاي أشغّل التسجيل التلقائي؟', () => AutoRecordHelp.show(context));
+        primary('كيف أفعّل التسجيل التلقائي؟', () => AutoRecordHelp.show(context));
         secondary('اختيار ملف يدويًا', _pick);
         secondary('البحث مرة أخرى', _search);
         skip('إغلاق');
@@ -278,15 +278,15 @@ class _RecordingSheetState extends State<RecordingSheet> {
               child: Icon(icon, color: color),
             ),
             const SizedBox(width: 12),
-            Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Pal.heading))),
+            Expanded(child: Text(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Pal.heading))),
           ]),
-          if (lead != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(lead, style: const TextStyle(color: Pal.muted, fontSize: 13.5))),
+          if (lead != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(lead, style: TextStyle(color: Pal.muted, fontSize: 13.5))),
           if (_step == _Step.searching || _step == _Step.uploading)
-            const Padding(padding: EdgeInsets.only(top: 14), child: LinearProgressIndicator(minHeight: 4, color: Pal.accent, backgroundColor: Pal.high)),
+            Padding(padding: EdgeInsets.only(top: 14), child: LinearProgressIndicator(minHeight: 4, color: Pal.accent, backgroundColor: Pal.high)),
           if (_step == _Step.found && _selected != null) Padding(padding: const EdgeInsets.only(top: 14), child: _fileTile(_selected!)),
           if (_step == _Step.choose)
             Padding(padding: const EdgeInsets.only(top: 14), child: Column(children: [for (final c in _candidates) _fileTile(c.file, selectable: true)])),
-          if (_note != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_note!, style: const TextStyle(color: Pal.warn, fontSize: 13))),
+          if (_note != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_note!, style: TextStyle(color: Pal.warn, fontSize: 13))),
           const SizedBox(height: 14),
           for (final a in actions) Padding(padding: const EdgeInsets.only(bottom: 8), child: a),
         ]),

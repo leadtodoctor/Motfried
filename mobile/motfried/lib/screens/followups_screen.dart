@@ -142,7 +142,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(f.caseName ?? (f.leadName.isEmpty ? 'بدون اسم' : f.leadName), style: const TextStyle(fontWeight: FontWeight.w700)),
                   Text(f.leadPhone, style: mono.copyWith(color: Pal.muted, fontSize: 13)),
-                  if (at != null) Padding(padding: const EdgeInsets.only(top: 2), child: Row(children: [const Icon(Icons.schedule_rounded, size: 14, color: Pal.primary), const SizedBox(width: 4), Text(prettyDate(at), style: const TextStyle(color: Pal.primary, fontSize: 13, fontWeight: FontWeight.w700))])),
+                  if (at != null) Padding(padding: const EdgeInsets.only(top: 2), child: Row(children: [Icon(Icons.schedule_rounded, size: 14, color: Pal.primary), const SizedBox(width: 4), Text(prettyDate(at), style: TextStyle(color: Pal.primary, fontSize: 13, fontWeight: FontWeight.w700))])),
                 ]),
               ),
               IconButton.filledTonal(
@@ -160,10 +160,10 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
           Wrap(spacing: 6, runSpacing: 4, children: [
             if (f.serviceName != null) Chip2(f.serviceName!),
             if (f.reminderReasonLabel != null) Chip2(f.reminderReasonLabel!, color: Pal.warn),
-            if (f.reminderLate) const Chip2('التذكير متأخر', color: Pal.error),
+            if (f.reminderLate) Chip2('التذكير متأخر', color: Pal.error),
             if (f.reminderOutcome != null) Chip2(f.reminderOutcome!.replaceFirst('reminder_', ''), color: Pal.muted),
           ]),
-          if (f.notes != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(f.notes!, style: const TextStyle(color: Pal.muted, fontSize: 13))),
+          if (f.notes != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(f.notes!, style: TextStyle(color: Pal.muted, fontSize: 13))),
           if (isBooking && _kind == 'bookings')
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -181,7 +181,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
           if (_kind == 'scheduled' && row.reminderId != null)
             Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: TextButton(onPressed: Session.canWork ? () => _run(() => Api.delete('/reminders/${row.reminderId}'), 'تم الإلغاء') : null, child: const Text('إلغاء التذكير', style: TextStyle(color: Pal.error))),
+              child: TextButton(onPressed: Session.canWork ? () => _run(() => Api.delete('/reminders/${row.reminderId}'), 'تم الإلغاء') : null, child: Text('إلغاء التذكير', style: TextStyle(color: Pal.error))),
             ),
         ]),
       ),
@@ -198,7 +198,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
           await reload();
         },
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
-          ScreenHeader(Session.terms.followups, subtitle: _counts.total == 0 ? 'مفيش حاجة مستنياك' : '${_counts.total} محتاجين منك حاجة'),
+          ScreenHeader(Session.terms.followups, subtitle: _counts.total == 0 ? 'لا توجد مهام بانتظارك' : '${_counts.total} بانتظار إجراء منك'),
           SizedBox(
             height: 44,
             child: ListView(scrollDirection: Axis.horizontal, children: [

@@ -110,7 +110,7 @@ class _BookingScreenState extends State<BookingScreen> {
       return Scaffold(
         appBar: AppBar(title: Text('تم تسجيل ${Terms.al(Session.terms.booking)}')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
-          const Icon(Icons.check_circle, color: Pal.teal, size: 56),
+          Icon(Icons.check_circle, color: Pal.teal, size: 56),
           const SizedBox(height: 12),
           if (_summary!.isNotEmpty) Card(child: Padding(padding: const EdgeInsets.all(14), child: Text(_summary!, style: const TextStyle(height: 1.7)))),
           const SizedBox(height: 12),
@@ -125,7 +125,7 @@ class _BookingScreenState extends State<BookingScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('${Session.terms.booking} — ${widget.lead.displayName}')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        if (readOnly) const Padding(
+        if (readOnly) Padding(
           padding: EdgeInsets.only(bottom: 16),
           child: Card(
             color: Pal.warn,
@@ -160,7 +160,7 @@ class _BookingScreenState extends State<BookingScreen> {
         TextField(controller: _case, decoration: InputDecoration(labelText: 'اسم ${Terms.al(Session.terms["case"])}'), readOnly: readOnly),
         const SizedBox(height: 12),
         TextField(controller: _notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات'), readOnly: readOnly),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: Pal.error))),
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: TextStyle(color: Pal.error))),
         const SizedBox(height: 16),
         FilledButton(onPressed: (_busy || readOnly) ? null : _save, child: Text(_busy ? 'جارٍ التسجيل…' : 'تسجيل ${Terms.al(Session.terms.booking)}')),
       ]),

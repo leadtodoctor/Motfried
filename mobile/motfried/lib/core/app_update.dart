@@ -44,19 +44,19 @@ class AppUpdate {
         canPop: !mandatory,
         child: AlertDialog(
           backgroundColor: Pal.card,
-          title: Text(mandatory ? 'لازم تحدّث التطبيق' : 'تحديث متاح: $name', style: const TextStyle(fontWeight: FontWeight.w800, color: Pal.heading)),
+          title: Text(mandatory ? 'يلزم تحديث التطبيق' : 'تحديث متاح: $name', style: TextStyle(fontWeight: FontWeight.w800, color: Pal.heading)),
           content: Text(
             mandatory
-                ? 'النسخة دي إجبارية وعشان تكمّل الشغل لازم تنزّلها وتثبّتها${notes.isEmpty ? '' : '.\n\n$notes'}'
+                ? 'هذه النسخة إلزامية، ولمتابعة العمل يجب تنزيلها وتثبيتها${notes.isEmpty ? '' : '.\n\n$notes'}'
                 : (notes.isEmpty ? 'نزّل النسخة الجديدة من التطبيق ثم ثبّتها.' : notes),
             style: const TextStyle(height: 1.6),
           ),
           actions: [
-            if (!mandatory) TextButton(onPressed: () => Navigator.pop(c), child: const Text('لاحقًا', style: TextStyle(color: Pal.muted))),
+            if (!mandatory) TextButton(onPressed: () => Navigator.pop(c), child: Text('لاحقًا', style: TextStyle(color: Pal.muted))),
             FilledButton(
               onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
               style: FilledButton.styleFrom(minimumSize: const Size(120, 46)),
-              child: Text(mandatory ? 'نزّل $name' : 'تحديث'),
+              child: Text(mandatory ? 'تنزيل $name' : 'تحديث'),
             ),
           ],
         ),

@@ -152,7 +152,7 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
             const NavItem(Icons.history_rounded, Icons.history_rounded, 'السجل'),
             const NavItem(Icons.space_dashboard_outlined, Icons.space_dashboard_rounded, 'الرئيسية'),
             const NavItem(Icons.insert_chart_outlined_rounded, Icons.insert_chart_rounded, 'التقرير'),
-            NavItem(Icons.work_outline_rounded, Icons.work_rounded, 'الشغل', badge: _leadCount),
+            NavItem(Icons.work_outline_rounded, Icons.work_rounded, 'العمل', badge: _leadCount),
             NavItem(Icons.event_note_outlined, Icons.event_note_rounded, Session.terms.followups, badge: _badge),
           ],
         ),

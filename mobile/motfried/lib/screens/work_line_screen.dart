@@ -62,14 +62,14 @@ class _WorkLineScreenState extends State<WorkLineScreen> {
         children: [
           const Text('اختر خط العمل', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
-          const Text('سيُحتسب عليه تقريرك اليومي وسجل مكالماتك. إذا أخطأت أو غيّرت الشريحة فيمكنك تغييره من التقرير اليومي.', style: TextStyle(color: Pal.muted)),
+          Text('سيُحتسب عليه تقريرك اليومي وسجل مكالماتك. إذا أخطأت أو غيّرت الشريحة فيمكنك تغييره من التقرير اليومي.', style: TextStyle(color: Pal.muted)),
           const SizedBox(height: 16),
           if (!_granted && !_loading)
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(color: Pal.warn.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12), border: Border.all(color: Pal.warn.withValues(alpha: 0.5))),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('نحتاج إلى إذن قراءة سجل المكالمات لعرض خطوطك', style: TextStyle(color: Pal.warn)),
+                Text('نحتاج إلى إذن قراءة سجل المكالمات لعرض خطوطك', style: TextStyle(color: Pal.warn)),
                 const SizedBox(height: 10),
                 OutlinedButton(onPressed: _grant, child: const Text('إعطاء الإذن')),
               ]),
@@ -119,7 +119,7 @@ class _Option extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text(sub, style: const TextStyle(color: Pal.muted, fontSize: 12)),
+                Text(sub, style: TextStyle(color: Pal.muted, fontSize: 12)),
               ])),
               if (selected) const Chip2('محدد'),
             ]),

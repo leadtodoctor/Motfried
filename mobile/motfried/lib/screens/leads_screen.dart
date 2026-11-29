@@ -99,7 +99,9 @@ class LeadsScreenState extends State<LeadsScreen> {
     }).toList();
   }
 
-  Widget _panel({required Widget child, Color tint = Pal.primaryFill}) => Container(
+  Widget _panel({required Widget child, Color? tint}) => _panelOf(child, tint ?? Pal.primaryFill);
+
+  Widget _panelOf(Widget child, Color tint) => Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(24),
@@ -116,9 +118,9 @@ class LeadsScreenState extends State<LeadsScreen> {
         tint: Pal.accent,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const Icon(Icons.inbox_outlined, color: Pal.accent),
+            Icon(Icons.inbox_outlined, color: Pal.accent),
             const SizedBox(width: 10),
-            Expanded(child: Text('مفيش ${Session.terms.leads} متاحة دلوقتي', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+            Expanded(child: Text('لا توجد ${Session.terms.leads} متاحة حاليًا', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
           ]),
           const SizedBox(height: 10),
           ClipRRect(
@@ -126,7 +128,7 @@ class LeadsScreenState extends State<LeadsScreen> {
             child: LinearProgressIndicator(value: p, minHeight: 6, color: c.noWorkDone ? Pal.teal : Pal.accent),
           ),
           const SizedBox(height: 6),
-          Text('ضغطات «لا يوجد عمل» النهارده: ${c.noWorkPresses} من ${c.noWorkRequired}${c.noWorkDone ? ' (اكتملت)' : ''}', style: const TextStyle(color: Pal.muted, fontSize: 12)),
+          Text('ضغطات «لا يوجد عمل» اليوم: ${c.noWorkPresses} من ${c.noWorkRequired}${c.noWorkDone ? ' (اكتملت)' : ''}', style: TextStyle(color: Pal.muted, fontSize: 12)),
           const SizedBox(height: 12),
           OutlinedButton.icon(onPressed: c.noWorkDone ? null : _noWork, icon: const Icon(Icons.do_not_disturb_on_outlined), label: const Text('لا يوجد عمل')),
         ]),
@@ -136,9 +138,9 @@ class LeadsScreenState extends State<LeadsScreen> {
       return _panel(
         tint: Pal.warn,
         child: Row(children: [
-          const Icon(Icons.schedule_rounded, color: Pal.warn),
+          Icon(Icons.schedule_rounded, color: Pal.warn),
           const SizedBox(width: 12),
-          Expanded(child: Text('السحب متاح من ${c.windowFrom} لحد ${c.windowTo}', style: const TextStyle(fontWeight: FontWeight.w700))),
+          Expanded(child: Text('الاستلام متاح من ${c.windowFrom} حتى ${c.windowTo}', style: const TextStyle(fontWeight: FontWeight.w700))),
         ]),
       );
     }
@@ -148,8 +150,8 @@ class LeadsScreenState extends State<LeadsScreen> {
         Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('اسحب ${Session.terms.leads}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Pal.heading)),
-              Text('المتاح في المخزن ${c.totalAvailable}', style: const TextStyle(color: Pal.muted, fontSize: 12)),
+              Text('استلام ${Session.terms.leads}', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Pal.heading)),
+              Text('المتاح حاليًا: ${c.totalAvailable}', style: TextStyle(color: Pal.muted, fontSize: 12)),
             ]),
           ),
           Text('${c.uncalledHeld}/${c.holdLimit}', style: mono.copyWith(fontWeight: FontWeight.w800, fontSize: 16, color: Pal.primary)),
@@ -157,7 +159,7 @@ class LeadsScreenState extends State<LeadsScreen> {
         const SizedBox(height: 8),
         ClipRRect(borderRadius: BorderRadius.circular(99), child: LinearProgressIndicator(value: held, minHeight: 5)),
         const SizedBox(height: 4),
-        const Text('اللي معاك ولسه ما اتصلتش بيهم من الحد المسموح', style: TextStyle(color: Pal.muted, fontSize: 11)),
+        Text('من لم تتصل بهم بعد، من أصل الحد المسموح', style: TextStyle(color: Pal.muted, fontSize: 11)),
         const SizedBox(height: 12),
         Row(children: [
           for (var i = 0; i < c.batchSizes.length; i++) ...[
@@ -190,10 +192,10 @@ class LeadsScreenState extends State<LeadsScreen> {
         },
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
           ScreenHeader(
-            'الشغل',
-            subtitle: _loading ? null : (_leads.isEmpty ? 'مفيش ${Session.terms.leads} معاك' : 'معاك ${_leads.length} ${Session.terms.lead}'),
+            'العمل',
+            subtitle: _loading ? null : (_leads.isEmpty ? 'لا توجد ${Session.terms.leads} لديك' : 'لديك ${_leads.length} ${Session.terms.lead}'),
             trailing: IconButton.filledTonal(
-              tooltip: 'مكالمات النهارده وإرجاع ${Session.terms.lead}',
+              tooltip: '${Session.terms.leads} اليوم وإرجاع ${Session.terms.lead}',
               style: IconButton.styleFrom(backgroundColor: Pal.card2, foregroundColor: Pal.text),
               onPressed: () async {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => const TodayLeadsScreen()));
@@ -211,7 +213,7 @@ class LeadsScreenState extends State<LeadsScreen> {
                 onPressed: () => _autoDial(queue),
                 style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), foregroundColor: Pal.teal, side: BorderSide(color: Pal.teal.withValues(alpha: 0.5))),
                 icon: const Icon(Icons.phone_forwarded_rounded),
-                label: Text('اتصال تلقائي على ${queue.length} ورا بعض'),
+                label: Text('اتصال تلقائي (${queue.length})'),
               ),
             ),
           ],
@@ -226,21 +228,21 @@ class LeadsScreenState extends State<LeadsScreen> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   child: Row(children: [
-                    const Icon(Icons.event_note_rounded, color: Pal.warn),
+                    Icon(Icons.event_note_rounded, color: Pal.warn),
                     const SizedBox(width: 10),
-                    Expanded(child: Text('عندك ${widget.followups} في ${Session.terms.followups}', style: const TextStyle(fontWeight: FontWeight.w700))),
-                    const Icon(Icons.chevron_left, color: Pal.muted),
+                    Expanded(child: Text('لديك ${widget.followups} في ${Session.terms.followups}', style: const TextStyle(fontWeight: FontWeight.w700))),
+                    Icon(Icons.chevron_left, color: Pal.muted),
                   ]),
                 ),
               ),
             ),
           ],
           const SizedBox(height: 14),
-          TextField(onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(hintText: 'دوّر بالاسم أو الرقم', prefixIcon: Icon(Icons.search_rounded))),
+          TextField(onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(hintText: 'ابحث بالاسم أو الرقم', prefixIcon: Icon(Icons.search_rounded))),
           const SizedBox(height: 12),
           if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
           if (_error != null) ErrorBox(_error!, _load),
-          if (!_loading && _error == null && list.isEmpty) EmptyBox(_q.trim().isEmpty ? 'مفيش ${Session.terms.leads} معاك دلوقتي. اسحب من فوق وابدأ.' : 'مفيش نتيجة للبحث ده'),
+          if (!_loading && _error == null && list.isEmpty) EmptyBox(_q.trim().isEmpty ? 'لا توجد ${Session.terms.leads} لديك الآن. استلم من الأعلى لتبدأ.' : 'لا توجد نتائج لهذا البحث'),
           for (var i = 0; i < list.length; i++)
             Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(list[i], onTap: () => _open(list[i])))),
         ]),
@@ -276,7 +278,7 @@ class _LeadCard extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(l.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Pal.heading)),
+                        Text(l.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Pal.heading)),
                         Text(l.phone, textDirection: TextDirection.ltr, style: mono.copyWith(color: Pal.muted, fontSize: 13)),
                         const SizedBox(height: 6),
                         Wrap(spacing: 6, runSpacing: 4, children: [
@@ -375,7 +377,7 @@ class _TodayLeadsScreenState extends State<TodayLeadsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('${Session.terms.leads} النهارده')),
+      appBar: AppBar(title: Text('${Session.terms.leads} اليوم')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         TextField(onChanged: _search, decoration: const InputDecoration(hintText: 'ابحث في مكالمات اليوم (اسم أو رقم)', prefixIcon: Icon(Icons.search))),
         const SizedBox(height: 12),

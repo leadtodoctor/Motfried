@@ -43,7 +43,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _logout() async {
-    if (!await confirm(context, 'تسجيل الخروج', 'هتخرج من حسابك على الهاتف ده. تقدر تدخل تاني في أي وقت.', yes: 'خروج')) return;
+    if (!await confirm(context, 'تسجيل الخروج', 'ستخرج من حسابك على هذا الهاتف، ويمكنك الدخول مرة أخرى في أي وقت.', yes: 'خروج')) return;
     await _leave();
   }
 
@@ -58,8 +58,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         builder: (d, set) => AlertDialog(
           title: const Text('إلغاء ربط الجهاز'),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text(
-              'حسابك مربوط بالهاتف ده. لو ألغيت الربط هتخرج من الحساب هنا، وتقدر تدخل من هاتف تاني. اكتب كلمة المرور للتأكيد.',
+            Text(
+              'حسابك مرتبط بهذا الهاتف. عند إلغاء الربط ستخرج من الحساب هنا، ويمكنك الدخول من هاتف آخر. أدخل كلمة المرور للتأكيد.',
               style: TextStyle(color: Pal.muted, height: 1.5),
             ),
             const SizedBox(height: 14),
@@ -71,13 +71,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ]),
           actions: [
-            TextButton(onPressed: busy ? null : () => Navigator.pop(d, false), child: const Text('رجوع', style: TextStyle(color: Pal.muted))),
+            TextButton(onPressed: busy ? null : () => Navigator.pop(d, false), child: Text('رجوع', style: TextStyle(color: Pal.muted))),
             TextButton(
               onPressed: busy
                   ? null
                   : () async {
                       if (pw.text.isEmpty) {
-                        set(() => error = 'اكتب كلمة المرور');
+                        set(() => error = 'أدخل كلمة المرور');
                         return;
                       }
                       set(() {
@@ -94,7 +94,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         });
                       }
                     },
-              child: Text(busy ? 'جارٍ الإلغاء…' : 'ألغِ الربط', style: const TextStyle(color: Pal.error)),
+              child: Text(busy ? 'جارٍ الإلغاء…' : 'إلغاء الربط', style: TextStyle(color: Pal.error)),
             ),
           ],
         ),
@@ -102,7 +102,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     pw.dispose();
     if (done != true || !mounted) return;
-    toast(context, 'اتلغى ربط الهاتف ✓');
+    toast(context, 'أُلغي ربط الهاتف ✓');
     await _leave();
   }
 
@@ -124,7 +124,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(24),
-              gradient: const LinearGradient(begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [Pal.high, Pal.card]),
+              gradient: LinearGradient(begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [Pal.high, Pal.card]),
               border: Border.all(color: Pal.border),
             ),
             child: Row(children: [
@@ -132,8 +132,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Pal.heading)),
-                  if (Session.companyName.isNotEmpty) Text(Session.companyName, style: const TextStyle(color: Pal.muted)),
+                  Text(name, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Pal.heading)),
+                  if (Session.companyName.isNotEmpty) Text(Session.companyName, style: TextStyle(color: Pal.muted)),
                   if (Session.lastPhone.isNotEmpty)
                     Padding(padding: const EdgeInsets.only(top: 2), child: Text(Session.lastPhone, textDirection: TextDirection.ltr, style: mono.copyWith(color: Pal.muted, fontSize: 13))),
                   if (plan != null && plan.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Chip2(plan, color: Pal.primary)),
@@ -141,11 +141,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ]),
           ),
+          const SectionTitle('المظهر'),
+          const _LookPicker(),
           _group('الإدارة', [
             ActionRow(
               icon: Icons.forum_outlined,
               title: 'تواصل مع الإدارة',
-              subtitle: 'راسل مسؤول الشركة واستلم الرد هنا',
+              subtitle: 'راسل مسؤول الشركة واستقبل الرد هنا',
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatScreen())),
             ),
           ]),
@@ -153,7 +155,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ActionRow(
               icon: Icons.admin_panel_settings_outlined,
               title: 'صلاحيات الهاتف',
-              subtitle: _setupMissing > 0 ? 'ناقص $_setupMissing ${_setupMissing == 1 ? 'خطوة' : 'خطوات'} عشان المزامنة والتنبيهات تشتغل والتطبيق مقفول' : 'كل الصلاحيات جاهزة',
+              subtitle: _setupMissing > 0 ? 'متبقٍّ $_setupMissing ${_setupMissing == 1 ? 'خطوة' : 'خطوات'} لتعمل المزامنة والتنبيهات والتطبيق مغلق' : 'كل الصلاحيات جاهزة',
               color: _setupMissing > 0 ? Pal.warn : Pal.teal,
               onTap: () async {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => const PhoneSetupScreen()));
@@ -164,14 +166,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ActionRow(
               icon: Icons.mic_none_rounded,
               title: 'تسجيل المكالمات تلقائيًا',
-              subtitle: 'إزاي تشغّل مسجّل المكالمات في هاتفك',
+              subtitle: 'طريقة تفعيل مسجّل المكالمات في هاتفك',
               onTap: () => AutoRecordHelp.show(context),
             ),
             const Divider(indent: 66),
             ActionRow(
               icon: Icons.sim_card_outlined,
               title: 'خط العمل',
-              subtitle: 'الشريحة اللي بتتحسب منها مكالماتك',
+              subtitle: 'الشريحة التي تُحتسب منها مكالماتك',
               onTap: () async {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => const WorkLineScreen(pop: true)));
                 widget.onChanged?.call();
@@ -182,7 +184,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ActionRow(
               icon: Icons.phonelink_erase_rounded,
               title: 'إلغاء ربط الجهاز',
-              subtitle: 'لو هتنقل حسابك لهاتف تاني',
+              subtitle: 'عند نقل حسابك إلى هاتف آخر',
               color: Pal.warn,
               onTap: _unbind,
             ),
@@ -190,8 +192,93 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ActionRow(icon: Icons.logout_rounded, title: 'تسجيل الخروج', color: Pal.error, onTap: _logout, trailing: const SizedBox.shrink()),
           ]),
           const SizedBox(height: 18),
-          Center(child: Text('متفرّد $appVersionName', style: const TextStyle(color: Pal.muted, fontSize: 12))),
+          Center(child: Text('متفرّد $appVersionName', style: TextStyle(color: Pal.muted, fontSize: 12))),
         ])),
+      ),
+    );
+  }
+}
+
+/// The Setter's own look: night or day, and the accent colour. Applied at once and kept on this phone.
+class _LookPicker extends StatelessWidget {
+  const _LookPicker();
+
+  Widget _mode(BuildContext context, {required bool dark, required IconData icon, required String label}) {
+    final on = AppLook.dark == dark;
+    final d = MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 280);
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: on,
+        label: label,
+        child: GestureDetector(
+          onTap: () => AppLook.set(dark: dark),
+          child: AnimatedContainer(
+            duration: d,
+            curve: kEaseOut,
+            height: 48,
+            decoration: BoxDecoration(color: on ? Pal.primaryFill : Colors.transparent, borderRadius: BorderRadius.circular(14)),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, size: 20, color: on ? Pal.onPrimary : Pal.muted),
+              const SizedBox(width: 8),
+              Text(label, style: TextStyle(fontWeight: FontWeight.w800, color: on ? Pal.onPrimary : Pal.text)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 280);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(color: Pal.high, borderRadius: BorderRadius.circular(18)),
+            child: Row(children: [
+              _mode(context, dark: true, icon: Icons.dark_mode_rounded, label: 'ليلي'),
+              const SizedBox(width: 4),
+              _mode(context, dark: false, icon: Icons.light_mode_rounded, label: 'نهاري'),
+            ]),
+          ),
+          const SizedBox(height: 16),
+          Text('اللون الأساسي', style: TextStyle(color: Pal.muted, fontSize: 13, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            for (final a in AppLook.accents)
+              Semantics(
+                button: true,
+                selected: AppLook.accent.id == a.id,
+                label: a.name,
+                child: GestureDetector(
+                  onTap: () => AppLook.set(accent: a),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    AnimatedContainer(
+                      duration: d,
+                      curve: kEaseOut,
+                      width: 44,
+                      height: 44,
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppLook.accent.id == a.id ? Pal.heading : Colors.transparent, width: 2),
+                      ),
+                      child: Container(
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: AppLook.dark ? a.darkFill : a.lightFill),
+                        child: AppLook.accent.id == a.id ? Icon(Icons.check_rounded, size: 20, color: AppLook.dark ? a.darkOn : a.lightOn) : null,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(a.name, style: TextStyle(fontSize: 11, color: AppLook.accent.id == a.id ? Pal.text : Pal.muted, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+              ),
+          ]),
+        ]),
       ),
     );
   }

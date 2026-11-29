@@ -100,25 +100,25 @@ class DailyReportScreenState extends State<DailyReportScreen> {
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(color: Pal.warn.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(18), border: Border.all(color: Pal.warn.withValues(alpha: 0.35))),
-              child: const Row(children: [
+              child: Row(children: [
                 Icon(Icons.phone_locked, color: Pal.warn),
                 SizedBox(width: 12),
-                Expanded(child: Text('الأرقام فاضية لأن إذن سجل المكالمات مش مفعّل')),
+                Expanded(child: Text('لا تظهر الأرقام لأن إذن سجل المكالمات غير مفعّل')),
               ]),
             ),
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(26),
-              gradient: const LinearGradient(begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [Color(0xFF1B3050), Pal.card]),
+              gradient: LinearGradient(begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [Pal.heroTop, Pal.card]),
               border: Border.all(color: Pal.border),
             ),
             child: Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('مكالمات صادرة', style: TextStyle(color: Pal.muted)),
+                  Text('مكالمات صادرة', style: TextStyle(color: Pal.muted)),
                   CountUp(_s.outgoing, style: mono.copyWith(fontSize: 46, fontWeight: FontWeight.w800, color: Pal.heading, height: 1.1)),
-                  Text('مدة الكلام ${duration(_s.talkSeconds)}', style: const TextStyle(color: Pal.muted, fontSize: 13)),
+                  Text('مدة الكلام ${duration(_s.talkSeconds)}', style: TextStyle(color: Pal.muted, fontSize: 13)),
                 ]),
               ),
               RingGauge(
@@ -128,7 +128,7 @@ class DailyReportScreenState extends State<DailyReportScreen> {
                 color: Pal.teal,
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text('$rate%', style: mono.copyWith(fontSize: 20, fontWeight: FontWeight.w800, color: Pal.heading)),
-                  const Text('ردّوا', style: TextStyle(color: Pal.muted, fontSize: 11)),
+                  Text('نسبة الرد', style: TextStyle(color: Pal.muted, fontSize: 11)),
                 ]),
               ),
             ]),
@@ -151,16 +151,16 @@ class DailyReportScreenState extends State<DailyReportScreen> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(color: Pal.ink, borderRadius: BorderRadius.circular(18), border: Border.all(color: Pal.border)),
-            child: SelectableText(_text, style: const TextStyle(height: 1.8, color: Pal.text)),
+            child: SelectableText(_text, style: TextStyle(height: 1.8, color: Pal.text)),
           ),
           const SizedBox(height: 12),
           Row(children: [
-            Expanded(child: GreenButton('انسخ', Icons.copy_rounded, () => copy(context, _text), color: Pal.primaryFill, fg: Pal.onPrimary)),
+            Expanded(child: GreenButton('نسخ', Icons.copy_rounded, () => copy(context, _text), color: Pal.primaryFill, fg: Pal.onPrimary)),
             const SizedBox(width: 10),
             Expanded(child: GreenButton('واتساب', Icons.send_rounded, _sendWhatsapp, color: Pal.whatsapp, fg: Colors.black)),
           ]),
           const SizedBox(height: 10),
-          OutlinedButton.icon(onPressed: _busy ? null : _sync, icon: const Icon(Icons.sync_rounded), label: Text(_busy ? 'جارٍ الإرسال…' : 'ابعت الأرقام للشركة دلوقتي')),
+          OutlinedButton.icon(onPressed: _busy ? null : _sync, icon: const Icon(Icons.sync_rounded), label: Text(_busy ? 'جارٍ الإرسال…' : 'إرسال الأرقام إلى الشركة الآن')),
         ])),
       ),
     );

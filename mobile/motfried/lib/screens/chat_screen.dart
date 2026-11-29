@@ -105,12 +105,12 @@ class _ChatScreenState extends State<ChatScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('المحادثة مع مسؤول الشركة')),
       body: Column(children: [
-        if (_error != null) Container(width: double.infinity, color: Pal.high, padding: const EdgeInsets.all(8), child: Text(_error!, style: const TextStyle(color: Pal.error, fontSize: 12))),
+        if (_error != null) Container(width: double.infinity, color: Pal.high, padding: const EdgeInsets.all(8), child: Text(_error!, style: TextStyle(color: Pal.error, fontSize: 12))),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : _msgs.isEmpty
-                  ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('اكتب رسالتك لمسؤول الشركة وسيرد عليك قريبًا.', textAlign: TextAlign.center, style: TextStyle(color: Pal.muted))))
+                  ? Center(child: Padding(padding: EdgeInsets.all(24), child: Text('اكتب رسالتك لمسؤول الشركة وسيرد عليك قريبًا.', textAlign: TextAlign.center, style: TextStyle(color: Pal.muted))))
                   : ListView.builder(
                       controller: _scroll,
                       padding: const EdgeInsets.all(12),
@@ -129,7 +129,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              if (!m.mine) Text(m.sender, style: const TextStyle(color: Pal.primary, fontSize: 11, fontWeight: FontWeight.w700)),
+                              if (!m.mine) Text(m.sender, style: TextStyle(color: Pal.primary, fontSize: 11, fontWeight: FontWeight.w700)),
                               Text(m.body, style: TextStyle(color: m.mine ? Pal.onPrimary : Pal.text, fontSize: 14)),
                               const SizedBox(height: 2),
                               Text(_time(m.at), style: TextStyle(color: m.mine ? Pal.onPrimary.withValues(alpha: 0.7) : Pal.muted, fontSize: 10)),

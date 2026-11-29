@@ -170,14 +170,14 @@ class _AutoDialerScreenState extends State<AutoDialerScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           LinearProgressIndicator(value: widget.leads.isEmpty ? 1 : _index / widget.leads.length, minHeight: 6, borderRadius: BorderRadius.circular(6)),
           const SizedBox(height: 8),
-          Text('${_index.clamp(0, widget.leads.length)} من ${widget.leads.length} · اتصلت بـ $_called · تخطّيت $_skipped', style: const TextStyle(color: Pal.muted)),
+          Text('${_index.clamp(0, widget.leads.length)} من ${widget.leads.length} · اتصلت بـ $_called · تخطّيت $_skipped', style: TextStyle(color: Pal.muted)),
           const Spacer(),
           if (_phase == _Phase.done) ...[
             Icon(Session.callOpen ? Icons.check_circle : Icons.lock_clock, color: Session.callOpen ? Pal.teal : Pal.warn, size: 64),
             const SizedBox(height: 12),
             Text(Session.callOpen ? 'انتهت قائمة الاتصال' : Session.closedHoursText, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
-            Text('اتصلت بـ $_called، وتخطّيت $_skipped', textAlign: TextAlign.center, style: const TextStyle(color: Pal.muted)),
+            Text('اتصلت بـ $_called، وتخطّيت $_skipped', textAlign: TextAlign.center, style: TextStyle(color: Pal.muted)),
           ] else if (_phase == _Phase.checking) ...[
             const Center(child: CircularProgressIndicator()),
             const SizedBox(height: 16),

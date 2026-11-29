@@ -32,7 +32,7 @@ class AnimatedNavBar extends StatelessWidget {
           color: Pal.card2,
           borderRadius: BorderRadius.circular(26),
           border: Border.all(color: Pal.border),
-          boxShadow: const [BoxShadow(color: Color(0x99030812), blurRadius: 28, offset: Offset(0, 12))],
+          boxShadow: [BoxShadow(color: Pal.shadow, blurRadius: 28, offset: Offset(0, 12))],
         ),
         child: LayoutBuilder(builder: (context, box) {
           final n = items.length;
@@ -100,7 +100,7 @@ class _Tab extends StatelessWidget {
               child: selected
                   ? Padding(
                       padding: const EdgeInsetsDirectional.only(start: 7),
-                      child: Text(item.label, maxLines: 1, overflow: TextOverflow.fade, softWrap: false, style: const TextStyle(color: Pal.onPrimary, fontSize: 13, fontWeight: FontWeight.w800)),
+                      child: Text(item.label, maxLines: 1, overflow: TextOverflow.fade, softWrap: false, style: TextStyle(color: Pal.onPrimary, fontSize: 13, fontWeight: FontWeight.w800)),
                     )
                   : const SizedBox.shrink(),
               ),

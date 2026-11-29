@@ -82,7 +82,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 const SizedBox(height: 24),
                 Text(_titleForState(_state), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800), textAlign: TextAlign.center),
                 const SizedBox(height: 12),
-                Text(_messageForState(_state), style: const TextStyle(color: Pal.muted, fontSize: 15), textAlign: TextAlign.center),
+                Text(_messageForState(_state), style: TextStyle(color: Pal.muted, fontSize: 15), textAlign: TextAlign.center),
                 if (_planName != null) ...[
                   const SizedBox(height: 16),
                   Card(
@@ -92,11 +92,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                         children: [
                           Text('الخطة الحالية: $_planName', style: const TextStyle(fontWeight: FontWeight.w700)),
                           if (_trialEnds != null && _state == EntitlementState.trialing)
-                            Padding(padding: const EdgeInsets.only(top: 8), child: Text('تنتهي التجربة: ${_formatDate(_trialEnds!)} (${_daysLeft(_trialEnds!)} أيام)', style: const TextStyle(color: Pal.warn))),
+                            Padding(padding: const EdgeInsets.only(top: 8), child: Text('تنتهي التجربة: ${_formatDate(_trialEnds!)} (${_daysLeft(_trialEnds!)} أيام)', style: TextStyle(color: Pal.warn))),
                           if (_graceUntil != null && _state == EntitlementState.pastDue)
-                            Padding(padding: const EdgeInsets.only(top: 8), child: Text('فترة سماح حتى: ${_formatDate(_graceUntil!)} (${_daysLeft(_graceUntil!)} أيام)', style: const TextStyle(color: Pal.error))),
+                            Padding(padding: const EdgeInsets.only(top: 8), child: Text('فترة سماح حتى: ${_formatDate(_graceUntil!)} (${_daysLeft(_graceUntil!)} أيام)', style: TextStyle(color: Pal.error))),
                           if (_periodEnd != null && (_canceled || _state == EntitlementState.canceled || _state == EntitlementState.expired))
-                            Padding(padding: const EdgeInsets.only(top: 8), child: Text('ينتهي الوصول: ${_formatDate(_periodEnd!)}', style: const TextStyle(color: Pal.muted))),
+                            Padding(padding: const EdgeInsets.only(top: 8), child: Text('ينتهي الوصول: ${_formatDate(_periodEnd!)}', style: TextStyle(color: Pal.muted))),
                         ],
                       ),
                     ),
@@ -118,7 +118,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   FilledButton.icon(
                     onPressed: _loadingPortal ? null : _openBillingPortal,
                     icon: _loadingPortal
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Pal.onPrimary))
+                        ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Pal.onPrimary))
                         : const Icon(Icons.upgrade_outlined),
                     label: Text(_loadingPortal ? 'جارٍ التحديث…' : 'حدّث حالة الاشتراك'),
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48), backgroundColor: Pal.primaryFill, foregroundColor: Pal.onPrimary),
@@ -131,10 +131,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     if (!mounted) return;
                     Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => LoginScreen()), (_) => false);
                   },
-                  child: const Text('تسجيل الخروج', style: TextStyle(color: Pal.muted)),
+                  child: Text('تسجيل الخروج', style: TextStyle(color: Pal.muted)),
                 ),
                 const SizedBox(height: 8),
-                Text('متفرّد $appVersionName', style: const TextStyle(color: Pal.muted, fontSize: 12)),
+                Text('متفرّد $appVersionName', style: TextStyle(color: Pal.muted, fontSize: 12)),
               ],
             ),
           ),
@@ -146,18 +146,18 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   Widget _iconForState(EntitlementState s) {
     switch (s) {
       case EntitlementState.trialing:
-        return const Icon(Icons.bolt_outlined, size: 64, color: Pal.warn);
+        return Icon(Icons.bolt_outlined, size: 64, color: Pal.warn);
       case EntitlementState.pastDue:
       case EntitlementState.paymentPending:
       case EntitlementState.paymentFailed:
-        return const Icon(Icons.payment_outlined, size: 64, color: Pal.error);
+        return Icon(Icons.payment_outlined, size: 64, color: Pal.error);
       case EntitlementState.canceled:
       case EntitlementState.expired:
-        return const Icon(Icons.subscriptions_outlined, size: 64, color: Pal.muted);
+        return Icon(Icons.subscriptions_outlined, size: 64, color: Pal.muted);
       case EntitlementState.suspended:
-        return const Icon(Icons.block_outlined, size: 64, color: Pal.error);
+        return Icon(Icons.block_outlined, size: 64, color: Pal.error);
       default:
-        return const Icon(Icons.lock_outline, size: 64, color: Pal.muted);
+        return Icon(Icons.lock_outline, size: 64, color: Pal.muted);
     }
   }
 

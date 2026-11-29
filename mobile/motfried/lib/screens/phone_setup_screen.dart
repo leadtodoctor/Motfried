@@ -68,19 +68,19 @@ class _PhoneSetupScreenState extends State<PhoneSetupScreen> with WidgetsBinding
           CircleAvatar(
             radius: 16,
             backgroundColor: done ? Pal.teal.withValues(alpha: 0.15) : Pal.high,
-            child: done ? const Icon(Icons.check, color: Pal.teal, size: 18) : Text('$n', style: const TextStyle(fontWeight: FontWeight.w800)),
+            child: done ? Icon(Icons.check, color: Pal.teal, size: 18) : Text('$n', style: const TextStyle(fontWeight: FontWeight.w800)),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 2),
-              Text(why, style: const TextStyle(color: Pal.muted, fontSize: 12)),
+              Text(why, style: TextStyle(color: Pal.muted, fontSize: 12)),
             ]),
           ),
           const SizedBox(width: 8),
           if (done)
-            const Text('تم', style: TextStyle(color: Pal.teal, fontWeight: FontWeight.w700))
+            Text('تم', style: TextStyle(color: Pal.teal, fontWeight: FontWeight.w700))
           else
             TextButton(onPressed: onTap, child: Text(action)),
         ]),
@@ -96,7 +96,7 @@ class _PhoneSetupScreenState extends State<PhoneSetupScreen> with WidgetsBinding
       body: s == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(padding: const EdgeInsets.all(16), children: [
-              const Text(
+              Text(
                 'لكي تصل مكالماتك إلى الشركة وتصلك تنبيهات المتابعات والتطبيق مغلق، أكمل الخطوات التالية مرة واحدة.',
                 style: TextStyle(color: Pal.muted),
               ),
@@ -115,7 +115,7 @@ class _PhoneSetupScreenState extends State<PhoneSetupScreen> with WidgetsBinding
                 _step(n: 4, title: 'التشغيل التلقائي', why: 'هاتفك يمنع التطبيقات من العمل وحدها ما لم تسمح بذلك.', done: s.autostartDone, action: 'افتح', onTap: _autostart),
               const SizedBox(height: 16),
               if (s.missing == 0)
-                const Card(
+                Card(
                   child: ListTile(
                     leading: Icon(Icons.verified, color: Pal.teal),
                     title: Text('هاتفك جاهز'),
