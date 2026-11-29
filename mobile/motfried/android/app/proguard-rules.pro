@@ -1,3 +1,5 @@
-# Keep class and method names readable in crash reports (CrashReporter sends the stack trace to the server).
-# The code is still shrunk; only the renaming is off.
+# Not used: R8 is off for this app (see build.gradle.kts). Kept so a future switch back keeps readable names
+# and WorkManager's database; add these lines to proguardFiles if shrinking is turned on again.
 -dontobfuscate
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }

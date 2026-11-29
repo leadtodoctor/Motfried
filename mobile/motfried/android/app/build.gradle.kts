@@ -63,8 +63,11 @@ android {
 
     buildTypes {
         release {
-            // shrunk as Flutter does by default, but with readable names so a crash report can be read
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // No R8 shrinking: it broke WorkManager's database (Room creates WorkDatabase_Impl by reflection), so the app
+            // crashed at launch on every phone since the background upload arrived ("Failed to create an instance of class
+            // androidx.work.impl.WorkDatabase"). The APK is a little larger, and every library works as it was written.
+            isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = if (hasReleaseKey) {
                 signingConfigs.getByName("release")
             } else {
