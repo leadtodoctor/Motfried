@@ -1,0 +1,121 @@
+import 'dart:io';
+
+import 'api.dart';
+import 'device_calls.dart';
+import 'recording_matcher.dart';
+import 'recording_queue.dart';
+import 'recording_uploader.dart';
+import 'session.dart';
+
+/// Finds and uploads the recordings of the rep's answered calls with leads, with nobody pressing anything.
+///
+/// Android lets only the phone's own dialer record calls, so the dialer's «record calls automatically» setting must be
+/// on. Each run looks at the last two days of the call log: every answered call to a number of the rep's leads that has
+/// no recording queued yet is matched against the audio files the dialer wrote around it, and a file that clearly
+/// belongs to the call is queued and sent. A call with no file at all is counted, so the app can tell the rep the
+/// dialer is not recording. Runs when the app opens or comes back, and after each call (RecordingSheet).
+class AutoRecordings {
+  /// Answered calls with leads, older than a few minutes, that have no recording on the phone (the last run).
+  static int missing = 0;
+  static DateTime? lastRun;
+  static bool _running = false;
+
+  static const _lookBack = Duration(days: 2);
+  /// The dialer may still be writing the file right after the call.
+  static const _settle = Duration(minutes: 3);
+
+  static String _key(String phone) {
+    final d = phone.replaceAll(RegExp(r'\D'), '');
+    return d.length > 9 ? d.substring(d.length - 9) : d;
+  }
+
+  /// Lead id by the last digits of each of its numbers: the leads in hand and today's called leads.
+  static Future<Map<String, int>> _leadNumbers() async {
+    final out = <String, int>{};
+    void add(dynamic list) {
+      for (final raw in (list as List?) ?? const []) {
+        final l = Map<String, dynamic>.from(raw as Map);
+        final id = (l['id'] as num?)?.toInt();
+        if (id == null) continue;
+        for (final p in [l['phone'], l['whatsappPhone'], l['altPhone']]) {
+          final k = _key('${p ?? ''}');
+          if (k.length >= 7) out[k] = id;
+        }
+      }
+    }
+    final r = await Future.wait([
+      Api.get('/leads').catchError((_) => <String, dynamic>{}),
+      Api.get('/leads/history?pageSize=200').catchError((_) => <String, dynamic>{}),
+    ]);
+    add(r[0]['leads']);
+    add(r[1]['leads']);
+    return out;
+  }
+
+  static Future<int> run() async {
+    if (!Platform.isAndroid || _running || !Session.signedIn || !Session.recordingConsent) return 0;
+    if (!await DeviceCalls.hasPermission() || !await DeviceRecordingCompatibility.audioAllowed()) return 0;
+    _running = true;
+    var sent = 0;
+    try {
+      final now = DateTime.now();
+      final calls = (await DeviceCalls.since(now.subtract(_lookBack), onlyWorkLine: false))
+          .where((e) => (e.duration ?? 0) > 0 && (e.timestamp ?? 0) > 0)
+          .where((e) => DeviceCalls.direction(e.callType) != 'missed')
+          .toList();
+      if (calls.isEmpty) {
+        missing = 0;
+        return 0;
+      }
+      final leads = await _leadNumbers();
+      final tasks = await RecordingQueue.tasks();
+      // calls that already have a recording queued or sent (by the call's start time and lead)
+      final done = {for (final t in tasks) '${t.leadId}:${t.occurredAt ~/ 60000}'};
+      var noFile = 0;
+      for (final e in calls) {
+        final leadId = leads[_key(e.number ?? '')];
+        if (leadId == null) continue;
+        final start = e.timestamp!;
+        final dur = e.duration!;
+        if (done.contains('$leadId:${start ~/ 60000}')) continue;
+        final end = start + dur * 1000;
+        if (now.millisecondsSinceEpoch - end < _settle.inMilliseconds) continue;
+        final call = CallWindow(startMs: start, endMs: end, durationSec: dur, number: e.number ?? '', direction: DeviceCalls.direction(e.callType), fromCallLog: true);
+        final files = await RecordingUploader.candidates(
+          DateTime.fromMillisecondsSinceEpoch(start).subtract(const Duration(minutes: 2)),
+          DateTime.fromMillisecondsSinceEpoch(end).add(const Duration(minutes: 5)),
+        );
+        final m = RecordingMatcher.match(call, files, sent: await RecordingQueue.knownUris());
+        if (m.status != MatchStatus.matched) {
+          if (m.candidates.isEmpty) noFile++;
+          continue; // an unclear match waits for the rep (the sheet after the call) rather than risk the wrong file
+        }
+        final f = m.best!.file;
+        final task = await RecordingQueue.add(RecordingTask(
+          localId: '${DateTime.now().microsecondsSinceEpoch}',
+          leadId: leadId,
+          deviceCallId: start,
+          phone: e.number ?? '',
+          direction: call.direction,
+          durationSec: dur,
+          occurredAt: start,
+          uri: f.uri,
+          name: f.name,
+          mime: f.mime,
+          ext: f.ext,
+          size: f.size,
+          discoveredAt: DateTime.now().millisecondsSinceEpoch,
+        ));
+        done.add('$leadId:${start ~/ 60000}');
+        if (await RecordingQueue.send(task)) sent++;
+      }
+      missing = noFile;
+      lastRun = now;
+    } catch (_) {
+      // a failed run is tried again on the next one
+    } finally {
+      _running = false;
+    }
+    return sent;
+  }
+}

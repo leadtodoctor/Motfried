@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'auto_recordings.dart';
 import 'recording_matcher.dart';
 import 'recording_queue.dart';
 
@@ -23,6 +24,9 @@ class RecordingReport {
     if (support == RecordingSupport.unsupported) return 'التسجيل غير مدعوم على هذا الجهاز';
     if (!allowed) return 'اسمح للتطبيق بقراءة الملفات الصوتية لإرفاق التسجيلات تلقائيًا';
     if (failed > 0) return 'بانتظار الرفع: $failed تسجيل، وستُعاد المحاولة تلقائيًا';
+    if (AutoRecordings.missing > 0) {
+      return '${AutoRecordings.missing} مكالمة مع ليدز بدون تسجيل على الهاتف؛ فعّل «تسجيل المكالمات تلقائيًا» في تطبيق الاتصال';
+    }
     if (sent > 0) return 'رُفع $sent تسجيل الآن';
     if (folders == 0) return 'لم يُعثر على تسجيلات مكالمات؛ فعّل «تسجيل المكالمات تلقائيًا» في تطبيق الاتصال، أو اختر الملف يدويًا بعد المكالمة';
     return 'كل التسجيلات مرفوعة';
@@ -61,6 +65,8 @@ class RecordingUploader {
     try {
       sent = await RecordingQueue.process();
     } catch (_) {}
+    // the recordings of answered lead calls, found and sent without the rep pressing anything
+    sent += await AutoRecordings.run().catchError((_) => 0);
     final support = await DeviceRecordingCompatibility.check().catchError((_) => RecordingSupport.partiallySupported);
     final pending = await RecordingQueue.pendingCount();
     final full = support == RecordingSupport.fullySupported;

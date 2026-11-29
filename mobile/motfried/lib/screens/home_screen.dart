@@ -16,6 +16,9 @@ import 'phone_setup_screen.dart';
 import 'lead_work_screen.dart';
 import 'chat_screen.dart';
 import 'call_history_screen.dart';
+import '../core/auto_recordings.dart';
+import '../core/recording_consent.dart';
+import '../widgets/auto_record_help.dart';
 import 'daily_report_screen.dart';
 import 'login_screen.dart';
 
@@ -161,6 +164,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         DeviceCalls.pushDailyStats().catchError((_) {});
         // both run in the background; the card below shows how they went once they finish
         DeviceCalls.sync().catchError((_) => 0).then((_) { if (mounted) setState(() {}); });
+        // the one-time notice before recordings leave the phone; without it nothing is uploaded automatically
+        if (!Session.recordingConsent && mounted) await RecordingConsent.ensure(context);
         RecordingUploader.run().catchError((_) => 0).then((_) {
           DeviceStatus.report();
           if (mounted) setState(() {});
@@ -237,7 +242,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ]),
           Text(logLine, style: TextStyle(color: DeviceCalls.lastSyncError != null ? Pal.error : Pal.muted, fontSize: 13)),
           const SizedBox(height: 4),
-          Text(recLine, style: TextStyle(color: recBad ? Pal.warn : Pal.muted, fontSize: 13)),
+          Text(recLine, style: TextStyle(color: recBad || AutoRecordings.missing > 0 ? Pal.warn : Pal.muted, fontSize: 13)),
+          if (AutoRecordings.missing > 0 || (rec != null && rec.folders == 0))
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () => AutoRecordHelp.show(context),
+                icon: const Icon(Icons.mic_none, size: 18),
+                label: const Text('إزاي أشغّل التسجيل التلقائي؟'),
+              ),
+            ),
         ]),
       ),
     );

@@ -9,6 +9,7 @@ import '../core/recording_matcher.dart';
 import '../core/recording_queue.dart';
 import '../core/recording_uploader.dart';
 import '../core/theme.dart';
+import 'auto_record_help.dart';
 
 enum _Step { searching, found, choose, none, permission, unsupported, uploading, uploaded, failed }
 
@@ -99,11 +100,13 @@ class _RecordingSheetState extends State<RecordingSheet> {
       final r = RecordingMatcher.match(widget.call, files, sent: await RecordingQueue.knownUris());
       if (!mounted) return;
       if (r.status == MatchStatus.matched) {
+        // the file clearly belongs to this call: it goes up at once, nobody has to press «رفع»
         setState(() {
           _candidates = r.candidates;
           _selected = r.best!.file;
           _step = _Step.found;
         });
+        await _upload();
         return;
       }
       if (r.candidates.isNotEmpty && w == waits.last) {
@@ -218,9 +221,9 @@ class _RecordingSheetState extends State<RecordingSheet> {
   Widget build(BuildContext context) {
     final (IconData icon, Color color, String title, String? lead) = switch (_step) {
       _Step.searching => (Icons.search, Pal.accent, 'جارٍ البحث عن التسجيل', 'نبحث عن تسجيل المكالمة الذي حفظه تطبيق الاتصال.'),
-      _Step.found => (Icons.check_circle_outline, Pal.teal, 'تم العثور على التسجيل', 'تأكد أنه تسجيل هذه المكالمة ثم ارفعه.'),
+      _Step.found => (Icons.check_circle_outline, Pal.teal, 'تم العثور على التسجيل', 'يُرفع الآن تلقائيًا.'),
       _Step.choose => (Icons.playlist_add_check, Pal.warn, 'يحتاج إلى اختيار التسجيل يدويًا', 'وُجد أكثر من ملف محتمل؛ اختر تسجيل هذه المكالمة.'),
-      _Step.none => (Icons.search_off, Pal.muted, 'لا يوجد تسجيل متاح', 'تأكد من تفعيل «تسجيل المكالمات تلقائيًا» في تطبيق الاتصال، أو اختر الملف يدويًا.'),
+      _Step.none => (Icons.search_off, Pal.muted, 'لا يوجد تسجيل لهذه المكالمة', 'هاتفك لم يسجّل المكالمة. فعّل «تسجيل المكالمات تلقائيًا» في تطبيق الاتصال مرة واحدة، وبعدها كل مكالمة تتسجل وتترفع وحدها.'),
       _Step.permission => (Icons.lock_outline, Pal.warn, 'نحتاج إذن قراءة الملفات الصوتية', 'للعثور على تسجيل المكالمة تلقائيًا.'),
       _Step.unsupported => (Icons.block, Pal.error, 'التسجيل غير مدعوم على هذا الجهاز', null),
       _Step.uploading => (Icons.cloud_upload_outlined, Pal.accent, 'جارٍ رفع التسجيل', null),
@@ -244,6 +247,7 @@ class _RecordingSheetState extends State<RecordingSheet> {
         skip();
       case _Step.none:
       case _Step.unsupported:
+        primary('إزاي أشغّل التسجيل التلقائي؟', () => AutoRecordHelp.show(context));
         secondary('اختيار ملف يدويًا', _pick);
         secondary('البحث مرة أخرى', _search);
         skip('إغلاق');
