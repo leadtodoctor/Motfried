@@ -3,55 +3,59 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../widgets/motion.dart';
 
-/// The web app's light look: lavender page, white cards, deep-indigo headings and buttons, violet accent.
-/// Same values as web/styles/tokens.css, so the phone and the dashboard read as one product.
+/// «لوحة الوردية»: a night-shift console. Deep ink-blue surfaces, an amber "on air" accent for whatever is live
+/// (the call, the target, the chosen tab), mint for done, coral for trouble.
 class Pal {
-  static const bg = Color(0xFFF8F6FF);
-  static const card = Color(0xFFFFFFFF);
-  static const card2 = Color(0xFFF5F3FF);
-  static const high = Color(0xFFEDE9FE);
-  static const text = Color(0xFF1A1433);
-  static const heading = Color(0xFF2D1B69);
-  static const muted = Color(0xFF6F6A8F);
-  static const border = Color(0x242D1B69);
-  static const borderStrong = Color(0xFFC4B5FD);
-  static const accent = Color(0xFF7C3AED);
-  static const primary = Color(0xFF5B21B6);
-  static const primaryFill = Color(0xFF2D1B69);
-  static const onPrimary = Color(0xFFFFFFFF);
-  static const teal = Color(0xFF059669);
-  static const onTeal = Color(0xFFFFFFFF);
-  static const warn = Color(0xFFB45309);
-  static const error = Color(0xFFB91C1C);
+  static const ink = Color(0xFF07111F);
+  static const bg = Color(0xFF0B1626);
+  static const card = Color(0xFF122137);
+  static const card2 = Color(0xFF172943);
+  static const high = Color(0xFF1F3555);
+  static const text = Color(0xFFE6EDF6);
+  static const heading = Color(0xFFFFFFFF);
+  static const muted = Color(0xFF8798B2);
+  static const border = Color(0x1AFFFFFF);
+  static const borderStrong = Color(0xFF2E4A72);
+  static const accent = Color(0xFF7CC4FF);
+  static const primary = Color(0xFFFFB547);
+  static const primaryFill = Color(0xFFFFB547);
+  static const onPrimary = Color(0xFF1C1300);
+  static const teal = Color(0xFF34D399);
+  static const onTeal = Color(0xFF032319);
+  static const warn = Color(0xFFFB923C);
+  static const error = Color(0xFFF87171);
   static const whatsapp = Color(0xFF25D366);
 }
 
-/// IBM Plex Sans Arabic, as on the web: one face for the Arabic and the Latin text.
+/// Tajawal: an open, geometric Arabic face that stays readable at small sizes on a dark screen.
 TextTheme _textTheme(TextTheme base) {
-  return GoogleFonts.ibmPlexSansArabicTextTheme(base).apply(bodyColor: Pal.text, displayColor: Pal.text);
+  return GoogleFonts.tajawalTextTheme(base).apply(bodyColor: Pal.text, displayColor: Pal.text);
 }
 
 ThemeData buildTheme() {
-  final base = ThemeData(brightness: Brightness.light, useMaterial3: true);
+  final base = ThemeData(brightness: Brightness.dark, useMaterial3: true);
   final text = _textTheme(base.textTheme);
-  final buttonText = text.labelLarge?.copyWith(fontWeight: FontWeight.w700, fontSize: 15);
+  final buttonText = text.labelLarge?.copyWith(fontWeight: FontWeight.w800, fontSize: 15);
   return base.copyWith(
     scaffoldBackgroundColor: Pal.bg,
-    colorScheme: const ColorScheme.light(
+    canvasColor: Pal.bg,
+    colorScheme: const ColorScheme.dark(
       primary: Pal.primaryFill,
       onPrimary: Pal.onPrimary,
       secondary: Pal.teal,
+      onSecondary: Pal.onTeal,
       surface: Pal.card,
       onSurface: Pal.text,
+      surfaceContainerHighest: Pal.high,
       error: Pal.error,
-      outline: Pal.border,
+      outline: Pal.borderStrong,
     ),
     textTheme: text,
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.android: RisePageTransitions(),
       TargetPlatform.iOS: RisePageTransitions(),
     }),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: Pal.primaryFill),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: Pal.primaryFill, linearTrackColor: Pal.high),
     appBarTheme: AppBarTheme(
       backgroundColor: Pal.bg,
       foregroundColor: Pal.heading,
@@ -59,47 +63,78 @@ ThemeData buildTheme() {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: text.titleLarge?.copyWith(fontWeight: FontWeight.w700, color: Pal.heading),
+      titleTextStyle: text.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: Pal.heading),
     ),
     cardTheme: CardThemeData(
       color: Pal.card,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Pal.border)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Pal.border)),
     ),
-    dialogTheme: DialogThemeData(backgroundColor: Pal.card, surfaceTintColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+    listTileTheme: const ListTileThemeData(iconColor: Pal.muted, textColor: Pal.text),
+    chipTheme: ChipThemeData(
+      backgroundColor: Pal.card,
+      selectedColor: Pal.primaryFill,
+      side: const BorderSide(color: Pal.border),
+      labelStyle: const TextStyle(color: Pal.text, fontWeight: FontWeight.w600),
+      secondaryLabelStyle: const TextStyle(color: Pal.onPrimary, fontWeight: FontWeight.w800),
+      checkmarkColor: Pal.onPrimary,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: Pal.card,
+      surfaceTintColor: Colors.transparent,
+      showDragHandle: true,
+      dragHandleColor: Pal.borderStrong,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: Pal.high,
+      contentTextStyle: text.bodyMedium?.copyWith(color: Pal.text, fontWeight: FontWeight.w600),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    dialogTheme: DialogThemeData(backgroundColor: Pal.card, surfaceTintColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Pal.card2,
+      fillColor: Pal.card,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Pal.border)),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Pal.border)),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Pal.accent, width: 1.5)),
+      prefixIconColor: Pal.muted,
+      hintStyle: const TextStyle(color: Pal.muted),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Pal.border)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Pal.border)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Pal.primaryFill, width: 1.5)),
       labelStyle: const TextStyle(color: Pal.muted),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: Pal.primaryFill,
         foregroundColor: Pal.onPrimary,
+        disabledBackgroundColor: Pal.high,
+        disabledForegroundColor: Pal.muted,
         minimumSize: const Size.fromHeight(52),
         textStyle: buttonText,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: Pal.heading,
+        foregroundColor: Pal.text,
         minimumSize: const Size(0, 48),
         textStyle: buttonText,
         side: const BorderSide(color: Pal.borderStrong),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: Pal.primary, textStyle: buttonText)),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Pal.onPrimary : Pal.muted),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Pal.primaryFill : Pal.high),
+    ),
     dividerColor: Pal.border,
+    dividerTheme: const DividerThemeData(color: Pal.border, space: 1),
   );
 }
 
-/// Numbers keep one width per digit so columns of figures line up (the web's tabular numerals).
+/// Numbers keep one width per digit so columns of figures line up.
 const mono = TextStyle(fontFeatures: [FontFeature.tabularFigures()], letterSpacing: 0.2);

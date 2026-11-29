@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, UseFilters, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { MobileAuthService } from './mobile-auth.service';
-import { MobileChangePasswordDto, MobileLoginDto } from './dto/mobile-auth.dto';
+import { MobileChangePasswordDto, MobileLoginDto, MobileUnbindDeviceDto } from './dto/mobile-auth.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser, Tenant } from '../../common/decorators/current-user.decorator';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
@@ -43,6 +43,16 @@ export class MobileAuthController {
   @UseGuards(JwtAuthGuard)
   changePassword(@CurrentUser('id') userId: string, @Body() dto: MobileChangePasswordDto) {
     return this.service.changePassword(userId, dto.currentPassword, dto.newPassword);
+  }
+
+  /** The Setter unties the account from this phone themselves (profile → «إلغاء ربط الجهاز»); ends the session. */
+  @Post('me/unbind-device')
+  @HttpCode(200)
+  @AllowPasswordChange()
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  unbindDevice(@CurrentUser('id') userId: string, @Body() dto: MobileUnbindDeviceDto) {
+    return this.service.unbindDevice(userId, dto.password);
   }
 
   /** Called by the app on resume and periodically so the UI always reflects the company's entitlement. */

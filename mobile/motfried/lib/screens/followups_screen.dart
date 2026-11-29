@@ -128,7 +128,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
     final isBooking = f.bookingId != null;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           InkWell(
             onTap: () async {
@@ -142,14 +142,19 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(f.caseName ?? (f.leadName.isEmpty ? 'بدون اسم' : f.leadName), style: const TextStyle(fontWeight: FontWeight.w700)),
                   Text(f.leadPhone, style: mono.copyWith(color: Pal.muted, fontSize: 13)),
-                  if (at != null) Text(prettyDate(at), style: const TextStyle(color: Pal.primary, fontSize: 13)),
+                  if (at != null) Padding(padding: const EdgeInsets.only(top: 2), child: Row(children: [const Icon(Icons.schedule_rounded, size: 14, color: Pal.primary), const SizedBox(width: 4), Text(prettyDate(at), style: const TextStyle(color: Pal.primary, fontSize: 13, fontWeight: FontWeight.w700))])),
                 ]),
               ),
-              IconButton(
+              IconButton.filledTonal(
+                style: IconButton.styleFrom(backgroundColor: (Session.callOpen ? Pal.teal : Pal.muted).withValues(alpha: 0.15)),
                 onPressed: () => Session.callOpen ? dial(context, f.leadPhone) : toast(context, Session.closedHoursText),
-                icon: Icon(Icons.call, color: Session.callOpen ? Pal.teal : Pal.muted),
+                icon: Icon(Icons.call_rounded, color: Session.callOpen ? Pal.teal : Pal.muted),
               ),
-              IconButton(onPressed: () => openWhatsapp(context, f.messagingPhone), icon: const Icon(Icons.chat, color: Pal.whatsapp)),
+              IconButton.filledTonal(
+                style: IconButton.styleFrom(backgroundColor: Pal.whatsapp.withValues(alpha: 0.15)),
+                onPressed: () => openWhatsapp(context, f.messagingPhone),
+                icon: const Icon(Icons.chat_rounded, color: Pal.whatsapp),
+              ),
             ]),
           ),
           Wrap(spacing: 6, runSpacing: 4, children: [
@@ -192,19 +197,20 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
           context.findAncestorStateOfType<ShellState>()?.refreshCompany();
           await reload();
         },
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          Text(Session.terms.followups, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 12),
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
+          ScreenHeader(Session.terms.followups, subtitle: _counts.total == 0 ? 'مفيش حاجة مستنياك' : '${_counts.total} محتاجين منك حاجة'),
           SizedBox(
-            height: 40,
+            height: 44,
             child: ListView(scrollDirection: Axis.horizontal, children: [
               for (final t in _tabs)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: ChoiceChip(
-                    label: Text('${t.$2} (${_count(t.$1)})'),
+                  child: FilterPill(
+                    label: t.$2,
+                    count: _count(t.$1),
                     selected: _kind == t.$1,
-                    onSelected: (_) {
+                    onTap: () {
+                      if (_kind == t.$1) return;
                       setState(() {
                         _kind = t.$1;
                         _loading = true;
@@ -219,9 +225,10 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
           if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
           if (_error != null) ErrorBox(_error!, reload),
           if (!_loading && _error == null && _rows.isEmpty) const EmptyBox('لا يوجد شيء هنا'),
-          for (final r in _rows) Reveal(delay: staggerDelay(_rows.indexOf(r)), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
+          for (final (i, r) in _rows.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
         ]),
       ),
     );
   }
 }
+

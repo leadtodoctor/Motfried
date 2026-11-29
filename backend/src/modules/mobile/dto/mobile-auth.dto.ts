@@ -38,3 +38,10 @@ export class MobileChangePasswordDto {
   @IsStrongPassword()
   newPassword: string;
 }
+
+export class MobileUnbindDeviceDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(PASSWORD_MAX_LENGTH)
+  password: string;
+}

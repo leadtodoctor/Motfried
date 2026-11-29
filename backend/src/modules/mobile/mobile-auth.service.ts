@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { withStatusNames } from '../../common/terms/company-wording';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -115,6 +115,21 @@ export class MobileAuthService {
 
   async logout(userId: string) {
     await this.auth.logout(userId);
+    return { ok: true };
+  }
+
+  /**
+   * The Setter frees their own account from this phone (moving to a new one): confirmed with the password so a
+   * borrowed, unlocked phone cannot do it, and the session ends so the old phone is signed out at once.
+   * 400 (not 401) on a wrong password, so the app does not read it as an expired session.
+   */
+  async unbindDevice(userId: string, password: string) {
+    const user = await this.users.findOne({ where: { id: userId } });
+    if (!user || !(await verifyPassword(user.password_hash, password))) {
+      throw new BadRequestException({ message: 'كلمة المرور غير صحيحة', code: 'BAD_PASSWORD' });
+    }
+    await this.users.update(user.id, { mobile_device_id: null, mobile_device_name: null, mobile_device_bound_at: null });
+    await this.auth.logout(user.id);
     return { ok: true };
   }
 

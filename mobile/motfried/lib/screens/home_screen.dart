@@ -1,3 +1,4 @@
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'shell.dart';
 import '../core/api.dart';
@@ -14,18 +15,17 @@ import '../core/result_outbox.dart';
 import '../core/phone_setup.dart';
 import 'phone_setup_screen.dart';
 import 'lead_work_screen.dart';
-import 'chat_screen.dart';
-import 'call_history_screen.dart';
 import '../core/auto_recordings.dart';
 import '../core/recording_consent.dart';
 import '../widgets/auto_record_help.dart';
-import 'daily_report_screen.dart';
-import 'login_screen.dart';
 
-/// Home: greeting, today's target, the phone's own call numbers, and the way into the day's work.
+/// Home: the shift at a glance. A ring for today's target, the phone's own call numbers, the way into the work, and
+/// anything that needs fixing before the calls can count.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.onGoLeads});
+  const HomeScreen({super.key, required this.onGoLeads, this.onOpenProfile, this.onLeadCount});
   final VoidCallback onGoLeads;
+  final VoidCallback? onOpenProfile;
+  final ValueChanged<int>? onLeadCount;
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -109,30 +109,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _outboxCard() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (_queued > 0)
-            Row(children: [
-              const Icon(Icons.cloud_upload_outlined, color: Pal.warn),
-              const SizedBox(width: 10),
-              Expanded(child: Text('$_queued نتيجة محفوظة على الهاتف، تُرسل عند عودة الإنترنت')),
-              TextButton(onPressed: _flushOutbox, child: const Text('أرسل الآن')),
-            ]),
-          if (_queueFailed > 0)
-            Row(children: [
-              const Icon(Icons.error_outline, color: Pal.error),
-              const SizedBox(width: 10),
-              Expanded(child: Text('$_queueFailed نتيجة لم يقبلها الخادم')),
-              TextButton(onPressed: _showFailed, child: const Text('عرض')),
-            ]),
-        ]),
-      ),
-    );
-  }
-
   Future<void> _loadSetup() async {
     final s = await PhoneSetup.state();
     if (mounted) setState(() => _setupMissing = s?.missing ?? 0);
@@ -184,6 +160,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _loading = false;
         _error = null;
       });
+      widget.onLeadCount?.call(_leads);
     } catch (e) {
       if (mounted) setState(() {
             _loading = false;
@@ -196,14 +173,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final ok = await DeviceCalls.request();
     if (!ok && mounted) toast(context, 'بدون إذن سجل المكالمات لا يمكننا احتساب عملك');
     _load();
-  }
-
-  Future<void> _logout() async {
-    if (!await confirm(context, 'تسجيل الخروج', 'هل أنت متأكد من رغبتك في الخروج؟', yes: 'خروج')) return;
-    await PhoneSetup.cancel();
-    await Session.clear();
-    if (!mounted) return;
-    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen()), (_) => false);
   }
 
   bool _syncing = false;
@@ -262,13 +231,56 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return h < 12 ? 'صباح الخير' : 'مساء الخير';
   }
 
+  Widget _miniStat(IconData icon, String label, Widget value, Color color) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, size: 18, color: color),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, style: const TextStyle(color: Pal.muted, fontSize: 12)),
+              DefaultTextStyle.merge(style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Pal.heading, fontFeatures: [FontFeature.tabularFigures()]), child: value),
+            ]),
+          ),
+        ]),
+      );
+
+  Widget _alert({required IconData icon, required Color color, required String title, String? sub, required String action, required VoidCallback onTap}) => Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Row(children: [
+          Icon(icon, color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+              if (sub != null) Text(sub, style: const TextStyle(color: Pal.muted, fontSize: 12)),
+            ]),
+          ),
+          TextButton(onPressed: onTap, child: Text(action, style: TextStyle(color: color))),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final t = _target;
     final callsT = t?.callsTarget;
     final minutes = _stats.talkSeconds ~/ 60;
-    final progress = (callsT == null || callsT == 0) ? null : (_stats.outgoing / callsT).clamp(0.0, 1.0);
+    final progress = (callsT == null || callsT == 0) ? 0.0 : (_stats.outgoing / callsT).clamp(0.0, 1.0);
+    final reached = callsT != null && callsT > 0 && _stats.outgoing >= callsT;
     final maxWeek = _week.fold<int>(1, (a, b) => b > a ? b : a);
+    final name = Session.name.isEmpty ? 'أهلاً' : Session.name;
+    final reduce = MediaQuery.of(context).disableAnimations;
     return SafeArea(
       child: RefreshIndicator(
         onRefresh: () async {
@@ -276,131 +288,217 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           context.findAncestorStateOfType<ShellState>()?.refreshCompany();
           await _load();
         },
-        child: ListView(padding: const EdgeInsets.all(16), children: staggered([
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: staggered([
+          // who and when
           Row(children: [
+            GestureDetector(onTap: widget.onOpenProfile, child: Avatar(name, size: 48)),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('$_greeting،', style: const TextStyle(color: Pal.muted)),
-                Text(Session.name.isEmpty ? 'أهلاً' : Session.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                Text(_greeting, style: const TextStyle(color: Pal.muted, fontSize: 13)),
+                Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Pal.heading)),
               ]),
             ),
-            IconButton(
-              tooltip: 'راسل مسؤول الشركة',
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatScreen())),
-              icon: const Icon(Icons.chat_bubble_outline, color: Pal.primary),
-            ),
-            IconButton(onPressed: _logout, icon: const Icon(Icons.logout, color: Pal.muted)),
-          ]),
-          const SizedBox(height: 12),
-          if (_error != null) ErrorBox(_error!, _load),
-          if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-          if (_queued > 0 || _queueFailed > 0) _outboxCard(),
-          if (_setupMissing > 0)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.settings_suggest_outlined, color: Pal.warn),
-                title: const Text('جهّز هاتفك'),
-                subtitle: Text('متبقٍّ $_setupMissing ${_setupMissing == 1 ? 'خطوة' : 'خطوات'} لتعمل المزامنة والتنبيهات والتطبيق مغلق'),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: () async {
-                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const PhoneSetupScreen()));
-                  _loadSetup();
-                },
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: (Session.callOpen ? Pal.teal : Pal.warn).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(99),
               ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                _LiveDot(color: Session.callOpen ? Pal.teal : Pal.warn, pulse: Session.callOpen && !reduce),
+                const SizedBox(width: 6),
+                Text(Session.callOpen ? 'وقت الشغل' : 'خارج المواعيد',
+                    style: TextStyle(color: Session.callOpen ? Pal.teal : Pal.warn, fontSize: 12, fontWeight: FontWeight.w700)),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 18),
+          if (_error != null) ErrorBox(_error!, _load),
+          if (_queued > 0)
+            _alert(icon: Icons.cloud_upload_outlined, color: Pal.warn, title: '$_queued نتيجة محفوظة على الهاتف', sub: 'تتبعت أول ما النت يرجع', action: 'ابعت دلوقتي', onTap: _flushOutbox),
+          if (_queueFailed > 0)
+            _alert(icon: Icons.error_outline, color: Pal.error, title: '$_queueFailed نتيجة الخادم رفضها', sub: 'سجّلها تاني من صفحة العميل', action: 'اعرض', onTap: _showFailed),
+          if (_setupMissing > 0)
+            _alert(
+              icon: Icons.settings_suggest_outlined,
+              color: Pal.warn,
+              title: 'جهّز هاتفك',
+              sub: 'ناقص $_setupMissing ${_setupMissing == 1 ? 'خطوة' : 'خطوات'} عشان الشغل يكمل والتطبيق مقفول',
+              action: 'كمّل',
+              onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const PhoneSetupScreen()));
+                _loadSetup();
+              },
             ),
           if (!_perm)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.phone_locked, color: Pal.warn),
-                title: const Text('نحتاج إلى إذن سجل المكالمات'),
-                subtitle: const Text('لنحتسب مكالماتك ونثبّت نتائجك'),
-                trailing: TextButton(onPressed: _askPermission, child: const Text('اسمح')),
+            _alert(icon: Icons.phone_locked, color: Pal.warn, title: 'محتاجين إذن سجل المكالمات', sub: 'عشان نحسب مكالماتك ونثبّت نتايجك', action: 'اسمح', onTap: _askPermission),
+          // the shift: target ring + the day's numbers
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(26),
+              gradient: const LinearGradient(begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [Color(0xFF1B3050), Pal.card]),
+              border: Border.all(color: Pal.border),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Expanded(child: Text('وردية النهارده', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Pal.heading))),
+                if (_loading) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                if (reached) const Chip2('الهدف اتحقق', color: Pal.teal),
+              ]),
+              const SizedBox(height: 14),
+              Row(children: [
+                RingGauge(
+                  value: progress,
+                  size: 148,
+                  color: reached ? Pal.teal : Pal.primaryFill,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    CountUp(_stats.outgoing, style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: Pal.heading, height: 1, fontFeatures: [FontFeature.tabularFigures()])),
+                    const SizedBox(height: 4),
+                    Text(callsT == null ? 'مكالمة صادرة' : 'من $callsT مكالمة', style: const TextStyle(color: Pal.muted, fontSize: 12)),
+                  ]),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(children: [
+                    _miniStat(Icons.call_received_rounded, 'اترد عليها', CountUp(_stats.answered), Pal.teal),
+                    _miniStat(Icons.timer_outlined, t?.minutesTarget != null ? 'دقايق من ${t!.minutesTarget}' : 'مدة المكالمات',
+                        t?.minutesTarget != null ? CountUp(minutes) : Text(duration(_stats.talkSeconds)), Pal.accent),
+                    _miniStat(Icons.event_available_rounded, Session.terms.bookings, CountUp(_bookings), Pal.primary),
+                  ]),
+                ),
+              ]),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          // the way into the work
+          PressScale(
+            child: Material(
+              color: Pal.primaryFill,
+              borderRadius: BorderRadius.circular(22),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(22),
+                onTap: widget.onGoLeads,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                  child: Row(children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(color: Pal.onPrimary.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
+                      child: const Icon(Icons.play_arrow_rounded, color: Pal.onPrimary, size: 28),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('ابدأ الشغل', style: TextStyle(color: Pal.onPrimary, fontWeight: FontWeight.w800, fontSize: 18)),
+                        Text(_leads == 0 ? 'اسحب ${Session.terms.leads} جديدة واتصل' : 'معاك $_leads ${Session.terms.lead} مستني مكالمتك',
+                            style: TextStyle(color: Pal.onPrimary.withValues(alpha: 0.75), fontSize: 13, fontWeight: FontWeight.w600)),
+                      ]),
+                    ),
+                    const Icon(Icons.arrow_back_rounded, color: Pal.onPrimary),
+                  ]),
+                ),
               ),
             ),
+          ),
+          const SectionTitle('آخر ٧ أيام'),
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('هدف اليوم', style: TextStyle(color: Pal.muted)),
-                const SizedBox(height: 8),
-                Text(callsT == null ? 'لا يوجد هدف محدد' : '${_stats.outgoing} / $callsT مكالمة',
-                    style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
-                if (progress != null) ...[
-                  const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween<double>(begin: 0, end: progress),
-                      duration: const Duration(milliseconds: 900),
-                      curve: kEaseOut,
-                      builder: (context, v, _) => LinearProgressIndicator(value: v, minHeight: 8, backgroundColor: Pal.high, color: progress >= 1 ? Pal.teal : Pal.primaryFill),
-                    ),
-                  ),
-                ],
-                if (t?.minutesTarget != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('مدة المكالمات: $minutes / ${t!.minutesTarget} دقيقة', style: const TextStyle(color: Pal.muted))),
-              ]),
-            ),
-          ),
-          const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 1.9,
-            children: [
-              StatTile('صادرة', '${_stats.outgoing}'),
-              StatTile('تم الرد', '${_stats.answered}'),
-              StatTile('مدة المكالمات', duration(_stats.talkSeconds)),
-              StatTile('حجوزات اليوم', '$_bookings'),
-            ],
-          ),
-          const SizedBox(height: 12),
-          GreenButton('ابدأ عمل اليوم ($_leads ليد)', Icons.play_arrow_rounded, widget.onGoLeads),
-          const SectionTitle('آخر ٧ أيام (مكالمات صادرة)'),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
               child: SizedBox(
-                height: 90,
+                height: 120,
                 child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   for (var i = 0; i < 7; i++)
                     Expanded(
                       child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                        Text('${_week[i]}', style: const TextStyle(fontSize: 10, color: Pal.muted)),
-                        const SizedBox(height: 2),
-                        AnimatedContainer(
-                          duration: Duration(milliseconds: 650 + i * 60),
+                        Text('${_week[i]}', style: TextStyle(fontSize: 11, color: i == 6 ? Pal.primary : Pal.muted, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 4),
+                        TweenAnimationBuilder<double>(
+                          tween: Tween<double>(begin: 0, end: _week[i] / maxWeek),
+                          duration: reduce ? Duration.zero : Duration(milliseconds: 700 + i * 70),
                           curve: kEaseOut,
-                          margin: const EdgeInsets.symmetric(horizontal: 5),
-                          height: 6 + 56 * (_week[i] / maxWeek),
-                          decoration: BoxDecoration(color: i == 6 ? Pal.primaryFill : Pal.high, borderRadius: BorderRadius.circular(4)),
+                          builder: (context, v, _) => Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 6),
+                            height: 6 + 66 * v,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              gradient: i == 6
+                                  ? const LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0xFFE08A1E), Pal.primaryFill])
+                                  : null,
+                              color: i == 6 ? null : Pal.high,
+                            ),
+                          ),
                         ),
+                        const SizedBox(height: 6),
+                        Text(_dayLetter(6 - i), style: const TextStyle(fontSize: 11, color: Pal.muted)),
                       ]),
                     ),
                 ]),
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          if (_perm) _syncCard(),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DailyReportScreen())),
-            icon: const Icon(Icons.assignment_outlined),
-            label: const Text('التقرير اليومي'),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CallHistoryScreen())),
-            icon: const Icon(Icons.history),
-            label: const Text('سجل مكالماتي'),
-          ),
-          const SizedBox(height: 16),
-          Center(child: Text('متفرّد $appVersionName', style: const TextStyle(color: Pal.muted, fontSize: 12))),
+          if (_perm) ...[const SizedBox(height: 12), _syncCard()],
         ])),
       ),
     );
   }
+
+  /// The weekday's name, [ago] days back from today (اليوم for today).
+  String _dayLetter(int ago) {
+    if (ago == 0) return 'اليوم';
+    const names = ['اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت', 'أحد'];
+    return names[DateTime.now().subtract(Duration(days: ago)).weekday - 1];
+  }
+}
+
+/// A small status dot that breathes while calls are allowed.
+class _LiveDot extends StatefulWidget {
+  const _LiveDot({required this.color, required this.pulse});
+  final Color color;
+  final bool pulse;
+  @override
+  State<_LiveDot> createState() => _LiveDotState();
+}
+
+class _LiveDotState extends State<_LiveDot> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.pulse) _c.repeat();
+  }
+
+  @override
+  void didUpdateWidget(_LiveDot old) {
+    super.didUpdateWidget(old);
+    if (widget.pulse && !_c.isAnimating) _c.repeat();
+    if (!widget.pulse && _c.isAnimating) _c.stop();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 14,
+        height: 14,
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (context, _) => Stack(alignment: Alignment.center, children: [
+            if (widget.pulse)
+              Container(
+                width: 6 + 8 * _c.value,
+                height: 6 + 8 * _c.value,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color.withValues(alpha: 0.4 * (1 - _c.value))),
+              ),
+            Container(width: 7, height: 7, decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color)),
+          ]),
+        ),
+      );
 }

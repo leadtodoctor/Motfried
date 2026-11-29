@@ -17,9 +17,9 @@ Future<void> main() async {
   CrashReport.install();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.dark,
-    systemNavigationBarColor: Pal.card,
-    systemNavigationBarIconBrightness: Brightness.dark,
+    statusBarIconBrightness: Brightness.light,
+    systemNavigationBarColor: Pal.bg,
+    systemNavigationBarIconBrightness: Brightness.light,
   ));
   await Session.init();
   Api.onExpired = () async {

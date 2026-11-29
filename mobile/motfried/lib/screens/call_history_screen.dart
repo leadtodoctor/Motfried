@@ -9,6 +9,7 @@ import '../core/session.dart';
 import '../core/terms.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import 'leads_screen.dart';
 
 enum _Filter { today, yesterday, outbound, inbound, missed, answered, unmatched, notes, private }
 
@@ -25,10 +26,10 @@ class _Server {
 class CallHistoryScreen extends StatefulWidget {
   const CallHistoryScreen({super.key});
   @override
-  State<CallHistoryScreen> createState() => _CallHistoryScreenState();
+  State<CallHistoryScreen> createState() => CallHistoryScreenState();
 }
 
-class _CallHistoryScreenState extends State<CallHistoryScreen> {
+class CallHistoryScreenState extends State<CallHistoryScreen> {
   _Filter _f = _Filter.today;
   List<CallLogEntry> _all = [];
   Map<int, RecordingTask> _rec = {};
@@ -57,6 +58,8 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
     super.initState();
     _load();
   }
+
+  Future<void> reload() => _load();
 
   Future<void> _load() async {
     setState(() {
@@ -230,22 +233,31 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   Widget build(BuildContext context) {
     final rows = _rows;
     final labels = _labels;
-    return Scaffold(
-      appBar: AppBar(title: const Text('سجل مكالماتي')),
-      body: RefreshIndicator(
+    return SafeArea(
+      child: RefreshIndicator(
         onRefresh: _load,
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
+          ScreenHeader(
+            'السجل',
+            subtitle: 'مكالماتك على خط العمل',
+            trailing: IconButton.filledTonal(
+              tooltip: '${Session.terms.leads} النهارده وإرجاع ${Session.terms.lead}',
+              style: IconButton.styleFrom(backgroundColor: Pal.card2, foregroundColor: Pal.text),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TodayLeadsScreen())),
+              icon: const Icon(Icons.restore_rounded),
+            ),
+          ),
+          SizedBox(
+            height: 44,
+            child: ListView(scrollDirection: Axis.horizontal, children: [
               for (final f in _Filter.values)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: ChoiceChip(label: Text(labels[f]!), selected: _f == f, onSelected: (_) => setState(() => _f = f)),
+                  child: FilterPill(label: labels[f]!, selected: _f == f, onTap: () => setState(() => _f = f)),
                 ),
             ]),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text(
             _f == _Filter.yesterday ? 'مكالمات أمس على خط العمل' : _f == _Filter.private ? 'المكالمات الخاصة لا تُرسل إلى الشركة' : 'مكالمات اليوم على خط العمل. اضغط على مكالمة لإضافة ملاحظة أو جعلها خاصة.',
             style: const TextStyle(color: Pal.muted, fontSize: 12),
@@ -302,7 +314,7 @@ class _CallTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         onTap: onTap,
-        leading: CircleAvatar(backgroundColor: color.withValues(alpha: 0.12), child: Icon(icon, color: color, size: 20)),
+        leading: Container(width: 42, height: 42, decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(13)), child: Icon(icon, color: color, size: 20)),
         title: Text(name.isEmpty ? (e.number ?? '—') : name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(lines.join('\n'), maxLines: 4, overflow: TextOverflow.ellipsis),
         isThreeLine: lines.length > 1,
@@ -335,7 +347,7 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(99)),
+        decoration: BoxDecoration(color: color.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(99)),
         child: Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
       );
 }

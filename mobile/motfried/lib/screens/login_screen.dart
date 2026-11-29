@@ -142,12 +142,12 @@ class _LoginScreenState extends State<LoginScreen> {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFFFAF5FF), Color(0xFFF3F0FF), Color(0xFFEDE9FE), Color(0xFFF8F6FF)],
+            colors: [Color(0xFF13243C), Color(0xFF0B1626), Color(0xFF0A1422), Color(0xFF07111F)],
             stops: [0, 0.35, 0.7, 1],
           ),
         ),
         child: Stack(children: [
-          const Positioned.fill(child: DriftingGlow(colors: [Color(0x2E7C3AED), Color(0x59C4B5FD)])),
+          const Positioned.fill(child: DriftingGlow(colors: [Color(0x33FFB547), Color(0x407CC4FF)])),
           SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -157,7 +157,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   dy: 28,
                   duration: const Duration(milliseconds: 900),
                   child: Container(
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), boxShadow: const [BoxShadow(color: Color(0x40342080), blurRadius: 40, offset: Offset(0, 18))]),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), boxShadow: const [BoxShadow(color: Color(0x55FFB547), blurRadius: 48, offset: Offset(0, 16))]),
                     child: ClipRRect(borderRadius: BorderRadius.circular(28), child: Image.asset('assets/logo.png', width: 112, height: 112)),
                   ),
                 ),
@@ -172,7 +172,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(20),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      const Text('دخول موظف المبيعات', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                      const Text('دخول موظف المبيعات', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Pal.heading)),
                       const SizedBox(height: 16),
                       TextField(
                         controller: _phone,

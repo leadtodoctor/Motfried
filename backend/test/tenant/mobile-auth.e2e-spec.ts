@@ -131,6 +131,21 @@ describe('Mobile auth (/api/mobile)', () => {
       expect((await on('phone-bbbbbbbbbbbbbbbb')).status).toBe(200);
     });
 
+    it('lets the Setter untie the account from their own phone with the password, ending the session', async () => {
+      const phone = '+201001110011';
+      await h.mkUser('Self Unbind', 'self-unbind@m.test', ids.A, 'sales', undefined, { phone });
+      const on = (deviceId: string) => h.http().post('/api/mobile/login').send({ phone, password: PASSWORD, deviceId, deviceName: 'vivo Y36' });
+      const first = await on('phone-cccccccccccccccc');
+      expect(first.status).toBe(200);
+      expect((await on('phone-dddddddddddddddd')).body.code).toBe('DEVICE_LOCKED');
+      const wrong = await h.http().post('/api/mobile/me/unbind-device').set(bearer(first.body.token)).send({ password: 'not-it-1' });
+      expect(wrong.status).toBe(400); // not 401: the app must not read it as an expired session
+      const ok = await h.http().post('/api/mobile/me/unbind-device').set(bearer(first.body.token)).send({ password: PASSWORD });
+      expect(ok.status).toBe(200);
+      expect((await h.http().get('/api/auth/me').set(bearer(first.body.token))).status).toBe(401);
+      expect((await on('phone-dddddddddddddddd')).status).toBe(200);
+    });
+
     it('lets users of a suspended or expired company sign in, so the app can explain why (D6)', async () => {
       const s = await login('+201001110003');
       expect(s.status).toBe(200);

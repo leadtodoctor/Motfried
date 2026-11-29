@@ -83,16 +83,63 @@ class _PressScaleState extends State<PressScale> {
       );
 }
 
-/// Page change: fade in while rising a few pixels, the same motion as the web's route changes.
+/// Page change: the new screen grows from 94% while fading in and the one behind it sinks back a little, so moving
+/// deeper (a lead, a booking) reads as stepping into it.
 class RisePageTransitions extends PageTransitionsBuilder {
   const RisePageTransitions();
 
   @override
   Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
-    final curved = CurvedAnimation(parent: animation, curve: kEaseOut, reverseCurve: Curves.easeIn);
-    return FadeTransition(
-      opacity: curved,
-      child: SlideTransition(position: Tween<Offset>(begin: const Offset(0, 0.04), end: Offset.zero).animate(curved), child: child),
+    if (MediaQuery.of(context).disableAnimations) return child;
+    final inC = CurvedAnimation(parent: animation, curve: kEaseOut, reverseCurve: Curves.easeInCubic);
+    final outC = CurvedAnimation(parent: secondaryAnimation, curve: kEaseOut);
+    return AnimatedBuilder(
+      animation: Listenable.merge([inC, outC]),
+      child: child,
+      builder: (context, child) {
+        final scale = (0.94 + 0.06 * inC.value) * (1 - 0.04 * outC.value);
+        return Opacity(
+          opacity: (inC.value * (1 - 0.35 * outC.value)).clamp(0.0, 1.0),
+          child: Transform.scale(scale: scale, child: child),
+        );
+      },
+    );
+  }
+}
+
+/// A number that counts up to its value (and re-counts when it changes).
+class CountUp extends StatelessWidget {
+  const CountUp(this.value, {super.key, this.style, this.duration = const Duration(milliseconds: 900)});
+  final int value;
+  final TextStyle? style;
+  final Duration duration;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) return Text('$value', style: style);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: value.toDouble()),
+      duration: duration,
+      curve: kEaseOut,
+      builder: (context, v, _) => Text('${v.round()}', style: style),
+    );
+  }
+}
+
+/// A tab of the shell: fades and lifts in each time it becomes the chosen one, keeps its state while hidden.
+class TabFade extends StatelessWidget {
+  const TabFade({super.key, required this.active, required this.child});
+  final bool active;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 420);
+    return AnimatedOpacity(
+      opacity: active ? 1 : 0,
+      duration: d,
+      curve: kEaseOut,
+      child: AnimatedSlide(offset: active ? Offset.zero : const Offset(0, 0.025), duration: d, curve: kEaseOut, child: child),
     );
   }
 }

@@ -14,7 +14,7 @@ class LoadingCurtain extends StatefulWidget {
 }
 
 class _LoadingCurtainState extends State<LoadingCurtain> with SingleTickerProviderStateMixin {
-  static const _bg = Color(0xFF150D33);
+  static const _bg = Color(0xFF07111F);
   late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2500));
   bool _done = LoadingCurtain._played;
 
@@ -73,7 +73,7 @@ class _LoadingCurtainState extends State<LoadingCurtain> with SingleTickerProvid
                     width: 220,
                     child: Stack(alignment: AlignmentDirectional.centerStart, children: [
                       Container(height: 1, color: const Color(0x4DFFFFFF)),
-                      FractionallySizedBox(widthFactor: p, child: Container(height: 1, color: Colors.white)),
+                      FractionallySizedBox(widthFactor: p, child: Container(height: 1, color: const Color(0xFFFFB547))),
                     ]),
                   ),
                   const SizedBox(height: 14),

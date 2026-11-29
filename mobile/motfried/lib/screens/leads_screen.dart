@@ -13,12 +13,16 @@ import 'lead_work_screen.dart';
 /// The rep's work in hand: draw a batch («ابدأ الشغل»), call each one, record what happened. Only leads that still need
 /// the rep are listed; today's finished calls are in the history screen.
 class LeadsScreen extends StatefulWidget {
-  const LeadsScreen({super.key});
+  const LeadsScreen({super.key, this.onLeadCount, this.followups = 0, this.onOpenFollowups});
+  final ValueChanged<int>? onLeadCount;
+  /// Follow-ups waiting (from the shell's badge), shown as a shortcut so the whole day's work starts here.
+  final int followups;
+  final VoidCallback? onOpenFollowups;
   @override
-  State<LeadsScreen> createState() => _LeadsScreenState();
+  State<LeadsScreen> createState() => LeadsScreenState();
 }
 
-class _LeadsScreenState extends State<LeadsScreen> {
+class LeadsScreenState extends State<LeadsScreen> {
   List<Lead> _leads = [];
   ClaimStatus? _claim;
   bool _loading = true;
@@ -30,6 +34,8 @@ class _LeadsScreenState extends State<LeadsScreen> {
     super.initState();
     _load();
   }
+
+  Future<void> reload() => _load();
 
   Future<void> _load() async {
     try {
@@ -43,6 +49,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
         _loading = false;
         _error = null;
       });
+      widget.onLeadCount?.call(_leads.length);
     } catch (e) {
       if (mounted) setState(() {
             _loading = false;
@@ -92,37 +99,81 @@ class _LeadsScreenState extends State<LeadsScreen> {
     }).toList();
   }
 
+  Widget _panel({required Widget child, Color tint = Pal.primaryFill}) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: tint.withValues(alpha: 0.35)),
+          gradient: LinearGradient(begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [tint.withValues(alpha: 0.14), Pal.card]),
+        ),
+        child: child,
+      );
+
   Widget _claimCard(ClaimStatus c) {
     if (c.noWorkAvailable) {
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('لا توجد ليدز متاحة حالياً', style: TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text('ضغطات «لا يوجد عمل» اليوم: ${c.noWorkPresses}/${c.noWorkRequired}${c.noWorkDone ? ' — اكتمل' : ''}', style: const TextStyle(color: Pal.muted, fontSize: 13)),
-            const SizedBox(height: 10),
-            OutlinedButton(onPressed: c.noWorkDone ? null : _noWork, child: const Text('لا يوجد عمل')),
+      final p = c.noWorkRequired == 0 ? 0.0 : (c.noWorkPresses / c.noWorkRequired).clamp(0.0, 1.0);
+      return _panel(
+        tint: Pal.accent,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.inbox_outlined, color: Pal.accent),
+            const SizedBox(width: 10),
+            Expanded(child: Text('مفيش ${Session.terms.leads} متاحة دلوقتي', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
           ]),
-        ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(value: p, minHeight: 6, color: c.noWorkDone ? Pal.teal : Pal.accent),
+          ),
+          const SizedBox(height: 6),
+          Text('ضغطات «لا يوجد عمل» النهارده: ${c.noWorkPresses} من ${c.noWorkRequired}${c.noWorkDone ? ' (اكتملت)' : ''}', style: const TextStyle(color: Pal.muted, fontSize: 12)),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(onPressed: c.noWorkDone ? null : _noWork, icon: const Icon(Icons.do_not_disturb_on_outlined), label: const Text('لا يوجد عمل')),
+        ]),
       );
     }
     if (!c.windowOpen) {
-      return Card(child: ListTile(leading: const Icon(Icons.schedule, color: Pal.warn), title: Text('استلام الليدز من ${c.windowFrom} حتى ${c.windowTo}')));
-    }
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('ابدأ العمل: اسحب ليدز (المتاح ${c.totalAvailable})', style: const TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
-          Text('لديك ${c.uncalledHeld} لم يُتصل بهم بعد من أصل ${c.holdLimit}', style: const TextStyle(color: Pal.muted, fontSize: 13)),
-          const SizedBox(height: 10),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final n in c.batchSizes) FilledButton(onPressed: c.canClaim ? () => _doClaim(n) : null, style: FilledButton.styleFrom(minimumSize: const Size(90, 44)), child: Text('اسحب $n')),
-          ]),
+      return _panel(
+        tint: Pal.warn,
+        child: Row(children: [
+          const Icon(Icons.schedule_rounded, color: Pal.warn),
+          const SizedBox(width: 12),
+          Expanded(child: Text('السحب متاح من ${c.windowFrom} لحد ${c.windowTo}', style: const TextStyle(fontWeight: FontWeight.w700))),
         ]),
-      ),
+      );
+    }
+    final held = c.holdLimit == 0 ? 0.0 : (c.uncalledHeld / c.holdLimit).clamp(0.0, 1.0);
+    return _panel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('اسحب ${Session.terms.leads}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Pal.heading)),
+              Text('المتاح في المخزن ${c.totalAvailable}', style: const TextStyle(color: Pal.muted, fontSize: 12)),
+            ]),
+          ),
+          Text('${c.uncalledHeld}/${c.holdLimit}', style: mono.copyWith(fontWeight: FontWeight.w800, fontSize: 16, color: Pal.primary)),
+        ]),
+        const SizedBox(height: 8),
+        ClipRRect(borderRadius: BorderRadius.circular(99), child: LinearProgressIndicator(value: held, minHeight: 5)),
+        const SizedBox(height: 4),
+        const Text('اللي معاك ولسه ما اتصلتش بيهم من الحد المسموح', style: TextStyle(color: Pal.muted, fontSize: 11)),
+        const SizedBox(height: 12),
+        Row(children: [
+          for (var i = 0; i < c.batchSizes.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: PressScale(
+                child: FilledButton(
+                  onPressed: c.canClaim ? () => _doClaim(c.batchSizes[i]) : null,
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 50), padding: EdgeInsets.zero),
+                  child: Text('+${c.batchSizes[i]}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                ),
+              ),
+            ),
+          ],
+        ]),
+      ]),
     );
   }
 
@@ -131,45 +182,68 @@ class _LeadsScreenState extends State<LeadsScreen> {
     final list = _visible;
     final queue = AutoDialerScreen.queueFrom(_leads);
     return SafeArea(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: RefreshIndicator(
-          onRefresh: () async {
+      child: RefreshIndicator(
+        onRefresh: () async {
           // also pick up any word the company renamed in its dashboard
           context.findAncestorStateOfType<ShellState>()?.refreshCompany();
           await _load();
         },
-          child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-            Row(children: [
-              const Expanded(child: Text('مهامي', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800))),
-              IconButton(
-                tooltip: 'سجل مكالمات اليوم',
-                onPressed: () async {
-                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const _HistoryScreen()));
-                  _load();
-                },
-                icon: const Icon(Icons.history),
-              ),
-            ]),
-            if (_claim != null) _claimCard(_claim!),
-            if (queue.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              FilledButton.icon(
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
+          ScreenHeader(
+            'الشغل',
+            subtitle: _loading ? null : (_leads.isEmpty ? 'مفيش ${Session.terms.leads} معاك' : 'معاك ${_leads.length} ${Session.terms.lead}'),
+            trailing: IconButton.filledTonal(
+              tooltip: 'مكالمات النهارده وإرجاع ${Session.terms.lead}',
+              style: IconButton.styleFrom(backgroundColor: Pal.card2, foregroundColor: Pal.text),
+              onPressed: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const TodayLeadsScreen()));
+                _load();
+              },
+              icon: const Icon(Icons.restore_rounded),
+            ),
+          ),
+          if (_claim != null) Reveal(child: _claimCard(_claim!)),
+          if (queue.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Reveal(
+              delay: staggerDelay(1),
+              child: OutlinedButton.icon(
                 onPressed: () => _autoDial(queue),
-                icon: const Icon(Icons.phone_forwarded),
-                label: Text('اتصال تلقائي (${queue.length})'),
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), foregroundColor: Pal.teal, side: BorderSide(color: Pal.teal.withValues(alpha: 0.5))),
+                icon: const Icon(Icons.phone_forwarded_rounded),
+                label: Text('اتصال تلقائي على ${queue.length} ورا بعض'),
               ),
-            ],
-            const SizedBox(height: 12),
-            TextField(onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(hintText: 'ابحث بالاسم أو الرقم', prefixIcon: Icon(Icons.search))),
-            const SizedBox(height: 12),
-            if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-            if (_error != null) ErrorBox(_error!, _load),
-            if (!_loading && _error == null && list.isEmpty) const EmptyBox('لا توجد ليدز معك الآن؛ اضغط «اسحب» للبدء'),
-            for (final l in list)
-              Reveal(delay: staggerDelay(list.indexOf(l)), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(l, onTap: () => _open(l)))),
-          ]),
-        ),
+            ),
+          ],
+          if (widget.followups > 0 && widget.onOpenFollowups != null) ...[
+            const SizedBox(height: 10),
+            Material(
+              color: Pal.card,
+              borderRadius: BorderRadius.circular(18),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: widget.onOpenFollowups,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Row(children: [
+                    const Icon(Icons.event_note_rounded, color: Pal.warn),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text('عندك ${widget.followups} في ${Session.terms.followups}', style: const TextStyle(fontWeight: FontWeight.w700))),
+                    const Icon(Icons.chevron_left, color: Pal.muted),
+                  ]),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          TextField(onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(hintText: 'دوّر بالاسم أو الرقم', prefixIcon: Icon(Icons.search_rounded))),
+          const SizedBox(height: 12),
+          if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+          if (_error != null) ErrorBox(_error!, _load),
+          if (!_loading && _error == null && list.isEmpty) EmptyBox(_q.trim().isEmpty ? 'مفيش ${Session.terms.leads} معاك دلوقتي. اسحب من فوق وابدأ.' : 'مفيش نتيجة للبحث ده'),
+          for (var i = 0; i < list.length; i++)
+            Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(list[i], onTap: () => _open(list[i])))),
+        ]),
       ),
     );
   }
@@ -181,36 +255,52 @@ class _LeadCard extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    return Card(
+    final stripe = statusColor(l.status);
+    return Material(
+      color: Pal.card,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(children: [
-            Avatar(l.displayName),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(l.displayName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                Text(l.phone, style: mono.copyWith(color: Pal.muted, fontSize: 13)),
-                const SizedBox(height: 6),
-                Wrap(spacing: 6, runSpacing: 4, children: [
-                  StatusChip(l.status, label: l.statusLabel),
-                  if (l.chasing) Chip2(l.attemptsLabel, color: Pal.muted),
-                  if (l.nextAction != null && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: l.lastStep ? Pal.whatsapp : Pal.warn),
-                ]),
-              ]),
-            ),
-            // A lead still being chased gets calls; once its calls are used up the last try is a WhatsApp message.
-            if (!l.lastStep)
-              IconButton(
-                tooltip: l.callBlock ?? 'اتصال',
-                onPressed: () => l.callBlock == null ? dial(context, l.phone) : toast(context, l.callBlock!),
-                icon: Icon(Icons.call, color: l.callBlock == null ? Pal.teal : Pal.muted),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Pal.border),
+          ),
+          child: Stack(children: [
+              PositionedDirectional(start: 0, top: 0, bottom: 0, child: Container(width: 5, color: stripe)),
+              Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(17, 12, 10, 12),
+                  child: Row(children: [
+                    Avatar(l.displayName, size: 42),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(l.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Pal.heading)),
+                        Text(l.phone, textDirection: TextDirection.ltr, style: mono.copyWith(color: Pal.muted, fontSize: 13)),
+                        const SizedBox(height: 6),
+                        Wrap(spacing: 6, runSpacing: 4, children: [
+                          StatusChip(l.status, label: l.statusLabel),
+                          if (l.chasing) Chip2(l.attemptsLabel, color: Pal.muted),
+                          if (l.nextAction != null && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: l.lastStep ? Pal.whatsapp : Pal.warn),
+                        ]),
+                      ]),
+                    ),
+                    // A lead still being chased gets calls; once its calls are used up the last try is a WhatsApp message.
+                    Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      if (!l.lastStep)
+                        _RoundAction(
+                          icon: Icons.call_rounded,
+                          color: l.callBlock == null ? Pal.teal : Pal.muted,
+                          tooltip: l.callBlock ?? 'اتصال',
+                          onTap: () => l.callBlock == null ? dial(context, l.phone) : toast(context, l.callBlock!),
+                        ),
+                      if (!l.lastStep && !l.chasing) const SizedBox(height: 8),
+                      if (l.lastStep || !l.chasing)
+                        _RoundAction(icon: Icons.chat_rounded, color: Pal.whatsapp, tooltip: 'واتساب', onTap: () => messageOnWhatsapp(context, l)),
+                    ]),
+                  ]),
               ),
-            if (l.lastStep || !l.chasing)
-              IconButton(tooltip: 'واتساب', onPressed: () => messageOnWhatsapp(context, l), icon: const Icon(Icons.chat, color: Pal.whatsapp)),
           ]),
         ),
       ),
@@ -218,13 +308,34 @@ class _LeadCard extends StatelessWidget {
   }
 }
 
-class _HistoryScreen extends StatefulWidget {
-  const _HistoryScreen();
+class _RoundAction extends StatelessWidget {
+  const _RoundAction({required this.icon, required this.color, required this.tooltip, required this.onTap});
+  final IconData icon;
+  final Color color;
+  final String tooltip;
+  final VoidCallback onTap;
   @override
-  State<_HistoryScreen> createState() => _HistoryScreenState();
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        child: PressScale(
+          scale: 0.9,
+          child: Material(
+            color: color.withValues(alpha: 0.15),
+            shape: const CircleBorder(),
+            child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: SizedBox(width: 42, height: 42, child: Icon(icon, color: color, size: 21))),
+          ),
+        ),
+      );
 }
 
-class _HistoryScreenState extends State<_HistoryScreen> {
+/// Today's finished leads (number + status), with a way to put one back in the list by mistake.
+class TodayLeadsScreen extends StatefulWidget {
+  const TodayLeadsScreen({super.key});
+  @override
+  State<TodayLeadsScreen> createState() => _TodayLeadsScreenState();
+}
+
+class _TodayLeadsScreenState extends State<TodayLeadsScreen> {
   List<Lead> _rows = [];
   String _q = '';
   bool _busy = false;
@@ -264,7 +375,7 @@ class _HistoryScreenState extends State<_HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('مكالمات اليوم')),
+      appBar: AppBar(title: Text('${Session.terms.leads} النهارده')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         TextField(onChanged: _search, decoration: const InputDecoration(hintText: 'ابحث في مكالمات اليوم (اسم أو رقم)', prefixIcon: Icon(Icons.search))),
         const SizedBox(height: 12),

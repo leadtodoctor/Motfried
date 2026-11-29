@@ -4,15 +4,19 @@ import '../core/app_update.dart';
 import '../core/phone_setup.dart';
 import '../core/models.dart';
 import '../core/session.dart';
-import '../core/theme.dart';
 import '../widgets/nav_bar.dart';
 import '../widgets/subscription_banner.dart';
+import '../widgets/motion.dart';
+import 'call_history_screen.dart';
+import 'daily_report_screen.dart';
 import 'followups_screen.dart';
 import 'home_screen.dart';
 import 'lead_work_screen.dart';
 import 'leads_screen.dart';
+import 'profile_screen.dart';
 
-/// The three tabs of the original app: home, leads, follow-ups.
+/// The six places of the app, right to left on the dock: account, call history, home, the day's report, the work
+/// (draw, call, record) and the follow-ups. Home is where the app opens.
 class Shell extends StatefulWidget {
   const Shell({super.key});
   static final tabKey = GlobalKey<ShellState>();
@@ -21,9 +25,14 @@ class Shell extends StatefulWidget {
 }
 
 class ShellState extends State<Shell> with WidgetsBindingObserver {
-  int _tab = 0;
+  static const profileTab = 0, historyTab = 1, homeTab = 2, reportTab = 3, workTab = 4, followTab = 5;
+  int _tab = homeTab;
   int _badge = 0;
+  int _leadCount = 0;
   final _followKey = GlobalKey<FollowUpsScreenState>();
+  final _historyKey = GlobalKey<CallHistoryScreenState>();
+  final _reportKey = GlobalKey<DailyReportScreenState>();
+  final _workKey = GlobalKey<LeadsScreenState>();
 
   void goTo(int i) => setState(() => _tab = i);
 
@@ -89,32 +98,63 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     } catch (_) {}
   }
 
+  void _setLeadCount(int n) {
+    if (mounted && n != _leadCount) setState(() => _leadCount = n);
+  }
+
+  void _onTab(int i) {
+    goTo(i);
+    _loadBadge();
+    _refreshEntitlement();
+    switch (i) {
+      case followTab:
+        _followKey.currentState?.reload();
+      case historyTab:
+        _historyKey.currentState?.reload();
+      case reportTab:
+        _reportKey.currentState?.reload();
+      case workTab:
+        _workKey.currentState?.reload();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Column(children: [
-        const SubscriptionBanner(),
-        Expanded(
-          child: IndexedStack(index: _tab, children: [
-            HomeScreen(onGoLeads: () => goTo(1)),
-            const LeadsScreen(),
-            FollowUpsScreen(key: _followKey, onChanged: _loadBadge),
-          ]),
+    final pages = <Widget>[
+      ProfileScreen(onChanged: () => setState(() {})),
+      CallHistoryScreen(key: _historyKey),
+      HomeScreen(onGoLeads: () => _onTab(workTab), onOpenProfile: () => _onTab(profileTab), onLeadCount: _setLeadCount),
+      DailyReportScreen(key: _reportKey),
+      LeadsScreen(key: _workKey, onLeadCount: _setLeadCount, followups: _badge, onOpenFollowups: () => _onTab(followTab)),
+      FollowUpsScreen(key: _followKey, onChanged: _loadBadge),
+    ];
+    return PopScope(
+      // back on any tab returns home first; back on home leaves the app
+      canPop: _tab == homeTab,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) goTo(homeTab);
+      },
+      child: Scaffold(
+        body: Column(children: [
+          const SubscriptionBanner(),
+          Expanded(
+            child: IndexedStack(index: _tab, children: [
+              for (var i = 0; i < pages.length; i++) TabFade(active: i == _tab, child: pages[i]),
+            ]),
+          ),
+        ]),
+        bottomNavigationBar: AnimatedNavBar(
+          selectedIndex: _tab,
+          onSelected: _onTab,
+          items: [
+            const NavItem(Icons.person_outline_rounded, Icons.person_rounded, 'حسابي'),
+            const NavItem(Icons.history_rounded, Icons.history_rounded, 'السجل'),
+            const NavItem(Icons.space_dashboard_outlined, Icons.space_dashboard_rounded, 'الرئيسية'),
+            const NavItem(Icons.insert_chart_outlined_rounded, Icons.insert_chart_rounded, 'التقرير'),
+            NavItem(Icons.work_outline_rounded, Icons.work_rounded, 'الشغل', badge: _leadCount),
+            NavItem(Icons.event_note_outlined, Icons.event_note_rounded, Session.terms.followups, badge: _badge),
+          ],
         ),
-      ]),
-      bottomNavigationBar: AnimatedNavBar(
-        selectedIndex: _tab,
-        onSelected: (i) {
-          goTo(i);
-          _loadBadge();
-          _refreshEntitlement();
-          if (i == 2) _followKey.currentState?.reload();
-        },
-        items: [
-          const NavItem(Icons.dashboard_outlined, Icons.dashboard, 'الرئيسية'),
-          NavItem(Icons.groups_outlined, Icons.groups, Session.terms.leads),
-          NavItem(Icons.event_note_outlined, Icons.event_note, Session.terms.followups, badge: _badge),
-        ],
       ),
     );
   }
