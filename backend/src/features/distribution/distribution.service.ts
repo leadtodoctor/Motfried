@@ -37,7 +37,7 @@ export class DistributionService {
     const { start, end } = cairoDayRange(cairoDay());
     const open = marks(OPEN_LEAD_STATUSES);
     const reps: any[] = await this.ds.query(
-      `SELECT u.id, u.name, u.phone, cm.team_id AS teamId, (cm.status = 'active') AS active, pd.name AS primaryDoctorName,
+      `SELECT u.id, u.name, u.phone, cm.team_id AS teamId, (cm.status = 'active') AS active, pd.name AS primaryDoctorName, pc.name AS primaryCampaignName,
          (SELECT COUNT(*) FROM leads l WHERE l.company_id = cm.company_id AND l.owner_user_id = u.id AND l.status IN (${open})) AS activeCount,
          (SELECT COUNT(*) FROM leads l WHERE l.company_id = cm.company_id AND l.owner_user_id = u.id AND l.claimed_at >= ? AND l.claimed_at < ?) AS todayCount,
          (SELECT COUNT(*) FROM leads l WHERE l.company_id = cm.company_id AND l.owner_user_id = u.id) AS totalCount
@@ -45,6 +45,7 @@ export class DistributionService {
        JOIN users u ON u.id = cm.user_id
        LEFT JOIN user_doctors ud ON ud.company_id = cm.company_id AND ud.user_id = u.id AND ud.\`rank\` = 'primary'
        LEFT JOIN doctors pd ON pd.company_id = ud.company_id AND pd.id = ud.doctor_id
+       LEFT JOIN campaigns pc ON pc.company_id = ud.company_id AND pc.id = ud.campaign_id
        WHERE cm.company_id = ? AND cm.role = 'sales'${t.sql}
          AND (cm.status = 'active' OR EXISTS (SELECT 1 FROM leads l WHERE l.company_id = cm.company_id AND l.owner_user_id = u.id AND l.status IN (${open})))
        ORDER BY (cm.status = 'active') DESC, cm.team_id, u.name`,
@@ -65,35 +66,43 @@ export class DistributionService {
     }
     return {
       reps: reps.map((r) => ({
-        id: r.id, name: r.name, phone: r.phone, teamId: r.teamId === null ? null : Number(r.teamId), active: !!Number(r.active), primaryDoctorName: r.primaryDoctorName ?? null,
+        id: r.id, name: r.name, phone: r.phone, teamId: r.teamId === null ? null : Number(r.teamId), active: !!Number(r.active), primaryDoctorName: r.primaryDoctorName ?? null, primaryCampaignName: r.primaryCampaignName ?? null,
         activeCount: Number(r.activeCount), todayCount: Number(r.todayCount), totalCount: Number(r.totalCount), activeByKind: byKind.get(r.id) ?? {},
       })),
     };
   }
 
   /** What waits in each active doctor's pool and who could draw from it (a doctor with leads and nobody linked is the alarm). */
+  /**
+   * What waits unowned in each campaign's pool and who draws from it: reps link to campaigns (an older whole-doctor link
+   * reaches every campaign of that doctor). Several-doctor campaigns belong to no team, so a team lead sees their team's.
+   */
   async pool(user: TenantPrincipal) {
     const s = this.scope(user);
     const team = s.all ? { sql: '', params: [] as any[] } : s.teamId === null ? { sql: ' AND 1 = 0', params: [] as any[] } : { sql: ' AND d.team_id = ?', params: [s.teamId] };
-    const doctors: any[] = await this.ds.query(
-      `SELECT d.id, d.name, d.team_id AS teamId,
-         (SELECT COUNT(*) FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id WHERE c.company_id = d.company_id AND COALESCE(l.doctor_id, c.doctor_id) = d.id AND l.owner_user_id IS NULL AND l.status IN ('new','no_answer')) AS unowned,
-         (SELECT MIN(l.created_at) FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id WHERE c.company_id = d.company_id AND COALESCE(l.doctor_id, c.doctor_id) = d.id AND l.owner_user_id IS NULL AND l.status IN ('new','no_answer')) AS oldestCreatedAt
-       FROM doctors d WHERE d.company_id = ? AND d.active = 1${team.sql} ORDER BY unowned DESC, d.id`,
+    const waiting = "l.company_id = c.company_id AND l.campaign_id = c.id AND l.owner_user_id IS NULL AND l.status IN ('new','no_answer')";
+    const campaigns: any[] = await this.ds.query(
+      `SELECT c.id, c.name, c.doctor_id AS doctorId, d.name AS doctorName, d.team_id AS teamId,
+         (SELECT COUNT(*) FROM leads l WHERE ${waiting}) AS unowned,
+         (SELECT MIN(l.created_at) FROM leads l WHERE ${waiting}) AS oldestCreatedAt
+       FROM campaigns c LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
+       WHERE c.company_id = ? AND (c.doctor_id IS NULL OR d.active = 1)${team.sql} ORDER BY unowned DESC, c.id DESC`,
       [s.companyId, ...team.params],
     );
-    const links: any[] = doctors.length
+    const links: any[] = campaigns.length
       ? await this.ds.query(
-          `SELECT ud.doctor_id AS doctorId, ud.\`rank\` AS userRank, u.id AS userId, u.name FROM user_doctors ud
+          `SELECT ud.campaign_id AS campaignId, ud.doctor_id AS doctorId, ud.\`rank\` AS userRank, u.id AS userId, u.name FROM user_doctors ud
            JOIN company_memberships cm ON cm.company_id = ud.company_id AND cm.user_id = ud.user_id AND cm.status = 'active'
-           JOIN users u ON u.id = ud.user_id WHERE ud.company_id = ? AND ud.doctor_id IN (${marks(doctors)}) ORDER BY ud.\`rank\`, u.name`,
-          [s.companyId, ...doctors.map((d) => d.id)],
+           JOIN users u ON u.id = ud.user_id WHERE ud.company_id = ? ORDER BY ud.\`rank\`, u.name`,
+          [s.companyId],
         )
       : [];
+    const reaches = (l: any, c: any) => (l.campaignId != null ? Number(l.campaignId) === Number(c.id) : c.doctorId != null && Number(l.doctorId) === Number(c.doctorId));
     return {
-      doctors: doctors.map((d) => ({
-        id: Number(d.id), name: d.name, teamId: d.teamId === null ? null : Number(d.teamId), unowned: Number(d.unowned), oldestCreatedAt: d.oldestCreatedAt,
-        linkedReps: links.filter((l) => Number(l.doctorId) === Number(d.id)).map((l) => ({ id: l.userId, name: l.name, rank: l.userRank })),
+      campaigns: campaigns.map((c) => ({
+        id: Number(c.id), name: c.name, doctorId: c.doctorId == null ? null : Number(c.doctorId), doctorName: c.doctorName ?? null,
+        teamId: c.teamId == null ? null : Number(c.teamId), unowned: Number(c.unowned), oldestCreatedAt: c.oldestCreatedAt,
+        linkedReps: links.filter((l) => reaches(l, c)).map((l) => ({ id: l.userId, name: l.name, rank: l.userRank })),
       })),
     };
   }

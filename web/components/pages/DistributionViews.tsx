@@ -5,26 +5,28 @@ import { cairoToday } from '../../lib/bookings';
 import { formatDate } from '../../lib/billing';
 import { apiRequest } from '../../lib/http';
 import { useTerms } from '../shell/TermsProvider';
-import { withAl } from '../../lib/terms';
+import { withAl, withoutAl } from '../../lib/terms';
 import { Select } from '../ui/Select';
 import { DateField } from '../ui/DatePicker';
 
-interface WorkRep { id: string; name: string; active: boolean; primaryDoctorName: string | null; activeCount: number; todayCount: number; totalCount: number }
-interface PoolDoctor { id: number; name: string; unowned: number; oldestCreatedAt: string | null; linkedReps: { id: string; name: string; rank: string }[] }
+interface WorkRep { id: string; name: string; active: boolean; primaryDoctorName: string | null; primaryCampaignName?: string | null; activeCount: number; todayCount: number; totalCount: number }
+interface PoolCampaign { id: number; name: string; doctorName: string | null; unowned: number; oldestCreatedAt: string | null; linkedReps: { id: string; name: string; rank: string }[] }
 interface CountRep { id: string; name: string; teamId: number | null; scheduled: number; bookings: number; untouched: number; secondDay: number; attendance?: number; examined?: number; total: number }
 interface Counts { date: string; reps: CountRep[]; totals: Omit<CountRep, 'id' | 'name' | 'teamId'> }
 interface LinkRep {
   id: string; name: string; teamId: number | null;
   primaryDoctorId: number | null; secondaryDoctorId: number | null; tertiaryDoctorId: number | null;
+  primaryDoctorName?: string | null; secondaryDoctorName?: string | null; tertiaryDoctorName?: string | null;
   primaryCampaignId?: number | null; secondaryCampaignId?: number | null; tertiaryCampaignId?: number | null;
+  primaryCampaignName?: string | null; secondaryCampaignName?: string | null; tertiaryCampaignName?: string | null;
   recentCalls: number; recentBookings: number; leadsToday: number; away: boolean;
 }
-interface CampaignOpt { id: number; doctorId: number | null; name: string; waiting: number }
+interface CampaignOpt { id: number; doctorId: number | null; doctorName?: string | null; name: string; waiting: number }
 interface Assignments { day: string; windowDays: number; windowFrom?: string; reps: LinkRep[]; campaigns?: CampaignOpt[] }
-interface DoctorOpt { id: number; name: string; active: boolean }
-type Slot = 'primaryDoctorId' | 'secondaryDoctorId' | 'tertiaryDoctorId';
-/** The campaign field that goes with each doctor slot. */
-const CAMPAIGN_OF = { primaryDoctorId: 'primaryCampaignId', secondaryDoctorId: 'secondaryCampaignId', tertiaryDoctorId: 'tertiaryCampaignId' } as const;
+type Rank = 'primary' | 'secondary' | 'tertiary';
+const RANKS: Rank[] = ['primary', 'secondary', 'tertiary'];
+const campaignKey = (r: Rank) => `${r}CampaignId` as const;
+const doctorKey = (r: Rank) => `${r}DoctorId` as const;
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'حدث خطأ');
 
@@ -95,13 +97,13 @@ export function WorkloadView() {
         {data && (
           <div className="table-wrap">
             <table className="ops-table">
-              <thead><tr><th>الموظف</th><th>{withAl(t.unit)} الأساسي</th><th>يعمل الآن</th><th>سُحب اليوم</th><th>الإجمالي</th></tr></thead>
+              <thead><tr><th>الموظف</th><th>{withAl(t.campaign)} الأساسية</th><th>يعمل الآن</th><th>سُحب اليوم</th><th>الإجمالي</th></tr></thead>
               <tbody>
                 {data.reps.length === 0 && <tr><td colSpan={5} className="hint">لا يوجد Setter.</td></tr>}
                 {data.reps.map((r) => (
                   <tr key={r.id} style={r.active ? undefined : { opacity: 0.55 }}>
                     <td>{r.name}{!r.active && <span className="hint"> (متوقف)</span>}</td>
-                    <td className="hint">{r.primaryDoctorName ?? '—'}</td>
+                    <td className="hint">{r.primaryCampaignName ?? (r.primaryDoctorName ? `كل حملات ${r.primaryDoctorName}` : '—')}</td>
                     <td style={{ minWidth: 160 }}>
                       <b>{r.activeCount}</b>
                       <div style={{ height: 5, borderRadius: 3, background: 'var(--surface-3)', marginTop: 4 }}>
@@ -122,80 +124,67 @@ export function WorkloadView() {
 }
 
 /**
- * توزيع العملاء على الموظفين: each Setter's primary doctor and two backups, set right in the row (PUT /api/distribution/reps/:id/doctors),
- * with the last week's calls and bookings. A rep draws the leads of these doctors, primary first.
+ * توزيع العملاء على الموظفين: each Setter's primary campaign and two backups, set right in the row (PUT /api/distribution/reps/:id/doctors),
+ * with the last week's calls and bookings. A rep draws the leads of these campaigns, primary first. Linking is by campaign only.
  */
 function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () => void }) {
   const t = useTerms();
   const { data, error, reload } = useLoad<Assignments>('/distribution/assignments');
-  const [doctors, setDoctors] = useState<DoctorOpt[]>([]);
   const [saving, setSaving] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
-  useEffect(() => { apiRequest<DoctorOpt[]>('/doctors?active=true').then(setDoctors).catch(() => setDoctors([])); }, []);
+  const campaigns = data?.campaigns ?? [];
 
-  const optionsFor = (_rep: LinkRep) => doctors.filter((d) => d.active);
-
-  const campaignsOf = (doctorId: number | null) => (doctorId ? (data?.campaigns ?? []).filter((c) => c.doctorId === doctorId) : []);
-
-  /** Saves the rep's three links; changing a slot's doctor clears its campaign (a campaign belongs to one doctor). */
-  async function save(rep: LinkRep, change: Partial<Record<Slot | (typeof CAMPAIGN_OF)[Slot], number | null>>) {
-    const next = {
-      primaryDoctorId: rep.primaryDoctorId, secondaryDoctorId: rep.secondaryDoctorId, tertiaryDoctorId: rep.tertiaryDoctorId,
-      primaryCampaignId: rep.primaryCampaignId ?? null, secondaryCampaignId: rep.secondaryCampaignId ?? null, tertiaryCampaignId: rep.tertiaryCampaignId ?? null,
-      ...change,
-    };
+  /**
+   * Saves the rep's three campaigns. A slot still on an older whole-doctor link keeps it (its doctor is sent back, with no
+   * campaign) until a campaign is picked for it.
+   */
+  async function save(rep: LinkRep, rank: Rank, campaignId: number | null) {
+    const body: Record<string, number | null> = {};
+    for (const r of RANKS) {
+      const camp = r === rank ? campaignId : rep[campaignKey(r)] ?? null;
+      body[campaignKey(r)] = camp;
+      body[doctorKey(r)] = r !== rank && camp === null ? rep[doctorKey(r)] : null;
+    }
     setSaving(rep.id); setMsg(null);
     try {
-      const r = await apiRequest<{ warning: string | null }>(`/distribution/reps/${rep.id}/doctors`, { method: 'PUT', body: next });
+      const r = await apiRequest<{ warning: string | null }>(`/distribution/reps/${rep.id}/doctors`, { method: 'PUT', body });
       setMsg(r.warning ? { text: r.warning, bad: true } : { text: `حُفظ ربط ${rep.name}` });
       await reload(); onChanged();
     } catch (e) { setMsg({ text: errText(e), bad: true }); } finally { setSaving(null); }
   }
 
-  /** The old "اقترح الربط من الأحجام": backups proposed from four weeks of volume, primaries untouched. */
+  /** The old "اقترح الربط من الأحجام": backup campaigns proposed from four weeks of volume, primaries untouched. */
   async function suggest() {
     setMsg(null);
     try {
       const changed = (await apiRequest<{ changes: { changed: boolean }[] }>('/distribution/links/suggest')).changes.filter((c) => c.changed).length;
       if (!changed) { setMsg({ text: 'الربط الحالي يطابق الاقتراح، لا تغيير' }); return; }
-      if (!window.confirm(`سيغيّر الاقتراح الاحتياطي لـ${changed} موظف (دون تغيير الأساسي). هل تطبّقه؟`)) return;
+      if (!window.confirm(`سيغيّر الاقتراح الحملات الاحتياطية لـ${changed} موظف (دون تغيير الحملة الأساسية). هل تطبّقه؟`)) return;
       await apiRequest('/distribution/links/apply', { method: 'POST', body: {} });
       setMsg({ text: `طُبّق الاقتراح على ${changed} موظف` });
       await reload(); onChanged();
     } catch (e) { setMsg({ text: errText(e), bad: true }); }
   }
 
-  /** Campaigns of several doctors: a slot can name one of them alone (value "camp:<id>"). */
-  const multiCampaigns = (data?.campaigns ?? []).filter((c) => c.doctorId === null);
-  const setSlot = (rep: LinkRep, slot: Slot, value: string) =>
-    value.startsWith('camp:')
-      ? save(rep, { [slot]: null, [CAMPAIGN_OF[slot]]: Number(value.slice(5)) })
-      : save(rep, { [slot]: value ? Number(value) : null, [CAMPAIGN_OF[slot]]: null });
-  const setCampaign = (rep: LinkRep, slot: Slot, value: string) => save(rep, { [CAMPAIGN_OF[slot]]: value ? Number(value) : null });
+  const label = (c: CampaignOpt) => `${c.name}${c.doctorName ? ` — ${c.doctorName}` : ` — عدة ${withoutAl(t.units)}`} (${c.waiting} في الانتظار)`;
 
-  const select = (rep: LinkRep, slot: Slot, empty: string) => {
-    const camps = campaignsOf(rep[slot]);
-    const campaignId = rep[CAMPAIGN_OF[slot]] ?? null;
+  const select = (rep: LinkRep, rank: Rank, what: string) => {
+    const campaignId = rep[campaignKey(rank)] ?? null;
+    const wholeDoctor = campaignId === null ? rep[doctorKey(rank)] : null;
+    // a linked campaign that left the list (its doctor switched off) still shows by name
+    const gone = campaignId !== null && !campaigns.some((c) => c.id === campaignId);
     return (
-      <div className="link-slot">
-        <Select
-          value={rep[slot] ?? (campaignId ? `camp:${campaignId}` : '')} disabled={!canEdit || saving === rep.id} aria-label={`${empty} ${rep.name}`}
-          onChange={(e) => setSlot(rep, slot, e.target.value)}
-        >
-          <option value="">— {slot === 'primaryDoctorId' ? 'غير محدد' : 'بدون'} —</option>
-          {optionsFor(rep).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          {multiCampaigns.map((c) => <option key={`c${c.id}`} value={`camp:${c.id}`}>حملة: {c.name} ({c.waiting} في الانتظار)</option>)}
-        </Select>
-        {rep[slot] && camps.length > 0 && (
-          <Select
-            className="link-campaign" value={campaignId ?? ''} disabled={!canEdit || saving === rep.id} aria-label={`حملة ${empty} ${rep.name}`}
-            onChange={(e) => setCampaign(rep, slot, e.target.value)}
-          >
-            <option value="">كل الحملات</option>
-            {camps.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.waiting} مستني)</option>)}
-          </Select>
-        )}
-      </div>
+      <Select
+        value={campaignId !== null ? String(campaignId) : wholeDoctor ? `doc:${wholeDoctor}` : ''}
+        disabled={!canEdit || saving === rep.id}
+        aria-label={`${what} ${rep.name}`}
+        onChange={(e) => { if (!e.target.value.startsWith('doc:')) save(rep, rank, e.target.value ? Number(e.target.value) : null); }}
+      >
+        <option value="">— {rank === 'primary' ? 'غير محددة' : 'بدون'} —</option>
+        {wholeDoctor && <option value={`doc:${wholeDoctor}`}>كل حملات {rep[`${rank}DoctorName`] ?? t.unit} (ربط قديم، اختر حملة)</option>}
+        {gone && <option value={String(campaignId)}>{rep[`${rank}CampaignName`] ?? `${t.campaign} ${campaignId}`} (متوقفة)</option>}
+        {campaigns.map((c) => <option key={c.id} value={String(c.id)}>{label(c)}</option>)}
+      </Select>
     );
   };
 
@@ -206,23 +195,23 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
         {canEdit && <button type="button" onClick={suggest}>اقترح الربط من الأحجام</button>}
       </div>
       <p className="hint">
-        يسحب كل موظف {t.leads} {withAl(t.unit)} الأساسي أولًا، ثم الاحتياطي عند نفادها. اختيار {t.campaign} يقصر السحب عليها، و«كل {t.campaigns}» يعني {withAl(t.unit)} كله. أرقام آخر {data?.windowDays ?? 7} أيام{data?.windowFrom ? ` (من ${data.windowFrom})` : ''} للعلم بس.
+        الربط ب{t.campaigns} فقط: يسحب كل موظف {t.leads} {withAl(t.campaign)} الأساسية أولًا، ثم الاحتياطية الأولى ثم الثانية عند نفادها. أرقام آخر {data?.windowDays ?? 7} أيام{data?.windowFrom ? ` (من ${data.windowFrom})` : ''} للعلم بس.
         من سُجّل له غياب أو إجازة اليوم لا يستلم ليدز.
       </p>
       {error && <p className="hint" role="alert">{error}</p>}
       {msg && <p className={`ops-msg${msg.bad ? ' bad' : ''}`} role="status">{msg.text}</p>}
       <div className="table-wrap">
         <table className="ops-table links-table">
-          <thead><tr><th>الموظف</th><th>{withAl(t.unit)} الأساسي</th><th>{withAl(t.unit)} الاحتياطي ١</th><th>{withAl(t.unit)} الاحتياطي ٢</th><th>مكالمات آخر {data?.windowDays ?? 7} أيام</th><th>حجوزات آخر {data?.windowDays ?? 7} أيام</th><th>عملاء اليوم</th></tr></thead>
+          <thead><tr><th>الموظف</th><th>{withAl(t.campaign)} الأساسية</th><th>{withAl(t.campaign)} الاحتياطية ١</th><th>{withAl(t.campaign)} الاحتياطية ٢</th><th>مكالمات آخر {data?.windowDays ?? 7} أيام</th><th>حجوزات آخر {data?.windowDays ?? 7} أيام</th><th>عملاء اليوم</th></tr></thead>
           <tbody>
             {data && data.reps.length === 0 && <tr><td colSpan={7} className="hint">لا يوجد {t.reps} بعد، أضفهم من صفحة الحسابات.</td></tr>}
             {data?.reps.map((r) => (
               <tr key={r.id}>
                 <td>{r.name}{r.away && <span className="pill warn" style={{ marginInlineStart: 6 }}>غايب</span>}</td>
                 
-                <td>{select(r, 'primaryDoctorId', `${withAl(t.unit)} الأساسي`)}</td>
-                <td>{select(r, 'secondaryDoctorId', 'الاحتياطي ١')}</td>
-                <td>{select(r, 'tertiaryDoctorId', 'الاحتياطي ٢')}</td>
+                <td>{select(r, 'primary', `${withAl(t.campaign)} الأساسية`)}</td>
+                <td>{select(r, 'secondary', 'الاحتياطية ١')}</td>
+                <td>{select(r, 'tertiary', 'الاحتياطية ٢')}</td>
                 <td>{r.recentCalls}</td><td>{r.recentBookings}</td><td>{r.leadsToday}</td>
               </tr>
             ))}
@@ -233,24 +222,25 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
   );
 }
 
-/** What waits unowned in each doctor's pool and who can draw from it (GET /api/distribution/pool). */
+/** What waits unowned in each campaign and who can draw from it (GET /api/distribution/pool). */
 function PoolTable({ version }: { version: number }) {
   const t = useTerms();
-  const { data, error, reload } = useLoad<{ doctors: PoolDoctor[] }>('/distribution/pool');
+  const { data, error, reload } = useLoad<{ campaigns: PoolCampaign[] }>('/distribution/pool');
   useEffect(() => { if (version) reload(); }, [version, reload]);
   return (
     <section className="card ops-card">
-      <h3>{t.pool} لكل {t.unit}</h3>
+      <h3>{t.pool} لكل {t.campaign}</h3>
       {error && <p className="hint" role="alert">{error}</p>}
       {data && (
         <div className="table-wrap">
           <table className="ops-table">
-            <thead><tr><th>{withAl(t.unit)}</th><th>مستني توزيع</th><th>أقدم واحد</th><th>الموظفين المربوطين</th></tr></thead>
+            <thead><tr><th>{withAl(t.campaign)}</th><th>{withAl(t.unit)}</th><th>مستني توزيع</th><th>أقدم واحد</th><th>الموظفين المربوطين</th></tr></thead>
             <tbody>
-              {data.doctors.length === 0 && <tr><td colSpan={4} className="hint">لا يوجد أطباء.</td></tr>}
-              {data.doctors.map((d) => (
+              {data.campaigns.length === 0 && <tr><td colSpan={5} className="hint">لا يوجد {t.campaigns}.</td></tr>}
+              {data.campaigns.map((d) => (
                 <tr key={d.id}>
                   <td>{d.name}</td>
+                  <td className="hint">{d.doctorName ?? `عدة ${withoutAl(t.units)}`}</td>
                   <td><b style={{ color: d.unowned && d.linkedReps.length === 0 ? 'var(--critical)' : undefined }}>{d.unowned}</b></td>
                   <td className="hint">{d.unowned ? formatDate(d.oldestCreatedAt) : '—'}</td>
                   <td>{d.linkedReps.length ? d.linkedReps.map((r) => r.name).join('، ') : <span style={{ color: d.unowned ? 'var(--critical)' : 'var(--text-muted)' }}>لا أحد مرتبط، اربط موظفًا من الجدول أعلاه</span>}</td>
@@ -264,7 +254,7 @@ function PoolTable({ version }: { version: number }) {
   );
 }
 
-/** التوزيع والربط: the rep ↔ doctor links (edited in place) and each doctor's waiting pool. */
+/** التوزيع والربط: the rep ↔ campaign links (edited in place) and each campaign's waiting pool. */
 export function PoolView({ canEdit = true }: { canEdit?: boolean }) {
   const [version, setVersion] = useState(0);
   return (

@@ -42,7 +42,7 @@ export class SetLinksDto {
   @IsOptional() @IsInt() @Min(1) primaryDoctorId?: number | null;
   @IsOptional() @IsInt() @Min(1) secondaryDoctorId?: number | null;
   @IsOptional() @IsInt() @Min(1) tertiaryDoctorId?: number | null;
-  /** One campaign of the slot's doctor, or none for the whole doctor. */
+  /** The campaign of each slot: reps link to campaigns. A doctor id alone is accepted only to keep an older whole-doctor link unchanged. */
   @IsOptional() @IsInt() @Min(1) primaryCampaignId?: number | null;
   @IsOptional() @IsInt() @Min(1) secondaryCampaignId?: number | null;
   @IsOptional() @IsInt() @Min(1) tertiaryCampaignId?: number | null;

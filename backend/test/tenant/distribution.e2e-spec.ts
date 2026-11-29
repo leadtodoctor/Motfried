@@ -73,13 +73,13 @@ describe('Distribution: workload, pool, redistribute, return to pool', () => {
       const tl = await h.get('tl2', '/distribution/workload');
       expect(tl.body.reps.map((r: any) => r.name)).toEqual(['s4']);
     });
-    it('shows what waits per active doctor and who is linked', async () => {
+    it('shows what waits per campaign and who is linked (an older whole-doctor link reaches its campaigns)', async () => {
       const res = await h.get('admin_A', '/distribution/pool');
-      const d1 = res.body.doctors.find((d: any) => d.id === ids.d1);
-      expect(d1).toMatchObject({ unowned: 2, linkedReps: [{ id: ids.s2, name: 's2', rank: 'primary' }] });
-      const d2 = res.body.doctors.find((d: any) => d.id === ids.d2);
-      expect(d2).toMatchObject({ unowned: 0, linkedReps: [] });
-      expect((await h.get('tl2', '/distribution/pool')).body.doctors.map((d: any) => d.id)).toEqual([ids.d2]);
+      const c1 = res.body.campaigns.find((c: any) => c.id === ids.c1);
+      expect(c1).toMatchObject({ unowned: 2, doctorName: 'د. واحد', linkedReps: [{ id: ids.s2, name: 's2', rank: 'primary' }] });
+      const c2 = res.body.campaigns.find((c: any) => c.id === ids.c2);
+      expect(c2).toMatchObject({ unowned: 0, linkedReps: [] });
+      expect((await h.get('tl2', '/distribution/pool')).body.campaigns.map((c: any) => c.id)).toEqual([ids.c2]);
     });
   });
 

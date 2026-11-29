@@ -13,16 +13,22 @@ export const SUGGEST_WINDOW_DAYS = 28;
 export const PERMISSION_AS_ABSENCE_MINUTES = 360;
 const RANKS = ['primary', 'secondary', 'tertiary'] as const;
 type Rank = (typeof RANKS)[number];
-const RANK_LABEL: Record<Rank, string> = { primary: 'الأساسي', secondary: 'الاحتياطي الأول', tertiary: 'الاحتياطي الثاني' };
+const RANK_LABEL: Record<Rank, string> = { primary: 'الأساسية', secondary: 'الاحتياطية الأولى', tertiary: 'الاحتياطية الثانية' };
 
 interface RepRow {
   id: string; name: string; phone: string | null; teamId: number | null; primary: number | null; secondary: number | null; tertiary: number | null;
-  /** The campaign each slot is narrowed to, or null for the whole doctor. */
+  /** The campaign of each slot. Null with a doctor is an older link to the doctor's every campaign, kept until it is changed. */
   campaigns: Record<Rank, number | null>;
 }
+/** A campaign a rep can be linked to: its doctor (none for a several-doctor campaign) must be active. */
+interface CampaignRow { id: number; name: string; doctorId: number | null; doctorName: string | null; waiting: number }
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
-/** Which doctors each rep draws from (primary, then two backups) and the advisory suggestion of backups from what clinics produce. */
+/**
+ * Which campaigns each rep draws from: one primary and two backups, chosen by campaign (التوزيع والربط). A rep draws the
+ * waiting leads of the primary campaign first, then the backups. The doctor of a campaign is stored alongside it, so the
+ * reports that group by doctor keep working; it is never chosen on its own any more.
+ */
 @Injectable()
 export class LinksService {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
@@ -46,10 +52,21 @@ export class LinksService {
        GROUP BY u.id, u.name, u.phone, cm.team_id ORDER BY cm.team_id, u.name, u.id`,
       teamId === null ? [companyId] : [companyId, teamId],
     );
-    return rows.map((r: any) => ({ id: r.id, name: r.name, phone: r.phone, teamId: r.teamId === null ? null : Number(r.teamId), primary: r.pr === null ? null : Number(r.pr), secondary: r.se === null ? null : Number(r.se), tertiary: r.te === null ? null : Number(r.te), campaigns: { primary: num(r.prc), secondary: num(r.sec), tertiary: num(r.tec) } }));
+    return rows.map((r: any) => ({ id: r.id, name: r.name, phone: r.phone, teamId: r.teamId === null ? null : Number(r.teamId), primary: num(r.pr), secondary: num(r.se), tertiary: num(r.te), campaigns: { primary: num(r.prc), secondary: num(r.sec), tertiary: num(r.tec) } }));
   }
 
-  /** The "who works which clinic" table, with the last week's calls and bookings and who is away today. */
+  /** The campaigns a rep can be linked to, with what waits in each: several-doctor campaigns, and those of active doctors. */
+  private async campaigns(companyId: string): Promise<CampaignRow[]> {
+    return (await this.ds.query(
+      `SELECT c.id, c.name, c.doctor_id AS doctorId, d.name AS doctorName,
+              (SELECT COUNT(*) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id AND l.owner_user_id IS NULL AND l.status IN ('new','no_answer')) AS waiting
+         FROM campaigns c LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
+        WHERE c.company_id = ? AND (c.doctor_id IS NULL OR d.active = 1) ORDER BY c.id DESC`,
+      [companyId],
+    )).map((c: any) => ({ id: Number(c.id), name: c.name, doctorId: num(c.doctorId), doctorName: c.doctorName ?? null, waiting: Number(c.waiting) }));
+  }
+
+  /** The "who works which campaign" table, with the last week's calls and bookings and who is away today. */
   async assignments(user: TenantPrincipal) {
     const s = this.scope(user);
     const reps = await this.reps(this.ds.manager, s.companyId, null);
@@ -69,14 +86,9 @@ export class LinksService {
       for (const r of await this.ds.query(`SELECT owner_user_id AS id, COUNT(*) AS c FROM leads WHERE company_id = ? AND owner_user_id IN (${q}) AND claimed_at >= ? AND claimed_at < ? GROUP BY owner_user_id`, [s.companyId, ...ids, day.start, day.end])) todayCounts.set(r.id, Number(r.c));
     }
     const away = await this.awayToday(s.companyId, today);
-    const campaigns = (await this.ds.query(
-      `SELECT c.id, c.doctor_id AS doctorId, c.name,
-              (SELECT COUNT(*) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id AND l.owner_user_id IS NULL AND l.status IN ('new','no_answer')) AS waiting
-         FROM campaigns c LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
-        WHERE c.company_id = ? AND (c.doctor_id IS NULL OR d.active = 1) ORDER BY c.doctor_id IS NULL, c.doctor_id, c.id DESC`,
-      [s.companyId],
-    )).map((c: any) => ({ id: Number(c.id), doctorId: c.doctorId == null ? null : Number(c.doctorId), name: c.name, waiting: Number(c.waiting) }));
-    const campaignName = new Map<number, string>(campaigns.map((c: any) => [c.id, c.name]));
+    const campaigns = await this.campaigns(s.companyId);
+    // a link may point at a campaign whose doctor was switched off since: its name still shows
+    const campaignName = new Map<number, string>((await this.ds.query('SELECT id, name FROM campaigns WHERE company_id = ?', [s.companyId])).map((c: any) => [Number(c.id), c.name]));
     return {
       campaigns,
       day: today, windowDays: PERFORMANCE_WINDOW_DAYS, windowFrom: from,
@@ -99,116 +111,157 @@ export class LinksService {
     return new Set<string>(rows.filter((r: any) => r.kind === 'absent' || r.kind === 'leave' || (r.kind === 'permission' && permissionMinutes(r.f, r.t) >= PERMISSION_AS_ABSENCE_MINUTES)).map((r: any) => r.id));
   }
 
-  /** Sets a rep's three doctors in one go. A doctor must be active, in the rep's team, and in one slot only. Says out loud when a doctor is left with nobody. */
+  /**
+   * Sets a rep's three campaigns in one go. Each slot names a campaign (its doctor, when it has one, must be active), a
+   * campaign takes one slot only, and an older whole-doctor link may stay as it is but cannot be newly chosen. Says out
+   * loud when a campaign with waiting leads is left with nobody to draw them.
+   */
   async setLinks(user: TenantPrincipal, repId: string, dto: SetLinksDto) {
     const s = this.scope(user);
     const [rep] = await this.reps(this.ds.manager, s.companyId, null).then((all) => all.filter((r) => r.id === repId));
     if (!rep) throw new NotFoundException('الموظف غير موجود');
-    const chosen: Record<Rank, number | null> = { primary: dto.primaryDoctorId ?? null, secondary: dto.secondaryDoctorId ?? null, tertiary: dto.tertiaryDoctorId ?? null };
-    // a slot may also name a several-doctor campaign alone (no doctor)
-    const camp: Record<Rank, number | null> = {
-      primary: dto.primaryCampaignId ?? null,
-      secondary: dto.secondaryCampaignId ?? null,
-      tertiary: dto.tertiaryCampaignId ?? null,
-    };
-    const ids = RANKS.map((r) => chosen[r]).filter((x): x is number => x !== null);
-    // the same doctor twice only with two different campaigns; a whole-doctor slot already covers every campaign of it
-    for (const a of RANKS) for (const b of RANKS) {
-      if (RANKS.indexOf(a) >= RANKS.indexOf(b) || chosen[a] === null || chosen[a] !== chosen[b]) continue;
-      if (camp[a] === null || camp[b] === null || camp[a] === camp[b]) throw new BadRequestException('لا يمكن إضافة الطبيب نفسه مرتين إلا بحملتين مختلفتين');
-    }
+    const camp: Record<Rank, number | null> = { primary: dto.primaryCampaignId ?? null, secondary: dto.secondaryCampaignId ?? null, tertiary: dto.tertiaryCampaignId ?? null };
+    const docOf: Record<Rank, number | null> = { primary: dto.primaryDoctorId ?? null, secondary: dto.secondaryDoctorId ?? null, tertiary: dto.tertiaryDoctorId ?? null };
+    const current: Record<Rank, number | null> = { primary: rep.primary, secondary: rep.secondary, tertiary: rep.tertiary };
+    const doctor: Record<Rank, number | null> = { primary: null, secondary: null, tertiary: null };
+
     for (const rank of RANKS) {
-      const id = chosen[rank];
+      const id = camp[rank];
       if (id === null) {
-        if (camp[rank] === null) continue;
-        const [c] = await this.ds.query('SELECT id FROM campaigns WHERE company_id = ? AND id = ? AND doctor_id IS NULL', [s.companyId, camp[rank]]);
-        if (!c) throw new BadRequestException(`الحملة ${RANK_LABEL[rank]} غير موجودة`);
-        if (RANKS.some((o) => o !== rank && chosen[o] === null && camp[o] === camp[rank])) throw new BadRequestException('لا يمكن إضافة الحملة نفسها مرتين');
-        continue;
+        if (docOf[rank] === null) continue;
+        // a whole-doctor slot is only kept as it was (older links), never chosen anew
+        if (docOf[rank] === current[rank] && rep.campaigns[rank] === null) {
+          doctor[rank] = docOf[rank];
+          continue;
+        }
+        throw new BadRequestException(`اختر حملة للخانة ${RANK_LABEL[rank]}؛ الربط أصبح بالحملات فقط`);
       }
-      const [doc] = await this.ds.query('SELECT id, active FROM doctors WHERE company_id = ? AND id = ?', [s.companyId, id]);
-      if (!doc) throw new NotFoundException(`الطبيب ${RANK_LABEL[rank]} غير موجود`);
-      if (!doc.active) throw new BadRequestException(`الدكتور ${RANK_LABEL[rank]} متوقف - فعّله الأول من صفحة الدكاترة`);
-      if (camp[rank] !== null) {
-        const [c] = await this.ds.query('SELECT id FROM campaigns WHERE company_id = ? AND id = ? AND doctor_id = ?', [s.companyId, camp[rank], id]);
-        if (!c) throw new BadRequestException(`الحملة المختارة مع الطبيب ${RANK_LABEL[rank]} ليست من حملاته`);
-      }
+      const [c] = await this.ds.query(
+        'SELECT c.id, c.doctor_id AS doctorId, d.active FROM campaigns c LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id WHERE c.company_id = ? AND c.id = ?',
+        [s.companyId, id],
+      );
+      if (!c) throw new NotFoundException(`الحملة ${RANK_LABEL[rank]} غير موجودة`);
+      if (c.doctorId != null && !Number(c.active)) throw new BadRequestException(`الحملة ${RANK_LABEL[rank]} تابعة لطبيب متوقف؛ فعّله أولًا من صفحة الأطباء`);
+      doctor[rank] = num(c.doctorId);
     }
-    const before = [rep.primary, rep.secondary, rep.tertiary].filter((x): x is number => x !== null);
+    for (const a of RANKS) for (const b of RANKS) {
+      if (RANKS.indexOf(a) >= RANKS.indexOf(b)) continue;
+      if (camp[a] !== null && camp[a] === camp[b]) throw new BadRequestException('لا يمكن إضافة الحملة نفسها في خانتين');
+      // an older whole-doctor slot already covers every campaign of that doctor
+      const whole = (x: Rank, y: Rank) => camp[x] === null && doctor[x] !== null && doctor[x] === doctor[y];
+      if (whole(a, b) || whole(b, a)) throw new BadRequestException('هذه الحملة مشمولة بالفعل بخانة «كل حملات الطبيب»؛ غيّر تلك الخانة إلى حملة أولًا');
+    }
+
+    const before = await this.reachOf(s.companyId, rep);
     await this.ds.transaction(async (em) => {
       await em.getRepository(UserDoctor).delete({ company_id: s.companyId, user_id: repId });
-      for (const rank of RANKS) if (chosen[rank] !== null || camp[rank] !== null) await em.getRepository(UserDoctor).insert({ company_id: s.companyId, user_id: repId, doctor_id: chosen[rank]!, campaign_id: camp[rank], rank } as any);
+      for (const rank of RANKS) {
+        if (camp[rank] !== null || doctor[rank] !== null) {
+          await em.getRepository(UserDoctor).insert({ company_id: s.companyId, user_id: repId, doctor_id: doctor[rank]!, campaign_id: camp[rank], rank } as any);
+        }
+      }
     });
-    const warnings: { doctorId: number; doctorName: string; unowned: number; message: string }[] = [];
-    for (const doctorId of new Set(before.filter((id) => !ids.includes(id)))) {
-      const [{ c }] = await this.ds.query('SELECT COUNT(*) AS c FROM user_doctors WHERE company_id = ? AND doctor_id = ?', [s.companyId, doctorId]);
-      if (Number(c) > 0) continue;
-      const [pool] = await this.ds.query(
-        `SELECT d.name, COUNT(l.id) AS unowned FROM doctors d LEFT JOIN campaigns c ON c.company_id = d.company_id AND c.doctor_id = d.id
-         LEFT JOIN leads l ON l.company_id = c.company_id AND l.campaign_id = c.id AND l.owner_user_id IS NULL AND l.status IN ('new','no_answer')
-         WHERE d.company_id = ? AND d.id = ? GROUP BY d.id, d.name`,
-        [s.companyId, doctorId],
+
+    // campaigns this rep no longer reaches that now nobody reaches, while leads wait in them
+    const after = await this.reachOf(s.companyId, { ...rep, primary: doctor.primary, secondary: doctor.secondary, tertiary: doctor.tertiary, campaigns: camp });
+    const warnings: { campaignId: number; campaignName: string; unowned: number; message: string }[] = [];
+    for (const campaignId of [...before].filter((id) => !after.has(id))) {
+      const [row] = await this.ds.query(
+        `SELECT c.name,
+                (SELECT COUNT(*) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id AND l.owner_user_id IS NULL AND l.status IN ('new','no_answer')) AS unowned,
+                (SELECT COUNT(*) FROM user_doctors ud JOIN company_memberships cm ON cm.company_id = ud.company_id AND cm.user_id = ud.user_id AND cm.status = 'active'
+                  WHERE ud.company_id = c.company_id AND (ud.campaign_id = c.id OR (ud.campaign_id IS NULL AND ud.doctor_id = c.doctor_id))) AS linked
+           FROM campaigns c WHERE c.company_id = ? AND c.id = ?`,
+        [s.companyId, campaignId],
       );
-      if (pool && Number(pool.unowned) > 0) warnings.push({ doctorId, doctorName: pool.name, unowned: Number(pool.unowned), message: `أصبح ${pool.name} دون موظف مرتبط، ولديه ${pool.unowned} ليد في المخزون لن يسحبها أحد` });
+      if (row && Number(row.linked) === 0 && Number(row.unowned) > 0) {
+        warnings.push({ campaignId, campaignName: row.name, unowned: Number(row.unowned), message: `أصبحت حملة ${row.name} دون موظف مرتبط، ولديها ${row.unowned} ليد في المخزون لن يسحبها أحد` });
+      }
     }
-    return { ok: true, primaryDoctorId: chosen.primary, secondaryDoctorId: chosen.secondary, tertiaryDoctorId: chosen.tertiary, primaryCampaignId: camp.primary, secondaryCampaignId: camp.secondary, tertiaryCampaignId: camp.tertiary, warnings, warning: warnings.length ? warnings.map((w) => w.message).join(' - ') : null };
+    return {
+      ok: true,
+      primaryCampaignId: camp.primary, secondaryCampaignId: camp.secondary, tertiaryCampaignId: camp.tertiary,
+      primaryDoctorId: doctor.primary, secondaryDoctorId: doctor.secondary, tertiaryDoctorId: doctor.tertiary,
+      warnings, warning: warnings.length ? warnings.map((w) => w.message).join(' - ') : null,
+    };
+  }
+
+  /** Every campaign a rep's links reach (a whole-doctor link reaches all of that doctor's campaigns). */
+  private async reachOf(companyId: string, rep: Pick<RepRow, 'primary' | 'secondary' | 'tertiary' | 'campaigns'>) {
+    const out = new Set<number>();
+    for (const rank of RANKS) {
+      const c = rep.campaigns[rank];
+      if (c !== null) out.add(c);
+      else if (rep[rank] !== null) {
+        for (const r of await this.ds.query('SELECT id FROM campaigns WHERE company_id = ? AND doctor_id = ?', [companyId, rep[rank]])) out.add(Number(r.id));
+      }
+    }
+    return out;
   }
 
   // ───────────────────────────── the suggestion ─────────────────────────────
 
+  /** Leads each campaign received over the window. */
   private async volumes(companyId: string, from: string, to: string) {
     const rows = await this.ds.query(
-      `SELECT d.id AS doctorId, COUNT(*) AS c FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id JOIN doctors d ON d.company_id = c.company_id AND d.id = COALESCE(l.doctor_id, c.doctor_id)
-       WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY d.id`,
+      'SELECT l.campaign_id AS id, COUNT(*) AS c FROM leads l WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY l.campaign_id',
       [companyId, cairoDayRange(from).start, cairoDayRange(to).end],
     );
-    return new Map<number, number>(rows.map((r: any) => [Number(r.doctorId), Number(r.c)]));
+    return new Map<number, number>(rows.map((r: any) => [Number(r.id), Number(r.c)]));
   }
 
   /**
-   * Proposes backups from what clinics actually produce over four weeks. Primary links stay exactly as they are; only the two
-   * backup slots are proposed: the poorest-reach rep picks first, each takes the biggest clinic that still has room for one more
-   * rep (volume / a rep's fair share), and a clinic that produces nothing is never attached for its own sake.
+   * Proposes backups from what campaigns actually produce over four weeks. Primary links stay exactly as they are; only the two
+   * backup slots are proposed: the poorest-reach rep picks first, each takes the biggest campaign that still has room for one
+   * more rep (volume / a rep's fair share), and a campaign that produces nothing is never attached for its own sake.
    */
   async suggest(user: TenantPrincipal) {
     const { companyId } = this.scope(user);
     const reps = await this.reps(this.ds.manager, companyId, null);
-    const doctors: { id: number; name: string }[] = (await this.ds.query('SELECT id, name FROM doctors WHERE company_id = ? AND active = 1 ORDER BY id', [companyId])).map((d: any) => ({ id: Number(d.id), name: d.name }));
-    if (!reps.length || !doctors.length) return { changes: [], doctors: [] };
+    const campaigns = await this.campaigns(companyId);
+    if (!reps.length || !campaigns.length) return { changes: [], campaigns: [] };
 
     const today = cairoDay();
     const volumes = await this.volumes(companyId, addDays(today, -(SUGGEST_WINDOW_DAYS - 1)), today);
     const volumeOf = (id: number) => volumes.get(id) ?? 0;
+    // a rep's primary reaches one campaign, or (an older link) every campaign of its doctor
+    const primaryReach = new Map<string, number[]>();
+    for (const r of reps) {
+      primaryReach.set(r.id, r.campaigns.primary !== null ? [r.campaigns.primary] : r.primary !== null ? campaigns.filter((c) => c.doctorId === r.primary).map((c) => c.id) : []);
+    }
     const proposed = new Map(reps.map((r) => [r.id, { secondary: null as number | null, tertiary: null as number | null }]));
-    const slotsUsed = new Map(doctors.map((d) => [d.id, reps.filter((r) => r.primary === d.id).length]));
-    const totalVolume = doctors.reduce((sum, d) => sum + volumeOf(d.id), 0);
+    const slotsUsed = new Map(campaigns.map((c) => [c.id, reps.filter((r) => primaryReach.get(r.id)!.includes(c.id)).length]));
+    const totalVolume = campaigns.reduce((sum, c) => sum + volumeOf(c.id), 0);
     const fairShare = totalVolume / reps.length || 1;
     const capacityOf = (id: number) => Math.max(1, Math.min(reps.length, Math.ceil(volumeOf(id) / fairShare)));
     const reach = (rep: RepRow) => {
       const p = proposed.get(rep.id)!;
-      return [rep.primary, p.secondary, p.tertiary].filter((x): x is number => !!x).reduce((sum, id) => sum + volumeOf(id) / Math.max(1, slotsUsed.get(id) ?? 1), 0);
+      return [...primaryReach.get(rep.id)!, p.secondary, p.tertiary].filter((x): x is number => !!x).reduce((sum, id) => sum + volumeOf(id) / Math.max(1, slotsUsed.get(id) ?? 1), 0);
     };
     for (const slot of ['secondary', 'tertiary'] as const) {
       for (const rep of [...reps].sort((a, b) => reach(a) - reach(b))) {
         const p = proposed.get(rep.id)!;
-        const taken = new Set([rep.primary, p.secondary, p.tertiary].filter((x): x is number => !!x));
-        const candidate = doctors.filter((d) => !taken.has(d.id) && (slotsUsed.get(d.id) ?? 0) < capacityOf(d.id)).sort((a, b) => volumeOf(b.id) - volumeOf(a.id))[0];
+        const taken = new Set([...primaryReach.get(rep.id)!, p.secondary, p.tertiary].filter((x): x is number => !!x));
+        const candidate = campaigns.filter((c) => !taken.has(c.id) && (slotsUsed.get(c.id) ?? 0) < capacityOf(c.id)).sort((a, b) => volumeOf(b.id) - volumeOf(a.id))[0];
         if (!candidate || volumeOf(candidate.id) === 0) continue;
         p[slot] = candidate.id;
         slotsUsed.set(candidate.id, (slotsUsed.get(candidate.id) ?? 0) + 1);
       }
     }
-    const nameOf = new Map(doctors.map((d) => [d.id, d.name]));
+    const byId = new Map(campaigns.map((c) => [c.id, c]));
     const changes = reps.map((rep) => {
       const p = proposed.get(rep.id)!;
+      const now = { secondary: rep.campaigns.secondary, tertiary: rep.campaigns.tertiary };
       return {
-        repId: rep.id, repName: rep.name, primaryDoctorName: rep.primary ? nameOf.get(rep.primary) ?? null : null,
-        currentSecondary: rep.secondary, currentTertiary: rep.tertiary, secondaryDoctorId: p.secondary, tertiaryDoctorId: p.tertiary,
-        secondaryDoctorName: p.secondary ? nameOf.get(p.secondary) ?? null : null, tertiaryDoctorName: p.tertiary ? nameOf.get(p.tertiary) ?? null : null,
-        reachEstimate: Math.round(reach(rep)), changed: p.secondary !== rep.secondary || p.tertiary !== rep.tertiary,
+        repId: rep.id, repName: rep.name, primaryCampaignName: rep.campaigns.primary ? byId.get(rep.campaigns.primary)?.name ?? null : null,
+        currentSecondary: now.secondary, currentTertiary: now.tertiary, secondaryCampaignId: p.secondary, tertiaryCampaignId: p.tertiary,
+        secondaryCampaignName: p.secondary ? byId.get(p.secondary)?.name ?? null : null, tertiaryCampaignName: p.tertiary ? byId.get(p.tertiary)?.name ?? null : null,
+        reachEstimate: Math.round(reach(rep)),
+        // an older whole-doctor backup is always replaced by a campaign
+        changed: p.secondary !== now.secondary || p.tertiary !== now.tertiary || (now.secondary === null && rep.secondary !== null) || (now.tertiary === null && rep.tertiary !== null),
       };
     }).sort((a, b) => a.reachEstimate - b.reachEstimate);
-    return { changes, doctors: doctors.map((d) => ({ id: d.id, name: d.name, volume: volumeOf(d.id), reps: slotsUsed.get(d.id) ?? 0 })) };
+    return { changes, campaigns: campaigns.map((c) => ({ id: c.id, name: c.name, doctorName: c.doctorName, volume: volumeOf(c.id), reps: slotsUsed.get(c.id) ?? 0 })) };
   }
 
   /** Applies a suggestion, recomputed here (never trusting a plan posted back). Primary links are never touched. */
@@ -216,12 +269,14 @@ export class LinksService {
     const { companyId } = this.scope(user);
     const { changes } = await this.suggest(user);
     const applied = changes.filter((c) => c.changed);
+    const doctorOf = new Map((await this.campaigns(companyId)).map((c) => [c.id, c.doctorId]));
     await this.ds.transaction(async (em) => {
       for (const c of applied) {
         await em.getRepository(UserDoctor).delete({ company_id: companyId, user_id: c.repId, rank: 'secondary' } as any);
         await em.getRepository(UserDoctor).delete({ company_id: companyId, user_id: c.repId, rank: 'tertiary' } as any);
-        if (c.secondaryDoctorId) await em.getRepository(UserDoctor).insert({ company_id: companyId, user_id: c.repId, doctor_id: c.secondaryDoctorId, rank: 'secondary' } as any);
-        if (c.tertiaryDoctorId) await em.getRepository(UserDoctor).insert({ company_id: companyId, user_id: c.repId, doctor_id: c.tertiaryDoctorId, rank: 'tertiary' } as any);
+        for (const [rank, id] of [['secondary', c.secondaryCampaignId], ['tertiary', c.tertiaryCampaignId]] as const) {
+          if (id) await em.getRepository(UserDoctor).insert({ company_id: companyId, user_id: c.repId, doctor_id: doctorOf.get(id) ?? null, campaign_id: id, rank } as any);
+        }
       }
     });
     return { ok: true, changedCount: applied.length };

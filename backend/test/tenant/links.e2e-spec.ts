@@ -1,10 +1,10 @@
-/** Phase 3c: which doctors each rep draws from, and the suggested backups. */
+/** Which campaigns each rep draws from (linking is by campaign only), and the suggested backups. */
 import { bootstrap } from './harness';
 import { mobileFixtures } from './mobile-fixtures';
 import { UserDoctor } from '../../src/domain/core/user-doctor.entity';
 import { CompanyMembership } from '../../src/modules/company-memberships/entities/company-membership.entity';
 
-describe('Distribution: rep-to-doctor links', () => {
+describe('Distribution: rep-to-campaign links', () => {
   let h: Awaited<ReturnType<typeof bootstrap>>;
   let fx: ReturnType<typeof mobileFixtures>;
   const ids: Record<string, any> = {};
@@ -34,55 +34,63 @@ describe('Distribution: rep-to-doctor links', () => {
   });
   afterAll(async () => { await h.app?.close(); });
 
-  it('sets the three slots with validation, and refuses outsiders', async () => {
-    expect((await put('r1', ids.r1, { primaryDoctorId: ids.dA })).status).toBe(403);
-    expect((await put('admin', ids.r1, { primaryDoctorId: ids.dA, secondaryDoctorId: ids.dA })).body.message).toContain('أكتر من خانة');
-    expect((await put('admin', ids.r1, { primaryDoctorId: ids.dX })).body.message).toContain('متوقف');
-    expect((await put('admin', ids.r1, { primaryDoctorId: ids.dT2 })).body.message).toContain('نفس فريق');
-    expect((await put('admin', ids.r1, { primaryDoctorId: 999999 })).status).toBe(404);
-    expect((await put('tl2', ids.r1, { primaryDoctorId: ids.dA })).status).toBe(403);
-    expect((await put('admin', ids.tl1, { primaryDoctorId: ids.dA })).status).toBe(404); // not a sales rep
-    const ok = await put('tl1', ids.r1, { primaryDoctorId: ids.dA, secondaryDoctorId: ids.dB });
-    expect(ok.body).toMatchObject({ ok: true, primaryDoctorId: ids.dA, secondaryDoctorId: ids.dB, tertiaryDoctorId: null, warnings: [], warning: null });
-    expect(await h.db.getRepository(UserDoctor).count({ where: { company_id: ids.A, user_id: ids.r1 } })).toBe(2);
+  it('links by campaign only: three slots with validation, and refuses outsiders', async () => {
+    expect((await put('r1', ids.r1, { primaryCampaignId: ids.cdA })).status).toBe(403);
+    expect((await put('admin', ids.r1, { primaryCampaignId: ids.cdA, secondaryCampaignId: ids.cdA })).body.message).toContain('خانتين');
+    expect((await put('admin', ids.r1, { primaryCampaignId: ids.cdX })).body.message).toContain('متوقف');
+    expect((await put('admin', ids.r1, { primaryDoctorId: ids.dA })).body.message).toContain('بالحملات فقط'); // a doctor alone is no longer a link
+    expect((await put('admin', ids.r1, { primaryCampaignId: 999999 })).status).toBe(404);
+    expect((await put('admin', ids.tl1, { primaryCampaignId: ids.cdA })).status).toBe(404); // not a sales rep
+    const ok = await put('tl1', ids.r1, { primaryCampaignId: ids.cdA, secondaryCampaignId: ids.cdB });
+    expect(ok.body).toMatchObject({ ok: true, primaryCampaignId: ids.cdA, secondaryCampaignId: ids.cdB, tertiaryCampaignId: null, primaryDoctorId: ids.dA, warnings: [], warning: null });
+    const rows = await h.db.getRepository(UserDoctor).find({ where: { company_id: ids.A, user_id: ids.r1 } });
+    expect(rows.map((r) => [r.rank, Number(r.campaign_id), Number(r.doctor_id)]).sort()).toEqual([['primary', ids.cdA, ids.dA], ['secondary', ids.cdB, ids.dB]].sort());
   });
 
-  it('warns when a doctor with waiting leads is left with nobody', async () => {
-    const res = await put('admin', ids.r1, { primaryDoctorId: ids.dB });
+  it('keeps an older whole-doctor link untouched until a campaign is picked for that slot', async () => {
+    await h.db.getRepository(UserDoctor).update({ company_id: ids.A, user_id: ids.r1, rank: 'secondary' } as any, { campaign_id: null } as any);
+    const kept = await put('admin', ids.r1, { primaryCampaignId: ids.cdA, secondaryDoctorId: ids.dB });
+    expect(kept.body).toMatchObject({ ok: true, secondaryCampaignId: null, secondaryDoctorId: ids.dB });
+    expect((await put('admin', ids.r1, { primaryCampaignId: ids.cdA, secondaryDoctorId: ids.dC })).status).toBe(400); // a new whole-doctor link is refused
+    expect((await put('admin', ids.r1, { primaryCampaignId: ids.cdA, secondaryCampaignId: ids.cdB })).body.secondaryCampaignId).toBe(ids.cdB);
+  });
+
+  it('warns when a campaign with waiting leads is left with nobody', async () => {
+    const res = await put('admin', ids.r1, { primaryCampaignId: ids.cdB });
     expect(res.body.warnings).toHaveLength(1);
-    expect(res.body.warnings[0]).toMatchObject({ doctorId: ids.dA, unowned: 12 });
-    expect(res.body.warning).toContain('محدش هيقدر يسحبها');
+    expect(res.body.warnings[0]).toMatchObject({ campaignId: ids.cdA, unowned: 12 });
+    expect(res.body.warning).toContain('لن يسحبها أحد');
   });
 
   it('lists the assignments with the week\'s activity and who is away today', async () => {
-    await put('admin', ids.r2, { primaryDoctorId: ids.dA });
+    await put('admin', ids.r2, { primaryCampaignId: ids.cdA });
     await h.post('admin', '/performance/attendance', { userId: ids.r3, kind: 'absent' });
     const res = await h.get('tl1', '/distribution/assignments');
     expect(res.status).toBe(200);
     const by = Object.fromEntries(res.body.reps.map((r: any) => [r.name, r]));
-    expect(by.r1).toMatchObject({ primaryDoctorId: ids.dB, primaryDoctorName: 'د. ب', secondaryDoctorId: null, recentCalls: 0, away: false });
-    expect(by.r2.primaryDoctorName).toBe('د. أ');
+    expect(by.r1).toMatchObject({ primaryCampaignId: ids.cdB, primaryDoctorName: 'د. ب', secondaryCampaignId: null, recentCalls: 0, away: false });
+    expect(by.r2.primaryCampaignId).toBe(ids.cdA);
     expect(by.r3.away).toBe(true);
     expect(res.body.windowDays).toBe(7);
-    expect((await h.get('tl2', '/distribution/assignments')).body.reps).toEqual([]);
+    expect(res.body.campaigns.map((c: any) => c.id)).not.toContain(ids.cdX); // a stopped doctor's campaign is not offered
   });
 
-  it('suggests only backups, proportional to what clinics produce, and applies exactly that', async () => {
-    expect((await h.get('admin', '/distribution/links/suggest')).status).toBe(400); // an admin must name the team
-    const sug = await h.get('admin', `/distribution/links/suggest?teamId=${ids.t1}`);
+  it('suggests only backup campaigns, proportional to what they produce, and applies exactly that', async () => {
+    const sug = await h.get('tl1', '/distribution/links/suggest');
     expect(sug.status).toBe(200);
-    expect(sug.body.doctors.find((d: any) => d.id === ids.dA).volume).toBe(12);
-    expect(sug.body.doctors.find((d: any) => d.id === ids.dC).volume).toBe(0);
+    expect(sug.body.campaigns.find((c: any) => c.id === ids.cdA).volume).toBe(12);
+    expect(sug.body.campaigns.find((c: any) => c.id === ids.cdC).volume).toBe(0);
     for (const c of sug.body.changes) {
-      expect([c.secondaryDoctorId, c.tertiaryDoctorId]).not.toContain(ids.dC); // a clinic with no leads is never attached
-      expect(c.secondaryDoctorId === null || c.secondaryDoctorId !== c.tertiaryDoctorId).toBe(true);
+      expect([c.secondaryCampaignId, c.tertiaryCampaignId]).not.toContain(ids.cdC); // a campaign with no leads is never attached
+      expect(c.secondaryCampaignId === null || c.secondaryCampaignId !== c.tertiaryCampaignId).toBe(true);
     }
     const planned = sug.body.changes.filter((c: any) => c.changed).length;
     const before = await h.db.getRepository(UserDoctor).find({ where: { company_id: ids.A, rank: 'primary' } });
     const applied = await h.post('tl1', '/distribution/links/apply', {});
     expect(applied.body).toEqual({ ok: true, changedCount: planned });
     const after = await h.db.getRepository(UserDoctor).find({ where: { company_id: ids.A, rank: 'primary' } });
-    expect(after.map((r) => [r.user_id, r.doctor_id]).sort()).toEqual(before.map((r) => [r.user_id, r.doctor_id]).sort()); // primaries untouched
+    expect(after.map((r) => [r.user_id, r.campaign_id]).sort()).toEqual(before.map((r) => [r.user_id, r.campaign_id]).sort()); // primaries untouched
+    for (const r of await h.db.getRepository(UserDoctor).find({ where: { company_id: ids.A } })) expect(r.campaign_id).not.toBeNull(); // every link names a campaign
     const again = await h.get('tl1', '/distribution/links/suggest');
     expect(again.body.changes.every((c: any) => !c.changed)).toBe(true);
     expect((await h.get('r1', '/distribution/links/suggest')).status).toBe(403);
