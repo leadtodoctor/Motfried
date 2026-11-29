@@ -12,3 +12,6 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# the release signing key and the values for GitHub Secrets (never commit)
+motfried-keys/
