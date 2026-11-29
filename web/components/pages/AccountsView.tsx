@@ -353,6 +353,14 @@ export function AccountsView({
                             </span>
                           </>
                         )}
+                        {/* the phone a Setter's app account is tied to (one phone per account) */}
+                        {m.role === 'sales' && (
+                          <div className="cell-sub" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                            {m.user!.mobile_device_id
+                              ? `مرتبط بـ ${m.user!.mobile_device_name || 'هاتف'}${m.user!.mobile_device_bound_at ? ` منذ ${new Date(m.user!.mobile_device_bound_at).toLocaleDateString('ar-EG')}` : ''}`
+                              : 'لم يدخل التطبيق بعد'}
+                          </div>
+                        )}
                       </td>
                       <td>{m.user!.phone ? <span dir="ltr">{m.user!.phone}</span> : '—'}</td>
                       <td>{roleLabel(m.role)}</td>
@@ -379,6 +387,14 @@ export function AccountsView({
                                       send_to_mobile
                                     </span>
                                     {sending === m.user_id ? 'جارٍ الإرسال…' : 'إرسال التطبيق'}
+                                  </button>
+                                )}
+                                {m.role === 'sales' && m.user!.mobile_device_id && (
+                                  <button type="button" onClick={() => untiePhone(m)} title="يخرج من التطبيق على هاتفه الحالي، ويستطيع الدخول من هاتف آخر">
+                                    <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 16 }}>
+                                      phonelink_erase
+                                    </span>
+                                    إلغاء ربط الهاتف
                                   </button>
                                 )}
                                 <button type="button" style={{ color: 'var(--critical)' }} onClick={() => deactivate(m)}>
