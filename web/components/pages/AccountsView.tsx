@@ -91,11 +91,40 @@ export function AccountsView({
       ],
       validate: passwordCheck,
       submit: async (v) => {
-        await create(v, 'sales');
+        const made = await create(v, 'sales');
         toast(`أُضيف ${v.name}`, 'good');
         await reload();
+        // the account exists with an email: offer to send the app there straight away
+        const id = (made as { id?: string } | null)?.id;
+        if (id && (await confirmDialog(`إرسال التطبيق لـ${v.name}؟`, { sub: `يصله رابط تحميل التطبيق على ${v.email}، يفتحه من موبايله ويضغط «تحميل التطبيق».`, confirmLabel: 'أرسل التطبيق' }))) {
+          await attempt(() => mailApp(id, v.name));
+        }
       },
     });
+  }
+
+  const [sending, setSending] = useState<string | null>(null);
+
+  async function mailApp(userId: string, name: string) {
+    setSending(userId);
+    try {
+      const r = await apiRequest<{ email: string; versionName: string }>(`/users/${userId}/send-app`, { method: 'POST' });
+      toast(`أُرسل التطبيق (الإصدار ${r.versionName}) إلى ${r.email}`, 'good');
+    } finally {
+      setSending(null);
+    }
+  }
+
+  /** «إرسال التطبيق»: the Setter gets the app's download link by email instead of by hand. */
+  async function sendApp(m: Membership) {
+    const name = m.user!.name;
+    if (!m.user!.email) return toast(`لا يوجد بريد إلكتروني لـ${name}؛ أضفه من «تعديل» أولًا`, 'warning');
+    const ok = await confirmDialog(`إرسال التطبيق لـ${name}`, {
+      sub: `يصله رابط تحميل أحدث نسخة من التطبيق على ${m.user!.email}. يفتح الرسالة من موبايل Android ويضغط «تحميل التطبيق»، ثم يدخل برقم موبايله وكلمة السر.`,
+      confirmLabel: 'أرسل التطبيق',
+    });
+    if (!ok) return;
+    await attempt(() => mailApp(m.user_id, name));
   }
 
   async function addUser() {
@@ -252,6 +281,12 @@ export function AccountsView({
                       <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         <button type="button" onClick={() => editAccount(m)}>
                           تعديل
+                        </button>
+                        <button type="button" onClick={() => sendApp(m)} disabled={sending === m.user_id} title={m.user!.email ? `يُرسل رابط التحميل إلى ${m.user!.email}` : 'أضف بريدًا إلكترونيًا أولًا'}>
+                          <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 16 }}>
+                            send_to_mobile
+                          </span>
+                          {sending === m.user_id ? 'جارٍ الإرسال…' : 'إرسال التطبيق'}
                         </button>
                         {m.user!.mobile_device_id && (
                           <button type="button" onClick={() => untiePhone(m)}>

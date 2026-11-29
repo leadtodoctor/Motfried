@@ -1,4 +1,6 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query, HttpCode, Req } from '@nestjs/common';
+import { AppInviteService } from './app-invite.service';
+import { baseUrlOf } from '../../features/app-release/app-release.service';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -14,7 +16,7 @@ import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 @Controller('users')
 @TenantApi()
 export class UsersController {
-  constructor(private readonly service: UsersService) {}
+  constructor(private readonly service: UsersService, private readonly invites: AppInviteService) {}
 
   @Post()
   @RequirePermissionOrPlatform('accounts.manage')
@@ -46,6 +48,14 @@ export class UsersController {
   @RequirePermissionOrPlatform('accounts.manage')
   resetMobileDevice(@Param('id') id: string, @Tenant() user: TenantPrincipal) {
     return this.service.resetMobileDevice(id, user);
+  }
+
+  /** «إرسال التطبيق»: emails a Setter the download link of the published app. */
+  @Post(':id/send-app')
+  @HttpCode(200)
+  @RequirePermissionOrPlatform('accounts.manage')
+  sendApp(@Param('id') id: string, @Tenant() user: TenantPrincipal, @Req() req: any) {
+    return this.invites.send(id, user, baseUrlOf(req));
   }
 
   @Patch(':id/status')
