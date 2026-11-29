@@ -50,6 +50,11 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Old phones (Android 9 and below, older GPUs such as the Huawei Y7 Prime 2018) render with the older, more
+             forgiving engine where Flutter still offers it; newer phones are not affected (the switch is ignored there). -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
         <!-- the end of a call: upload it and remind the rep to record the result of a lead's call (CallEndReceiver.kt) -->
         <receiver android:name=".CallEndReceiver" android:exported="true">
             <intent-filter>
