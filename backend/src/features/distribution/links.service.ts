@@ -15,13 +15,13 @@ const RANKS = ['primary', 'secondary', 'tertiary'] as const;
 type Rank = (typeof RANKS)[number];
 const RANK_LABEL: Record<Rank, string> = { primary: 'الأساسية', secondary: 'الاحتياطية الأولى', tertiary: 'الاحتياطية الثانية' };
 
-interface RepRow {
+export interface RepRow {
   id: string; name: string; phone: string | null; teamId: number | null; primary: number | null; secondary: number | null; tertiary: number | null;
   /** The campaign of each slot. Null with a doctor is an older link to the doctor's every campaign, kept until it is changed. */
   campaigns: Record<Rank, number | null>;
 }
 /** A campaign a rep can be linked to: its doctor (none for a several-doctor campaign) must be active. */
-interface CampaignRow { id: number; name: string; doctorId: number | null; doctorName: string | null; waiting: number }
+export interface CampaignRow { id: number; name: string; doctorId: number | null; doctorName: string | null; waiting: number }
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 /**
