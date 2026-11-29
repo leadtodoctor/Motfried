@@ -52,7 +52,7 @@ describe('localizeNav: the menu in the company\'s words', () => {
     expect(nav.map((n) => n.id)).not.toContain('doctor-report');
     expect(JSON.stringify(nav)).not.toMatch(/دكتور|أطباء|علاج/);
     // the groups survive the hidden pages
-    expect(groupedNav(nav).map((g) => g.title)).toEqual([null, 'العمل اليومي', 'الفريق', 'البيانات', 'المالية', 'الإعدادات']);
+    expect(groupedNav(nav).map((g) => g.title)).toEqual([null, 'العمل اليومي', 'الفريق', 'البيانات', 'الإعدادات']);
   });
 
   it('a feature the owner switches back on brings its page back, in the company\'s words', () => {

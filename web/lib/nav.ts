@@ -52,7 +52,6 @@ export const NAV: NavItem[] = [
   item('doctors', 'الأطباء', null, { permission: 'doctors.manage' }),
   item('doctor-report', 'تقرير الدكتور', null),
 
-  item('finance', 'حسابات الموظفين', 'المالية', { permission: 'finance.view' }),
 
   item('services', 'الخدمات', 'الإعدادات', { permission: 'services.manage' }),
   item('templates', 'نصوص الرسائل', null, { permission: 'templates.manage' }),
