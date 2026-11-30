@@ -17,7 +17,7 @@ export function VerifyEmailBanner({ email }: { email: string }) {
   }
   return (
     <span className="verify-bar">
-      <span>أكّد إيميلك: بعتنالك رابط تأكيد على <b dir="ltr">{email}</b>.</span>
+      <span>أكّد بريدك الإلكتروني: أرسلنا رابط التأكيد إلى <b dir="ltr">{email}</b>.</span>
       {state === 'sent' ? (
         <span>أُرسل رابط جديد ✓</span>
       ) : (

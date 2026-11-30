@@ -52,7 +52,7 @@ function OtpBoxes({ value, onChange, onComplete, disabled, invalid }: { value: s
   }
 
   return (
-    <div className={`otp-boxes${invalid ? ' invalid' : ''}`} dir="ltr" role="group" aria-label="كود الدخول">
+    <div className={`otp-boxes${invalid ? ' invalid' : ''}`} dir="ltr" role="group" aria-label="رمز الدخول">
       {digits.map((d, i) => (
         <input
           key={i}
@@ -135,7 +135,7 @@ export function LoginForm({ next }: { next?: string }) {
     e?.preventDefault();
     if (!otp || busy) return;
     const digits = (typed ?? code).replace(/\D/g, '');
-    if (digits.length !== 6) return setError('الكود 6 أرقام');
+    if (digits.length !== 6) return setError('الرمز مكوّن من 6 أرقام');
     setBusy(true);
     setError('');
     try {
@@ -145,7 +145,7 @@ export function LoginForm({ next }: { next?: string }) {
         body: JSON.stringify({ otp_token: otp.token, code: digits }),
       });
       if (!res.ok) {
-        const msg = await messageOf(res, 'الكود غلط');
+        const msg = await messageOf(res, 'الرمز غير صحيح');
         setError(msg);
         setCode('');
         // an expired or locked code means starting over
@@ -173,7 +173,7 @@ export function LoginForm({ next }: { next?: string }) {
       }
       const body = await res.json();
       setOtp({ token: body.otp_token, email: body.email, minutes: body.expires_in_minutes ?? 10 });
-      setInfo('بعتنا كود جديد');
+      setInfo('أُرسل رمز جديد إلى بريدك الإلكتروني');
     } catch {
       setError(loginErrorMessage({ status: 0 }));
     } finally {
@@ -187,7 +187,7 @@ export function LoginForm({ next }: { next?: string }) {
         <div className="otp-head">
           <MailIcon />
           <b>أدخل رمز الدخول</b>
-          <span>بعتنا كود من 6 أرقام على <b dir="ltr">{otp.email}</b></span>
+          <span>أرسلنا رمزًا من 6 أرقام إلى <b dir="ltr">{otp.email}</b></span>
         </div>
         <OtpBoxes value={code} onChange={(v) => { setCode(v); if (error) setError(''); }} onComplete={(v) => verify(undefined, v)} disabled={busy} invalid={!!error} />
         <p className="otp-hint">الرمز صالح {otp.minutes} دقائق. إن لم يصلك فتحقّق من مجلد الرسائل غير المرغوب فيها.</p>
