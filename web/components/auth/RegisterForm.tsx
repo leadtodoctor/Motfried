@@ -26,6 +26,9 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
   const [busy, setBusy] = useState(false);
   const stepTwoFirst = useRef<HTMLInputElement>(null);
 
+  /** A clinic registers under the clinic's name; every other field of work under the company's. */
+  const nameLabel = values.industry === 'clinic' ? 'اسم العيادة' : 'اسم الشركة';
+
   const set = (k: Field, v: string) => {
     setValues((s) => ({ ...s, [k]: v }));
     if (errors[k]) setErrors((e) => ({ ...e, [k]: undefined }));
@@ -34,7 +37,7 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
   function next(e: FormEvent) {
     e.preventDefault();
     const err: typeof errors = {};
-    const company = nameError(values.company_name, { required: true, label: 'اسم الشركة', max: 255 });
+    const company = nameError(values.company_name, { required: true, label: nameLabel, max: 255 });
     if (company) err.company_name = company;
     if (!values.industry) err.industry = 'يُرجى اختيار مجال الشركة';
     if (values.industry === 'clinic' && !values.specialty) err.specialty = 'يُرجى اختيار نوع العيادة';
@@ -154,7 +157,7 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
             </div>
           )}
           <div className="field">
-            <label htmlFor="reg-company">اسم الشركة</label>
+            <label htmlFor="reg-company">{nameLabel}</label>
             <input id="reg-company" type="text" maxLength={255} autoComplete="organization" value={values.company_name} onChange={(e) => set('company_name', e.target.value)} aria-invalid={!!errors.company_name} aria-describedby={describedBy('company_name')} />
             {fieldError('company_name')}
           </div>
