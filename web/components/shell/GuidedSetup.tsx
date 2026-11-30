@@ -1,10 +1,10 @@
 'use client';
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { briefSteps, guideStepsFor, guideStorageKey, type GuideStep } from '../../lib/guide';
+import { briefSteps, goStepFor, guideStepsFor, guideStorageKey, type GuideStep } from '../../lib/guide';
 import { GUIDE_SIGNAL_EVENT } from '../../lib/guide-signal';
 import { apiRequest } from '../../lib/http';
 import type { Terms } from '../../lib/terms';
@@ -70,7 +70,8 @@ const same = (a: Box | null, b: Box | null) => (!a || !b ? a === b : Math.abs(a.
 
 /**
  * The guided setup (lib/guide.ts): it lights the real button or form of each step, dims and blocks the rest of the
- * page, opens the page a step lives on, and moves on by itself once the person has done what the step asks (a click, a
+ * page, points at where to press when a step lives on another page (it never moves the page by itself), and moves on
+ * once the person has done what the step asks (a click, a
  * signal from the page, an element showing up, an address). It starts by itself for a new company owner, keeps its
  * place across reloads, and can be skipped at any moment. The sidebar's «جولة تعريفية» opens a chooser: the short
  * sections tour, or this setup again in its one-line form.
@@ -94,7 +95,6 @@ export function GuidedSetup({
   /** Start by itself when the person has never seen the welcome (a new owner right after registering). */
   autoStart: boolean;
 }) {
-  const router = useRouter();
   const pathname = usePathname();
   const reduce = useReducedMotion();
   const key = guideStorageKey(userId);
@@ -110,7 +110,21 @@ export function GuidedSetup({
 
   const steps = useMemo(() => (state?.mode === 'brief' ? briefSteps(full) : full), [state?.mode, full]);
   const index = state ? Math.min(state.index, steps.length - 1) : 0;
-  const step = state ? steps[index] : undefined;
+  const current = state ? steps[index] : undefined;
+  // on the wrong page: first a window that shows where to press to get there (the guide never moves the page itself)
+  const go = useMemo(() => {
+    if (!current || typeof document === 'undefined') return null;
+    const label = (id: string) => document.querySelector(`#nav [data-tour="${id}"]`)?.textContent?.trim() || null;
+    return goStepFor(current, pathname, label);
+  }, [current, pathname]);
+  // a link the person just pressed is still loading its page: wait a moment before asking them to go there
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    setSettled(false);
+    const t = window.setTimeout(() => setSettled(true), 700);
+    return () => window.clearTimeout(t);
+  }, [current, pathname]);
+  const step = go ? (settled ? go : undefined) : current;
 
   const save = useCallback((v: Saved | null) => { setState(v); write(key, v); }, [key]);
 
@@ -155,13 +169,6 @@ export function GuidedSetup({
 
   useEffect(() => { done.current = -1; }, [index, state?.mode]);
 
-  // Opens the page the step lives on (after a moment, so a link the person just pressed gets there first).
-  useEffect(() => {
-    if (!step?.path || pathname === step.path) return;
-    const t = window.setTimeout(() => { if (window.location.pathname !== step.path) router.push(step.path!); }, 700);
-    return () => window.clearTimeout(t);
-  }, [step, pathname, router]);
-
   // Follows the lit element as the page moves, and watches for what the step waits for.
   useEffect(() => {
     if (!step) return;
@@ -176,6 +183,7 @@ export function GuidedSetup({
       setBox((old) => (same(old, b) ? old : b));
       const c = cardSpot(b, card.current?.offsetHeight ?? 280);
       setSpot((old) => (old && c && Math.abs(old.top - c.top) < 1 && Math.abs(old.left - c.left) < 1) || (!old && !c) ? old : c);
+      if (step.go) return; // reaching the page swaps this window for the real step; it does not count as one
       if (step.wait?.appear && document.querySelector(step.wait.appear)) advance();
       if (step.wait?.path && window.location.pathname === step.wait.path) advance();
     };
@@ -187,7 +195,7 @@ export function GuidedSetup({
 
   // A click on the lit element.
   useEffect(() => {
-    if (!step?.wait?.click) return;
+    if (!step?.wait?.click || step.go) return;
     const onClick = (e: MouseEvent) => {
       if (targets(step).some((el) => el.contains(e.target as Node))) window.setTimeout(advance, 150);
     };
@@ -226,7 +234,7 @@ export function GuidedSetup({
     </div>
   );
 
-  if (!step) return chooserWindow ? createPortal(chooserWindow, document.body) : null;
+  if (!step) return chooserWindow ? createPortal(chooserWindow, document.body) : null; // also: between pages
 
   const waiting = !!step.wait;
   const prev = index > 0 ? steps[index - 1] : undefined;
@@ -286,8 +294,8 @@ export function GuidedSetup({
           <div className="guide-actions">
             {waiting ? (
               <>
-                <span className="guide-wait" role="status"><span className="guide-dot" aria-hidden="true" />بانتظار تنفيذ الخطوة</span>
-                <button type="button" className="guide-pass" onClick={advance}>{step.skippable ? 'تخطّي هذه الخطوة' : 'التالي'}</button>
+                <span className="guide-wait" role="status"><span className="guide-dot" aria-hidden="true" />{step.go ? 'بانتظار انتقالك' : 'بانتظار تنفيذ الخطوة'}</span>
+                {!step.go && <button type="button" className="guide-pass" onClick={advance}>{step.skippable ? 'تخطّي هذه الخطوة' : 'التالي'}</button>}
               </>
             ) : (
               <>

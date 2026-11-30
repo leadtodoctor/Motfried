@@ -34,6 +34,43 @@ export interface GuideStep {
   wait?: { click?: boolean; signal?: GuideSignal; appear?: string; path?: string };
   /** An action step the person may pass over (no e-mail service, no sheet yet…). */
   skippable?: boolean;
+  /** Set on the «go to this page» window shown when the person is not yet where the next step happens. */
+  go?: boolean;
+}
+
+/** The menu item that opens each page a step can live on. */
+const NAV_FOR_PATH: Record<string, string> = { '/': 'overview', '/accounts': 'accounts', '/services': 'services', '/doctors': 'doctors', '/campaigns': 'campaigns', '/upload': 'upload' };
+
+/**
+ * The guide never changes the page by itself: when the next step lives on another page, the person is shown where to
+ * press (the menu item, or «إنشاء حملة جديدة» for the campaign wizard) and goes there themselves. Null when they are
+ * already on the right page.
+ */
+export function goStepFor(step: GuideStep, pathname: string, labelOf: (navId: string) => string | null): GuideStep | null {
+  if (!step.path || step.path === pathname) return null;
+  if (step.path === '/campaigns/new' && pathname === '/campaigns') {
+    return {
+      id: `go-${step.id}`,
+      go: true,
+      target: ['[data-guide="new-campaign"]'],
+      icon: 'touch_app',
+      title: 'افتح معالج الإنشاء',
+      body: `اضغط «إنشاء حملة جديدة» لنكمل من خطوة «${step.title}».`,
+      wait: { path: step.path },
+    };
+  }
+  const navId = NAV_FOR_PATH[step.path === '/campaigns/new' ? '/campaigns' : step.path];
+  if (!navId) return null;
+  const label = labelOf(navId) ?? step.title;
+  return {
+    id: `go-${step.id}`,
+    go: true,
+    target: [`#nav [data-tour="${navId}"]`],
+    icon: 'touch_app',
+    title: `انتقل إلى «${label}»`,
+    body: `الخطوة التالية في صفحة «${label}». اضغطها في القائمة لنكمل.`,
+    wait: { path: step.path === '/campaigns/new' ? '/campaigns' : step.path },
+  };
 }
 
 /** The sidebar link of a page. */

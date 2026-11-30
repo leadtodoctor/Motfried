@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { briefSteps, guideStepsFor } from '../lib/guide';
+import { briefSteps, goStepFor, guideStepsFor } from '../lib/guide';
 import { CLINIC_TERMS } from '../lib/terms';
 
 const ALL = ['overview', 'leads', 'accounts', 'services', 'doctors', 'campaigns', 'upload'];
@@ -54,5 +54,16 @@ describe('the guided setup', () => {
       expect(s.tip).toBeUndefined();
       expect(s.list).toBeUndefined();
     }
+  });
+
+  it('never moves the page itself: on the wrong page it points at where to press', () => {
+    const units = steps.find((x) => x.id === 'units')!;
+    expect(goStepFor(units, '/doctors', () => 'الأطباء')).toBeNull();
+    const go = goStepFor(units, '/accounts', () => 'الأطباء')!;
+    expect(go).toMatchObject({ go: true, target: ['#nav [data-tour="doctors"]'], wait: { path: '/doctors' } });
+    expect(go.title).toContain('الأطباء');
+    const wizard = steps.find((x) => x.id === 'cw-basics')!;
+    expect(goStepFor(wizard, '/campaigns', () => null)!.target).toEqual(['[data-guide="new-campaign"]']);
+    expect(goStepFor(wizard, '/leads', () => 'الحملات')!.target).toEqual(['#nav [data-tour="campaigns"]']);
   });
 });
