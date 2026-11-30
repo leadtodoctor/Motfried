@@ -165,15 +165,17 @@ export class RecordingsService {
     const limit = Math.min(Math.max(f.limit ?? 200, 1), 500);
     const offset = Math.max(f.offset ?? 0, 0);
     const rows = await this.ds.query(
-      `SELECT r.id, r.user_id, u.name AS rep_name, r.phone_number, r.lead_id, r.direction, r.duration_seconds, r.occurred_at, r.size_bytes, r.mime
+      `SELECT r.id, r.user_id, u.name AS rep_name, r.phone_number, r.lead_id, l.name AS lead_name, r.direction, r.duration_seconds, r.occurred_at, r.size_bytes, r.mime,
+              (SELECT COUNT(*) FROM recording_feedback f WHERE f.recording_id = r.id) AS feedback_count
          FROM call_recordings r LEFT JOIN users u ON u.id = r.user_id
+         LEFT JOIN leads l ON l.company_id = r.company_id AND l.id = r.lead_id
         WHERE ${where.join(' AND ')} ORDER BY r.occurred_at DESC, r.id DESC LIMIT ${limit} OFFSET ${offset}`,
       args,
     );
     const [{ total }] = await this.ds.query(`SELECT COUNT(*) AS total FROM call_recordings r WHERE ${where.join(' AND ')}`, args);
     return {
       total: Number(total),
-      items: rows.map((r: any) => ({ id: Number(r.id), user_id: r.user_id, rep_name: r.rep_name ?? '—', phone_number: r.phone_number, lead_id: r.lead_id == null ? null : Number(r.lead_id), direction: r.direction, duration_seconds: Number(r.duration_seconds), occurred_at: Number(r.occurred_at), size_bytes: Number(r.size_bytes), mime: r.mime })),
+      items: rows.map((r: any) => ({ id: Number(r.id), user_id: r.user_id, rep_name: r.rep_name ?? '—', phone_number: r.phone_number, lead_id: r.lead_id == null ? null : Number(r.lead_id), lead_name: r.lead_name ?? null, feedback_count: Number(r.feedback_count ?? 0), direction: r.direction, duration_seconds: Number(r.duration_seconds), occurred_at: Number(r.occurred_at), size_bytes: Number(r.size_bytes), mime: r.mime })),
     };
   }
 

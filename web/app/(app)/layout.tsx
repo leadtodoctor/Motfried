@@ -8,6 +8,7 @@ import { NoAccess } from '../../components/shell/NoAccess';
 import { TermsProvider } from '../../components/shell/TermsProvider';
 import { OnboardingTour } from '../../components/shell/OnboardingTour';
 import { GuidedSetup } from '../../components/shell/GuidedSetup';
+import { RecordingAlertsBadge } from '../../components/shell/RecordingAlertsBadge';
 import { companyTour } from '../../lib/tour';
 import { readTerms } from '../../lib/terms';
 import { getSession } from '../../lib/server-api';
@@ -103,6 +104,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         ) : undefined
       }
     >
+      {/* the count of answered lead calls with no recording, on «تسجيلات المكالمات» */}
+      {!me.view_as && me.permissions.includes('recordings.manage') && <RecordingAlertsBadge />}
       {/* the chat corner button: a company's own people only (not the platform admin viewing a company) */}
       {!me.view_as && <ChatWidget />}
       {/* the welcome windows: open by themselves on a person's first visit, and again from «جولة تعريفية» */}

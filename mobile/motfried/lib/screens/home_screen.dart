@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'shell.dart';
@@ -14,6 +15,7 @@ import '../core/recording_uploader.dart';
 import '../core/result_outbox.dart';
 import '../core/phone_setup.dart';
 import 'phone_setup_screen.dart';
+import 'feedback_screen.dart';
 import 'lead_work_screen.dart';
 import '../core/auto_recordings.dart';
 import '../core/recording_consent.dart';
@@ -44,6 +46,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _queueFailed = 0;
   /// Phone settings still missing for the background work (0 when ready or unknown).
   int _setupMissing = 0;
+  /// The CRM Admin's notes on the rep's calls not opened yet.
+  int _notes = 0;
+  /// A second look for the last call's recording, once the dialer has finished writing it.
+  Timer? _again;
 
   @override
   void initState() {
@@ -54,13 +60,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _again?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _load();
+    if (state == AppLifecycleState.resumed) {
+      _load();
+      // back from a call: the dialer may still be writing its recording, so look again shortly and upload it
+      _again?.cancel();
+      _again = Timer(const Duration(seconds: 30), () => RecordingUploader.run().catchError((_) => 0).then((_) {
+            if (mounted) setState(() {});
+          }));
+    }
   }
 
   Future<void> _flushOutbox() async {
@@ -117,6 +131,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _load() async {
     _flushOutbox();
     _loadSetup();
+    unreadCallNotes().then((n) { if (mounted) setState(() => _notes = n); });
     try {
       final perm = await DeviceCalls.hasPermission();
       DayStats stats = DayStats();
@@ -329,6 +344,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               onTap: () async {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => const PhoneSetupScreen()));
                 _loadSetup();
+              },
+            ),
+          if (_notes > 0)
+            _alert(
+              icon: Icons.rate_review_outlined,
+              color: Pal.primary,
+              title: _notes == 1 ? 'ملاحظة جديدة من الإدارة' : '$_notes ملاحظات جديدة من الإدارة',
+              sub: 'على مكالماتك المسجّلة',
+              action: 'عرض',
+              onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const FeedbackScreen()));
+                _load();
               },
             ),
           if (!_perm)

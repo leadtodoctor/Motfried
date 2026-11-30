@@ -21,8 +21,9 @@ class AutoRecordings {
   static bool _running = false;
 
   static const _lookBack = Duration(days: 2);
-  /// The dialer may still be writing the file right after the call.
-  static const _settle = Duration(minutes: 3);
+  /// The dialer may still be writing the file right after the call: a short wait, then the upload (the home screen
+  /// looks again 30 seconds after the rep comes back to the app).
+  static const _settle = Duration(seconds: 20);
 
   static String _key(String phone) {
     final d = phone.replaceAll(RegExp(r'\D'), '');

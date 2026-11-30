@@ -68,7 +68,7 @@ export const SAAS_NAV: NavItem[] = [
   item('lead-statuses', 'حالات العملاء', null, { href: '/settings/lead-statuses', permission: 'settings.manage' }),
   item('roles', 'الأدوار والصلاحيات', null, { href: '/settings/roles', permission: 'roles.view' }),
   item('billing', 'الاشتراك والدفع', null, { permission: 'billing.view' }),
-  item('recordings', 'تسجيلات المكالمات', null, { permission: 'recordings.manage' }),
+  item('recordings', 'تسجيلات المكالمات', null, { permission: 'recordings.manage', badge: 'recordings' }),
 ];
 
 /** New pages that sit inside one of the original's groups, after the item they follow (the original NAV stays untouched). */

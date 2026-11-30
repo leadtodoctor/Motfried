@@ -8,6 +8,7 @@ import '../widgets/auto_record_help.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
 import 'chat_screen.dart';
+import 'feedback_screen.dart';
 import 'login_screen.dart';
 import 'phone_setup_screen.dart';
 import 'work_line_screen.dart';
@@ -23,6 +24,7 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   int _setupMissing = 0;
+  int _notes = 0;
 
   @override
   void initState() {
@@ -32,7 +34,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _loadSetup() async {
     final s = await PhoneSetup.state();
-    if (mounted) setState(() => _setupMissing = s?.missing ?? 0);
+    final notes = await unreadCallNotes();
+    if (mounted) {
+      setState(() {
+        _setupMissing = s?.missing ?? 0;
+        _notes = notes;
+      });
+    }
   }
 
   Future<void> _leave() async {
@@ -149,6 +157,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
               title: 'تواصل مع الإدارة',
               subtitle: 'راسل مسؤول الشركة واستقبل الرد هنا',
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatScreen())),
+            ),
+            const Divider(indent: 66),
+            ActionRow(
+              icon: Icons.rate_review_outlined,
+              title: 'ملاحظات الإدارة',
+              subtitle: _notes > 0 ? 'لديك $_notes ${_notes == 1 ? 'ملاحظة جديدة' : 'ملاحظات جديدة'} على مكالماتك' : 'ملاحظات مسؤول الشركة على مكالماتك المسجّلة',
+              color: _notes > 0 ? Pal.primary : Pal.accent,
+              trailing: _notes > 0
+                  ? Badge(backgroundColor: Pal.error, textColor: Colors.white, label: Text('$_notes'))
+                  : null,
+              onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const FeedbackScreen()));
+                _loadSetup();
+              },
             ),
           ]),
           _group('الهاتف', [
