@@ -65,7 +65,7 @@ export function DeleteCompanyButton({ id, name }: { id: string; name: string }) 
   async function remove() {
     await openDialog({
       title: `مسح ${name} نهائيًا`,
-      sub: 'ستُحذف كل بيانات الشركة: الموظفون والعملاء والحجوزات والخدمات والاشتراك، ولا يمكن استرجاعها. اكتب اسم الشركة للتأكيد.',
+      sub: 'ستُحذف الشركة نهائيًا مع حساب الـ CRM Admin وحسابات كل الموظفين، والعملاء والحجوزات والخدمات والاشتراك، ولا يمكن استرجاع شيء منها. اكتب اسم الشركة للتأكيد.',
       confirmLabel: 'امسح الشركة',
       danger: true,
       fields: [{ name: 'confirm', label: 'اسم الشركة', required: true, placeholder: name, autoComplete: 'off' }],

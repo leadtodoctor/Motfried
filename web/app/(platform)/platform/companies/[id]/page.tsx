@@ -142,7 +142,12 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
                     <td>
                       <span style={{ display: 'inline-flex', gap: 6 }}>
                         <EditMemberButton userId={m.user!.id} user={m.user!} isSetter={m.role === 'sales'} />
-                        <DeleteMemberButton userId={m.user!.id} name={m.user!.name} />
+                        {/* the CRM Admin goes only with the whole company («مسح الشركة نهائيًا») */}
+                        {m.role === 'owner' ? (
+                          <span className="hint" title="يُحذف الـ CRM Admin فقط بحذف الشركة كلها">يُحذف مع الشركة</span>
+                        ) : (
+                          <DeleteMemberButton userId={m.user!.id} name={m.user!.name} />
+                        )}
                       </span>
                     </td>
                   </tr>

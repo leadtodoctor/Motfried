@@ -1,3 +1,4 @@
+import { assertNotCompanyOwner } from '../../common/tenant/company-owner';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, QueryRunner } from 'typeorm';
@@ -30,7 +31,8 @@ export class PlatformAdminService {
   }
 
   /**
-   * Deletes the company, its users and every row that points at it. Tables are emptied in whatever order the
+   * Deletes the company, its CRM Admin and every employee account, its services and every row that points at it;
+   * the only way a CRM Admin is removed (deleteUser refuses them). Tables are emptied in whatever order the
    * foreign keys allow: one that is still referenced is retried after the others, until nothing is left.
    * One transaction: a failure anywhere leaves the company exactly as it was.
    */
@@ -42,6 +44,13 @@ export class PlatformAdminService {
       if (!company) throw new NotFoundException('الشركة غير موجودة');
       await q.startTransaction();
       try {
+        // the company's people, gathered before their memberships go: their accounts go with the company
+        const people: { id: string }[] = await q.query(
+          `SELECT user_id AS id FROM company_memberships WHERE company_id = ?
+           UNION SELECT owner_user_id FROM companies WHERE id = ? AND owner_user_id IS NOT NULL
+           UNION SELECT id FROM users WHERE company_id = ?`,
+          [id, id, id],
+        );
         // companies.owner_user_id and users.company_id point at each other: break the loop first.
         await q.query('UPDATE companies SET owner_user_id = NULL WHERE id = ?', [id]).catch(() => undefined);
         let pending = await this.companyTables(q);
@@ -65,6 +74,16 @@ export class PlatformAdminService {
           throw new ConflictException({ message: `تعذّر حذف الشركة بالكامل: الجداول ${pending.join('، ')} مرتبطة ببيانات أخرى`, code: 'PURGE_BLOCKED', detail: lastError });
         }
         await q.query('DELETE FROM companies WHERE id = ?', [id]);
+        // the owner and every employee: deleted with the company, unless they still belong to another company
+        // (or run the platform). Their leads, bookings and history went with the company's tables above.
+        for (const { id: userId } of people) {
+          const [keep] = await q.query(
+            `SELECT 1 AS k FROM users u WHERE u.id = ? AND (u.platform_role IS NOT NULL
+               OR EXISTS (SELECT 1 FROM company_memberships m WHERE m.user_id = u.id AND m.company_id <> ?))`,
+            [userId, id],
+          );
+          if (!keep) await q.query('DELETE FROM users WHERE id = ?', [userId]);
+        }
         await q.commitTransaction();
         await this.purgeRecordings(companyPrefix(id)).catch((e) => this.logger.error(`Company ${id} was deleted but its recordings were not removed from the bucket: ${e?.message}`));
         this.logger.warn(`Company ${id} (${company.name}) was deleted by the platform admin`);
@@ -84,6 +103,7 @@ export class PlatformAdminService {
     const [user] = await this.ds.query('SELECT id, name, platform_role, company_id FROM users WHERE id = ?', [id]);
     if (!user) throw new NotFoundException('الموظف غير موجود');
     if (user.platform_role) throw new BadRequestException('لا تُحذف حسابات إدارة المنصة من هنا');
+    await assertNotCompanyOwner(this.ds, id);
     try {
       await this.ds.query('DELETE FROM users WHERE id = ?', [id]);
     } catch (e: any) {

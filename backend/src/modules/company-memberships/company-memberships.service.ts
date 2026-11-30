@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { OWNER_DELETE_REFUSED } from '../../common/tenant/company-owner';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CompanyMembership } from './entities/company-membership.entity';
@@ -53,6 +54,7 @@ export class CompanyMembershipsService {
 
   async remove(id: string, companyId: string | undefined, actor: TenantPrincipal) {
     const existing = await this.findOne(id, companyId);
+    if (existing.role === 'owner') throw new ForbiddenException({ message: OWNER_DELETE_REFUSED, code: 'OWNER_NOT_DELETABLE' });
     await this.rbac.assertCanAssign(actor, existing.company_id, existing.role, { mustExist: false });
     await this.repo.delete(id);
     return { message: 'Membership deleted' };

@@ -1,3 +1,4 @@
+import { assertNotCompanyOwner } from '../../common/tenant/company-owner';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -157,6 +158,7 @@ export class UsersService {
 
   async remove(id: string) {
     await this.findOne(id);
+    await assertNotCompanyOwner(this.repo.manager, id);
     await this.repo.delete(id);
     return { message: 'User deleted' };
   }
