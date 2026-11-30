@@ -180,6 +180,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         val saved = if (prefs.contains("flutter.callSyncFrom")) prefs.getLong("flutter.callSyncFrom", 0L) else 0L
         var from = if (saved > 0) saved - OVERLAP_MS else startedAt - TWO_DAYS_MS
         if (from < startedAt - MAX_BACK_MS) from = startedAt - MAX_BACK_MS
+        // never a call from before the rep joined this company: the same floor as the app (Session.callsFloor)
+        val joined = if (prefs.contains("flutter.joinedAt")) prefs.getLong("flutter.joinedAt", 0L) else 0L
+        if (joined > 0 && from < joined - JOINED_SLACK_MS) from = joined - JOINED_SLACK_MS
 
         val rows = JSONArray()
         val projection = arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DURATION, CallLog.Calls.DATE, CallLog.Calls.PHONE_ACCOUNT_ID)
@@ -338,6 +341,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         private const val DAY_MS = 24L * 60 * 60 * 1000
         private const val TWO_DAYS_MS = 2 * DAY_MS
         private const val MAX_BACK_MS = 13 * DAY_MS
+        private const val JOINED_SLACK_MS = 10 * 60 * 1000L
         private const val OVERLAP_MS = 6L * 60 * 60 * 1000
         private const val DUE_AHEAD_MS = 15L * 60 * 1000
         private const val DUE_LATE_MS = 20L * 60 * 1000

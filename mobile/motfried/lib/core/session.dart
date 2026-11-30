@@ -171,6 +171,26 @@ class Session {
   /// When the last successful call-log upload ran (ms since epoch); the next one starts from a little before it,
   /// so calls made while the app stayed closed for days still reach the server. Cleared on sign-out.
   static int? get callSyncFrom => _p.getInt('callSyncFrom');
+
+  /// When the rep joined this company (ms since epoch), from the server. The phone's call log also holds calls made
+  /// before that, for another account or company on the same phone (a reinstall, an earlier employer): the app never
+  /// shows, counts or uploads those, and the server refuses them too. Cleared on sign-out.
+  static int? get joinedAt => _p.getInt('joinedAt');
+  static Future<void> saveJoinedAt(dynamic v) async {
+    final n = v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+    if (n != null && n > 0) {
+      await _p.setInt('joinedAt', n);
+    } else {
+      await _p.remove('joinedAt');
+    }
+  }
+
+  /// The earliest call the app reads from the phone's log: the joining time, less ten minutes for a phone clock that
+  /// runs a little behind the server's (the same slack the server gives).
+  static DateTime? get callsFloor {
+    final j = joinedAt;
+    return j == null ? null : DateTime.fromMillisecondsSinceEpoch(j - 10 * 60 * 1000);
+  }
   static Future<void> setCallSyncFrom(int ms) => _p.setInt('callSyncFrom', ms);
 
   /// The phone number last used to sign in on this device (kept through sign-out and an expired session).

@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { callsFloor } from '../../../common/tenant/joined-at';
 import { In, IsNull, Repository } from 'typeorm';
 import { Lead } from '../../../domain/core/lead.entity';
 import { CallLogEntry } from '../../../domain/history/call-log-entry.entity';
@@ -101,6 +102,8 @@ export class MobileCallLogService {
     // a call to no lead older than the company keeps such calls was deleted on purpose: it does not come back
     const retentionDays = await loadCallRetentionDays(this.calls.manager, companyId);
     const keepAfter = retentionDays > 0 ? now - retentionDays * 86400000 : 0;
+    // calls the phone made before this rep joined this company belong to another account or company: never stored here
+    const floor = await callsFloor(this.calls.manager, companyId, userId);
     let synced = 0;
     let updated = 0;
     let skipped = 0;
@@ -121,6 +124,7 @@ export class MobileCallLogService {
         if (!phoneNumber || !direction || !Number.isFinite(occurredAt)) { refuse('malformed', row); continue; }
         if (occurredAt > now + CALL_LOG_MAX_FUTURE_MS) { refuse('future', row); continue; }
         if (occurredAt < now - CALL_LOG_MAX_AGE_MS) { refuse('too_old', row); continue; }
+        if (floor && occurredAt < floor) { refuse('before_joined', row); continue; }
 
         const duration = isInt(row.durationSeconds) && row.durationSeconds !== null && Number(row.durationSeconds) >= 0
           ? Math.min(Math.floor(Number(row.durationSeconds)), MAX_CALL_DURATION_SECONDS)
@@ -233,6 +237,8 @@ export class MobileCallLogService {
       .createQueryBuilder('e')
       .leftJoinAndSelect('e.lead', 'lead')
       .where('e.company_id = :companyId AND e.user_id = :userId', { companyId, userId })
+      // rows an older build uploaded from before the rep joined (another company's calls on the same phone) stay hidden
+      .andWhere('e.occurred_at >= :floor', { floor: await callsFloor(this.calls.manager, companyId, userId) })
       .orderBy('e.occurred_at', 'DESC')
       .addOrderBy('e.id', 'DESC')
       .limit(limit)

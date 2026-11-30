@@ -30,9 +30,13 @@ class DeviceCalls {
         _ => 'missed',
       };
 
+  /// The phone's calls from [from] on, never from before the rep joined this company (Session.callsFloor): what the
+  /// phone dialled for another account or company stays out of every screen, count and upload.
   static Future<List<CallLogEntry>> since(DateTime from, {bool onlyWorkLine = true}) async {
     if (!await hasPermission()) return [];
-    final rows = await CallLog.query(dateFrom: from.millisecondsSinceEpoch);
+    final floor = Session.callsFloor;
+    final start = floor != null && from.isBefore(floor) ? floor : from;
+    final rows = await CallLog.query(dateFrom: start.millisecondsSinceEpoch);
     final line = Session.workLine;
     return rows.where((e) => !onlyWorkLine || line == null || e.phoneAccountId == line).toList();
   }

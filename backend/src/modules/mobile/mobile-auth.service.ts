@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { joinedAt } from '../../common/tenant/joined-at';
 import { withStatusNames } from '../../common/terms/company-wording';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -88,7 +89,8 @@ export class MobileAuthService {
     const { access_token } = await this.auth.generateTokens(user);
     return {
       token: access_token,
-      user: { id: user.id, name: user.name, phone: user.phone, role: membership.role },
+      // the app shows and uploads only the phone's calls from this moment on (see common/tenant/joined-at.ts)
+      user: { id: user.id, name: user.name, phone: user.phone, role: membership.role, joinedAt: new Date(membership.created_at).getTime() || null },
       company: {
         id: company.id,
         name: company.name,
@@ -107,10 +109,12 @@ export class MobileAuthService {
   }
 
   /** The company's current words, for the app to refresh on resume (an owner may rename a status at any time). */
-  async terms(companyId: string | null) {
+  async terms(companyId: string | null, userId?: string) {
     const company = companyId ? await this.companies.findOne({ where: { id: companyId } }) : null;
     const statuses = companyId ? (await this.statuses.active(companyId)).map((s) => ({ id: s.id, label: s.label, kind: s.kind, color: s.color })) : [];
-    return { terms: await withStatusNames(this.companies.manager, companyId, effectiveProfile(company?.industry, company?.terms, company?.features).terms), statuses };
+    // refreshed on every resume, so a phone signed in before this field existed learns its floor too
+    const joined = companyId && userId ? await joinedAt(this.companies.manager, companyId, userId) : null;
+    return { terms: await withStatusNames(this.companies.manager, companyId, effectiveProfile(company?.industry, company?.terms, company?.features).terms), statuses, joinedAt: joined };
   }
 
   async logout(userId: string) {

@@ -66,6 +66,6 @@ export class MobileAuthController {
   @Get('my/terms')
   @UseGuards(JwtAuthGuard)
   terms(@Tenant() user: TenantPrincipal) {
-    return this.service.terms(user.company_id);
+    return this.service.terms(user.company_id, user.id);
   }
 }

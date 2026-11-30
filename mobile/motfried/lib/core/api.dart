@@ -105,6 +105,8 @@ class Api {
   static Future<Map<String, dynamic>?> fetchTerms() async {
     final j = await get('/my/terms');
     await Session.saveStatuses(j['statuses']);
+    // a phone signed in before the server sent the joining time learns it here (an older server sends none: kept as is)
+    if (j['joinedAt'] != null) await Session.saveJoinedAt(j['joinedAt']);
     final t = j['terms'];
     return t is Map ? Map<String, dynamic>.from(t) : null;
   }

@@ -68,6 +68,8 @@ class _LoginScreenState extends State<LoginScreen> {
       final user = (res['user'] as Map?) ?? {};
       final company = (res['company'] as Map?) ?? {};
       await Session.save(token: '${res['token']}', name: '${user['name'] ?? ''}', company: '${company['name'] ?? ''}');
+      // only calls from when this account joined its company count; earlier ones on this phone belong to someone else
+      await Session.saveJoinedAt(user['joinedAt']);
       // Keep the subscription state the server returned; gate work behind it.
       await Session.saveEntitlement(res['entitlement'] as Map<String, dynamic>?);
       final terms = company['terms'];

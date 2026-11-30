@@ -26,6 +26,12 @@ describe('Mobile call log (/api/mobile)', () => {
   const sync = (who: string, entries: any) => h.post(who, '/mobile/call-log/sync', { entries });
   const recent = (who: string, q = '') => h.get(who, `/mobile/call-log/recent${q}`);
   const entry = (phone: string, o: any = {}) => ({ deviceCallId: ++deviceSeq, phoneNumber: phone, direction: 'outbound', durationSeconds: 30, occurredAt: minutesAgo(10), cachedName: null, phoneAccountId: null, ...o });
+  /** A rep who joined a month ago: the server keeps no call from before the rep joined (common/tenant/joined-at.ts). */
+  const mkUser = async (...a: Parameters<typeof h.mkUser>) => {
+    const u: any = await h.mkUser(...a);
+    await h.db.query('UPDATE company_memberships SET created_at = ? WHERE user_id = ?', [new Date(Date.now() - 30 * DAY), u.id]);
+    return u;
+  };
   const rowsOf = (user: string) => repo(CallLogEntry).find({ where: { user_id: ids[user] }, order: { occurred_at: 'ASC' } });
 
   const mkContact = async (label: string, company: string, campaign: number, extra: any) => {
@@ -50,7 +56,7 @@ describe('Mobile call log (/api/mobile)', () => {
     const X = await mkCo('CL Expired', { status: SubscriptionStatus.EXPIRED, current_period_end: new Date(Date.now() - 40 * DAY) });
     Object.assign(ids, { A: A.id, B: B.id, X: X.id });
     for (const [k, co] of [['repA1', A], ['repA2', A], ['repB', B], ['repX', X]] as const) {
-      ids[k] = (await h.mkUser(k, `cl-${k}@t.test`, co.id, 'sales')).id;
+      ids[k] = (await mkUser(k, `cl-${k}@t.test`, co.id, 'sales')).id;
       h.tokenFor(k, ids[k]);
     }
     ids.docA = await f.mkDoctor(A.id, 'Dr A');
@@ -288,7 +294,7 @@ describe('Mobile call log (/api/mobile)', () => {
     const syncLine = (who: string, workLine: string, entries: any) => h.post(who, '/mobile/call-log/sync', { workLine, entries });
     const STRANGER = '01029999901';
     beforeAll(async () => {
-      ids.repA3 = (await h.mkUser('repA3', 'cl-repA3@t.test', ids.A, 'sales')).id;
+      ids.repA3 = (await mkUser('repA3', 'cl-repA3@t.test', ids.A, 'sales')).id;
       h.tokenFor('repA3', ids.repA3);
     });
 
@@ -316,6 +322,25 @@ describe('Mobile call log (/api/mobile)', () => {
       expect(numbers).not.toContain('01029999903');
       expect(numbers).toContain('01029999904');
       expect(numbers.filter((n) => n === P.l2).length).toBe(2); // the lead call on the other SIM stays
+    });
+  });
+
+  describe('calls from before the rep joined the company', () => {
+    // a phone that worked for another account or company first: its log still holds that company's calls
+    it('never stores them, and never lists ones an older build already uploaded', async () => {
+      ids.repNew = (await mkUser('repNew', 'cl-repNew@t.test', ids.A, 'sales') as any).id;
+      h.tokenFor('repNew', ids.repNew);
+      await h.db.query('UPDATE company_memberships SET created_at = ? WHERE user_id = ?', [new Date(), ids.repNew]);
+      const res = await sync('repNew', [entry('01021000081', { occurredAt: minutesAgo(60) }), entry('01021000082', { occurredAt: minutesAgo(3) })]);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ synced: 1, skipped: 1 });
+      expect(res.body.skippedDetail[0].reason).toBe('before_joined');
+      expect((await rowsOf('repNew')).map((r) => r.phone_number)).toEqual(['01021000082']);
+
+      await repo(CallLogEntry).insert({ company_id: ids.A, user_id: ids.repNew, phone_number: '01021000083', direction: 'outbound', occurred_at: minutesAgo(120), device_call_id: ++deviceSeq } as any);
+      const listed = (await recent('repNew')).body.entries.map((e: any) => e.phoneNumber);
+      expect(listed).toContain('01021000082');
+      expect(listed).not.toContain('01021000083');
     });
   });
 });
