@@ -45,6 +45,8 @@ describe('UsersService', () => {
     findOne: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
+    // remove() asks the database whether the user is a company's CRM Admin (company-owner.ts); nobody is, by default
+    manager: { query: jest.fn().mockResolvedValue([]) },
   };
 
   const mockMemberships = { create: jest.fn((v) => v), save: jest.fn() };
@@ -194,6 +196,15 @@ describe('UsersService', () => {
       expect(mockRepo.findOne).toHaveBeenCalledWith({ where: { id: 'test-user-id' } });
       expect(mockRepo.delete).toHaveBeenCalledWith('test-user-id');
       expect(result.message).toBe('User deleted');
+    });
+
+    it('refuses a company\'s CRM Admin: they go only with the whole company', async () => {
+      mockRepo.findOne.mockResolvedValue(mockUser);
+      mockRepo.delete.mockClear();
+      mockRepo.manager.query.mockResolvedValueOnce([{ 1: 1 }]);
+
+      await expect(service.remove('test-user-id')).rejects.toThrow(/بحذف الشركة كلها/);
+      expect(mockRepo.delete).not.toHaveBeenCalled();
     });
   });
 });
