@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { briefSteps, guideStepsFor } from '../lib/guide';
+import { CLINIC_TERMS } from '../lib/terms';
+
+const ALL = ['overview', 'leads', 'accounts', 'services', 'doctors', 'campaigns', 'upload'];
+const GROUPS = ['العمل اليومي', 'الفريق', 'البيانات', 'الإعدادات'];
+const ids = (s: { id: string }[]) => s.map((x) => x.id);
+
+describe('the guided setup', () => {
+  const steps = guideStepsFor(CLINIC_TERMS, { name: 'منى أحمد', navIds: ALL, groups: GROUPS });
+
+  it('goes in the order the owner asked for: accounts, the app, services, units, a campaign, leads, sections, chat', () => {
+    const order = ['welcome', 'overview', 'accounts', 'new-account', 'account-form', 'send-app', 'services', 'units', 'new-unit', 'unit-form', 'unit-done', 'campaigns', 'new-campaign', 'cw-basics', 'cw-sheet-link', 'cw-columns', 'cw-portal', 'cw-finish', 'manage', 'add-leads', 'upload', 'section-main', 'section-الإعدادات', 'chat', 'done'];
+    const at = order.map((id) => ids(steps).indexOf(id));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
+  it('greets by first name and speaks the company\'s words', () => {
+    expect(steps[0].title).toContain('منى');
+    expect(steps.find((s) => s.id === 'new-unit')!.title).toBe('أضف دكتور جديد');
+    const realEstate = guideStepsFor({ ...CLINIC_TERMS, unit: 'مشروع', units: 'المشاريع', service: 'وحدة', services: 'الوحدات' }, { navIds: ALL, groups: GROUPS });
+    expect(realEstate.find((s) => s.id === 'units')!.title).toBe('المشاريع');
+    expect(JSON.stringify(realEstate)).not.toMatch(/دكتور|الأطباء/);
+  });
+
+  it('explains the sheet sharing as exact steps, and keeps the sheet read-only', () => {
+    const sheet = steps.find((s) => s.id === 'cw-sheet-link')!;
+    expect(sheet.list?.length).toBeGreaterThanOrEqual(4);
+    expect(sheet.list!.join(' ')).toContain('أي شخص لديه الرابط');
+    expect(sheet.list!.join(' ')).toContain('عارض');
+  });
+
+  it('the action steps wait for the real action', () => {
+    expect(steps.find((s) => s.id === 'account-form')!.wait).toEqual({ signal: 'setter-created' });
+    expect(steps.find((s) => s.id === 'cw-basics')!.wait?.appear).toContain('doctors');
+    expect(steps.find((s) => s.id === 'new-campaign')!.wait?.path).toBe('/campaigns/new');
+  });
+
+  it('leaves out what the person cannot reach', () => {
+    const limited = ids(guideStepsFor(CLINIC_TERMS, { navIds: ['overview', 'leads'], groups: ['العمل اليومي'] }));
+    expect(limited).not.toContain('new-account');
+    expect(limited).not.toContain('cw-basics');
+    expect(limited).not.toContain('section-الإعدادات');
+    expect(limited).toContain('section-العمل اليومي');
+  });
+
+  it('the short replay keeps only the action steps, one line each', () => {
+    const brief = briefSteps(steps);
+    expect(ids(brief)).not.toContain('welcome');
+    expect(ids(brief)).not.toContain('section-main');
+    expect(ids(brief)).toContain('cw-sheet-link');
+    for (const s of brief) {
+      expect(s.tip).toBeUndefined();
+      expect(s.list).toBeUndefined();
+    }
+  });
+});

@@ -23,6 +23,7 @@ import { ColumnMapTable, columnsBody, guessUploadMap, PreviewTiles, type RawShee
 import { linkPasswordError, nameError, textError, urlError } from '../../lib/validate';
 import { SyncInterval } from '../ui/SyncInterval';
 import { useToasts } from '../ui/useToasts';
+import { guideSignal } from '../../lib/guide-signal';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 const OTHER = '__other__';
@@ -94,6 +95,7 @@ export function CampaignWizard({ terms: t, doctors, services: initialServices, i
             exit="exit"
             transition={{ duration: 0.32, ease: EASE }}
             className="cw-panel card"
+            data-cw-step={STEPS[step].key}
           >
             {step === 0 && <BasicsStep t={t} campaign={campaign} services={services} onServices={setServices} onSaved={(c) => { saved(c); next(); }} />}
             {step === 1 && campaign && <DoctorsStep t={t} campaign={campaign} doctors={doctors} onSaved={(c) => { saved(c); next(); }} onBack={back} />}
@@ -108,6 +110,7 @@ export function CampaignWizard({ terms: t, doctors, services: initialServices, i
                 onBack={back}
                 onFinish={() => {
                   toast(`تم حفظ ${withAl(t.campaign)} «${campaign.name}»`, 'good');
+                  guideSignal('campaign-saved');
                   router.push('/campaigns');
                   router.refresh();
                 }}
@@ -770,6 +773,7 @@ function SheetLink({ campaign, onAdded }: { campaign: CampaignDetail; onAdded: (
         method: 'POST',
         body: { label: campaign.name.slice(0, 255), sheetUrl: url.trim(), columns: columnsBody(p.map), intervalMinutes: interval, ...(campaign.service ? { serviceId: campaign.service.id } : {}) },
       });
+      guideSignal('sheet-linked');
       setDone(r.firstPoll.status === 'ok' ? `تم ربط الشيت وسحب ${r.firstPoll.added} ليد جديد. سيُسحب تلقائيًا ${syncLabel(interval)}.` : `تم ربط الشيت، لكن السحب الأول لم ينجح: ${r.firstPoll.message ?? ''}`);
       p.discard();
       p.load(null);
@@ -922,6 +926,7 @@ function FileUpload({ campaign }: { campaign: CampaignDetail }) {
     try {
       const r = await apiRequest<{ validCount: number }>(`/campaigns/${campaign.id}/upload/${p.preview.batchToken}/confirm`, { method: 'POST', body: { force: true } });
       setDone(`تم حفظ ${r.validCount} ليد في ${campaign.name}`);
+      guideSignal('sheet-linked');
       setFile(null);
       p.load(null);
     } catch (e) {
@@ -978,6 +983,7 @@ function LinkStep({ t, campaign, onSaved, onBack, onFinish }: { t: Terms; campai
     try {
       const r = await apiRequest<{ portal: CampaignDetail['portal'] }>(`/campaigns/${campaign.id}/portal`, { method: 'PUT', body });
       apply(r.portal);
+      if (kind === 'create') guideSignal('portal-created');
       if (body.password) {
         setShownPassword(body.password);
         setPassword('');

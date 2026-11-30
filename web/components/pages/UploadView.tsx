@@ -184,7 +184,7 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
           ارفع الليدز على حملة موجودة، أو كليدز عامة يُحدَّد {withAl(t.unit)} فيها عند الحجز. الحملات تُنشأ من صفحة «{t.campaigns}».
         </p>
         <div className="up-pick">
-          <label className="up-field">
+          <label className="up-field" data-guide="upload-campaign">
             <span>الحملة</span>
             <Select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
               <option value="">اختر…</option>

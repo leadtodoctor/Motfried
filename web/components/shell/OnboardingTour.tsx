@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { apiRequest } from '../../lib/http';
-import { TOUR_OPEN_EVENT, tourStorageKey, type TourStep } from '../../lib/tour';
+import { TOUR_OPEN_EVENT, TOUR_QUICK_EVENT, tourStorageKey, type TourStep } from '../../lib/tour';
 
 const CARD_W = 372;
 const GAP = 18;
@@ -18,13 +18,14 @@ const remembered = (key: string) => { try { return localStorage.getItem(key) ===
 /**
  * The welcome tour: one window per part of the dashboard, pointing at its item in the sidebar. It opens by itself the
  * first time a person signs in (until they finish or skip it), and again whenever the sidebar's «جولة تعريفية» button
- * fires TOUR_OPEN_EVENT. On a phone the sidebar is a hidden drawer, so the window sits at the bottom with no pointer.
+ * fires TOUR_OPEN_EVENT (through the chooser of GuidedSetup on a company dashboard). On a phone the sidebar is a hidden drawer, so the window sits at the bottom with no pointer.
  */
 export function OnboardingTour({
   steps,
   userId,
   autoStart,
   persist,
+  direct = false,
 }: {
   steps: TourStep[];
   userId: string;
@@ -32,10 +33,14 @@ export function OnboardingTour({
   autoStart: boolean;
   /** Keep the "seen" flag on the server (company members); the platform admin's lives in the browser only. */
   persist: boolean;
+  /** Opens straight from «جولة تعريفية» (the platform's menu, where there is no guided setup to choose from). */
+  direct?: boolean;
 }) {
   const key = tourStorageKey(userId);
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
+  /** Opened again from «جولة تعريفية»: the short form, without the tips. */
+  const [brief, setBrief] = useState(false);
   const [spot, setSpot] = useState<Box | null>(null);
   const [card, setCard] = useState<{ top: number; left: number } | null>(null);
   const primary = useRef<HTMLButtonElement>(null);
@@ -55,10 +60,11 @@ export function OnboardingTour({
   }, [autoStart, persist, key, steps.length]);
 
   useEffect(() => {
-    const replay = () => { setIndex(0); setOpen(true); };
-    window.addEventListener(TOUR_OPEN_EVENT, replay);
-    return () => window.removeEventListener(TOUR_OPEN_EVENT, replay);
-  }, []);
+    const replay = () => { setIndex(0); setBrief(true); setOpen(true); };
+    const events = direct ? [TOUR_QUICK_EVENT, TOUR_OPEN_EVENT] : [TOUR_QUICK_EVENT];
+    for (const e of events) window.addEventListener(e, replay);
+    return () => { for (const e of events) window.removeEventListener(e, replay); };
+  }, [direct]);
 
   const finish = useCallback(() => {
     setOpen(false);
@@ -139,7 +145,7 @@ export function OnboardingTour({
           </div>
           <h2 id="tour-title" className="tour-title">{step.title}</h2>
           <p id="tour-body" className="tour-body">{step.body}</p>
-          {step.tip && <p className="tour-tip">{step.tip}</p>}
+          {step.tip && !brief && <p className="tour-tip">{step.tip}</p>}
           <div className="tour-progress" aria-hidden="true"><span style={{ transform: `scaleX(${pct / 100})` }} /></div>
           <div className="tour-actions">
             {index > 0 && <button type="button" onClick={() => go(-1)}>السابق</button>}

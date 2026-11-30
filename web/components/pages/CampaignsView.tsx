@@ -15,7 +15,7 @@ export function CampaignsView({ terms: t, rows, canManage }: { terms: Terms; row
       <div className="section-head">
         <h3>{t.campaigns}</h3>
         {canManage && (
-          <Link href="/campaigns/new" className="btn primary">
+          <Link href="/campaigns/new" className="btn primary" data-guide="new-campaign">
             + إنشاء {t.campaign} جديدة
           </Link>
         )}
@@ -42,11 +42,11 @@ export function CampaignsView({ terms: t, rows, canManage }: { terms: Terms; row
               </div>
               {canManage && (
                 <div className="cw-row-actions">
-                  <Link href={`/upload?campaign=${c.id}`} className="btn primary">
+                  <Link href={`/upload?campaign=${c.id}`} className="btn primary" data-guide="add-leads">
                     + إضافة ليدز
                   </Link>
                   {!c.isGeneral && (
-                    <Link href={`/campaigns/${c.id}`} className="btn">
+                    <Link href={`/campaigns/${c.id}`} className="btn" data-guide="manage-campaign">
                       إدارة
                     </Link>
                   )}

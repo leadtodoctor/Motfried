@@ -242,5 +242,8 @@ export function platformTour(navIds: readonly string[], name?: string): TourStep
 /** Where the browser remembers that this person finished the tour (a fast path; the server keeps the real flag). */
 export const tourStorageKey = (userId: string) => `motfried.tour.${userId}`;
 
-/** The event the sidebar's «جولة تعريفية» button fires to open the tour again. */
+/** The event the sidebar's «جولة تعريفية» button fires: it opens the chooser in components/shell/GuidedSetup. */
 export const TOUR_OPEN_EVENT = 'motfried:tour';
+
+/** Opens the sections tour itself (from the chooser, or the button when no guided setup applies), in its short form. */
+export const TOUR_QUICK_EVENT = 'motfried:tour-quick';

@@ -8,6 +8,7 @@ import { g, withAl, withoutAl, type Terms } from '../../lib/terms';
 import type { Doctor } from '../../lib/types';
 import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
+import { guideSignal } from '../../lib/guide-signal';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 
@@ -59,6 +60,7 @@ export function DoctorsView({ terms: t, initial, canManage }: { terms: Terms; in
       submit: async (v) => {
         const opt = (s: string | undefined) => (s && s.trim() ? s.trim() : undefined);
         await apiRequest('/doctors', { method: 'POST', body: { name: v.name, specialty: opt(v.specialty), phone: opt(v.phone), whatsapp: opt(v.whatsapp) } });
+        guideSignal('unit-created');
         toast(`${gu('أُضيف', 'أُضيفت')} ${v.name}`, 'good');
         await reload();
       },
@@ -95,7 +97,7 @@ export function DoctorsView({ terms: t, initial, canManage }: { terms: Terms; in
           <p className="hint" style={{ margin: 0 }}>بيانات كل {t.unit} ورسائله الجاهزة وصفحته الخاصة. {t.campaigns} ومصادر الليدز تُدار من صفحة «{t.campaigns}».</p>
         </div>
         {canManage && (
-          <motion.button type="button" className="primary dl-add" onClick={addDoctor} whileTap={{ scale: 0.97 }}>
+          <motion.button type="button" className="primary dl-add" data-guide="add-unit" onClick={addDoctor} whileTap={{ scale: 0.97 }}>
             + {t.unit} {gu('جديد', 'جديدة')}
           </motion.button>
         )}

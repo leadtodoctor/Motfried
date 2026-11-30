@@ -1,0 +1,72 @@
+/* guide.css: the guided setup (components/shell/GuidedSetup). Tokens only, logical sides only.
+   The lit rectangle and the window's place are measured on screen, so they are set inline. */
+
+.guide { position: fixed; inset: 0; z-index: 95; pointer-events: none; }
+.guide-block { position: fixed; pointer-events: auto; background: transparent; }
+.guide-scrim { position: fixed; inset: 0; background: var(--scrim); pointer-events: auto; animation: guide-fade 240ms var(--ease-out) both; }
+.guide-scrim.see-through { pointer-events: none; }
+
+/* the dim is the lit rectangle's own huge shadow; the ring pulses while the step waits for the person */
+.guide-spot {
+  position: fixed; border-radius: var(--radius-lg); pointer-events: none;
+  box-shadow: 0 0 0 9999px var(--scrim), 0 0 0 3px var(--accent);
+}
+.guide-spot.guide-live::after {
+  content: ''; position: absolute; inset: -6px; border-radius: inherit; border: 2px solid var(--accent);
+  opacity: 0; animation: guide-ping 1600ms var(--ease-out) 300ms infinite;
+}
+
+.guide-card {
+  position: fixed; pointer-events: auto; inset-inline: 16px; inset-block-end: 16px; margin-inline: auto;
+  width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto;
+  display: grid; gap: 10px; padding: 18px 18px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--surface-1); box-shadow: var(--shadow-lg); color: var(--text-primary);
+}
+.guide-card.docked { inset-inline: auto; inset-block-end: auto; margin-inline: 0; }
+@media (min-width: 861px) { .guide-card:not(.docked) { inset-block-end: auto; top: 50%; translate: 0 -50%; } }
+
+.guide-head { display: flex; align-items: center; gap: 10px; }
+.guide-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius); background: var(--brand-soft); color: var(--brand-ink); font-size: 20px; flex: none; }
+.guide-count { font-size: 12px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.guide-skip { margin-inline-start: auto; background: none; border: none; box-shadow: none; padding: 4px 6px; font-size: 12px; color: var(--text-muted); }
+.guide-skip:hover { background: var(--surface-2); color: var(--text-primary); }
+.guide-title { margin: 2px 0 0; font-size: 17px; font-weight: 700; color: var(--heading); }
+.guide-body { margin: 0; font-size: 14px; line-height: 1.75; }
+.guide-list { margin: 0; padding-inline-start: 22px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.7; }
+.guide-list li::marker { color: var(--accent); font-weight: 700; }
+.guide-tip { margin: 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: 12.5px; line-height: 1.7; color: var(--text-secondary); }
+.guide-progress { height: 3px; border-radius: var(--radius-badge); background: var(--surface-3); overflow: hidden; }
+.guide-progress span { display: block; height: 100%; background: var(--accent); transform-origin: right center; transition: transform 320ms var(--ease-out); }
+[dir="ltr"] .guide-progress span { transform-origin: left center; }
+.guide-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 2px; }
+.guide-actions button { min-width: 92px; justify-content: center; }
+.guide-wait { display: inline-flex; align-items: center; gap: 8px; margin-inline-end: auto; font-size: 12.5px; color: var(--text-secondary); }
+.guide-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: guide-breathe 1400ms var(--ease-out) infinite; }
+.guide-pass { background: none; box-shadow: none; border: none; color: var(--text-muted); font-size: 12.5px; min-width: 0 !important; padding: 6px 8px; }
+.guide-pass:hover { color: var(--text-primary); background: var(--surface-2); }
+
+/* «جولة تعريفية»: the two ways to replay */
+.guide-choose-back { position: fixed; inset: 0; z-index: 96; display: grid; place-items: center; padding: 16px; background: var(--scrim); pointer-events: auto; animation: guide-fade 200ms var(--ease-out) both; }
+.guide-choose { width: min(440px, 100%); display: grid; gap: 10px; padding: 20px; border-radius: var(--radius-lg); background: var(--surface-1); border: 1px solid var(--border); box-shadow: var(--shadow-lg); }
+.guide-choose h2 { margin: 0; font-size: 18px; color: var(--heading); }
+.guide-choose-sub { margin: 0 0 4px; font-size: 13px; color: var(--text-secondary); }
+.guide-option {
+  display: flex; align-items: flex-start; justify-content: flex-start; gap: 12px; width: 100%; height: auto; min-height: 0; padding: 14px;
+  text-align: start; white-space: normal; font-weight: 400;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); box-shadow: none;
+  transition: border-color 160ms var(--ease-out), background 160ms var(--ease-out);
+}
+.guide-option:hover { border-color: var(--accent); background: var(--brand-soft); }
+.guide-option .material-symbols-outlined { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: var(--radius); background: var(--brand-soft); color: var(--brand-ink); }
+.guide-option b { display: block; font-size: 14.5px; color: var(--heading); }
+.guide-option small { display: block; margin-top: 3px; font-size: 12.5px; line-height: 1.6; color: var(--text-secondary); font-weight: 400; }
+.guide-choose-cancel { justify-self: end; background: none; border: none; box-shadow: none; color: var(--text-muted); }
+
+@keyframes guide-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes guide-ping { 0% { opacity: 0.75; transform: scale(0.97); } 70% { opacity: 0; transform: scale(1.03); } 100% { opacity: 0; } }
+@keyframes guide-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .guide-spot.guide-live::after, .guide-dot, .guide-scrim, .guide-choose-back { animation: none; }
+  .guide-progress span { transition: none; }
+}

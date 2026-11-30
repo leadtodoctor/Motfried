@@ -7,6 +7,7 @@ import { AppShell } from '../../components/shell/AppShell';
 import { NoAccess } from '../../components/shell/NoAccess';
 import { TermsProvider } from '../../components/shell/TermsProvider';
 import { OnboardingTour } from '../../components/shell/OnboardingTour';
+import { GuidedSetup } from '../../components/shell/GuidedSetup';
 import { companyTour } from '../../lib/tour';
 import { readTerms } from '../../lib/terms';
 import { getSession } from '../../lib/server-api';
@@ -73,6 +74,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const allowed = mediaOnly ? navFor(full, me.permissions).filter((n) => n.id === 'media') : navFor(full, me.permissions);
   const open = canOpen(full, allowed, headers().get('x-pathname') ?? '/');
   const base = me.view_as && me.company_id ? viewBase(me.company_id) : undefined;
+  const navIds = allowed.map((n) => n.id);
+  const groupTitles = groupedNav(allowed).map((g) => g.title).filter((x): x is string => !!x);
+  // The guided setup is the company owner's: creating accounts, units and campaigns needs their pages.
+  const canSetUp = !me.view_as && me.role === 'owner' && ['accounts', 'doctors', 'campaigns'].every((id) => navIds.includes(id));
 
   return (
     <AppShell
@@ -102,11 +107,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {!me.view_as && <ChatWidget />}
       {/* the welcome windows: open by themselves on a person's first visit, and again from «جولة تعريفية» */}
       <OnboardingTour
-        steps={companyTour(allowed.map((n) => n.id), readTerms(me.company?.terms), { name: me.name, owner: me.role === 'owner', mediaOnly })}
+        steps={companyTour(navIds, readTerms(me.company?.terms), { name: me.name, owner: me.role === 'owner', mediaOnly })}
         userId={me.id}
-        autoStart={!me.view_as}
+        autoStart={!me.view_as && !canSetUp}
         persist={!me.view_as}
+        direct={!!me.view_as}
       />
+      {/* a new owner's first visit: the guided setup, doing the real work step by step */}
+      {!me.view_as && (
+        <GuidedSetup terms={readTerms(me.company?.terms)} userId={me.id} name={me.name} navIds={navIds} groups={groupTitles} canSetUp={canSetUp} autoStart={canSetUp} />
+      )}
       <TermsProvider terms={me.company?.terms}>
       {open ? children : (
         <div className="forbidden">

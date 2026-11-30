@@ -115,9 +115,9 @@ export function AppShell({
           <span className="nav-indicator" ref={indicator} aria-hidden="true" />
           {groups.map((g, i) => (
             <div key={g.title ?? `g${i}`} style={{ display: 'contents' }}>
-              {g.title && <div className="nav-group">{g.title}</div>}
+              {g.title && <div className="nav-group" data-group-title={g.title}>{g.title}</div>}
               {g.items.map((n) => (
-                <Link key={n.id} href={to(n.href)} className="nav-item" data-tour={n.id} aria-current={n === current ? 'page' : undefined}>
+                <Link key={n.id} href={to(n.href)} className="nav-item" data-tour={n.id} data-group-title={g.title ?? 'main'} aria-current={n === current ? 'page' : undefined}>
                   <span className="nav-label"><span className="material-symbols-outlined" aria-hidden="true">{navIcon(n)}</span>{n.label}</span>
                   {n.badge && <span className="count hidden" id={`nav-badge-${n.badge}`} />}
                 </Link>

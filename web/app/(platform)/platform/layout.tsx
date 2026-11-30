@@ -23,7 +23,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
 
   return (
     <AppShell groups={groupedNav(PLATFORM_NAV)} userName={session.me.name} brandName="إدارة المنصة" roleLabel="مدير المنصة">
-      <OnboardingTour steps={platformTour(PLATFORM_NAV.map((n) => n.id), session.me.name)} userId={session.me.id} autoStart persist={false} />
+      <OnboardingTour steps={platformTour(PLATFORM_NAV.map((n) => n.id), session.me.name)} userId={session.me.id} autoStart persist={false} direct />
       {children}
     </AppShell>
   );

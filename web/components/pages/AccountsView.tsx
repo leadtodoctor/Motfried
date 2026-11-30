@@ -8,6 +8,7 @@ import { memberChanges, memberCheck, memberFields } from '../../lib/member-edit'
 import { passwordError } from '../../lib/validate';
 import { useDialogs, type DialogValues } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
+import { guideSignal } from '../../lib/guide-signal';
 
 /**
  * The original's role labels; its super admin is the company owner here. Sales and team lead use the company's
@@ -92,6 +93,7 @@ export function AccountsView({
       validate: passwordCheck,
       submit: async (v) => {
         const made = await create(v, 'sales');
+        guideSignal('setter-created');
         toast(`أُضيف ${v.name}`, 'good');
         await reload();
         // the account exists with an email: offer to send the app there straight away
@@ -110,6 +112,7 @@ export function AccountsView({
     try {
       const r = await apiRequest<{ email: string; versionName: string }>(`/users/${userId}/send-app`, { method: 'POST' });
       toast(`أُرسل التطبيق (الإصدار ${r.versionName}) إلى ${r.email}`, 'good');
+      guideSignal('app-sent');
     } finally {
       setSending(null);
     }
@@ -150,6 +153,7 @@ export function AccountsView({
       validate: (v) => (v.role === 'sales' && !v.phone.trim() ? `رقم الهاتف مطلوب لحساب ${terms.rep}` : passwordCheck(v)),
       submit: async (v) => {
         const made = await create({ ...v, phone: v.phone.trim() || undefined } as DialogValues, v.role);
+        if (v.role === 'sales') guideSignal('setter-created');
         toast(`أُنشئ حساب ${v.name} بصلاحية ${roleLabel(v.role)}`, 'good');
         await reload();
         // a new Setter: offer to email the app straight away
@@ -287,7 +291,7 @@ export function AccountsView({
                         <button type="button" onClick={() => editAccount(m)}>
                           تعديل
                         </button>
-                        <button type="button" onClick={() => sendApp(m)} disabled={sending === m.user_id} title={m.user!.email ? `يُرسل رابط التحميل إلى ${m.user!.email}` : 'أضف بريدًا إلكترونيًا أولًا'}>
+                        <button type="button" data-guide="send-app" onClick={() => sendApp(m)} disabled={sending === m.user_id} title={m.user!.email ? `يُرسل رابط التحميل إلى ${m.user!.email}` : 'أضف بريدًا إلكترونيًا أولًا'}>
                           <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 16 }}>
                             send_to_mobile
                           </span>
@@ -379,6 +383,7 @@ export function AccountsView({
                                 {m.role === 'sales' && (
                                   <button
                                     type="button"
+                                    data-guide="send-app"
                                     onClick={() => sendApp(m)}
                                     disabled={sending === m.user_id}
                                     title={m.user!.email ? `يُرسل رابط تحميل التطبيق إلى ${m.user!.email}` : 'أضف بريدًا إلكترونيًا أولًا'}
