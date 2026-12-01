@@ -4,7 +4,8 @@ import { bigintAsNumber, CompanyRef, IdPk, IdRef, UserRef, Utc, UtcNow } from '.
 
 /**
  * An answered call with a lead (from the synced call log) whose recording never reached the server, shown to the CRM
- * Admin. Made by RecordingAlertsJob, closed by it when the recording arrives (resolved_at) or by the admin (seen_at).
+ * Admin. Made by RecordingAlertsJob. It stays open until the CRM Admin closes it with «تم الاطلاع» (seen_at, seen_note);
+ * a recording that arrives later only marks it (resolved_at), it does not close it.
  */
 @Entity('recording_alerts')
 @Unique('UQ_recording_alerts_call', ['call_log_id'])
@@ -52,4 +53,8 @@ export class RecordingAlert {
 
   @UserRef('seen_by', true)
   seen_by: string | null;
+
+  /** What the CRM Admin wrote when closing it. */
+  @Column({ type: 'varchar', length: 500, name: 'seen_note', nullable: true })
+  seen_note: string | null;
 }

@@ -7,7 +7,8 @@ import '../widgets/common.dart';
 import '../widgets/motion.dart';
 import 'lead_work_screen.dart';
 
-/// One note from the company's CRM Admin on one of the Setter's recorded calls.
+/// One note from the company's CRM Admin on one of the Setter's calls: a recorded one, or one whose recording never
+/// reached the company (missingRecording).
 class CallNote {
   CallNote(Map<String, dynamic> j)
       : id = (j['id'] as num).toInt(),
@@ -15,6 +16,7 @@ class CallNote {
         author = '${j['authorName'] ?? ''}',
         at = j['createdAt'] is num ? DateTime.fromMillisecondsSinceEpoch((j['createdAt'] as num).toInt()) : null,
         read = j['read'] == true,
+        missingRecording = j['kind'] == 'missing_recording',
         phone = '${(j['call'] as Map?)?['phone'] ?? ''}',
         callAt = (j['call'] as Map?)?['occurredAt'] is num ? DateTime.fromMillisecondsSinceEpoch(((j['call'] as Map)['occurredAt'] as num).toInt()) : null,
         callSeconds = ((j['call'] as Map?)?['durationSeconds'] as num?)?.toInt() ?? 0,
@@ -25,6 +27,7 @@ class CallNote {
   final String author;
   final DateTime? at;
   final bool read;
+  final bool missingRecording;
   final String phone;
   final DateTime? callAt;
   final int callSeconds;
@@ -102,6 +105,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
               if (n.at != null) Text(prettyDate(n.at!), style: TextStyle(color: Pal.muted, fontSize: 12)),
             ]),
           ),
+          if (n.missingRecording) ...[Chip2('بدون تسجيل', color: Pal.error), const SizedBox(width: 6)],
           if (!n.read) Chip2('جديدة', color: Pal.primary),
         ]),
         const SizedBox(height: 10),
@@ -116,11 +120,11 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(children: [
-                Icon(Icons.call_rounded, size: 18, color: Pal.accent),
+                Icon(n.missingRecording ? Icons.mic_off_rounded : Icons.call_rounded, size: 18, color: n.missingRecording ? Pal.error : Pal.accent),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('المكالمة مع $who', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text(n.missingRecording ? 'المكالمة مع $who، ولم يصل تسجيلها' : 'المكالمة مع $who', style: const TextStyle(fontWeight: FontWeight.w700)),
                     Text(
                       [if (n.callAt != null) '${prettyDate(n.callAt!)} ${_hm(n.callAt!)}', if (n.callSeconds > 0) duration(n.callSeconds), if (n.leadName.isNotEmpty) n.phone].join(' · '),
                       style: TextStyle(color: Pal.muted, fontSize: 12),
@@ -143,7 +147,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(16), children: [
-          Text('ملاحظات ${Session.companyName.isEmpty ? 'الإدارة' : Session.companyName} على مكالماتك المسجّلة. اضغط على المكالمة لفتح ${Session.terms.lead}.',
+          Text('ملاحظات ${Session.companyName.isEmpty ? 'الإدارة' : Session.companyName} على مكالماتك، ومنها مكالمات لم يصل تسجيلها. اضغط على المكالمة لفتح ${Session.terms.lead}.',
               style: TextStyle(color: Pal.muted, fontSize: 13)),
           const SizedBox(height: 12),
           if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),

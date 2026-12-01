@@ -87,25 +87,51 @@ describe('Recording feedback and missing-recording alerts', () => {
       expect(list.status).toBe(200);
       expect(list.body).toHaveLength(1);
       expect(list.body[0]).toMatchObject({ rep_name: 'Setter A2', lead_id: ids.lead, lead_name: 'منى', duration_seconds: 95, occurred_at: callAt });
-      expect((await h.get('owner', '/recordings/alerts/count')).body).toEqual({ count: 1 });
+      expect((await h.get('owner', '/recordings/alerts/count')).body).toMatchObject({ count: 1, latest: { id: list.body[0].id, rep_name: 'Setter A2', lead_name: 'منى' } });
       expect((await h.get('ownerB', '/recordings/alerts')).body).toEqual([]);
       expect((await h.get('rep2', '/recordings/alerts')).status).toBe(403);
+      ids.alert = list.body[0].id;
     });
 
-    it('closes by itself when the recording arrives', async () => {
+    it('a recording that arrives later is shown on the alert but does not close it', async () => {
       await record(ids.A, ids.rep2, ids.lead, callAt);
       expect((await h.app.get(RecordingAlertsJob).scan(now)).closed).toBe(1);
-      expect((await h.get('owner', '/recordings/alerts/count')).body).toEqual({ count: 0 });
+      expect((await h.get('owner', '/recordings/alerts/count')).body.count).toBe(1);
+      const [a] = (await h.get('owner', '/recordings/alerts')).body;
+      expect(a.id).toBe(ids.alert);
+      expect(a.recording_arrived_at).toEqual(expect.any(Number));
     });
 
-    it('the admin can mark an alert seen', async () => {
-      const at = callAt - 3600_000;
-      await logCall(ids.A, ids.rep2, ids.lead, at, 30, at);
-      await h.app.get(RecordingAlertsJob).scan(now);
-      const [open] = (await h.get('owner', '/recordings/alerts')).body;
-      expect((await h.post('ownerB', `/recordings/alerts/${open.id}/seen`)).status).toBe(404);
-      expect((await h.post('owner', `/recordings/alerts/${open.id}/seen`)).status).toBe(200);
+    it('the admin writes a note on the alert; the Setter gets it in the app like any other note', async () => {
+      expect((await h.post('owner', `/recordings/alerts/${ids.alert}/feedback`, { body: ' ' })).status).toBe(400);
+      expect((await h.post('ownerB', `/recordings/alerts/${ids.alert}/feedback`, { body: 'x' })).status).toBe(404);
+      expect((await h.post('rep2', `/recordings/alerts/${ids.alert}/feedback`, { body: 'x' })).status).toBe(403);
+      const ok = await h.post('owner', `/recordings/alerts/${ids.alert}/feedback`, { body: 'المكالمة لم تُسجَّل، فعّلي التسجيل التلقائي' });
+      expect(ok.status).toBe(201);
+      expect(ok.body).toMatchObject({ author_name: 'Owner A', read_at: null });
+      expect((await h.get('owner', `/recordings/alerts/${ids.alert}/feedback`)).body).toHaveLength(1);
+      expect((await h.get('owner', '/recordings/alerts')).body[0].feedback_count).toBe(1);
+      const mine = await h.get('rep2', '/mobile/my/feedback');
+      expect(mine.body.unread).toBe(1);
+      expect(mine.body.items[0]).toMatchObject({
+        kind: 'missing_recording',
+        body: 'المكالمة لم تُسجَّل، فعّلي التسجيل التلقائي',
+        lead: { id: ids.lead, name: 'منى' },
+        call: { recordingId: null, durationSeconds: 95, occurredAt: callAt, direction: 'outbound' },
+      });
+    });
+
+    it('only the CRM Admin closes it, and only by writing «تم الاطلاع»', async () => {
+      expect((await h.post('rep2', `/recordings/alerts/${ids.alert}/seen`, { note: 'تم الاطلاع' })).status).toBe(403);
+      expect((await h.post('ownerB', `/recordings/alerts/${ids.alert}/seen`, { note: 'تم الاطلاع' })).status).toBe(404);
+      expect((await h.post('owner', `/recordings/alerts/${ids.alert}/seen`)).status).toBe(400);
+      expect((await h.post('owner', `/recordings/alerts/${ids.alert}/seen`, { note: 'حسنًا' })).status).toBe(400);
+      expect((await h.get('owner', '/recordings/alerts/count')).body.count).toBe(1);
+      expect((await h.post('owner', `/recordings/alerts/${ids.alert}/seen`, { note: 'تم الإطلاع، وتحدثت معها' })).status).toBe(200);
       expect((await h.get('owner', '/recordings/alerts')).body).toEqual([]);
+      expect((await h.get('owner', '/recordings/alerts/count')).body).toEqual({ count: 0, latest: null });
+      const [row] = await h.db.query('SELECT seen_by, seen_note FROM recording_alerts WHERE id = ?', [ids.alert]);
+      expect(row).toMatchObject({ seen_by: ids.owner, seen_note: 'تم الإطلاع، وتحدثت معها' });
     });
 
     it('a Setter who never accepted the recording notice raises no alerts', async () => {

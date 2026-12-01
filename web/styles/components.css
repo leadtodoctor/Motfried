@@ -233,3 +233,24 @@ td button { padding: 4px 8px; font-size: 12.5px; }
 .dz-progress > span { display: block; block-size: 100%; inline-size: 100%; background: var(--accent); transform-origin: right center; transition: transform 200ms linear; }
 [dir="ltr"] .dz-progress > span { transform-origin: left center; }
 @media (prefers-reduced-motion: reduce) { .dropzone, .dz-progress > span { transition: none; } }
+
+/* A new missing-recording alert (RecordingAlertsBadge): opposite corner to the chat button, above the page. */
+.rec-alert-pop {
+  position: fixed; bottom: 22px; inset-inline-start: 22px; z-index: 61;
+  width: min(380px, calc(100vw - 32px));
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 14px; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-inline-start: 4px solid var(--critical);
+  border-radius: var(--radius); box-shadow: var(--shadow-lg);
+}
+.rec-alert-pop-icon {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--critical-soft); color: var(--critical); font-size: 20px;
+}
+.rec-alert-pop-body { flex: 1; min-width: 0; }
+.rec-alert-pop-body strong { display: block; color: var(--critical); font-size: 15px; }
+.rec-alert-pop-body p { margin: 4px 0 10px; font-size: 14px; line-height: 1.6; }
+.rec-alert-pop-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.rec-alert-pop-actions button { height: auto; padding: 6px 12px; font-size: 13px; }
+.rec-alert-pop-close { flex: none; height: auto; padding: 2px; background: transparent; border: 0; color: var(--text-muted); }
+.rec-alert-pop-close:hover { color: var(--text-primary); }

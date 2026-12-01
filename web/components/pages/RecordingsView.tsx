@@ -34,6 +34,9 @@ export interface RecordingAlert {
   phone_number: string;
   occurred_at: number;
   duration_seconds: number;
+  /** The recording reached the server after the alert opened: shown, but the alert stays until «تم الاطلاع». */
+  recording_arrived_at: number | null;
+  feedback_count: number;
 }
 
 interface Note { id: number; body: string; author_name: string; created_at: number | null; read_at: number | null }
@@ -50,7 +53,7 @@ const badge = (n: number) => window.dispatchEvent(new CustomEvent('motfried:reco
  * through a signed link per click (valid 10 minutes); a note on any call goes to its Setter in the app. On top: the
  * answered lead calls that reached the server with no recording.
  */
-export function RecordingsView({ initial, total, alerts: initialAlerts = [], companyId }: { initial: RecordingRow[]; total: number; alerts?: RecordingAlert[]; companyId?: string }) {
+export function RecordingsView({ initial, total, alerts: initialAlerts = [], companyId, canCloseAlerts = false }: { initial: RecordingRow[]; total: number; alerts?: RecordingAlert[]; companyId?: string; canCloseAlerts?: boolean }) {
   const t = useTerms();
   const [rows, setRows] = useState(initial);
   const [alerts, setAlerts] = useState(initialAlerts);
@@ -101,37 +104,63 @@ export function RecordingsView({ initial, total, alerts: initialAlerts = [], com
     }
   }
 
-  /** A note on the call for its Setter; the notes already written are listed above the box. */
-  async function note(r: RecordingRow) {
+  /**
+   * A note for the Setter on a call, recorded or not (an alert); the notes already written are listed above the box.
+   * Returns true when one was sent.
+   */
+  async function writeNote(path: string, r: { rep_name: string; lead_name: string | null; phone_number: string; occurred_at: number }, missing: boolean) {
     let previous: Note[] = [];
     try {
-      previous = await apiRequest<Note[]>(`/recordings/${r.id}/feedback${q}`);
+      previous = await apiRequest<Note[]>(`${path}${q}`);
     } catch { /* the form still opens; only the history is missing */ }
     const history = previous.map((n) => `• ${n.body} (${n.author_name}، ${n.created_at ? clock(n.created_at) : ''}${n.read_at ? '، قرأها' : '، لم تُقرأ بعد'})`).join('\n');
     const who = r.lead_name ? `${r.lead_name} (${r.phone_number})` : r.phone_number;
+    let sent = false;
     await openDialog({
       title: `ملاحظة لـ${r.rep_name}`,
-      sub: `على مكالمته مع ${who} في ${clock(r.occurred_at)}. تصله في التطبيق في «ملاحظات الإدارة».${history ? `\n\nملاحظات سابقة:\n${history}` : ''}`,
+      sub: `على مكالمته مع ${who} في ${clock(r.occurred_at)}${missing ? '، التي لم يصل تسجيلها' : ''}. تصله في التطبيق في «ملاحظات الإدارة».${history ? `\n\nملاحظات سابقة:\n${history}` : ''}`,
       confirmLabel: 'إرسال الملاحظة',
       danger: false,
-      fields: [{ name: 'body', label: 'الملاحظة', type: 'textarea', required: true, placeholder: 'مثال: عرّفي العميل بالخدمة قبل السعر' }],
+      fields: [{ name: 'body', label: 'الملاحظة', type: 'textarea', required: true, placeholder: missing ? 'مثال: المكالمة لم تُسجَّل، تأكدي من تفعيل التسجيل التلقائي' : 'مثال: عرّفي العميل بالخدمة قبل السعر' }],
       submit: async (v) => {
-        await apiRequest(`/recordings/${r.id}/feedback${q}`, { method: 'POST', body: { body: v.body.trim() } });
-        setRows((x) => x.map((y) => (y.id === r.id ? { ...y, feedback_count: y.feedback_count + 1 } : y)));
+        await apiRequest(`${path}${q}`, { method: 'POST', body: { body: v.body.trim() } });
+        sent = true;
         toast(`أُرسلت الملاحظة إلى ${r.rep_name}`, 'good');
       },
     });
+    return sent;
   }
 
-  async function seen(a: RecordingAlert) {
-    try {
-      await apiRequest(`/recordings/alerts/${a.id}/seen${q}`, { method: 'POST' });
-      const left = alerts.filter((x) => x.id !== a.id);
-      setAlerts(left);
-      badge(left.length);
-    } catch (e) {
-      toast(errText(e, 'حدثت مشكلة، حاول مرة أخرى'), 'bad');
+  async function note(r: RecordingRow) {
+    if (await writeNote(`/recordings/${r.id}/feedback`, r, false)) {
+      setRows((x) => x.map((y) => (y.id === r.id ? { ...y, feedback_count: y.feedback_count + 1 } : y)));
     }
+  }
+
+  async function alertNote(a: RecordingAlert) {
+    if (await writeNote(`/recordings/alerts/${a.id}/feedback`, a, true)) {
+      setAlerts((x) => x.map((y) => (y.id === a.id ? { ...y, feedback_count: y.feedback_count + 1 } : y)));
+    }
+  }
+
+  /** «تم الاطلاع»: the CRM Admin writes it to close the alert; nothing else closes it. */
+  async function seen(a: RecordingAlert) {
+    const who = a.lead_name ? `${a.lead_name} (${a.phone_number})` : a.phone_number;
+    await openDialog({
+      title: 'إغلاق التنبيه',
+      sub: `مكالمة ${a.rep_name} مع ${who} في ${clock(a.occurred_at)}. اكتب «تم الاطلاع»، ويمكنك أن تضيف بعدها ما فعلته. يبقى ما تكتبه مسجّلًا مع التنبيه.`,
+      confirmLabel: 'إغلاق التنبيه',
+      danger: false,
+      fields: [{ name: 'note', label: 'النص', type: 'text', required: true, placeholder: 'تم الاطلاع' }],
+      validate: (v) => (v.note.trim().replace(/[إأآ]/g, 'ا').startsWith('تم الاطلاع') ? null : 'اكتب «تم الاطلاع» في أول النص'),
+      submit: async (v) => {
+        await apiRequest(`/recordings/alerts/${a.id}/seen${q}`, { method: 'POST', body: { note: v.note.trim() } });
+        const left = alerts.filter((x) => x.id !== a.id);
+        setAlerts(left);
+        badge(left.length);
+        toast('أُغلق التنبيه', 'good');
+      },
+    });
   }
 
   return (
@@ -156,11 +185,11 @@ export function RecordingsView({ initial, total, alerts: initialAlerts = [], com
             مكالمات بدون تسجيل ({shownAlerts.length})
           </h3>
           <p className="hint" style={{ margin: '0 0 8px' }}>
-            مكالمات تم الرد فيها مع {t.leads} ولم يصل تسجيلها بعد 20 دقيقة من انتهائها: إما أن الهاتف لم يسجّلها، أو أن التطبيق لم يرفعها. يختفي التنبيه وحده إذا وصل التسجيل لاحقًا.
+            مكالمات تم الرد فيها مع {t.leads} ولم يصل تسجيلها بعد 20 دقيقة من انتهائها: إما أن الهاتف لم يسجّلها، أو أن التطبيق لم يرفعها. يمكنك إرسال ملاحظة للـ Setter عن أي منها، ولا يُغلق التنبيه إلا عندما يكتب الـ CRM Admin «تم الاطلاع»{canCloseAlerts ? '' : '؛ هذا الإغلاق له وحده'}.
           </p>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>الـ Setter</th><th>{t.lead}</th><th>الوقت</th><th>المدة</th><th>الحالة المسجّلة</th><th /></tr></thead>
+              <thead><tr><th>الـ Setter</th><th>{t.lead}</th><th>الوقت</th><th>المدة</th><th>الحالة المسجّلة</th><th>ملاحظة للـ Setter</th><th /></tr></thead>
               <tbody>
                 {shownAlerts.map((a) => (
                   <tr key={a.id}>
@@ -169,10 +198,19 @@ export function RecordingsView({ initial, total, alerts: initialAlerts = [], com
                       {a.lead_id ? <Link href={`/leads/${a.lead_id}`}>{a.lead_name || `#${a.lead_id}`}</Link> : '—'}
                       <div className="hint" dir="ltr" style={{ textAlign: 'end' }}>{a.phone_number}</div>
                     </td>
-                    <td className="nowrap">{clock(a.occurred_at)}</td>
+                    <td className="nowrap">
+                      {clock(a.occurred_at)}
+                      {a.recording_arrived_at && <div className="hint">وصل التسجيل لاحقًا في {clock(a.recording_arrived_at)}</div>}
+                    </td>
                     <td>{mins(a.duration_seconds)}</td>
                     <td>{a.lead_status ? statusLabel(a.lead_status, t) : '—'}</td>
-                    <td><button type="button" className="btn" onClick={() => seen(a)}>تم الاطلاع</button></td>
+                    <td>
+                      <button type="button" className="btn" onClick={() => alertNote(a)}>
+                        <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 16 }}>rate_review</span>
+                        {a.feedback_count > 0 ? `ملاحظة (${a.feedback_count})` : 'ملاحظة'}
+                      </button>
+                    </td>
+                    <td>{canCloseAlerts && <button type="button" className="btn" onClick={() => seen(a)}>تم الاطلاع</button>}</td>
                   </tr>
                 ))}
               </tbody>

@@ -80,7 +80,7 @@ export class RecordingsController {
     return this.service.list(this.company(user, companyId), { userId, from: num(from), to: num(to), phone, leadId: num(leadId), limit: num(limit), offset: num(offset) });
   }
 
-  /** Answered lead calls with no recording on the server (made every few minutes), until seen or the recording arrives. */
+  /** Answered lead calls with no recording on the server (made every few minutes), until the CRM Admin writes «تم الاطلاع». */
   @Get('alerts')
   alerts(@Tenant() user: TenantPrincipal, @Query('company_id') companyId?: string) {
     return this.feedback.alerts(this.company(user, companyId));
@@ -93,8 +93,20 @@ export class RecordingsController {
 
   @Post('alerts/:id/seen')
   @HttpCode(200)
-  alertSeen(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal, @Query('company_id') companyId?: string) {
-    return this.feedback.markSeen(this.company(user, companyId), id, user.id);
+  alertSeen(@Param('id', ParseIntPipe) id: number, @Body('note') note: unknown, @Tenant() user: TenantPrincipal, @Query('company_id') companyId?: string) {
+    return this.feedback.markSeen(this.company(user, companyId), id, user, note);
+  }
+
+  /** The notes written on one alert (a call with no recording). */
+  @Get('alerts/:id/feedback')
+  alertFeedbackOf(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal, @Query('company_id') companyId?: string) {
+    return this.feedback.forAlert(this.company(user, companyId), id);
+  }
+
+  /** A note on a call with no recording, delivered to its Setter like any other note («ملاحظات الإدارة»). */
+  @Post('alerts/:id/feedback')
+  addAlertFeedback(@Param('id', ParseIntPipe) id: number, @Body('body') body: unknown, @Tenant() user: TenantPrincipal, @Query('company_id') companyId?: string) {
+    return this.feedback.addForAlert(this.company(user, companyId), id, user.id, body);
   }
 
   /** The notes written on one recording. */
