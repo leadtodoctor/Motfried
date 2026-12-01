@@ -4,7 +4,10 @@ import * as nodemailer from 'nodemailer';
 export interface Mail { to: string; subject: string; text: string; html: string }
 
 /**
- * Sends transactional email. Gmail first when GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET and GMAIL_REFRESH_TOKEN are set: the
+ * Sends transactional email. Resend first when RESEND_API_KEY and EMAIL_FROM are set: the platform's own no-reply address
+ * on its verified domain (EMAIL_FROM such as no-reply@motafaredcrm.com, EMAIL_FROM_NAME for the name shown, optional
+ * EMAIL_REPLY_TO for where a reader's reply should go), over HTTPS, so Railway's SMTP block does not matter.
+ * Otherwise, Gmail when GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET and GMAIL_REFRESH_TOKEN are set: the
  * Gmail API sends from that Google account itself over HTTPS (Railway blocks SMTP on this plan), so the mail leaves from
  * Google's servers and lands like any mail written in Gmail; GMAIL_USER (the account's address) with GMAIL_FROM_NAME names the sender (tools/gmail-token.js makes
  * the refresh token). Then the Brevo HTTP API when BREVO_API_KEY is set (sender from BREVO_SENDER or MAIL_FROM,
@@ -29,7 +32,7 @@ export class MailService {
   }
 
   isConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-    return this.gmailConfigured(env) || Boolean(env.BREVO_API_KEY && (env.BREVO_SENDER || env.MAIL_FROM)) || this.smtpConfigured(env) || Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
+    return this.resendConfigured(env) || this.gmailConfigured(env) || Boolean(env.BREVO_API_KEY && (env.BREVO_SENDER || env.MAIL_FROM)) || this.smtpConfigured(env);
   }
 
   private smtp(): nodemailer.Transporter {
@@ -48,8 +51,13 @@ export class MailService {
     return this.transport;
   }
 
+  private resendConfigured(env: NodeJS.ProcessEnv = process.env) {
+    return Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
+  }
+
   /** True when the server accepted the message. Never throws: a mail problem must not break the request that asked for it. */
   async send(mail: Mail): Promise<boolean> {
+    if (this.resendConfigured()) return this.resend(mail);
     if (this.gmailConfigured()) return this.gmail(mail);
     if (process.env.BREVO_API_KEY && (process.env.BREVO_SENDER || process.env.MAIL_FROM)) return this.brevo(mail);
     if (this.smtpConfigured()) {
@@ -67,28 +75,41 @@ export class MailService {
         return false;
       }
     }
-    const key = process.env.RESEND_API_KEY;
-    const from = process.env.EMAIL_FROM;
-    if (!key || !from) {
-      if (process.env.NODE_ENV === 'production') this.logger.error('No mail settings (MAIL_HOST or RESEND_API_KEY): the email was NOT sent.');
-      else this.logger.warn(`Mail not configured. Would send to ${mail.to}: ${mail.subject}\n${mail.text}`);
-      return false;
-    }
+    if (process.env.NODE_ENV === 'production') this.logger.error('No mail settings (RESEND_API_KEY + EMAIL_FROM, Gmail, Brevo or MAIL_HOST): the email was NOT sent.');
+    else this.logger.warn(`Mail not configured. Would send to ${mail.to}: ${mail.subject}\n${mail.text}`);
+    return false;
+  }
+
+  /** The Resend HTTP API: from the no-reply address, plain and HTML parts, no tracking pixels or rewritten links. */
+  private async resend(mail: Mail): Promise<boolean> {
+    const from = (process.env.EMAIL_FROM as string).trim();
     const name = process.env.EMAIL_FROM_NAME?.trim();
+    const replyTo = process.env.EMAIL_REPLY_TO?.trim();
     try {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: name ? `${name} <${from}>` : from, to: [mail.to], subject: mail.subject, text: mail.text, html: mail.html }),
+        headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from: name ? `${name} <${from}>` : from,
+          to: [mail.to],
+          subject: mail.subject,
+          text: mail.text,
+          html: mail.html,
+          ...(replyTo ? { reply_to: replyTo } : {}),
+        }),
         signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok) {
-        this.logger.error(`The mail provider refused the message (HTTP ${res.status}).`);
+        const body = (await res.text().catch(() => '')).slice(0, 300);
+        this.logger.error(`Resend refused the message (HTTP ${res.status}): ${body}`);
         return false;
       }
+      const sent = (await res.json().catch(() => null)) as { id?: string } | null;
+      // the id finds the message in Resend's Emails page (delivered, bounced, complained)
+      this.logger.log(`Resend accepted "${mail.subject}" for ${MailService.mask(mail.to)} from ${from} (${sent?.id ?? 'no id'})`);
       return true;
     } catch (e: any) {
-      this.logger.error(`Sending mail failed: ${e?.message ?? e}`);
+      this.logger.error(`Sending mail through Resend failed: ${e?.message ?? e}`);
       return false;
     }
   }
