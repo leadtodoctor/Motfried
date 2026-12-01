@@ -8,6 +8,7 @@ import { IsNull, Repository } from 'typeorm';
 import { assertAcceptablePassword } from '../../common/auth/password-policy';
 import { resolveJwtSecret } from '../../common/config/jwt-secret';
 import { MailService } from '../../common/mail/mail.service';
+import { escapeHtml as esc, letter } from '../../common/mail/mail-template';
 import { User, UserStatus } from '../users/entities/user.entity';
 import { PasswordResetToken } from './entities/password-reset-token.entity';
 
@@ -23,7 +24,6 @@ const FAILURES: Record<ResetFailure, { status: HttpStatus; message: string }> = 
 };
 const fail = (code: ResetFailure) => new HttpException({ statusCode: FAILURES[code].status, code, message: FAILURES[code].message }, FAILURES[code].status);
 
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /**
  * Forgot password. A link carries a signed token (user id, email, a one-time id, an expiry); before the new-password page
@@ -62,12 +62,19 @@ export class PasswordResetService {
 
     const base = (this.config.get<string>('PUBLIC_BASE_URL') || this.config.get<string>('FRONTEND_URL') || 'http://localhost:3000').replace(/\/+$/, '');
     const link = `${base}/reset-password?token=${encodeURIComponent(token)}`;
-    const name = escapeHtml(user.name || '');
+    const name = esc(user.name || '');
     void this.mail.send({
       to: user.email,
-      subject: 'إعادة تعيين كلمة المرور - متفرّد',
-      text: `مرحبًا ${user.name || ''}،\n\nوصلنا طلب لإعادة تعيين كلمة المرور. افتح الرابط التالي لاختيار كلمة مرور جديدة (صالح لمدة ${minutes} دقيقة ويُستخدم مرة واحدة):\n${link}\n\nإن لم تطلب ذلك فتجاهل هذه الرسالة، ولن تتغير كلمة مرورك.`,
-      html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;line-height:1.8"><p>مرحبًا ${name}،</p><p>وصلنا طلب لإعادة تعيين كلمة المرور. اضغط الزر التالي لاختيار كلمة مرور جديدة (صالح لمدة ${minutes} دقيقة ويُستخدم مرة واحدة):</p><p><a href="${escapeHtml(link)}" style="display:inline-block;background:#0d6e6e;color:#fff;padding:10px 22px;border-radius:8px;text-decoration:none">إعادة تعيين كلمة المرور</a></p><p style="color:#666">إن لم تطلب ذلك فتجاهل هذه الرسالة، ولن تتغير كلمة مرورك.</p></div>`,
+      subject: 'إعادة تعيين كلمة المرور لحسابك في متفرّد',
+      text: `حضرة ${user.name || ''}،\n\nتحية طيبة، وبعد،\n\nتلقّينا طلبًا لإعادة تعيين كلمة المرور الخاصة بحسابك في متفرّد. لاختيار كلمة مرور جديدة، يُرجى فتح الرابط التالي:\n${link}\n\nالرابط صالح لمدة ${minutes} دقيقة، ويُستخدم مرة واحدة فقط.\n\nإذا لم تكن قد طلبت ذلك، فيمكنك تجاهل هذه الرسالة، ولن تتغير كلمة المرور الخاصة بك.\n\nمع خالص التحية،\nفريق متفرّد\n\nأُرسلت هذه الرسالة لأن طلبًا لإعادة تعيين كلمة المرور قد قُدِّم لهذا البريد في متفرّد.`,
+      html: letter({
+        title: 'إعادة تعيين كلمة المرور',
+        preview: `رابط إعادة التعيين صالح لمدة ${minutes} دقيقة.`,
+        lines: [`حضرة ${name}،`, 'تحية طيبة، وبعد،', 'تلقّينا طلبًا لإعادة تعيين كلمة المرور الخاصة بحسابك في متفرّد. لاختيار كلمة مرور جديدة، يُرجى الضغط على الزر التالي.', `الرابط صالح لمدة ${minutes} دقيقة، ويُستخدم مرة واحدة فقط.`],
+        action: { label: 'إعادة تعيين كلمة المرور', href: link },
+        note: 'إذا لم تكن قد طلبت ذلك، فيمكنك تجاهل هذه الرسالة، ولن تتغير كلمة المرور الخاصة بك.',
+        reason: 'أُرسلت هذه الرسالة لأن طلبًا لإعادة تعيين كلمة المرور قد قُدِّم لهذا البريد في متفرّد.',
+      }),
     }).catch((e) => this.logger.error(`reset mail failed: ${e?.message ?? e}`));
   }
 
