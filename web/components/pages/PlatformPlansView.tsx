@@ -21,8 +21,10 @@ const LIMIT_FIELDS: { key: string; label: string }[] = [
 const digits = /^\d*$/;
 
 /**
- * The plans companies can buy and their prices. Plans and prices are switched off rather than deleted: companies
- * already subscribed to them keep pointing at them.
+ * The plans companies can buy and their prices. A plan no company has ever subscribed to can be deleted; one in use is
+ * switched off instead, so the companies on it keep pointing at it. «الباقة التجريبية» is what every new company
+ * starts on: it is never offered for purchase, cannot be renewed, switched off or deleted, and only its words and
+ * limits are edited here.
  */
 export function PlatformPlansView({ initial }: { initial: Plan[] }) {
   const [plans, setPlans] = useState(initial);
@@ -110,6 +112,20 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
     });
   }
 
+  async function removePlan(p: Plan) {
+    const ok = await confirmDialog(`حذف ${p.name}`, {
+      sub: 'ستُحذف الباقة وأسعارها نهائيًا. إن كانت شركة مشتركة فيها الآن أو سابقًا فلن تُحذف، ويمكنك إيقافها بدلًا من ذلك.',
+      confirmLabel: 'احذف',
+      danger: true,
+    });
+    if (!ok) return;
+    await attempt(async () => {
+      await apiRequest(`/plans/${p.id}`, { method: 'DELETE' });
+      toast(`حُذفت ${p.name}`, 'good');
+      await reload();
+    });
+  }
+
   async function addPrice(p: Plan) {
     await openDialog({
       title: `سعر جديد لـ${p.name}`,
@@ -159,7 +175,7 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
           + باقة جديدة
         </button>
       </div>
-      <p className="hint">الباقات الفعّالة فقط هي التي تظهر للشركات في صفحة الاشتراك. نستخدم الإيقاف بدل الحذف حتى لا تتأثر الشركات المشتركة فيها.</p>
+      <p className="hint">الباقات الفعّالة فقط هي التي تظهر للشركات في صفحة الاشتراك. تُحذف الباقة التي لم تشترك فيها أي شركة؛ أما الباقة المستخدمة فتُوقف حتى لا تتأثر الشركات المشتركة فيها. تبدأ كل شركة جديدة بالباقة التجريبية، ولا يمكن تجديدها.</p>
 
       {plans.length === 0 ? (
         <div className="empty">
@@ -172,8 +188,14 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
               <div className="plan-card-head">
                 <strong>{p.name}</strong>
                 <span className="row-actions">
-                  {planDisplay(p.features).popular && <span className="badge tone-brand">الأكثر اختيارًا</span>}
-                  <span className={`badge tone-${p.is_active ? 'good' : 'muted'}`}>{p.is_active ? 'ظاهرة' : 'متوقفة'}</span>
+                  {p.is_trial ? (
+                    <span className="badge tone-brand">تجريبية · تلقائية لكل شركة جديدة</span>
+                  ) : (
+                    <>
+                      {planDisplay(p.features).popular && <span className="badge tone-brand">الأكثر اختيارًا</span>}
+                      <span className={`badge tone-${p.is_active ? 'good' : 'muted'}`}>{p.is_active ? 'ظاهرة' : 'متوقفة'}</span>
+                    </>
+                  )}
                 </span>
               </div>
               {p.description && <p className="billing-muted">{p.description}</p>}
@@ -187,8 +209,9 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
                 <p className="billing-muted">دون حدود</p>
               )}
               <div className="plan-prices">
-                {p.plan_prices.length === 0 && <p className="billing-muted">ليس لها سعر بعد: لن تظهر للشركات.</p>}
-                {p.plan_prices.map((price) => (
+                {p.is_trial && <p className="billing-muted">مجانية، ومدتها تحددها إعدادات الخادم (7 أيام افتراضيًا). لا تظهر في صفحة الاشتراك ولا يمكن تجديدها.</p>}
+                {!p.is_trial && p.plan_prices.length === 0 && <p className="billing-muted">ليس لها سعر بعد: لن تظهر للشركات.</p>}
+                {!p.is_trial && p.plan_prices.map((price) => (
                   <div key={price.id} className={`plan-price${price.is_active ? '' : ' price-off'}`}>
                     <div>
                       <span className="plan-amount">{formatMoney(price.amount, price.currency)}</span>
@@ -207,15 +230,24 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
                 ))}
               </div>
               <div className="row-actions plan-admin-actions">
-                <button type="button" onClick={() => addPrice(p)}>
-                  + سعر
-                </button>
+                {!p.is_trial && (
+                  <button type="button" onClick={() => addPrice(p)}>
+                    + سعر
+                  </button>
+                )}
                 <button type="button" onClick={() => editPlan(p)}>
                   تعديل الباقة
                 </button>
-                <button type="button" className={p.is_active ? 'danger' : undefined} onClick={() => togglePlan(p)}>
-                  {p.is_active ? 'إيقاف' : 'تفعيل'}
-                </button>
+                {!p.is_trial && (
+                  <>
+                    <button type="button" className={p.is_active ? 'danger' : undefined} onClick={() => togglePlan(p)}>
+                      {p.is_active ? 'إيقاف' : 'تفعيل'}
+                    </button>
+                    <button type="button" className="danger" onClick={() => removePlan(p)}>
+                      حذف
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           ))}

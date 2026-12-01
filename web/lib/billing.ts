@@ -33,6 +33,8 @@ export interface Plan {
   description: string | null;
   features: Record<string, unknown> | null;
   is_active: boolean;
+  /** «الباقة التجريبية»: every new company starts on it; never offered for purchase or renewal. */
+  is_trial?: boolean;
   plan_prices: PlanPrice[];
 }
 

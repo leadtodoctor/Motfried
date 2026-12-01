@@ -88,13 +88,23 @@ export class RegistrationService {
       if (starter.length) await em.getRepository(Service).insert(starter.map((name) => ({ company_id: company.id, name })));
 
       if (days > 0) {
-        const price = await em
-          .getRepository(PlanPrice)
-          .createQueryBuilder('pp')
-          .innerJoin('pp.plan', 'p')
-          .where('pp.is_active = :on AND p.is_active = :on AND pp.interval = :month', { on: true, month: PriceInterval.MONTH })
-          .orderBy('pp.amount', 'ASC')
-          .getOne();
+        // «الباقة التجريبية» (plans.is_trial); before it exists, the cheapest active monthly price as before
+        const price =
+          (await em
+            .getRepository(PlanPrice)
+            .createQueryBuilder('pp')
+            .innerJoin('pp.plan', 'p')
+            .where('p.is_trial = :on', { on: true })
+            .orderBy('pp.created_at', 'ASC')
+            .getMany()
+            .then((list) => list.find((pp) => pp.interval === PriceInterval.MONTH) ?? list[0] ?? null)) ??
+          (await em
+            .getRepository(PlanPrice)
+            .createQueryBuilder('pp')
+            .innerJoin('pp.plan', 'p')
+            .where('pp.is_active = :on AND p.is_active = :on AND pp.interval = :month', { on: true, month: PriceInterval.MONTH })
+            .orderBy('pp.amount', 'ASC')
+            .getOne());
         if (price) {
           const now = new Date();
           const end = new Date(now.getTime() + days * 864e5);

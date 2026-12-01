@@ -26,7 +26,7 @@ describe('Company sign-up', () => {
 
   beforeAll(async () => {
     h = await bootstrap({ reset: true, noThrottle: true });
-    // two plans: the trial goes on the cheapest active monthly price
+    // paid plans beside «الباقة التجريبية» (made by the TrialPlan migration): the trial never goes on a paid one
     const cheap = await h.db.getRepository(Plan).save({ name: 'Starter', slug: 'starter', is_active: true } as any);
     const pricey = await h.db.getRepository(Plan).save({ name: 'Pro', slug: 'pro', is_active: true } as any);
     const off = await h.db.getRepository(Plan).save({ name: 'Old', slug: 'old', is_active: false } as any);
@@ -54,9 +54,10 @@ describe('Company sign-up', () => {
     const company = await h.db.getRepository(Company).findOneByOrFail({ id: me.company_id });
     expect(company.owner_user_id).toBe(me.id);
     expect(await h.db.getRepository(Team).find({ where: { company_id: company.id } })).toMatchObject([{ code: 'A' }]);
-    const sub = await h.db.getRepository(Subscription).findOneOrFail({ where: { company_id: company.id }, relations: ['plan_price'] });
+    const sub = await h.db.getRepository(Subscription).findOneOrFail({ where: { company_id: company.id }, relations: ['plan_price', 'plan_price.plan'] });
     expect(sub.status).toBe(SubscriptionStatus.TRIALING);
-    expect(Number(sub.plan_price.amount)).toBe(199); // cheapest active monthly price of an active plan
+    expect(sub.plan_price.plan).toMatchObject({ slug: 'trial', is_trial: true }); // the trial plan, never a paid one
+    expect(Number(sub.plan_price.amount)).toBe(0);
     const days = (new Date(sub.trial_ends_at).getTime() - Date.now()) / 864e5;
     expect(days).toBeGreaterThan(6.9);
     expect(days).toBeLessThan(7.001); // the column keeps whole seconds, rounded
@@ -93,6 +94,32 @@ describe('Company sign-up', () => {
     expect(bad.body.code).toBe('INVALID_PHONE');
     expect((await fresh({ company_name: ' ' })).status).toBe(400);
     expect((await fresh({ company_id: 'x' })).status).toBe(400); // nothing else is accepted
+  });
+
+  it('the trial plan cannot be bought or renewed, switched off or deleted; a plan in use is not deleted', async () => {
+    const owner = await signup({ email: 'renew@nour.test', phone: '01188888888', company_name: 'تجديد التجربة' });
+    const cookie = cookieOf(owner);
+    const trial = await h.db.getRepository(Plan).findOneOrFail({ where: { slug: 'trial' }, relations: ['plan_prices'] });
+    const renew = await h.http().post('/api/billing/manual-requests').set('Cookie', cookie).send({ plan_price_id: trial.plan_prices[0].id, reference: 'TRX-TRIAL-1' });
+    expect(renew.status).toBe(400);
+    expect(renew.body.code).toBe('TRIAL_NOT_RENEWABLE');
+
+    const admin = (await h.mkUser('Plans Admin', 'plans-admin@t.test', null, undefined, 'platform_admin')).id;
+    h.tokenFor('plansAdmin', admin);
+    expect((await h.patch('plansAdmin', `/plans/${trial.id}`, { is_active: false })).body.code).toBe('TRIAL_PLAN_LOCKED');
+    expect((await h.del('plansAdmin', `/plans/${trial.id}`)).body.code).toBe('TRIAL_PLAN_LOCKED');
+
+    const unused = await h.db.getRepository(Plan).save({ name: 'Unused', slug: 'unused', is_active: true } as any);
+    await h.db.getRepository(PlanPrice).save({ plan_id: unused.id, amount: 50, currency: 'EGP', interval: PriceInterval.MONTH, is_active: true } as any);
+    expect((await h.del('plansAdmin', `/plans/${unused.id}`)).status).toBe(200);
+    expect(await h.db.getRepository(Plan).count({ where: { id: unused.id } })).toBe(0);
+
+    const used = await h.db.getRepository(Plan).findOneOrFail({ where: { slug: 'pro' }, relations: ['plan_prices'] });
+    const co = await h.db.getRepository(Company).findOneByOrFail({ name: 'تجديد التجربة' });
+    await h.db.getRepository(Subscription).save({ company_id: co.id, plan_price_id: used.plan_prices[0].id, status: SubscriptionStatus.EXPIRED, starts_at: new Date() } as any);
+    const refused = await h.del('plansAdmin', `/plans/${used.id}`);
+    expect(refused.status).toBe(400);
+    expect(refused.body.code).toBe('PLAN_IN_USE');
   });
 
   it('with TRIAL_DAYS=0 the company starts without a subscription (it lands on billing)', async () => {

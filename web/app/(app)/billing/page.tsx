@@ -33,7 +33,7 @@ export default async function BillingPage({
   return (
     <BillingView
       status={status.data}
-      plans={plans.ok ? plans.data.filter((p) => p.is_active) : []}
+      plans={plans.ok ? plans.data.filter((p) => p.is_active && !p.is_trial) : []}
       requests={requests.ok ? requests.data : []}
       payments={payments.ok ? payments.data : []}
       methods={methods.ok ? methods.data : { instapay: null, stripe: null, paymob: null, support_whatsapp: null }}

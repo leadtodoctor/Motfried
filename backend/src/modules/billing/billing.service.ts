@@ -18,8 +18,9 @@ export class BillingService {
 
   /** Company, amount and currency come from the verified principal and our own price row. */
   async create(companyId: string, userId: string, dto: CreateManualPaymentRequestDto) {
-    const price = await this.prices.findOne({ where: { id: dto.plan_price_id } });
+    const price = await this.prices.findOne({ where: { id: dto.plan_price_id }, relations: ['plan'] });
     if (!price || !price.is_active) throw new BadRequestException('Unknown or inactive plan price');
+    if (price.plan?.is_trial) throw new BadRequestException({ message: 'الباقة التجريبية لا تُجدَّد؛ اختر إحدى الباقات المدفوعة', code: 'TRIAL_NOT_RENEWABLE' });
     const reference = dto.reference.trim();
     try {
       return await this.repo.save(

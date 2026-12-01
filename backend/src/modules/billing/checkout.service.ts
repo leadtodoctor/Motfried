@@ -40,6 +40,7 @@ export class CheckoutService {
     if (!price || !price.is_active || !price.plan?.is_active) {
       throw new BadRequestException({ message: 'هذه الباقة غير متاحة حاليًا', code: 'PLAN_NOT_AVAILABLE' });
     }
+    if (price.plan.is_trial) throw new BadRequestException({ message: 'الباقة التجريبية لا تُجدَّد؛ اختر إحدى الباقات المدفوعة', code: 'TRIAL_NOT_RENEWABLE' });
 
     const company = await this.companies.findOne({ where: { id: companyId } });
     if (!company) throw new BadRequestException({ message: 'الشركة غير موجودة', code: 'COMPANY_NOT_FOUND' });

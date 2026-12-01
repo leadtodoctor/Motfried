@@ -28,6 +28,13 @@ export class Plan {
   @Column({ name: 'is_active', default: true })
   is_active: boolean;
 
+  /**
+   * «الباقة التجريبية»: every self-signed-up company starts on it. Never offered on the billing page and never bought or
+   * renewed; the platform admin can still extend a company on it by hand. Set by the TrialPlan migration only.
+   */
+  @Column({ name: 'is_trial', default: false })
+  is_trial: boolean;
+
   @OneToMany(() => PlanPrice, (pp) => pp.plan)
   plan_prices: PlanPrice[];
 
