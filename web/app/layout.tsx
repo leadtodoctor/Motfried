@@ -20,9 +20,33 @@ import '../styles/loader.css';
 import '../styles/print.css';
 import { LoadingScreen } from '../components/shell/LoadingScreen';
 import { LOADER_STORAGE_KEY } from '../lib/loader';
+import { KEYWORDS, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '../lib/seo';
 
+/** What every page says about the site; the dashboard and the companies' own pages override robots with noindex. */
 export const metadata: Metadata = {
-  title: 'متفرّد — لوحة التحكم',
+  metadataBase: new URL(SITE_URL),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  keywords: KEYWORDS,
+  authors: [{ name: SITE_NAME, url: SITE_URL }],
+  creator: SITE_NAME,
+  publisher: SITE_NAME,
+  category: 'business',
+  formatDetection: { telephone: false, email: false, address: false },
+  openGraph: {
+    type: 'website',
+    url: SITE_URL,
+    siteName: 'متفرّد CRM',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    locale: 'ar_EG',
+    images: [{ url: '/brand/og.png', width: 1200, height: 630, alt: 'متفرّد CRM — نظام إدارة العملاء المحتملين ومراكز الاتصال' }],
+  },
+  twitter: { card: 'summary_large_image', title: SITE_TITLE, description: SITE_DESCRIPTION, images: ['/brand/og.png'] },
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 } },
+  // Google Search Console: set GOOGLE_SITE_VERIFICATION to the code it gives (the HTML-tag method)
+  ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
 };
 
 export const viewport: Viewport = {

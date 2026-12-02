@@ -33,6 +33,9 @@ describe('isPublicPath', () => {
       expect([p, isPublicPath(p)]).toEqual([p, true]);
     }
   });
+  it('lets search engines read the homepage, robots.txt, the sitemap and the manifest', () => {
+    for (const p of ['/welcome', '/robots.txt', '/sitemap.xml', '/manifest.webmanifest']) expect([p, isPublicPath(p)]).toEqual([p, true]);
+  });
   it('treats everything else as private, including look-alikes', () => {
     for (const p of ['/', '/leads', '/doctors', '/loginx', '/login/../leads', '/drx/y', '/clinics', '/dr', '/change-password', '/brand', '/brandx/logo.svg', '/icon.png/x']) {
       expect([p, isPublicPath(p)]).toEqual([p, false]);

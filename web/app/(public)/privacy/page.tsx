@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import './privacy.css';
 
-export const metadata = { title: 'سياسة الخصوصية | Privacy Policy - متفرّد Motfried' };
+export const metadata = { title: 'سياسة الخصوصية | Privacy Policy - متفرّد Motfried', alternates: { canonical: '/privacy' } };
 
 /** Public privacy policy: linked from the sign-in page and required by Google for the app that sends Motfried's email. */
 export default function PrivacyPage() {

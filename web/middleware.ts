@@ -9,6 +9,16 @@ import { isDashboardPage, parseViewPath, viewBase, viewFromReferer, VIEW_HEADER 
  */
 export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
+  // one address for search engines: www.motafaredcrm.com answers with a permanent move to motafaredcrm.com
+  const host = (req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? '').split(',')[0].trim().toLowerCase();
+  if (host.startsWith('www.')) {
+    return NextResponse.redirect(`https://${host.slice(4)}${pathname}${search}`, 308);
+  }
+  // A visitor without a session sees the public homepage at the site's own address (what search engines index);
+  // a signed-in one gets the dashboard there as before.
+  if (pathname === '/' && !req.cookies.has('access_token')) {
+    return NextResponse.rewrite(new URL(`/welcome${search}`, req.url));
+  }
   const decision = gate({ pathname, search, hasSession: req.cookies.has('access_token') });
   if (decision) return NextResponse.redirect(new URL(decision.redirect, req.url));
 

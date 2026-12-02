@@ -35,7 +35,9 @@ const RENEW = (
 export async function generateMetadata(): Promise<Metadata> {
   const session = await getSession();
   const name = session.kind === 'user' ? session.me.company?.name : undefined;
-  return name ? { title: `${name} — لوحة التحكم` } : {};
+  // a company's dashboard is never for search engines
+  const robots = { index: false, follow: false };
+  return name ? { title: `${name} — لوحة التحكم`, robots } : { title: 'متفرّد — لوحة التحكم', robots };
 }
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {

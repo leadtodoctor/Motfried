@@ -3,6 +3,9 @@ import { notFound } from 'next/navigation';
 import { PublicLeadForm } from '../../../../components/pages/PublicLeadForm';
 import { serverGet } from '../../../../lib/server-api';
 
+/** A company's own page for its clients: not for search engines. */
+export const metadata = { robots: { index: false, follow: false } };
+
 export const dynamic = 'force-dynamic';
 
 export default async function DoctorFormPage({ params }: { params: { slug: string } }) {

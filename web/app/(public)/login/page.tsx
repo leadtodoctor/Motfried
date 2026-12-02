@@ -9,6 +9,12 @@ import { RESET_DONE, resetErrorMessage } from '../../../lib/password-reset';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = {
+  title: 'تسجيل الدخول — متفرّد CRM',
+  description: 'ادخل إلى لوحة تحكم شركتك في متفرّد (Motfried)، نظام CRM لإدارة العملاء المحتملين وفرق المكالمات.',
+  alternates: { canonical: '/login' },
+};
+
 export default async function LoginPage({ searchParams }: { searchParams: { next?: string; reset?: string; reset_error?: string } }) {
   // Someone who is already signed in has no use for this page.
   const session = await getMe();
