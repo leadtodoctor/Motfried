@@ -98,7 +98,7 @@ if ($OwnerEmail) { $importArgs += @('--owner-email', $OwnerEmail) }
 
 # 5. DRY RUN: everything, checks included, then rolled back
 Write-Host "`n=== DRY RUN (nothing is saved) ===" -ForegroundColor Cyan
-npx @args --dry-run
+npx @importArgs --dry-run
 if ($LASTEXITCODE -ne 0) { throw 'The dry run failed: nothing was saved. Send the output above.' }
 
 $answer = Read-Host "`nThe dry run passed. Import for real into company $companyId? (yes/no)"
@@ -106,7 +106,7 @@ if ($answer -ne 'yes') { Write-Host 'Stopped. Nothing was saved.'; exit 0 }
 
 # 6. IMPORT: the real import (one transaction)
 Write-Host "`n=== IMPORT ===" -ForegroundColor Green
-npx @args
+npx @importArgs
 if ($LASTEXITCODE -ne 0) { throw 'The import failed: nothing was saved. Send the output above.' }
 Remove-Item Env:DATABASE_URL
 Write-Host "`nDone. Everything was imported into company $companyId ($CompanyName)."
