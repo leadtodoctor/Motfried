@@ -126,7 +126,9 @@ if ($answer -ne 'yes') { Write-Host 'Stopped after the backup. Nothing was writt
 
 # the new database's public address (from Railway, never saved to a file)
 $vars = rw @('variables', '--project', $NewProject, '--environment', $NewEnv, '--service', $NewMysql, '--kv')
-function VarOf([string]$k) { (($vars | Where-Object { $_ -like "$k=*" } | Select-Object -First 1) -replace "^$k=", '').Trim() }
+$vars = @($vars | ForEach-Object { [string]$_ })
+if (-not ($vars | Where-Object { $_ -match '^[A-Z_]+=' })) { throw ('Could not read the MySQL service variables from Railway. Output: ' + ($vars -join ' | ')) }
+function VarOf([string]$k) { $line = [string]($vars | Where-Object { $_ -like "$k=*" } | Select-Object -First 1); if (-not $line) { return '' }; return ($line -replace "^$k=", '').Trim() }
 $url = VarOf 'MYSQL_PUBLIC_URL'
 if (-not $url) {
   # no public URL variable: the private URL with the TCP proxy's public host and port in its place
@@ -147,7 +149,7 @@ if ($LASTEXITCODE -ne 0) { Remove-Item Env:DATABASE_URL; throw 'The new database
 # 4. COMPANY: the company the data goes into (perpetual internal plan; safe to run twice)
 $out = npx ts-node src/cli/create-founding-company.ts --name $CompanyName --industry clinic
 $out | ForEach-Object { Write-Host $_ }
-$companyId = (($out | Where-Object { $_ -like 'COMPANY_ID=*' }) -replace '^COMPANY_ID=', '').Trim()
+$companyId = ([string]($out | Where-Object { $_ -like 'COMPANY_ID=*' } | Select-Object -First 1) -replace '^COMPANY_ID=', '').Trim()
 if (-not $companyId) { throw 'The company was not created.' }
 
 $importArgs = @('ts-node', 'src/cli/import-legacy.ts', '--file', $json, '--company', $companyId)
