@@ -1,9 +1,18 @@
 <#
-  Moves the old Lead to Doctor data (SQLite on Railway) into the new Motfried MySQL, as one company.
+  Moves the old Lead to Doctor data (SQLite on Railway) into the new Motfried MySQL, as one new company.
 
-  The old service is only READ: two `railway ssh` reads of its files, nothing written there.
-  The new database gets one new company ("Lead to Doctor") and its rows, in ONE transaction that is checked before
-  it is kept: a failure leaves nothing behind. A dry run (everything, then rolled back) always runs first.
+  Steps, in order (each stops the script on failure, nothing half-done is kept):
+    1. BACKUP   download the old database (data.sqlite + its WAL) to this computer, untouched, with SHA-256 checksums
+                and a listing of the old /data folder. (A Railway volume backup of the old service was also taken.)
+    2. COMPARE  every old table against where it goes in the new database: rows, destination, columns not carried
+                (compare-report.txt). You read it and say yes before anything is written.
+    3. CHECK    every new table and column the importer writes exists in the new database (preflight, read only).
+    4. COMPANY  create the company "Lead to Doctor" (perpetual internal plan; safe to run twice).
+    5. DRY RUN  the whole import inside a transaction, all checks, then rolled back.
+    6. IMPORT   the same, kept, in ONE transaction: every row belongs to the new company. A company that already has
+                leads is refused, so it can never be imported twice.
+
+  The old service is only READ (`railway ssh` reads of its files); nothing is written or changed there.
 
   Needs, on this machine:
     - Railway CLI, signed in:            npm i -g @railway/cli ; railway login
@@ -12,8 +21,9 @@
   Run from the backend folder:
     powershell -ExecutionPolicy Bypass -File tools\migrate-legacy.ps1
   Optional: -OwnerEmail you@x.com   (a real email for the old super admin; must not be used by another account)
+            -BackupOnly             (stop after step 2: just the local backup and the comparison report)
 #>
-param([string]$OwnerEmail = '', [string]$CompanyName = 'Lead to Doctor')
+param([string]$OwnerEmail = '', [string]$CompanyName = 'Lead to Doctor', [switch]$BackupOnly)
 $ErrorActionPreference = 'Stop'
 
 # the old app (read only)
@@ -40,24 +50,44 @@ function Get-OldFile([string]$name, [switch]$Optional) {
   [IO.File]::WriteAllBytes((Join-Path $work $name), [Convert]::FromBase64String($text))
 }
 
-# 1. the old database, and its write-ahead log so the newest rows come too
+# 1. BACKUP: the old database and its write-ahead log (so the newest rows come too), kept untouched in backup\
+Write-Host "`n=== 1. BACKUP ===" -ForegroundColor Cyan
 Get-OldFile 'data.sqlite'
 Get-OldFile 'data.sqlite-wal' -Optional
+$backup = Join-Path $work 'backup'
+New-Item -ItemType Directory -Path $backup | Out-Null
+Get-ChildItem $work -File | Copy-Item -Destination $backup
+$listing = railway ssh --project $OldProject --environment $OldEnv --service $OldService "ls -la /data; du -sh /data" 2>$null
+($listing | Out-String) | Set-Content -Encoding UTF8 (Join-Path $backup 'old-data-folder.txt')
+Get-ChildItem $backup -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | ForEach-Object { "{0}  {1}  {2} bytes" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash, $_.Name, $_.Length } | Set-Content (Join-Path $backup 'SHA256SUMS.txt')
+Write-Host "Backup saved (untouched copies + checksums): $backup"
+# the working copy (not the backup) gets its WAL folded in and is checked
 node tools/checkpoint-legacy.js $work
-if ($LASTEXITCODE -ne 0) { throw 'The downloaded database did not pass the integrity check; run the script again.' }
+if ($LASTEXITCODE -ne 0) { throw 'The downloaded database did not pass the integrity check (it was being written while copied); run the script again.' }
 
-# 2. SQLite -> one JSON file
+# 2. COMPARE: old tables -> new tables, before anything is written
+Write-Host "`n=== 2. COMPARE TABLES ===" -ForegroundColor Cyan
+node tools/compare-legacy.js $work
+if ($LASTEXITCODE -ne 0) { throw 'The comparison failed.' }
 $json = Join-Path $work 'legacy-export.json'
 node tools/export-legacy.js (Join-Path $work 'data.sqlite') $json
 if ($LASTEXITCODE -ne 0) { throw 'Export failed.' }
+if ($BackupOnly) { Write-Host "`nBackup and comparison done (nothing written to the new database). Report: $(Join-Path $work 'compare-report.txt')"; exit 0 }
+$answer = Read-Host "`nRead the comparison above (also in compare-report.txt). Continue to the new database? (yes/no)"
+if ($answer -ne 'yes') { Write-Host 'Stopped after the backup. Nothing was written to the new database.'; exit 0 }
 
-# 3. the new database's public address (from Railway, never saved to a file)
+# the new database's public address (from Railway, never saved to a file)
 $vars = railway variables --project $NewProject --environment $NewEnv --service $NewMysql --kv
 $url = ($vars | Where-Object { $_ -like 'MYSQL_PUBLIC_URL=*' } | Select-Object -First 1) -replace '^MYSQL_PUBLIC_URL=', ''
 if (-not $url) { throw 'MYSQL_PUBLIC_URL not found on the MySQL service (turn on its public networking / TCP proxy).' }
 $env:DATABASE_URL = $url
 
-# 4. the company the data goes into (perpetual internal plan; safe to run twice)
+# 3. CHECK: every table and column the importer writes exists in the new database (reads information_schema only)
+Write-Host "`n=== 3. CHECK THE NEW DATABASE ===" -ForegroundColor Cyan
+node tools/legacy-preflight.js
+if ($LASTEXITCODE -ne 0) { Remove-Item Env:DATABASE_URL; throw 'The new database is missing tables or columns (deploy the latest backend so its migrations run), then run again.' }
+
+# 4. COMPANY: the company the data goes into (perpetual internal plan; safe to run twice)
 $out = npx ts-node src/cli/create-founding-company.ts --name $CompanyName --industry clinic
 $out | ForEach-Object { Write-Host $_ }
 $companyId = (($out | Where-Object { $_ -like 'COMPANY_ID=*' }) -replace '^COMPANY_ID=', '').Trim()
@@ -66,7 +96,7 @@ if (-not $companyId) { throw 'The company was not created.' }
 $importArgs = @('ts-node', 'src/cli/import-legacy.ts', '--file', $json, '--company', $companyId)
 if ($OwnerEmail) { $importArgs += @('--owner-email', $OwnerEmail) }
 
-# 5. dry run: everything, checks included, then rolled back
+# 5. DRY RUN: everything, checks included, then rolled back
 Write-Host "`n=== DRY RUN (nothing is saved) ===" -ForegroundColor Cyan
 npx @args --dry-run
 if ($LASTEXITCODE -ne 0) { throw 'The dry run failed: nothing was saved. Send the output above.' }
@@ -74,9 +104,10 @@ if ($LASTEXITCODE -ne 0) { throw 'The dry run failed: nothing was saved. Send th
 $answer = Read-Host "`nThe dry run passed. Import for real into company $companyId? (yes/no)"
 if ($answer -ne 'yes') { Write-Host 'Stopped. Nothing was saved.'; exit 0 }
 
-# 6. the real import (one transaction)
+# 6. IMPORT: the real import (one transaction)
 Write-Host "`n=== IMPORT ===" -ForegroundColor Green
 npx @args
 if ($LASTEXITCODE -ne 0) { throw 'The import failed: nothing was saved. Send the output above.' }
 Remove-Item Env:DATABASE_URL
-Write-Host "`nDone. Delete $work when you no longer need it (it holds customers' data)."
+Write-Host "`nDone. Everything was imported into company $companyId ($CompanyName)."
+Write-Host "The local backup stays in $backup : keep it somewhere safe, it holds customers' data."
