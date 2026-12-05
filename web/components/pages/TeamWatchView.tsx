@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../../lib/http';
 import { splitWall } from '../../lib/bookings';
 import { Select } from '../ui/Select';
+import { DateField } from '../ui/DatePicker';
 import { useTerms } from '../shell/TermsProvider';
 import { withAl } from '../../lib/terms';
 
@@ -120,8 +121,8 @@ export function TeamWatchView() {
       </div>
 
       <div className="card ov-filters" role="search">
-        <label><span>من</span><input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label><span>إلى</span><input type="date" value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} /></label>
+        <div className="ov-field"><span>من</span><DateField value={from} max={to} onChange={(v) => setFrom(v || today)} aria-label="من" /></div>
+        <div className="ov-field"><span>إلى</span><DateField value={to} min={from} max={today} onChange={(v) => setTo(v || today)} aria-label="إلى" /></div>
         <label><span>{t.unit}</span>
           <Select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
             <option value="">كل {t.units}</option>

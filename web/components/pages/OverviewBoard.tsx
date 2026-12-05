@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../../lib/http';
 import { splitWall } from '../../lib/bookings';
 import { Select } from '../ui/Select';
+import { DateField } from '../ui/DatePicker';
 import { useTerms } from '../shell/TermsProvider';
 
 /** /overview/day: the day's arrivals, activity, reps and loose ends (backend reports/overview.service.ts). */
@@ -159,8 +160,8 @@ export function OverviewBoard({ canManage }: { canManage: boolean }) {
             {reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           </Select>
         </label>
-        <label><span>من</span><input type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label><span>إلى</span><input type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} /></label>
+        <div className="ov-field"><span>من</span><DateField value={from} max={to || today} clearable onChange={setFrom} aria-label="من" /></div>
+        <div className="ov-field"><span>إلى</span><DateField value={to} min={from || undefined} max={today} clearable onChange={setTo} aria-label="إلى" /></div>
         {filtered && <button type="button" onClick={clear}>مسح التصفية</button>}
       </div>
       {error && <p className="hint" role="alert">{error}</p>}

@@ -40,3 +40,12 @@
 .tg-all .ops-field { flex: 0 0 auto; }
 .tg-bar { display: block; height: 4px; margin-top: 6px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
 .tg-bar > i { display: block; height: 100%; background: var(--brand); border-radius: inherit; }
+
+/* ClinicRevenueView */
+.cr-money { font-size: 22px; line-height: 30px; }
+.cr-btn { margin-top: 6px; font-size: 12.5px; padding: 4px 10px; }
+.cr-cases td { background: var(--surface-2); white-space: normal; }
+.cr-cases ol { margin: 0; padding-inline-start: 20px; font-size: 13px; line-height: 1.9; }
+.link-btn { all: unset; cursor: pointer; color: var(--brand-ink); font-weight: 600; }
+.link-btn:hover { text-decoration: underline; }
+.link-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }

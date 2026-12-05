@@ -138,7 +138,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
   }),
   'clinic-revenue': (t) => ({
     icon: 'account_balance_wallet',
-    title: `تحصيل ${t.places}`,
+    title: `حسابات ${t.places}`,
     body: `ما تستحقه الشركة من كل ${t.unit} في الشهر: الاشتراك الثابت ومكافأة كل ${t.case} بدأت ${t.plan}، وما حُصّل منه وما بقي.`,
     tip: 'اضبط شروط كل عيادة مرة واحدة، ثم سجّل التحصيل عند استلامه.',
   }),
