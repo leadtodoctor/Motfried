@@ -32,3 +32,11 @@
 .app-dl-none { color: #9a5b00; }
 .app-dl-link { font-size: 12px; background: var(--surface-2); border-radius: 8px; padding: 5px 10px; width: fit-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
 .app-dl-actions { display: flex; gap: 8px; }
+
+/* TargetsPanel */
+.tg-input { width: 92px; text-align: center; font-variant-numeric: tabular-nums; }
+.tg-all { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; padding: 12px; margin-bottom: 12px; border-radius: 12px; background: var(--surface-2); }
+.tg-all > b { align-self: center; margin-inline-end: 6px; }
+.tg-all .ops-field { flex: 0 0 auto; }
+.tg-bar { display: block; height: 4px; margin-top: 6px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
+.tg-bar > i { display: block; height: 100%; background: var(--brand); border-radius: inherit; }

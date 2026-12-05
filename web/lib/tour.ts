@@ -136,6 +136,18 @@ const COMPANY_PAGES: Record<string, Copy> = {
     title: 'حسابات الموظفين',
     body: `${t.cases} كل موظف، ومكافآته، وراتبه.`,
   }),
+  'clinic-revenue': (t) => ({
+    icon: 'account_balance_wallet',
+    title: `تحصيل ${t.places}`,
+    body: `ما تستحقه الشركة من كل ${t.unit} في الشهر: الاشتراك الثابت ومكافأة كل ${t.case} بدأت ${t.plan}، وما حُصّل منه وما بقي.`,
+    tip: 'اضبط شروط كل عيادة مرة واحدة، ثم سجّل التحصيل عند استلامه.',
+  }),
+  'team-watch': (t) => ({
+    icon: 'visibility',
+    title: 'رقابة الفريق',
+    body: `سرعة أول مكالمة لكل ${t.unit}، وكل تقصير في قواعد المتابعة يومًا بيوم، ومن المسؤول عنه.`,
+    tip: 'اضغط على اسم الموظف لترى تحذيراته فقط.',
+  }),
   services: (t) => ({
     icon: 'tune',
     title: t.services,

@@ -45,6 +45,9 @@ export interface Membership {
   role: string;
   unrestricted: boolean;
   status: 'active' | 'inactive' | 'suspended';
+  /** «آخر ظهور»: the member's last signed-in request, from the app or the website. */
+  last_seen_at?: string | null;
+  last_seen_via?: 'app' | 'web' | null;
   user: {
     id: string;
     name: string;
@@ -79,4 +82,20 @@ export interface CompanyProfileDetails {
   overrides: { terms: Partial<import('./terms').Terms>; features: Partial<import('./terms').Features> };
   /** Page id → Material Symbol the company picked for its menu (only the pages it changed). */
   nav_icons?: Record<string, string>;
+}
+
+/** «آخر ظهور» in words: «الآن», «منذ 12 دقيقة», «منذ 3 ساعات», «أمس 9:40 م», or a date. */
+export function lastSeenText(at: string | null | undefined, now: Date = new Date()): string {
+  if (!at) return 'لم يظهر بعد';
+  const t = new Date(at);
+  if (Number.isNaN(t.getTime())) return '—';
+  const min = Math.floor((now.getTime() - t.getTime()) / 60000);
+  if (min < 2) return 'الآن';
+  if (min < 60) return min === 2 ? 'منذ دقيقتين' : `منذ ${min} ${min <= 10 ? 'دقائق' : 'دقيقة'}`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return h === 1 ? 'منذ ساعة' : h === 2 ? 'منذ ساعتين' : `منذ ${h} ${h <= 10 ? 'ساعات' : 'ساعة'}`;
+  const d = Math.floor(h / 24);
+  if (d === 1) return `أمس ${t.toLocaleTimeString('ar-EG', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' })}`;
+  if (d < 7) return d === 2 ? 'منذ يومين' : `منذ ${d} أيام`;
+  return t.toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', year: 'numeric' });
 }

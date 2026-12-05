@@ -63,6 +63,13 @@ export class CompanyMembership {
   @Column({ name: 'deactivated_at', type: 'datetime', precision: 3, nullable: true })
   deactivated_at: Date | null;
 
+  /** «آخر ظهور»: the last signed-in request, and whether it came from the app or the website (JwtStrategy). */
+  @Column({ name: 'last_seen_at', type: 'datetime', precision: 3, nullable: true })
+  last_seen_at: Date | null;
+
+  @Column({ name: 'last_seen_via', type: 'varchar', length: 8, nullable: true })
+  last_seen_via: 'app' | 'web' | null;
+
   @Column({
     type: 'enum',
     enum: MembershipStatus,

@@ -219,7 +219,7 @@ export class PerformanceService {
 
   // ───────────────────────────── the badge ─────────────────────────────
 
-  private async attendanceException(companyId: string, userId: string, date: string) {
+  async attendanceException(companyId: string, userId: string, date: string) {
     const rec = await this.ds.getRepository(AttendanceRecord).findOne({ where: { company_id: companyId, user_id: userId, on_date: date } });
     if (!rec) return { exempt: false, reason: null as string | null, source: null as string | null };
     if (rec.kind === 'absent' || rec.kind === 'leave') return { exempt: true, reason: rec.kind === 'absent' ? 'غياب' : 'إجازة', source: 'attendance' };

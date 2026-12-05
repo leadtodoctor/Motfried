@@ -44,6 +44,20 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
    * their role takes effect immediately and nothing authorisation-related is taken
    * from the token or the client.
    */
+  /**
+   * «آخر ظهور»: stamp the membership with this request's time and channel (a cookie is the website, a bearer token the app),
+   * at most once a minute per member unless the channel changed. Fire and forget: a failed stamp never fails the request,
+   * and updated_at is kept as it was so the stamp does not read as an edit of the account.
+   */
+  private touch(m: CompanyMembership, req: Request) {
+    const via: 'app' | 'web' = req?.cookies?.access_token ? 'web' : 'app';
+    const now = new Date();
+    if (m.last_seen_at && now.getTime() - new Date(m.last_seen_at).getTime() < 60_000 && m.last_seen_via === via) return;
+    void Promise.resolve()
+      .then(() => this.memberships.query('UPDATE company_memberships SET last_seen_at = ?, last_seen_via = ?, updated_at = updated_at WHERE id = ?', [now, via, m.id]))
+      .catch(() => undefined);
+  }
+
   async validate(req: Request, payload: any): Promise<TenantPrincipal> {
     if (!payload?.sub) {
       throw new UnauthorizedException('Invalid token payload');
@@ -88,6 +102,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         where: { user_id: user.id, company_id: user.company_id, status: MembershipStatus.ACTIVE },
       });
       role = membership?.role;
+      if (membership) this.touch(membership, req);
     }
 
     return {

@@ -28,11 +28,10 @@ describe('navigation', () => {
   it('has the original\'s pages, titles, groups and order (the app-release page moves to the platform area)', () => {
     const original = legacyNav().filter((n) => n.id !== 'app');
     expect(original.length).toBe(19);
-    expect(NAV.map((n) => n.id)).not.toContain('finance');
     // Pages added since the original (not in its menu): call analytics.
     const added = new Set(['call-analytics']);
-    // Pages taken out of the menu on purpose: «حسابات الموظفين» (المالية).
-    const removed = new Set(['finance']);
+    // Pages taken out of the menu on purpose: none («حسابات الموظفين» is back under المالية).
+    const removed = new Set<string>();
     // Deliberate title changes: "sales" is called Setter on screen; campaigns moved to their own page.
     const renamed: Record<string, string> = { 'السيلز والأداء': 'Setter والأداء', 'الأطباء والحملات': 'الأطباء' };
     expect(NAV.filter((n) => !added.has(n.id)).map((n) => ({ id: n.id, label: n.label, group: n.group, badge: n.badge }))).toEqual(
@@ -41,7 +40,7 @@ describe('navigation', () => {
   });
 
   it('shows the same group titles in the same order', () => {
-    expect(groupedNav(NAV).map((g) => g.title)).toEqual([null, 'العمل اليومي', 'الفريق', 'البيانات', 'الإعدادات']);
+    expect(groupedNav(NAV).map((g) => g.title)).toEqual([null, 'العمل اليومي', 'الفريق', 'البيانات', 'المالية', 'الإعدادات']);
   });
 
   it('uses the original\'s icons, path for path', () => {
@@ -72,7 +71,7 @@ describe('navigation', () => {
     const ADMIN = [...TEAM_LEAD, 'scope.all_teams', 'uploads.manage', 'doctors.manage', 'accounts.manage', 'templates.manage', 'services.manage', 'finance.view', 'finance.manage', 'settings.manage'];
     const ids = (p: string[]) => navFor(NAV, p).map((n) => n.id);
 
-    it('an admin sees every page', () => expect(ids(ADMIN)).toHaveLength(19));
+    it('an admin sees every page', () => expect(ids(ADMIN)).toHaveLength(20));
     it('a team lead sees the working pages, not the admin ones (the original hid four; services and templates are admin-managed now too)', () => {
       expect(ids(TEAM_LEAD)).toHaveLength(14); // + call analytics (leads.manage)
       for (const hidden of ['upload', 'doctors', 'finance', 'accounts', 'services', 'templates']) expect(ids(TEAM_LEAD)).not.toContain(hidden);

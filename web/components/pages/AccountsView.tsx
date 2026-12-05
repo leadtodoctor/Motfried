@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
 import { withoutAl, type Terms } from '../../lib/terms';
-import type { Membership } from '../../lib/types';
+import { lastSeenText, type Membership } from '../../lib/types';
 import { memberChanges, memberCheck, memberFields } from '../../lib/member-edit';
 import { passwordError } from '../../lib/validate';
 import { useDialogs, type DialogValues } from '../ui/useDialogs';
@@ -36,6 +36,17 @@ const byName = (a: Membership, b: Membership) => (a.user?.name ?? '').localeComp
  * /api/company-memberships and /api/users. The original's password reset, "بدون قيود" switch, team move, app
  * version and last-seen columns wait for their endpoints and are not shown.
  */
+/** «آخر ظهور»: how long ago, and from the app or the website; red after two days away. */
+function LastSeen({ m }: { m: Membership }) {
+  const stale = !m.last_seen_at || Date.now() - new Date(m.last_seen_at).getTime() > 2 * 86400000;
+  return (
+    <span style={{ color: stale ? 'var(--critical)' : undefined }}>
+      {lastSeenText(m.last_seen_at)}
+      {m.last_seen_at && m.last_seen_via && <span style={{ color: 'var(--text-muted)' }}>{m.last_seen_via === 'app' ? ' · التطبيق' : ' · الموقع'}</span>}
+    </span>
+  );
+}
+
 export function AccountsView({
   terms,
   initial,
@@ -262,13 +273,14 @@ export function AccountsView({
                 <th>الاسم</th>
                 <th>الهاتف</th>
                 <th>الهاتف المرتبط بالتطبيق</th>
+                <th>آخر ظهور</th>
                 {canAddSales && <th />}
               </tr>
             </thead>
             <tbody id="accounts-tbody">
               {reps.length === 0 ? (
                 <tr>
-                  <td colSpan={canAddSales ? 4 : 3} className="empty-row">
+                  <td colSpan={canAddSales ? 5 : 4} className="empty-row">
                     لا يوجد حسابات {withoutAl(terms.reps)} بعد
                   </td>
                 </tr>
@@ -285,6 +297,9 @@ export function AccountsView({
                       ) : (
                         <span className="muted">لم يدخل بعد</span>
                       )}
+                    </td>
+                    <td className="nowrap" title={m.last_seen_at ? new Date(m.last_seen_at).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' }) : undefined}>
+                      <LastSeen m={m} />
                     </td>
                     {canAddSales && (
                       <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -365,6 +380,9 @@ export function AccountsView({
                               : 'لم يدخل التطبيق بعد'}
                           </div>
                         )}
+                        <div className="cell-sub" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                          آخر ظهور: <LastSeen m={m} />
+                        </div>
                       </td>
                       <td>{m.user!.phone ? <span dir="ltr">{m.user!.phone}</span> : '—'}</td>
                       <td>{roleLabel(m.role)}</td>

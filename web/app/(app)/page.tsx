@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { AppDownloadCard } from '../../components/pages/AppDownloadCard';
 import { OverviewTiles } from '../../components/pages/OverviewTiles';
+import { OverviewBoard } from '../../components/pages/OverviewBoard';
 import '../../components/pages/overview.css';
 import { redirect } from 'next/navigation';
 import { billingOnly } from '../../lib/me';
@@ -84,6 +85,8 @@ export default async function OverviewPage() {
         bookings={todays.map((b) => ({ id: b.id, leadId: b.lead_id, name: b.case_name || b.lead_name, doctor: b.doctor_name, service: b.service_name, time: splitWall(b.scheduled_for).time }))}
         late={overdue.map((i) => ({ key: `${i.id}-${i.lead_id}`, leadId: i.lead_id, name: i.lead_name, phone: i.lead_phone, rep: i.rep_name, doctor: i.doctor_name }))}
       />
+
+      {ab?.has('dashboard.view') && <OverviewBoard canManage={ab.has('leads.manage')} />}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
         <section className="card" style={{ padding: 16 }}>

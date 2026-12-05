@@ -5,6 +5,7 @@ import { cairoToday } from '../../lib/bookings';
 import { apiRequest } from '../../lib/http';
 import { Select } from '../ui/Select';
 import { DateField } from '../ui/DatePicker';
+import { TargetsPanel } from './TargetsPanel';
 
 interface Rec { kind: string; fromTime: string | null; toTime: string | null; approved: boolean; note: string | null }
 interface Rep {
@@ -157,6 +158,8 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
           </table>
         </div>
       </section>
+
+      <TargetsPanel date={date} canEdit={canEdit} />
 
       {month && (
         <section className="card ops-card">

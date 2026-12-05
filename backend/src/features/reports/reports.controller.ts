@@ -6,12 +6,13 @@ import { TenantPrincipal } from '../../common/tenant/tenant-scope';
 import { OverdueQuery, OverdueService } from './overdue.service';
 import { OverviewQuery, OverviewService } from './overview.service';
 import { RepsReportService } from './reps-report.service';
+import { TeamWatchQuery, TeamWatchService } from './team-watch.service';
 
 /** The management dashboard and the per-rep reports; a team lead sees their own team only. */
 @Controller()
 @TenantApi()
 export class ReportsController {
-  constructor(private readonly overview: OverviewService, private readonly reps: RepsReportService, private readonly overdue: OverdueService) {}
+  constructor(private readonly overview: OverviewService, private readonly reps: RepsReportService, private readonly overdue: OverdueService, private readonly teamWatch: TeamWatchService) {}
 
   @Get('overview') @RequirePermission('dashboard.view')
   summary(@Query() q: OverviewQuery, @Tenant() u: TenantPrincipal) { return this.overview.overview(u, q); }
@@ -27,6 +28,10 @@ export class ReportsController {
 
   @Get('reps/:id/daily') @RequirePermission('reports.view')
   daily(@Param('id', ParseUUIDPipe) id: string, @Query('from') from: string, @Query('to') to: string, @Tenant() u: TenantPrincipal) { return this.reps.daily(u, id, from, to); }
+
+  /** رقابة الفريق: the house rules checked day by day, and who broke each (team-watch.service.ts). */
+  @Get('team-watch') @RequirePermission('leads.manage')
+  watch(@Query() q: TeamWatchQuery, @Tenant() u: TenantPrincipal) { return this.teamWatch.watch(u, q); }
 
   @Get('overdue-leads') @RequirePermission('dashboard.view')
   overdueLeads(@Query() q: OverdueQuery, @Tenant() u: TenantPrincipal) { return this.overdue.list(u, q); }
