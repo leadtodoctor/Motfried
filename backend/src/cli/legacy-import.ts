@@ -564,10 +564,17 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
       const did = doctorOf.get(Number(pick(r, 'doctor_id', 'doctorId')));
       if (!did || termsDone.has(did)) { bump(skipped, 'fin_clinic_terms'); continue; }
       termsDone.add(did);
-      const billingDay = Math.min(31, Math.max(1, num(pick(r, 'billing_day', 'billingDay', 'day'), 1)));
+      // the old file carries two generations of columns: retainer/case_bonus/billing_day, and before them
+      // fixed_monthly/price_per_case/billing; with no billing day the deal's own start day is its billing day
+      const joinedOn = dayOf(pick(r, 'joined_on', 'joinedOn', 'started_on'));
+      const day = pick(r, 'billing_day', 'billingDay') ?? (joinedOn ? Number(joinedOn.slice(8, 10)) : 1);
+      const billingDay = Math.min(31, Math.max(1, num(day, 1)));
+      const manager = nz(pick(r, 'account_manager'));
+      const billing = nz(pick(r, 'billing'));
+      const notes = [nz(pick(r, 'notes', 'note')), manager ? `مسؤول الحساب: ${manager}` : null, billing && billing !== 'per_case' ? `نظام المحاسبة القديم: ${billing}` : null].filter(Boolean).join('\n') || null;
       await bq(
         'INSERT INTO fin_clinic_terms (company_id, doctor_id, retainer, case_bonus, billing_day, joined_on, stopped_on, notes, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-        [o.companyId, did, Number(pick(r, 'retainer') ?? 0) || 0, Number(pick(r, 'case_bonus', 'caseBonus', 'bonus') ?? 0) || 0, billingDay, dayOf(pick(r, 'joined_on', 'joinedOn', 'started_on')), dayOf(pick(r, 'stopped_on', 'stoppedOn')), nz(pick(r, 'notes', 'note')), stamp(r.created_at) ?? NOW(), stamp(r.updated_at) ?? NOW()],
+        [o.companyId, did, Number(pick(r, 'retainer', 'fixed_monthly') ?? 0) || 0, Number(pick(r, 'case_bonus', 'price_per_case', 'caseBonus', 'bonus') ?? 0) || 0, billingDay, joinedOn, dayOf(pick(r, 'stopped_on', 'stoppedOn')), notes ? String(notes).slice(0, 500) : null, stamp(r.created_at) ?? NOW(), stamp(r.updated_at) ?? NOW()],
       );
       bump(counts, 'fin_clinic_terms');
     }
@@ -584,7 +591,18 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
       bump(counts, 'fin_clinic_collections');
     }
 
-    const noHome = ['fin_payments', 'fin_expenses', 'settings'].filter((t) => T(t).length);
+    // the weekly days off (settings.weekly_off_days): the new system's default (Friday) would otherwise apply
+    const off = T('settings').find((r) => r.key === 'weekly_off_days');
+    if (off && typeof off.value === 'string') {
+      let days: number[] | null = null;
+      try { const v = JSON.parse(off.value); if (Array.isArray(v)) days = v.filter((d: any) => Number.isInteger(d) && d >= 0 && d <= 6); } catch { days = null; }
+      if (days) {
+        await q("INSERT INTO spec_company_settings (id, company_id, `key`, value) VALUES (UUID(), ?, 'weekly_off_days', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [o.companyId, JSON.stringify(days)]);
+        bump(counts, 'company_settings');
+      }
+    }
+
+    const noHome = ['fin_payments', 'fin_expenses'].filter((t) => T(t).length);
     if (noHome.length) warnings.push(`No table for these in the new system yet, left in the old file only: ${noHome.map((t) => `${t}(${T(t).length})`).join(', ')}`);
 
     await flushAll();

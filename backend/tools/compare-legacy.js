@@ -26,12 +26,13 @@ const MAP = {
   message_templates: ['spec_message_templates'], fin_employees: ['fin_employees'], fin_cases: ['fin_cases'], fin_case_followups: ['fin_case_followups'],
   fin_payroll: ['fin_payroll'], clinic_portals: ['clinic_portals'], doctor_sheets: ['doctor_sheets (switched off)'],
   fin_clinic_terms: ['fin_clinic_terms'], fin_clinic_collections: ['fin_clinic_collections'],
+  settings: ['spec_company_settings (weekly days off)'],
 };
 const dest = new Map(Object.entries(MAP).map(([k, v]) => [k, new Set(v)]));
 for (const m of src.matchAll(/T\('([a-z_]+)'\)/g)) if (!dest.has(m[1])) console.warn(`note: the importer reads ${m[1]}, which is not in this map`);
-const noHome = new Set(['fin_payments', 'fin_expenses', 'settings']);
+const noHome = new Set(['fin_payments', 'fin_expenses']);
 // every column name the importer mentions anywhere (r.col, r['col'], 'col' in a pick)
-const mentioned = new Set([...src.matchAll(/\b[a-z]\.([a-z_][a-z0-9_]*)/g)].map((m) => m[1]).concat([...src.matchAll(/'([a-z_][a-z0-9_]*)'/g)].map((m) => m[1])));
+const mentioned = new Set([...src.matchAll(/\b[a-z]{1,3}\.([a-z_][a-z0-9_]*)/g)].map((m) => m[1]).concat([...src.matchAll(/'([a-z_][a-z0-9_]*)'/g)].map((m) => m[1])));
 
 const db = new DatabaseSync(file, { readOnly: true });
 const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);

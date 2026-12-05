@@ -52,7 +52,7 @@ export class TeamWatchService {
   constructor(@InjectDataSource() private readonly ds: DataSource, private readonly perf: PerformanceService) {}
 
   private async setting(companyId: string, key: string) {
-    const [r] = await this.ds.query('SELECT value FROM company_settings WHERE company_id = ? AND `key` = ? LIMIT 1', [companyId, key]);
+    const [r] = await this.ds.query('SELECT value FROM spec_company_settings WHERE company_id = ? AND `key` = ? LIMIT 1', [companyId, key]);
     return r?.value as string | undefined;
   }
   private async hours(companyId: string) {
