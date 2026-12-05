@@ -19,24 +19,26 @@ $Root    = '/data'
 $ChunkMB = 16          # how much one SSH call carries
 $Retries = 3
 
-$script:railwayExe = if (Get-Command railway -ErrorAction SilentlyContinue) { @('railway') } else { @('npx', '-y', '@railway/cli') }
-function rw {
-  # stderr (npm notices, SSH chatter) must not stop Windows PowerShell; success is read from the output and exit code
+$script:railwayExe = @(if (Get-Command railway -ErrorAction SilentlyContinue) { 'railway' } else { 'npx'; '-y'; '@railway/cli' })
+function rw([string[]]$argv) {
+  # explicit argument list (no $args splatting); stderr is kept as text so problems show, and never stops the script
+  $exe = $script:railwayExe[0]
+  $all = @($script:railwayExe | Select-Object -Skip 1) + $argv
   $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-  try { $exe = $script:railwayExe[0]; $pre = @($script:railwayExe | Select-Object -Skip 1); & $exe @pre @args 2>$null }
+  try { & $exe @all 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { "stderr: " + $_.Exception.Message } else { [string]$_ } } }
   finally { $ErrorActionPreference = $prev }
 }
 function Remote([string]$cmd) {
-  [string[]]$lines = @(@(rw ssh --project $Project --environment $Env_ --service $Service $cmd) | ForEach-Object { ([string]$_) -replace "\x1b\[[0-9;?]*[A-Za-z]", '' -replace "`r", '' })
+  [string[]]$lines = @(@(rw @('ssh', '--project', $Project, '--environment', $Env_, '--service', $Service, $cmd)) | ForEach-Object { ([string]$_) -replace "\x1b\[[0-9;?]*[A-Za-z]", '' -replace "`r", '' })
   return ,$lines
 }
 function Q([string]$p) { "'" + ($p -replace "'", "'\''") + "'" }
 function Decode([string[]]$lines, [int]$from, [int]$to) {
   if ($to -le $from + 1) { return [byte[]]@() }
-  [Convert]::FromBase64String((($lines[($from + 1)..($to - 1)]) -join '') -replace '[^A-Za-z0-9+/=]', '')
+  [Convert]::FromBase64String((($lines[($from + 1)..($to - 1)] | Where-Object { -not $_.StartsWith('stderr: ') }) -join '') -replace '[^A-Za-z0-9+/=]', '')
 }
 
-$null = rw whoami
+$null = rw @('whoami')
 if ($LASTEXITCODE -ne 0) { throw 'Railway CLI is not signed in. Run:  npx -y @railway/cli login   then run this script again.' }
 if (-not $Out) { $Out = Join-Path ([Environment]::GetFolderPath('Desktop')) ("lead-to-doctor-volume-backup-" + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
 New-Item -ItemType Directory -Force -Path $Out | Out-Null

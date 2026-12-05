@@ -43,15 +43,16 @@ if ($v -lt [version]'22.5.0') { throw "Node $v is too old: 22.5 or newer is need
 # Railway CLI: the installed `railway` when there is one, otherwise the same CLI through npx (no global install needed)
 # Windows PowerShell turns anything a tool writes to stderr (npm notices, warnings) into a terminating error under
 # ErrorActionPreference=Stop, so the CLI runs with Continue and its stderr is dropped; success is read from the exit code.
-$script:railwayExe = if (Get-Command railway -ErrorAction SilentlyContinue) { @('railway') } else { @('npx', '-y', '@railway/cli') }
-function rw {
+$script:railwayExe = @(if (Get-Command railway -ErrorAction SilentlyContinue) { 'railway' } else { 'npx'; '-y'; '@railway/cli' })
+function rw([string[]]$argv) {
+  # explicit argument list (no $args splatting); stderr is kept as text so problems show, and never stops the script
+  $exe = $script:railwayExe[0]
+  $all = @($script:railwayExe | Select-Object -Skip 1) + $argv
   $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-  try {
-    $exe = $script:railwayExe[0]; $pre = @($script:railwayExe | Select-Object -Skip 1)
-    & $exe @pre @args 2>$null
-  } finally { $ErrorActionPreference = $prev }
+  try { & $exe @all 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { "stderr: " + $_.Exception.Message } else { [string]$_ } } }
+  finally { $ErrorActionPreference = $prev }
 }
-$null = rw whoami
+$null = rw @('whoami')
 if ($LASTEXITCODE -ne 0) { throw 'Railway CLI is not signed in. Run:  npx -y @railway/cli login   then run this script again.' }
 if (-not (Test-Path (Join-Path (Get-Location) 'node_modules'))) { throw 'The backend packages are missing. Run:  npm ci   (in the backend folder) then run this script again.' }
 
@@ -64,7 +65,7 @@ function Get-OldFile([string]$name, [switch]$Optional) {
   # Markers around the data: whatever else the SSH session prints (banners, colour codes) is left outside them.
   # The server also reports the file's SHA-256, checked against the downloaded copy.
   $cmd = "if [ -f /data/$name ]; then echo '@@SHA@@'; (sha256sum /data/$name 2>/dev/null || echo none) | cut -d' ' -f1; echo '@@B64@@'; base64 /data/$name; echo '@@END@@'; else echo '@@NOFILE@@'; fi"
-  [string[]]$lines = @(@(rw ssh --project $OldProject --environment $OldEnv --service $OldService $cmd) | ForEach-Object { ([string]$_) -replace "\x1b\[[0-9;?]*[A-Za-z]", '' })
+  [string[]]$lines = @(@(rw @('ssh', '--project', $OldProject, '--environment', $OldEnv, '--service', $OldService, $cmd)) | ForEach-Object { ([string]$_) -replace "\x1b\[[0-9;?]*[A-Za-z]", '' })
   if ($lines | Where-Object { $_.Trim() -eq '@@NOFILE@@' }) { if ($Optional) { Write-Host "  (no $name on the old service)"; return }; throw "/data/$name does not exist on the old service." }
   $i = [Array]::FindIndex($lines, [Predicate[string]] { param($l) $l.Trim() -eq '@@B64@@' })
   $j = [Array]::FindIndex($lines, [Predicate[string]] { param($l) $l.Trim() -eq '@@END@@' })
@@ -74,7 +75,7 @@ function Get-OldFile([string]$name, [switch]$Optional) {
     $head = ($lines | Select-Object -First 15) -join "`n"
     throw "Could not read /data/$name from the old service. What the SSH session printed:`n$head"
   }
-  $text = (($lines[($i + 1)..($j - 1)]) -join '') -replace '[^A-Za-z0-9+/=]', ''
+  $text = (($lines[($i + 1)..($j - 1)] | Where-Object { -not $_.StartsWith('stderr: ') }) -join '') -replace '[^A-Za-z0-9+/=]', ''
   $bytes = [Convert]::FromBase64String($text)
   $out = Join-Path $work $name
   [IO.File]::WriteAllBytes($out, $bytes)
@@ -93,7 +94,7 @@ Get-OldFile 'data.sqlite-wal' -Optional
 $backup = Join-Path $work 'backup'
 New-Item -ItemType Directory -Path $backup | Out-Null
 Get-ChildItem $work -File | Copy-Item -Destination $backup
-$listing = rw ssh --project $OldProject --environment $OldEnv --service $OldService "ls -la /data; du -sh /data"
+$listing = rw @('ssh', '--project', $OldProject, '--environment', $OldEnv, '--service', $OldService, 'ls -la /data; du -sh /data')
 ($listing | Out-String) | Set-Content -Encoding UTF8 (Join-Path $backup 'old-data-folder.txt')
 Get-ChildItem $backup -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | ForEach-Object { "{0}  {1}  {2} bytes" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash, $_.Name, $_.Length } | Set-Content (Join-Path $backup 'SHA256SUMS.txt')
 Write-Host "Backup saved (untouched copies + checksums): $backup"
@@ -113,7 +114,7 @@ $answer = Read-Host "`nRead the comparison above (also in compare-report.txt). C
 if ($answer -ne 'yes') { Write-Host 'Stopped after the backup. Nothing was written to the new database.'; exit 0 }
 
 # the new database's public address (from Railway, never saved to a file)
-$vars = rw variables --project $NewProject --environment $NewEnv --service $NewMysql --kv
+$vars = rw @('variables', '--project', $NewProject, '--environment', $NewEnv, '--service', $NewMysql, '--kv')
 $url = ($vars | Where-Object { $_ -like 'MYSQL_PUBLIC_URL=*' } | Select-Object -First 1) -replace '^MYSQL_PUBLIC_URL=', ''
 if (-not $url) { throw 'MYSQL_PUBLIC_URL not found on the MySQL service (turn on its public networking / TCP proxy).' }
 $env:DATABASE_URL = $url
