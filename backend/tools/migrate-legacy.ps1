@@ -39,9 +39,10 @@ $v = [version](node -p "process.versions.node")
 if ($v -lt [version]'22.5.0') { throw "Node $v is too old: 22.5 or newer is needed (node:sqlite)." }
 
 # the tools this needs, checked before anything is downloaded
-if (-not (Get-Command railway -ErrorAction SilentlyContinue)) { throw 'Railway CLI is not installed. Run:  npm i -g @railway/cli   then   railway login   then run this script again.' }
-railway whoami *> $null
-if ($LASTEXITCODE -ne 0) { throw 'Railway CLI is not signed in. Run:  railway login   then run this script again.' }
+# Railway CLI: the installed `railway` when there is one, otherwise the same CLI through npx (no global install needed)
+if (Get-Command railway -ErrorAction SilentlyContinue) { function rw { & railway @args } } else { function rw { & npx -y @railway/cli @args } }
+rw whoami *> $null
+if ($LASTEXITCODE -ne 0) { throw 'Railway CLI is not signed in. Run:  npx -y @railway/cli login   then run this script again.' }
 if (-not (Test-Path (Join-Path (Get-Location) 'node_modules'))) { throw 'The backend packages are missing. Run:  npm ci   (in the backend folder) then run this script again.' }
 
 $work = Join-Path (Get-Location) ("legacy-migration-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -50,7 +51,7 @@ Write-Host "Working folder: $work (holds customers' phone numbers: delete it whe
 
 function Get-OldFile([string]$name, [switch]$Optional) {
   Write-Host "Downloading /data/$name from the old service (read only)..."
-  $b64 = railway ssh --project $OldProject --environment $OldEnv --service $OldService "if [ -f /data/$name ]; then base64 /data/$name; fi" 2>$null
+  $b64 = rw ssh --project $OldProject --environment $OldEnv --service $OldService "if [ -f /data/$name ]; then base64 /data/$name; fi" 2>$null
   $text = ($b64 | Out-String).Trim()
   if (-not $text) { if ($Optional) { return }; throw "Could not read /data/$name from the old service." }
   [IO.File]::WriteAllBytes((Join-Path $work $name), [Convert]::FromBase64String($text))
@@ -63,7 +64,7 @@ Get-OldFile 'data.sqlite-wal' -Optional
 $backup = Join-Path $work 'backup'
 New-Item -ItemType Directory -Path $backup | Out-Null
 Get-ChildItem $work -File | Copy-Item -Destination $backup
-$listing = railway ssh --project $OldProject --environment $OldEnv --service $OldService "ls -la /data; du -sh /data" 2>$null
+$listing = rw ssh --project $OldProject --environment $OldEnv --service $OldService "ls -la /data; du -sh /data" 2>$null
 ($listing | Out-String) | Set-Content -Encoding UTF8 (Join-Path $backup 'old-data-folder.txt')
 Get-ChildItem $backup -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | ForEach-Object { "{0}  {1}  {2} bytes" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash, $_.Name, $_.Length } | Set-Content (Join-Path $backup 'SHA256SUMS.txt')
 Write-Host "Backup saved (untouched copies + checksums): $backup"
@@ -83,7 +84,7 @@ $answer = Read-Host "`nRead the comparison above (also in compare-report.txt). C
 if ($answer -ne 'yes') { Write-Host 'Stopped after the backup. Nothing was written to the new database.'; exit 0 }
 
 # the new database's public address (from Railway, never saved to a file)
-$vars = railway variables --project $NewProject --environment $NewEnv --service $NewMysql --kv
+$vars = rw variables --project $NewProject --environment $NewEnv --service $NewMysql --kv
 $url = ($vars | Where-Object { $_ -like 'MYSQL_PUBLIC_URL=*' } | Select-Object -First 1) -replace '^MYSQL_PUBLIC_URL=', ''
 if (-not $url) { throw 'MYSQL_PUBLIC_URL not found on the MySQL service (turn on its public networking / TCP proxy).' }
 $env:DATABASE_URL = $url
