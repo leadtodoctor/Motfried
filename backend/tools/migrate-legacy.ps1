@@ -22,8 +22,9 @@
     powershell -ExecutionPolicy Bypass -File tools\migrate-legacy.ps1
   Optional: -OwnerEmail you@x.com   (a real email for the old super admin; must not be used by another account)
             -BackupOnly             (stop after step 2: just the local backup and the comparison report)
+            -From C:\path\to\folder  (use a data.sqlite already downloaded there, e.g. by railway volume files download; nothing is read from the old service)
 #>
-param([string]$OwnerEmail = '', [string]$CompanyName = 'Lead to Doctor', [switch]$BackupOnly)
+param([string]$OwnerEmail = '', [string]$CompanyName = 'Lead to Doctor', [switch]$BackupOnly, [string]$From = '')
 $ErrorActionPreference = 'Stop'
 $env:NODE_NO_WARNINGS = '1'  # node:sqlite's experimental notice goes to stderr
 
@@ -89,13 +90,23 @@ function Get-OldFile([string]$name, [switch]$Optional) {
 
 # 1. BACKUP: the old database and its write-ahead log (so the newest rows come too), kept untouched in backup\
 Write-Host "`n=== 1. BACKUP ===" -ForegroundColor Cyan
-Get-OldFile 'data.sqlite'
-Get-OldFile 'data.sqlite-wal' -Optional
 $backup = Join-Path $work 'backup'
 New-Item -ItemType Directory -Path $backup | Out-Null
-Get-ChildItem $work -File | Copy-Item -Destination $backup
-$listing = rw @('ssh', '--project', $OldProject, '--environment', $OldEnv, '--service', $OldService, 'ls -la /data; du -sh /data')
-($listing | Out-String) | Set-Content -Encoding UTF8 (Join-Path $backup 'old-data-folder.txt')
+if ($From) {
+  # a copy already on this computer: take data.sqlite (and its WAL when there) from it; the folder itself is left as it is
+  $src = Join-Path $From 'data.sqlite'
+  if (-not (Test-Path $src)) { throw "No data.sqlite in $From" }
+  Copy-Item $src $work
+  if (Test-Path (Join-Path $From 'data.sqlite-wal')) { Copy-Item (Join-Path $From 'data.sqlite-wal') $work }
+  Write-Host "Using the copy in $From (nothing is read from the old service)."
+  Get-ChildItem $work -File | Copy-Item -Destination $backup
+} else {
+  Get-OldFile 'data.sqlite'
+  Get-OldFile 'data.sqlite-wal' -Optional
+  Get-ChildItem $work -File | Copy-Item -Destination $backup
+  $listing = rw @('ssh', '--project', $OldProject, '--environment', $OldEnv, '--service', $OldService, 'ls -la /data; du -sh /data')
+  ($listing | Out-String) | Set-Content -Encoding UTF8 (Join-Path $backup 'old-data-folder.txt')
+}
 Get-ChildItem $backup -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | ForEach-Object { "{0}  {1}  {2} bytes" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash, $_.Name, $_.Length } | Set-Content (Join-Path $backup 'SHA256SUMS.txt')
 Write-Host "Backup saved (untouched copies + checksums): $backup"
 # the working copy (not the backup) gets its WAL folded in and is checked
