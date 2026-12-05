@@ -126,8 +126,17 @@ if ($answer -ne 'yes') { Write-Host 'Stopped after the backup. Nothing was writt
 
 # the new database's public address (from Railway, never saved to a file)
 $vars = rw @('variables', '--project', $NewProject, '--environment', $NewEnv, '--service', $NewMysql, '--kv')
-$url = ($vars | Where-Object { $_ -like 'MYSQL_PUBLIC_URL=*' } | Select-Object -First 1) -replace '^MYSQL_PUBLIC_URL=', ''
-if (-not $url) { throw 'MYSQL_PUBLIC_URL not found on the MySQL service (turn on its public networking / TCP proxy).' }
+function VarOf([string]$k) { (($vars | Where-Object { $_ -like "$k=*" } | Select-Object -First 1) -replace "^$k=", '').Trim() }
+$url = VarOf 'MYSQL_PUBLIC_URL'
+if (-not $url) {
+  # no public URL variable: the private URL with the TCP proxy's public host and port in its place
+  $private = VarOf 'MYSQL_URL'
+  $pHost = VarOf 'RAILWAY_TCP_PROXY_DOMAIN'; if (-not $pHost) { $pHost = 'switchyard.proxy.rlwy.net' }
+  $pPort = VarOf 'RAILWAY_TCP_PROXY_PORT'; if (-not $pPort) { $pPort = '20015' }
+  if ($private -match '^(mysql://[^@]+@)[^/]+(/.*)$') { $url = $Matches[1] + $pHost + ':' + $pPort + $Matches[2] }
+}
+if (-not $url) { throw 'Could not build the MySQL address (no MYSQL_PUBLIC_URL or MYSQL_URL on the MySQL service).' }
+Write-Host ("New database: " + ($url -replace '//[^@]+@', '//***@'))
 $env:DATABASE_URL = $url
 
 # 3. CHECK: every table and column the importer writes exists in the new database (reads information_schema only)
