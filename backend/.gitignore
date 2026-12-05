@@ -3,3 +3,4 @@
 releases/
 legacy-export*.json
 *.sqlite
+legacy-migration-*

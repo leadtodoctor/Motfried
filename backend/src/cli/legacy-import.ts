@@ -324,12 +324,29 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
     {
       const sql = 'INSERT INTO leads (company_id, name, phone, whatsapp_phone, alt_name, alt_phone, status, owner_user_id, claimed_at, first_claimed_at, campaign_id, upload_id, service_id, source, notes, whatsapp_count, whatsapp_sent_at, client_contact_at, client_contact_via, client_contact_note, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
       const rows: any[][] = []; const src: any[] = [];
+      // lead_notes (the old app's note timeline) has no table here: each note that is not already in the lead's notes
+      // text is added to it, newest last, with its date, so nothing a rep wrote is lost
+      const extraNotes = new Map<number, string[]>();
+      const notesText = new Map<number, string>(T('leads').map((l) => [Number(l.id), String(l.notes ?? '')]));
+      for (const n of [...T('lead_notes')].sort((a, b) => String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')) || num(a.id) - num(b.id))) {
+        const body = String(n.body ?? '').trim();
+        const lid = Number(n.lead_id);
+        if (!body || (notesText.get(lid) ?? '').includes(body)) continue;
+        const day = (stamp(n.created_at) ?? '').slice(0, 10);
+        extraNotes.set(lid, [...(extraNotes.get(lid) ?? []), day ? `[${day}] ${body}` : body]);
+        bump(counts, 'lead_notes_merged');
+      }
+      const notesOf = (l: any) => {
+        const extra = extraNotes.get(Number(l.id));
+        if (!extra) return nz(l.notes);
+        return [String(l.notes ?? '').trim(), ...extra].filter(Boolean).join('\n');
+      };
       for (const l of T('leads')) {
         const cid = l.campaign_id != null ? campaignOf.get(Number(l.campaign_id)) : undefined;
         if (!cid) { bump(skipped, 'leads_without_campaign'); continue; }
         const status = LEAD_STATUS.has(l.status) ? l.status : 'new';
         const source = LEAD_SOURCE.has(l.source) ? l.source : null;
-        rows.push([o.companyId, l.name, l.phone, nz(l.whatsapp_phone), nz(l.alt_name), nz(l.alt_phone), status, U(l.assigned_user_id), stamp(l.claimed_at), stamp(l.first_claimed_at), cid, l.upload_id != null ? uploadOf.get(Number(l.upload_id)) ?? null : null, l.service_id != null ? serviceOf.get(Number(l.service_id)) ?? null : null, source, nz(l.notes), num(l.whatsapp_count), stamp(l.whatsapp_sent_at), stamp(l.client_contact_at), nz(l.client_contact_via), nz(l.client_contact_note), stamp(l.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' ')]);
+        rows.push([o.companyId, l.name, l.phone, nz(l.whatsapp_phone), nz(l.alt_name), nz(l.alt_phone), status, U(l.assigned_user_id), stamp(l.claimed_at), stamp(l.first_claimed_at), cid, l.upload_id != null ? uploadOf.get(Number(l.upload_id)) ?? null : null, l.service_id != null ? serviceOf.get(Number(l.service_id)) ?? null : null, source, notesOf(l), num(l.whatsapp_count), stamp(l.whatsapp_sent_at), stamp(l.client_contact_at), nz(l.client_contact_via), nz(l.client_contact_note), stamp(l.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' ')]);
         src.push(l);
       }
       const ids = await idInsert(sql, rows);
@@ -539,7 +556,35 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
     }
     if (T('doctor_sheets').length) warnings.push('Google Sheet pollers were imported switched OFF (so nothing is pulled twice). Switch them on once the old app stops polling.');
 
-    const noHome = ['fin_payments', 'fin_expenses', 'fin_clinic_terms', 'fin_clinic_collections', 'lead_notes', 'settings'].filter((t) => T(t).length);
+    // «حسابات العيادات»: each doctor's deal and the months marked collected (column names read loosely: the old file's spelling).
+    const pick = (r: any, ...k: string[]) => { for (const x of k) if (r[x] !== undefined && r[x] !== null && r[x] !== '') return r[x]; return null; };
+    const dayOf = (v: unknown) => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v ?? '')); return m ? m[1] : null; };
+    const termsDone = new Set<number>();
+    for (const r of T('fin_clinic_terms')) {
+      const did = doctorOf.get(Number(pick(r, 'doctor_id', 'doctorId')));
+      if (!did || termsDone.has(did)) { bump(skipped, 'fin_clinic_terms'); continue; }
+      termsDone.add(did);
+      const billingDay = Math.min(31, Math.max(1, num(pick(r, 'billing_day', 'billingDay', 'day'), 1)));
+      await bq(
+        'INSERT INTO fin_clinic_terms (company_id, doctor_id, retainer, case_bonus, billing_day, joined_on, stopped_on, notes, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        [o.companyId, did, Number(pick(r, 'retainer') ?? 0) || 0, Number(pick(r, 'case_bonus', 'caseBonus', 'bonus') ?? 0) || 0, billingDay, dayOf(pick(r, 'joined_on', 'joinedOn', 'started_on')), dayOf(pick(r, 'stopped_on', 'stoppedOn')), nz(pick(r, 'notes', 'note')), stamp(r.created_at) ?? NOW(), stamp(r.updated_at) ?? NOW()],
+      );
+      bump(counts, 'fin_clinic_terms');
+    }
+    const collDone = new Set<string>();
+    for (const r of T('fin_clinic_collections')) {
+      const did = doctorOf.get(Number(pick(r, 'doctor_id', 'doctorId')));
+      const dueOn = dayOf(pick(r, 'due_on', 'dueOn'));
+      if (!did || !dueOn || !termsDone.has(did) || collDone.has(`${did}|${dueOn}`)) { bump(skipped, 'fin_clinic_collections'); continue; }
+      collDone.add(`${did}|${dueOn}`);
+      await bq(
+        'INSERT INTO fin_clinic_collections (company_id, doctor_id, due_on, amount, note, collected_at, collected_by) VALUES (?,?,?,?,?,?,?)',
+        [o.companyId, did, dueOn, Number(pick(r, 'amount', 'collected_amount') ?? 0) || 0, nz(pick(r, 'note', 'notes')), stamp(pick(r, 'collected_at', 'created_at')) ?? NOW(), U(pick(r, 'collected_by', 'created_by'))],
+      );
+      bump(counts, 'fin_clinic_collections');
+    }
+
+    const noHome = ['fin_payments', 'fin_expenses', 'settings'].filter((t) => T(t).length);
     if (noHome.length) warnings.push(`No table for these in the new system yet, left in the old file only: ${noHome.map((t) => `${t}(${T(t).length})`).join(', ')}`);
 
     await flushAll();
