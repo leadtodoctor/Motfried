@@ -25,6 +25,7 @@
 #>
 param([string]$OwnerEmail = '', [string]$CompanyName = 'Lead to Doctor', [switch]$BackupOnly)
 $ErrorActionPreference = 'Stop'
+$env:NODE_NO_WARNINGS = '1'  # node:sqlite's experimental notice goes to stderr
 
 # the old app (read only)
 $OldProject = '3b6cfcc5-6622-49b2-8b9c-26a5c43cc9ec'
@@ -40,8 +41,17 @@ if ($v -lt [version]'22.5.0') { throw "Node $v is too old: 22.5 or newer is need
 
 # the tools this needs, checked before anything is downloaded
 # Railway CLI: the installed `railway` when there is one, otherwise the same CLI through npx (no global install needed)
-if (Get-Command railway -ErrorAction SilentlyContinue) { function rw { & railway @args } } else { function rw { & npx -y @railway/cli @args } }
-rw whoami *> $null
+# Windows PowerShell turns anything a tool writes to stderr (npm notices, warnings) into a terminating error under
+# ErrorActionPreference=Stop, so the CLI runs with Continue and its stderr is dropped; success is read from the exit code.
+$script:railwayExe = if (Get-Command railway -ErrorAction SilentlyContinue) { @('railway') } else { @('npx', '-y', '@railway/cli') }
+function rw {
+  $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try {
+    $exe = $script:railwayExe[0]; $pre = @($script:railwayExe | Select-Object -Skip 1)
+    & $exe @pre @args 2>$null
+  } finally { $ErrorActionPreference = $prev }
+}
+$null = rw whoami
 if ($LASTEXITCODE -ne 0) { throw 'Railway CLI is not signed in. Run:  npx -y @railway/cli login   then run this script again.' }
 if (-not (Test-Path (Join-Path (Get-Location) 'node_modules'))) { throw 'The backend packages are missing. Run:  npm ci   (in the backend folder) then run this script again.' }
 
@@ -51,7 +61,7 @@ Write-Host "Working folder: $work (holds customers' phone numbers: delete it whe
 
 function Get-OldFile([string]$name, [switch]$Optional) {
   Write-Host "Downloading /data/$name from the old service (read only)..."
-  $b64 = rw ssh --project $OldProject --environment $OldEnv --service $OldService "if [ -f /data/$name ]; then base64 /data/$name; fi" 2>$null
+  $b64 = rw ssh --project $OldProject --environment $OldEnv --service $OldService "if [ -f /data/$name ]; then base64 /data/$name; fi"
   $text = ($b64 | Out-String).Trim()
   if (-not $text) { if ($Optional) { return }; throw "Could not read /data/$name from the old service." }
   [IO.File]::WriteAllBytes((Join-Path $work $name), [Convert]::FromBase64String($text))
@@ -64,7 +74,7 @@ Get-OldFile 'data.sqlite-wal' -Optional
 $backup = Join-Path $work 'backup'
 New-Item -ItemType Directory -Path $backup | Out-Null
 Get-ChildItem $work -File | Copy-Item -Destination $backup
-$listing = rw ssh --project $OldProject --environment $OldEnv --service $OldService "ls -la /data; du -sh /data" 2>$null
+$listing = rw ssh --project $OldProject --environment $OldEnv --service $OldService "ls -la /data; du -sh /data"
 ($listing | Out-String) | Set-Content -Encoding UTF8 (Join-Path $backup 'old-data-folder.txt')
 Get-ChildItem $backup -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | ForEach-Object { "{0}  {1}  {2} bytes" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash, $_.Name, $_.Length } | Set-Content (Join-Path $backup 'SHA256SUMS.txt')
 Write-Host "Backup saved (untouched copies + checksums): $backup"
