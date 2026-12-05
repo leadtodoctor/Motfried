@@ -61,10 +61,29 @@ Write-Host "Working folder: $work (holds customers' phone numbers: delete it whe
 
 function Get-OldFile([string]$name, [switch]$Optional) {
   Write-Host "Downloading /data/$name from the old service (read only)..."
-  $b64 = rw ssh --project $OldProject --environment $OldEnv --service $OldService "if [ -f /data/$name ]; then base64 /data/$name; fi"
-  $text = ($b64 | Out-String).Trim()
-  if (-not $text) { if ($Optional) { return }; throw "Could not read /data/$name from the old service." }
-  [IO.File]::WriteAllBytes((Join-Path $work $name), [Convert]::FromBase64String($text))
+  # Markers around the data: whatever else the SSH session prints (banners, colour codes) is left outside them.
+  # The server also reports the file's SHA-256, checked against the downloaded copy.
+  $cmd = "if [ -f /data/$name ]; then echo '@@SHA@@'; (sha256sum /data/$name 2>/dev/null || echo none) | cut -d' ' -f1; echo '@@B64@@'; base64 /data/$name; echo '@@END@@'; else echo '@@NOFILE@@'; fi"
+  [string[]]$lines = @(@(rw ssh --project $OldProject --environment $OldEnv --service $OldService $cmd) | ForEach-Object { ([string]$_) -replace "\x1b\[[0-9;?]*[A-Za-z]", '' })
+  if ($lines | Where-Object { $_.Trim() -eq '@@NOFILE@@' }) { if ($Optional) { Write-Host "  (no $name on the old service)"; return }; throw "/data/$name does not exist on the old service." }
+  $i = [Array]::FindIndex($lines, [Predicate[string]] { param($l) $l.Trim() -eq '@@B64@@' })
+  $j = [Array]::FindIndex($lines, [Predicate[string]] { param($l) $l.Trim() -eq '@@END@@' })
+  $s = [Array]::FindIndex($lines, [Predicate[string]] { param($l) $l.Trim() -eq '@@SHA@@' })
+  if ($i -lt 0 -or $j -le $i) {
+    if ($Optional) { Write-Host "  (could not read $name; skipped)"; return }
+    $head = ($lines | Select-Object -First 15) -join "`n"
+    throw "Could not read /data/$name from the old service. What the SSH session printed:`n$head"
+  }
+  $text = (($lines[($i + 1)..($j - 1)]) -join '') -replace '[^A-Za-z0-9+/=]', ''
+  $bytes = [Convert]::FromBase64String($text)
+  $out = Join-Path $work $name
+  [IO.File]::WriteAllBytes($out, $bytes)
+  $remote = if ($s -ge 0) { $lines[$s + 1].Trim().ToLower() } else { 'none' }
+  $local = (Get-FileHash $out -Algorithm SHA256).Hash.ToLower()
+  if ($remote -match '^[0-9a-f]{64}$') {
+    if ($remote -ne $local) { throw "/data/$name changed or was cut while downloading (checksum differs). Run the script again." }
+    Write-Host ("  {0:N1} MB, checksum verified" -f ($bytes.Length / 1MB))
+  } else { Write-Host ("  {0:N1} MB (the server has no sha256sum to verify with)" -f ($bytes.Length / 1MB)) }
 }
 
 # 1. BACKUP: the old database and its write-ahead log (so the newest rows come too), kept untouched in backup\
