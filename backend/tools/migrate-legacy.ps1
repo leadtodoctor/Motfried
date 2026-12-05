@@ -38,6 +38,12 @@ $NewMysql   = 'b119e01c-7932-4d6b-aa70-eccf3618a3e0'
 $v = [version](node -p "process.versions.node")
 if ($v -lt [version]'22.5.0') { throw "Node $v is too old: 22.5 or newer is needed (node:sqlite)." }
 
+# the tools this needs, checked before anything is downloaded
+if (-not (Get-Command railway -ErrorAction SilentlyContinue)) { throw 'Railway CLI is not installed. Run:  npm i -g @railway/cli   then   railway login   then run this script again.' }
+railway whoami *> $null
+if ($LASTEXITCODE -ne 0) { throw 'Railway CLI is not signed in. Run:  railway login   then run this script again.' }
+if (-not (Test-Path (Join-Path (Get-Location) 'node_modules'))) { throw 'The backend packages are missing. Run:  npm ci   (in the backend folder) then run this script again.' }
+
 $work = Join-Path (Get-Location) ("legacy-migration-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Path $work | Out-Null
 Write-Host "Working folder: $work (holds customers' phone numbers: delete it when done)"
