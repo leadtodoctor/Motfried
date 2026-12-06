@@ -72,7 +72,9 @@ export class PublicFormService {
 
   async pathSubmit(companyPart: string, campaignPart: string, body: any): Promise<{ fields?: Record<string, string> }> {
     const c = await this.byPath(companyPart, campaignPart);
-    return this.take(body, `/${c.company_id}/${c.id}`, c.company_id, async () => Number(c.id), c.service_id == null ? null : Number(c.service_id));
+    const svc = await this.pickedService(c, body);
+    if ('error' in svc) return { fields: { service: svc.error } };
+    return this.take(body, `/${c.company_id}/${c.id}`, c.company_id, async () => Number(c.id), svc.id);
   }
 
   /** Whose page this is: the campaign's doctor (one-doctor campaign) or the company, and the service it advertises. */
@@ -89,12 +91,32 @@ export class PublicFormService {
         WHERE c.company_id = ? AND c.id = ?`,
       [c.company_id, c.id],
     );
-    return { title: row?.doctorName || row?.companyName || '', city: row?.city || null, service: row?.serviceName || null, issuedAt: Date.now() };
+    const services: { id: string; name: string }[] = await this.ds.query('SELECT id, name FROM services WHERE company_id = ? AND active = 1 ORDER BY name', [c.company_id]);
+    return {
+      title: row?.doctorName || row?.companyName || '', city: row?.city || null, service: row?.serviceName || null,
+      // the company's services for the visitor to pick from, the campaign's own one chosen first
+      services: services.map((s) => ({ id: Number(s.id), name: s.name })),
+      serviceId: c.service_id == null ? null : Number(c.service_id),
+      issuedAt: Date.now(),
+    };
+  }
+
+  /** The service the visitor picked, if it is one of the company's active services; otherwise the campaign's own. */
+  private async pickedService(c: Campaign, body: any): Promise<{ id: number | null } | { error: string }> {
+    const fallback = c.service_id == null ? null : Number(c.service_id);
+    const raw = body?.service;
+    if (raw === undefined || raw === null || raw === '') return { id: fallback };
+    const id = Number(raw);
+    if (!Number.isInteger(id) || id <= 0) return { error: 'اختر الخدمة من القائمة' };
+    const [ok] = await this.ds.query('SELECT 1 AS ok FROM services WHERE company_id = ? AND id = ? AND active = 1', [c.company_id, id]);
+    return ok ? { id } : { error: 'اختر الخدمة من القائمة' };
   }
 
   async formSubmit(slug: string, body: any): Promise<{ fields?: Record<string, string> }> {
     const c = await this.byFormSlug(slug);
-    return this.take(body, `/f/${slug}`, c.company_id, async () => Number(c.id), c.service_id == null ? null : Number(c.service_id));
+    const svc = await this.pickedService(c, body);
+    if ('error' in svc) return { fields: { service: svc.error } };
+    return this.take(body, `/f/${slug}`, c.company_id, async () => Number(c.id), svc.id);
   }
 
   /** One registration: bot check, validation, the duplicate check across every number the company has, then the lead. */

@@ -18,7 +18,7 @@ const part = (raw: string) => {
 /** A campaign's readable registration link, /<company>/<campaign>: the same form as /f/<slug>. */
 export default async function CampaignPathFormPage({ params }: { params: { company: string; campaign: string } }) {
   const api = `/f/${part(params.company)}/${part(params.campaign)}`;
-  const info = await serverGet<{ title: string; city: string | null; service: string | null }>(`${api}/info`);
+  const info = await serverGet<{ title: string; city: string | null; service: string | null; services?: { id: number; name: string }[]; serviceId?: number | null }>(`${api}/info`);
   if (!info.ok) {
     if (info.status === 404) notFound();
     return <div id="login-view"><div className="login-card"><p role="alert">{info.message}</p></div></div>;
@@ -28,8 +28,8 @@ export default async function CampaignPathFormPage({ params }: { params: { compa
     <div id="login-view">
       <div className="login-card">
         <h2>{d.title}</h2>
-        <p>{[d.service, d.city].filter(Boolean).join(' — ')}{d.service || d.city ? '. ' : ''}سجّل بياناتك وسنتواصل معك</p>
-        <PublicLeadForm slug="" path={`${api}/lead`} withNote={false} />
+        <p>{d.city ? `${d.city}. ` : ''}سجّل بياناتك وسنتواصل معك</p>
+        <PublicLeadForm slug="" path={`${api}/lead`} withNote={false} services={d.services ?? []} serviceId={d.serviceId ?? null} />
       </div>
     </div>
   );

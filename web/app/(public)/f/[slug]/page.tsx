@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 /** A campaign's registration link: the lead leaves name, phone and WhatsApp, and lands in that campaign. */
 export default async function CampaignFormPage({ params }: { params: { slug: string } }) {
-  const info = await serverGet<{ title: string; city: string | null; service: string | null }>(`/f/${encodeURIComponent(params.slug)}/info`);
+  const info = await serverGet<{ title: string; city: string | null; service: string | null; services?: { id: number; name: string }[]; serviceId?: number | null }>(`/f/${encodeURIComponent(params.slug)}/info`);
   if (!info.ok) {
     if (info.status === 404) notFound();
     return <div id="login-view"><div className="login-card"><p role="alert">{info.message}</p></div></div>;
@@ -20,8 +20,8 @@ export default async function CampaignFormPage({ params }: { params: { slug: str
     <div id="login-view">
       <div className="login-card">
         <h2>{d.title}</h2>
-        <p>{[d.service, d.city].filter(Boolean).join(' — ')}{d.service || d.city ? '. ' : ''}سجّل بياناتك وسنتواصل معك</p>
-        <PublicLeadForm slug={params.slug} base="f" withNote={false} />
+        <p>{d.city ? `${d.city}. ` : ''}سجّل بياناتك وسنتواصل معك</p>
+        <PublicLeadForm slug={params.slug} base="f" withNote={false} services={d.services ?? []} serviceId={d.serviceId ?? null} />
       </div>
     </div>
   );
