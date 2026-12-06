@@ -12,6 +12,8 @@ export interface CampaignRow {
   leads: number;
   sheets: number;
   portal: 'none' | 'on' | 'off';
+  /** The registration link (/f/:slug), once made. */
+  form?: { url: string; enabled: boolean } | null;
   /** The general leads (no campaign of their own): managed from the upload page only. */
   isGeneral?: boolean;
 }
@@ -19,6 +21,8 @@ export interface CampaignRow {
 export interface CampaignMessageDraft { id?: number; title: string; body: string }
 
 export interface CampaignPortalInfo { slug: string; url: string; enabled: boolean; lastSeenAt: string | null; updatedAt: string | null }
+
+export interface CampaignForm { slug: string; url: string; enabled: boolean }
 
 export interface CampaignDetail {
   id: number;
@@ -28,6 +32,10 @@ export interface CampaignDetail {
   allDoctors: boolean;
   doctorIds: number[];
   messages: CampaignMessageDraft[];
+  /** A doctor's own messages for this campaign (instead of the general ones above). */
+  doctorMessages?: { doctorId: number; messages: CampaignMessageDraft[] }[];
+  /** The campaign's public registration link (/f/:slug), once made. */
+  form?: CampaignForm | null;
   setters: string[];
   portal: CampaignPortalInfo | null;
   placeholders: string[];

@@ -55,7 +55,7 @@ export function CampaignWizard({ terms: t, doctors, services: initialServices, i
     { key: 'messages', title: 'الرسائل', hint: 'نصوص واتساب الجاهزة' },
     { key: 'setters', title: 'Setters', hint: 'اختياري' },
     { key: 'leads', title: 'مصدر الليدز', hint: 'الشيت ومدة السحب' },
-    { key: 'link', title: 'رابط النتائج', hint: 'بكلمة مرور' },
+    { key: 'link', title: 'الروابط', hint: 'التسجيل والنتائج' },
   ];
 
   const go = (to: number) => {
@@ -99,7 +99,7 @@ export function CampaignWizard({ terms: t, doctors, services: initialServices, i
           >
             {step === 0 && <BasicsStep t={t} campaign={campaign} services={services} onServices={setServices} onSaved={(c) => { saved(c); next(); }} />}
             {step === 1 && campaign && <DoctorsStep t={t} campaign={campaign} doctors={doctors} onSaved={(c) => { saved(c); next(); }} onBack={back} />}
-            {step === 2 && campaign && <MessagesStep t={t} campaign={campaign} onSaved={(c) => { saved(c); next(); }} onBack={back} />}
+            {step === 2 && campaign && <MessagesStep t={t} campaign={campaign} doctors={doctors} onSaved={(c) => { saved(c); next(); }} onUpdate={saved} onBack={back} />}
             {step === 3 && campaign && <SettersStep t={t} campaign={campaign} onDone={next} onBack={back} />}
             {step === 4 && campaign && <LeadsStep t={t} campaign={campaign} onDone={next} onBack={back} />}
             {step === 5 && campaign && (
@@ -376,8 +376,58 @@ function DoctorsStep({ t, campaign, doctors, onSaved, onBack }: { t: Terms; camp
 
 interface Sources { doctors: { id: number; name: string; count: number }[]; campaigns: { id: number; name: string; count: number }[] }
 
-function MessagesStep({ t, campaign, onSaved, onBack }: { t: Terms; campaign: CampaignDetail; onSaved: (c: CampaignDetail) => void; onBack: () => void }) {
-  const [list, setList] = useState<CampaignMessageDraft[]>(campaign.messages.length ? campaign.messages : []);
+/**
+ * The campaign's messages: the general ones (every doctor), and - for a campaign of several doctors - each doctor's own
+ * wording when he wants it. A lead booked with a doctor who has his own messages gets those; everyone else the general ones.
+ */
+function MessagesStep({ t, campaign, doctors, onSaved, onUpdate, onBack }: { t: Terms; campaign: CampaignDetail; doctors: Doctor[]; onSaved: (c: CampaignDetail) => void; onUpdate: (c: CampaignDetail) => void; onBack: () => void }) {
+  const own = campaign.allDoctors ? doctors.filter((d) => d.active) : doctors.filter((d) => campaign.doctorIds.includes(Number(d.id)));
+  const [scope, setScope] = useState<number | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const perDoctor = (id: number) => campaign.doctorMessages?.find((x) => x.doctorId === id)?.messages ?? [];
+  const current = scope == null ? null : own.find((d) => Number(d.id) === scope) ?? null;
+  return (
+    <>
+      {own.length > 1 && (
+        <div className="cw-scope" role="tablist" aria-label={`رسائل حسب ${withAl(t.unit)}`}>
+          <button type="button" role="tab" aria-selected={scope == null} className={scope == null ? 'on' : ''} onClick={() => { setScope(null); setNote(null); }}>
+            الرسائل العامة <small>لكل {t.units}</small>
+          </button>
+          {own.map((d) => {
+            const n = perDoctor(Number(d.id)).length;
+            return (
+              <button key={d.id} type="button" role="tab" aria-selected={scope === Number(d.id)} className={scope === Number(d.id) ? 'on' : ''} onClick={() => { setScope(Number(d.id)); setNote(null); }}>
+                {d.name} <small>{n ? `${n} رسالة خاصة` : 'يستخدم العامة'}</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {note && <p className="cw-saved-note" role="status">{note}</p>}
+      <MessagesEditor
+        key={scope ?? 'all'}
+        t={t}
+        campaign={campaign}
+        doctorId={scope}
+        doctorName={current?.name ?? null}
+        initial={scope == null ? campaign.messages : perDoctor(scope)}
+        onBack={onBack}
+        onSaved={(c, count) => {
+          if (scope == null) return onSaved(c);
+          onUpdate(c);
+          setNote(count ? `حُفظت ${count} رسالة خاصة بـ${current?.name ?? ''}.` : `${current?.name ?? ''} يستخدم الآن الرسائل العامة.`);
+          setScope(null);
+        }}
+      />
+    </>
+  );
+}
+
+function MessagesEditor({ t, campaign, doctorId, doctorName, initial, onSaved, onBack }: {
+  t: Terms; campaign: CampaignDetail; doctorId: number | null; doctorName: string | null; initial: CampaignMessageDraft[];
+  onSaved: (c: CampaignDetail, count: number) => void; onBack: () => void;
+}) {
+  const [list, setList] = useState<CampaignMessageDraft[]>(initial.length ? initial : []);
   const [sources, setSources] = useState<Sources | null>(null);
   const [source, setSource] = useState('');
   const [copying, setCopying] = useState(false);
@@ -403,6 +453,11 @@ function MessagesStep({ t, campaign, onSaved, onBack }: { t: Terms; campaign: Ca
     setError(null);
     try {
       const [kind, id] = source.split(':');
+      if (kind === 'g') {
+        if (!campaign.messages.length) setError('لا توجد رسائل عامة في هذه الحملة بعد');
+        else replace(campaign.messages.map((m) => ({ title: m.title, body: m.body })));
+        return;
+      }
       const r = await apiRequest<{ messages: CampaignMessageDraft[] }>('/campaigns/messages/copy', { method: 'POST', body: kind === 'd' ? { fromDoctorId: Number(id) } : { fromCampaignId: Number(id) } });
       if (!r.messages.length) setError('لا توجد رسائل في المصدر المختار');
       else replace(r.messages);
@@ -446,7 +501,8 @@ function MessagesStep({ t, campaign, onSaved, onBack }: { t: Terms; campaign: Ca
     setBusy(true);
     setError(null);
     try {
-      onSaved(await apiRequest<CampaignDetail>(`/campaigns/${campaign.id}/messages`, { method: 'PUT', body: { messages: clean } }));
+      const body = doctorId == null ? { messages: clean } : { messages: clean, doctorId };
+      onSaved(await apiRequest<CampaignDetail>(`/campaigns/${campaign.id}/messages`, { method: 'PUT', body }), clean.length);
     } catch (err) {
       setError(errText(err));
     } finally {
@@ -454,17 +510,22 @@ function MessagesStep({ t, campaign, onSaved, onBack }: { t: Terms; campaign: Ca
     }
   }
 
-  const hasSources = !!sources && (sources.doctors.length > 0 || sources.campaigns.filter((c) => c.id !== campaign.id).length > 0);
+  const hasSources = (doctorId != null && campaign.messages.length > 0) || (!!sources && (sources.doctors.length > 0 || sources.campaigns.filter((c) => c.id !== campaign.id).length > 0));
 
   return (
     <form onSubmit={submit} noValidate>
-      <StepHead title={`رسائل ${withAl(t.campaign)}`} lead="الرسائل التي يرسلها الـ Setter للعميل على واتساب. انسخها من مصدر جاهز ثم عدّلها، أو اكتبها من البداية." />
+      {doctorId == null ? (
+        <StepHead title={`رسائل ${withAl(t.campaign)}`} lead="الرسائل التي يرسلها الـ Setter للعميل على واتساب. انسخها من مصدر جاهز ثم عدّلها، أو اكتبها من البداية." />
+      ) : (
+        <StepHead title={`رسائل ${doctorName ?? ''} في ${withAl(t.campaign)}`} lead={`تظهر للـ Setter بدل الرسائل العامة مع كل ${t.lead} محجوز عند ${doctorName ?? ''}. اتركها فارغة واحفظ ليستخدم الرسائل العامة.`} />
+      )}
 
       <div className="cw-copy">
         <Select value={source} onChange={(e) => setSource(e.target.value)} placeholder="انسخ الرسائل من…" disabled={!hasSources} aria-label="مصدر الرسائل">
           <option value="" disabled>
             {sources === null ? 'جارٍ التحميل…' : hasSources ? 'انسخ الرسائل من…' : 'لا توجد رسائل محفوظة للنسخ'}
           </option>
+          {doctorId != null && campaign.messages.length > 0 && <option value="g:0">الرسائل العامة لهذه {withAl(t.campaign)} ({campaign.messages.length})</option>}
           {sources?.doctors.map((d) => (
             <option key={`d${d.id}`} value={`d:${d.id}`}>
               {t.unit}: {d.name} ({d.count})
@@ -514,11 +575,13 @@ function MessagesStep({ t, campaign, onSaved, onBack }: { t: Terms; campaign: Ca
             </motion.div>
           ))}
         </AnimatePresence>
-        {list.length === 0 && <div className="empty"><strong>لا توجد رسائل بعد</strong>انسخ الرسائل من مصدر جاهز، أو أضف رسالة جديدة. يمكنك أيضًا المتابعة دون رسائل.</div>}
+        {list.length === 0 && (doctorId == null
+          ? <div className="empty"><strong>لا توجد رسائل بعد</strong>انسخ الرسائل من مصدر جاهز، أو أضف رسالة جديدة. يمكنك أيضًا المتابعة دون رسائل.</div>
+          : <div className="empty"><strong>{doctorName} يستخدم الرسائل العامة</strong>أضف رسالة أو انسخ الرسائل العامة ثم عدّلها لتكون خاصة به.</div>)}
         <button type="button" className="cw-add" onClick={add}>+ إضافة رسالة</button>
       </div>
       <ErrorLine text={error} />
-      <Footer onBack={onBack} primary="حفظ ومتابعة" busy={busy} />
+      <Footer onBack={onBack} primary={doctorId == null ? 'حفظ ومتابعة' : `حفظ رسائل ${doctorName ?? ''}`} busy={busy} />
     </form>
   );
 }
@@ -1019,6 +1082,8 @@ function LinkStep({ t, campaign, onSaved, onBack, onFinish }: { t: Terms; campai
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); onFinish(); }} noValidate>
+      <FormLink t={t} campaign={campaign} onSaved={onSaved} />
+
       <StepHead title="رابط نتائج الحملة" lead="أي شخص لديه الرابط وكلمة المرور يرى أرقام الحملة من بدايتها: الليدز والتواصل والحجوزات والحضور، دون أسماء العملاء أو أرقامهم." />
 
       {!portal ? (
@@ -1067,6 +1132,69 @@ function LinkStep({ t, campaign, onSaved, onBack, onFinish }: { t: Terms; campai
 
       <Footer onBack={onBack} primary={`إنهاء وحفظ ${withAl(t.campaign)}`} />
     </form>
+  );
+}
+
+/**
+ * The campaign's registration link: sent to a lead (or put in the ad), it asks for name, phone and WhatsApp, and every
+ * submission lands in this campaign as a new lead in its pool.
+ */
+function FormLink({ t, campaign, onSaved }: { t: Terms; campaign: CampaignDetail; onSaved: (c: CampaignDetail) => void }) {
+  const form = campaign.form ?? null;
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  async function run(kind: string, path: string, method: 'PUT' | 'POST', body: Record<string, unknown>) {
+    setBusy(kind);
+    setError(null);
+    try {
+      const r = await apiRequest<{ form: CampaignDetail['form'] }>(`/campaigns/${campaign.id}/${path}`, { method, body });
+      onSaved({ ...campaign, form: r.form });
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setError('تعذّر النسخ، انسخ الرابط يدويًا');
+    }
+  }
+  return (
+    <div className="cw-form-link">
+      <StepHead title={`رابط تسجيل ${t.leads}`} lead={`أرسله إلى ${withAl(t.lead)} أو ضعه في الإعلان: يكتب اسمه ورقم هاتفه ورقم الواتساب، وعند الإرسال يُضاف ${t.lead} جديد مربوط بهذه ${withAl(t.campaign)} ويظهر للـ Setters. الرقم المسجّل من قبل لا يُضاف مرتين.`} />
+      {!form ? (
+        <div className="cw-box">
+          <motion.button type="button" className="primary cw-pull" onClick={() => run('create', 'form', 'PUT', { enabled: true })} disabled={busy !== null} whileTap={{ scale: 0.97 }}>
+            {busy === 'create' ? 'جارٍ الإنشاء…' : 'إنشاء رابط التسجيل'}
+          </motion.button>
+        </div>
+      ) : (
+        <div className="cw-box cw-link-box">
+          <div className="cw-link-row">
+            <code dir="ltr">{form.url}</code>
+            <button type="button" onClick={() => copy(form.url)} disabled={!form.enabled}>{copied ? 'تم النسخ ✓' : 'نسخ الرابط'}</button>
+          </div>
+          <label className={`cw-all compact${form.enabled ? ' on' : ''}`}>
+            <input type="checkbox" checked={form.enabled} onChange={(e) => run('toggle', 'form', 'PUT', { enabled: e.target.checked })} disabled={busy !== null} />
+            <span><b>{form.enabled ? 'الرابط يستقبل التسجيلات' : 'الرابط متوقف'}</b><small>{form.enabled ? 'أوقفه عند انتهاء الإعلان' : 'من يفتحه يرى «الرابط غير موجود»'}</small></span>
+          </label>
+          <div className="cw-url">
+            <button type="button" className="cw-btn-ghost" disabled={busy !== null}
+              onClick={() => { if (window.confirm('سيتوقف الرابط الحالي فورًا ويُنشأ رابط جديد. هل تريد المتابعة؟')) void run('rotate', 'form/rotate', 'POST', {}); }}>
+              رابط جديد
+            </button>
+            {form.enabled && <a className="cw-open" href={form.url} target="_blank" rel="noreferrer">فتح صفحة التسجيل ↗</a>}
+          </div>
+        </div>
+      )}
+      <ErrorLine text={error} />
+    </div>
   );
 }
 

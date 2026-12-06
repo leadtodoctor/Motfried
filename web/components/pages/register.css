@@ -43,3 +43,7 @@
 .register-card .error { color: var(--critical); margin: 6px 0 0; font-size: 13px; }
 .register-card .register-note, .register-card .register-switch { margin-bottom: 0; }
 .register-card .register-switch { margin-top: 18px; }
+
+/* The public lead forms (/dr/…, /f/…): each label sits above its field. */
+#login-view form label.hint { display: grid; gap: 6px; }
+#login-view form label.hint input, #login-view form label.hint textarea { width: 100%; box-sizing: border-box; }

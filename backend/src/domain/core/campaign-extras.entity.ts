@@ -48,6 +48,10 @@ export class CampaignMessage {
   ])
   campaign: Campaign;
 
+  /** Set: this doctor's own message for the campaign. NULL: the campaign's general message, for every doctor without his own. */
+  @IdRef('doctor_id', true)
+  doctor_id: number | null;
+
   @Column({ length: 255 })
   title: string;
 

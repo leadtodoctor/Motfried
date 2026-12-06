@@ -38,7 +38,7 @@ export function viewFromReferer(referer: string | null | undefined, origin: stri
 export function isDashboardPage(pathname: string): boolean {
   if (pathname.startsWith('/platform') || pathname.startsWith('/api') || pathname.startsWith('/_next')) return false;
   if (OWN_PAGES.has(pathname)) return false;
-  if (['/dr/', '/clinic/', '/campaign/', '/fonts/', '/brand/'].some((p) => pathname.startsWith(p))) return false;
+  if (['/dr/', '/f/', '/clinic/', '/campaign/', '/fonts/', '/brand/'].some((p) => pathname.startsWith(p))) return false;
   return !/\.[a-z0-9]+$/i.test(pathname); // files such as /icon.png
 }
 

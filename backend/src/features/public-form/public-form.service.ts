@@ -42,27 +42,60 @@ export class PublicFormService {
    */
   async submit(slug: string, body: any): Promise<{ fields?: Record<string, string> }> {
     const doctor = await this.bySlug(slug);
+    return this.take(body, `/dr/${doctor.slug}`, doctor.company_id, () => this.campaignFor(doctor), null);
+  }
+
+  // ───────────── a campaign's own link (/f/:slug) ─────────────
+
+  private async byFormSlug(slug: string) {
+    const clean = String(slug || '').trim();
+    const c = clean && /^[A-Za-z0-9_-]{6,24}$/.test(clean) ? await this.ds.getRepository(Campaign).findOne({ where: { form_slug: clean } }) : null;
+    if (!c || !c.form_enabled) throw new NotFoundException({ message: NOT_FOUND });
+    return c;
+  }
+
+  /** Whose page this is: the campaign's doctor (one-doctor campaign) or the company, and the service it advertises. */
+  async formInfo(slug: string) {
+    const c = await this.byFormSlug(slug);
+    const [row] = await this.ds.query(
+      `SELECT d.name AS doctorName, d.city, s.name AS serviceName, co.name AS companyName FROM campaigns c
+         JOIN companies co ON co.id = c.company_id
+         LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
+         LEFT JOIN services s ON s.company_id = c.company_id AND s.id = c.service_id
+        WHERE c.company_id = ? AND c.id = ?`,
+      [c.company_id, c.id],
+    );
+    return { title: row?.doctorName || row?.companyName || '', city: row?.city || null, service: row?.serviceName || null, issuedAt: Date.now() };
+  }
+
+  async formSubmit(slug: string, body: any): Promise<{ fields?: Record<string, string> }> {
+    const c = await this.byFormSlug(slug);
+    return this.take(body, `/f/${slug}`, c.company_id, async () => Number(c.id), c.service_id == null ? null : Number(c.service_id));
+  }
+
+  /** One registration: bot check, validation, the duplicate check across every number the company has, then the lead. */
+  private async take(body: any, where: string, companyId: string, campaign: () => Promise<number>, serviceId: number | null): Promise<{ fields?: Record<string, string> }> {
     const bot = botSignal(body);
     if (bot) {
-      this.log.warn(`dropped (${bot}) on /dr/${doctor.slug}`);
+      this.log.warn(`dropped (${bot}) on ${where}`);
       return {};
     }
     const checked = validateSubmission(body);
     if ('errors' in checked) return { fields: checked.errors };
     const { name, phone, whatsapp, note } = (checked as Extract<typeof checked, { ok: true }>).values;
-    const companyId = doctor.company_id;
     const keys = [...new Set([phone, whatsapp])];
     const dup = await this.ds.getRepository(LeadPhone).createQueryBuilder('p').where('p.company_id = :c AND p.phone_key IN (:...k)', { c: companyId, k: keys }).getOne();
     if (dup) {
-      this.log.log(`duplicate of lead ${dup.lead_id} on /dr/${doctor.slug}`);
+      this.log.log(`duplicate of lead ${dup.lead_id} on ${where}`);
       return {};
     }
-    const campaignId = await this.campaignFor(doctor);
+    const campaignId = await campaign();
     try {
       await this.ds.transaction(async (em) => {
         const lead = await em.getRepository(Lead).save(
           em.getRepository(Lead).create({
             company_id: companyId, campaign_id: campaignId, name, phone, whatsapp_phone: whatsapp === phone ? phone : whatsapp, status: 'new', source: 'public_form', notes: note || null,
+            ...(serviceId != null ? { service_id: serviceId } : {}),
           }),
         );
         const rows: Partial<LeadPhone>[] = [{ company_id: companyId, lead_id: Number(lead.id), kind: 'phone', phone_key: phone }];

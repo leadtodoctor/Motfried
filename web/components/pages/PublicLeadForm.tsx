@@ -4,8 +4,11 @@ import { useRef, useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
 import { nameError, phoneError, textError } from '../../lib/validate';
 
-/** The public registration form (/dr/:slug): name, phone, WhatsApp, note. POST /api/dr/:slug/lead; a hidden field traps bots. */
-export function PublicLeadForm({ slug }: { slug: string }) {
+/**
+ * The public registration form: a doctor's (/dr/:slug, with a note) or a campaign's (/f/:slug: name, phone, WhatsApp).
+ * POST /api/<base>/:slug/lead; a hidden field traps bots.
+ */
+export function PublicLeadForm({ slug, base = 'dr', withNote = true }: { slug: string; base?: 'dr' | 'f'; withNote?: boolean }) {
   const opened = useRef(Date.now());
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -25,7 +28,7 @@ export function PublicLeadForm({ slug }: { slug: string }) {
     if (Object.keys(local).length) { setFields(local); setError(null); return; }
     setBusy(true); setError(null); setFields({});
     try {
-      await apiRequest(`/dr/${encodeURIComponent(slug)}/lead`, {
+      await apiRequest(`/${base}/${encodeURIComponent(slug)}/lead`, {
         method: 'POST',
         body: { name: f.get('name'), phone: f.get('phone'), whatsapp: f.get('whatsapp') || undefined, note: f.get('note') || undefined, website: f.get('website'), openedAt: opened.current },
       });
@@ -41,9 +44,9 @@ export function PublicLeadForm({ slug }: { slug: string }) {
     <form onSubmit={submit} noValidate style={{ display: 'grid', gap: 12, textAlign: 'start' }}>
       <label className="hint">الاسم<input name="name" required autoComplete="name" maxLength={100} aria-invalid={fields.name ? true : undefined} />{fields.name && <span className="field-error" role="alert">{fields.name}</span>}</label>
       <label className="hint">رقم الهاتف<input name="phone" type="tel" inputMode="tel" dir="ltr" required autoComplete="tel" maxLength={20} placeholder="01xxxxxxxxx" aria-invalid={fields.phone ? true : undefined} />{fields.phone && <span className="field-error" role="alert">{fields.phone}</span>}</label>
-      <label className="hint">واتساب (إن كان مختلفًا)<input name="whatsapp" type="tel" inputMode="tel" dir="ltr" maxLength={20} aria-invalid={fields.whatsapp ? true : undefined} />{fields.whatsapp && <span className="field-error" role="alert">{fields.whatsapp}</span>}</label>
-      <label className="hint">ملاحظة<textarea name="note" rows={3} maxLength={1000} />{fields.note && <span className="field-error" role="alert">{fields.note}</span>}</label>
-      <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: 'absolute', left: '-9999px', height: 0, opacity: 0 }} />
+      <label className="hint">رقم الواتساب (إن كان مختلفًا)<input name="whatsapp" type="tel" inputMode="tel" dir="ltr" maxLength={20} aria-invalid={fields.whatsapp ? true : undefined} />{fields.whatsapp && <span className="field-error" role="alert">{fields.whatsapp}</span>}</label>
+      {withNote && <label className="hint">ملاحظة<textarea name="note" rows={3} maxLength={1000} />{fields.note && <span className="field-error" role="alert">{fields.note}</span>}</label>}
+      <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0 0 0 0)', border: 0, opacity: 0 }} />
       {error && <p role="alert" style={{ color: 'var(--critical)', margin: 0 }}>{error}</p>}
       <button type="submit" className="primary" disabled={busy}>{busy ? 'جارٍ الإرسال…' : 'سجّل'}</button>
     </form>

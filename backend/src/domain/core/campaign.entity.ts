@@ -44,6 +44,13 @@ export class Campaign {
   @Column({ type: 'boolean', default: false })
   all_doctors: boolean;
 
+  /** The campaign's public registration link (/f/:form_slug); NULL until the link is made. */
+  @Column({ type: 'varchar', length: 24, nullable: true })
+  form_slug: string | null;
+
+  @Column({ type: 'boolean', default: true })
+  form_enabled: boolean;
+
   @UtcNow('created_at')
   created_at: Date;
 }

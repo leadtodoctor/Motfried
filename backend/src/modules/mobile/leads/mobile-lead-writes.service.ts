@@ -336,8 +336,11 @@ export class MobileLeadWritesService {
   async doctorMessagesFor(companyId: string, userId: string, leadId: number) {
     const lead = await this.reads.ownLead(companyId, userId, leadId, true);
     const doctor = leadDoctor(lead);
-    // a campaign's own messages (written in the campaign wizard) come before its doctor's
-    const own = lead.campaign_id == null ? [] : await this.dataSource.getRepository(CampaignMessage).find({ where: { company_id: companyId, campaign_id: Number(lead.campaign_id) }, order: { sort_order: 'ASC', id: 'ASC' } });
+    // a campaign's messages (written in the campaign wizard) come before its doctor's: the doctor's own wording for the
+    // campaign when it has one, else the campaign's general messages
+    const campaignRows = lead.campaign_id == null ? [] : await this.dataSource.getRepository(CampaignMessage).find({ where: { company_id: companyId, campaign_id: Number(lead.campaign_id) }, order: { sort_order: 'ASC', id: 'ASC' } });
+    const doctorsOwn = doctor ? campaignRows.filter((m) => m.doctor_id != null && Number(m.doctor_id) === Number(doctor.id)) : [];
+    const own = doctorsOwn.length ? doctorsOwn : campaignRows.filter((m) => m.doctor_id == null);
     if (!doctor && !own.length) return { doctorId: null, doctorName: null, messages: [] as unknown[] };
 
     // The live booking is the one meant; a lead whose booking is over falls back to its most recent. With no booking at all,

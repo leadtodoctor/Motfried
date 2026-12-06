@@ -3,7 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectDataSource } from '@nestjs/typeorm';
 import * as argon2 from 'argon2';
 import { randomBytes } from 'crypto';
-import { DataSource, EntityManager } from 'typeorm';
+import { DataSource, EntityManager, IsNull } from 'typeorm';
 import { addDays, cairoDay, cairoDayOfStamp, cairoDayRange, sqlStamp } from '../../common/clock/cairo-clock';
 import { TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { Campaign } from '../../domain/core/campaign.entity';
@@ -12,7 +12,7 @@ import { DoctorMessage } from '../../domain/core/doctor-message.entity';
 import { Service } from '../../domain/core/service.entity';
 import { UserDoctor } from '../../domain/core/user-doctor.entity';
 import { PLACEHOLDER_KEYS, unknownPlaceholders } from '../../modules/mobile/messages/templates';
-import { CampaignDoctorsDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto } from './campaigns.dto';
+import { CampaignDoctorsDto, CampaignFormDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto } from './campaigns.dto';
 
 const RANKS = ['primary', 'secondary', 'tertiary'] as const;
 const TOKEN_TTL = '30d';
@@ -75,7 +75,7 @@ export class CampaignsService {
   async list(user: TenantPrincipal) {
     const companyId = tenantScope(user) as string;
     const rows: any[] = await this.ds.query(
-      `SELECT c.id, c.name, c.doctor_id AS doctorId, c.all_doctors AS allDoctors, c.created_at AS createdAt, s.name AS serviceName, d.name AS doctorName,
+      `SELECT c.id, c.name, c.doctor_id AS doctorId, c.all_doctors AS allDoctors, c.created_at AS createdAt, c.form_slug AS formSlug, c.form_enabled AS formEnabled, s.name AS serviceName, d.name AS doctorName,
               (SELECT COUNT(*) FROM campaign_doctors cd WHERE cd.company_id = c.company_id AND cd.campaign_id = c.id) AS doctorCount,
               (SELECT COUNT(*) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id) AS leads,
               (SELECT COUNT(*) FROM doctor_sheets ds WHERE ds.company_id = c.company_id AND ds.campaign_id = c.id) AS sheets,
@@ -92,6 +92,7 @@ export class CampaignsService {
       isGeneral: r.doctorId == null && GENERAL_NAMES.includes(r.name),
       doctorId: r.doctorId == null ? null : Number(r.doctorId), doctorName: r.doctorName ?? null, allDoctors: !!Number(r.allDoctors),
       doctorCount: r.doctorId != null ? 1 : n(r.doctorCount), leads: n(r.leads), sheets: n(r.sheets), portal: r.portalEnabled == null ? 'none' : Number(r.portalEnabled) ? 'on' : 'off',
+      form: r.formSlug ? { url: `${this.webBase()}/f/${r.formSlug}`, enabled: !!Number(r.formEnabled) } : null,
     }));
   }
 
@@ -101,13 +102,22 @@ export class CampaignsService {
     const doctorIds = c.doctor_id != null
       ? [Number(c.doctor_id)]
       : (await this.ds.query('SELECT doctor_id FROM campaign_doctors WHERE company_id = ? AND campaign_id = ? ORDER BY doctor_id', [companyId, id])).map((r: any) => Number(r.doctor_id));
-    const messages = await this.ds.getRepository(CampaignMessage).find({ where: { company_id: companyId, campaign_id: id }, order: { sort_order: 'ASC', id: 'ASC' } });
+    const all = await this.ds.getRepository(CampaignMessage).find({ where: { company_id: companyId, campaign_id: id }, order: { sort_order: 'ASC', id: 'ASC' } });
+    const messages = all.filter((m) => m.doctor_id == null);
+    const perDoctor = new Map<number, { id: number; title: string; body: string }[]>();
+    for (const m of all) if (m.doctor_id != null) {
+      const k = Number(m.doctor_id);
+      if (!perDoctor.has(k)) perDoctor.set(k, []);
+      perDoctor.get(k)!.push({ id: Number(m.id), title: m.title, body: m.body });
+    }
     const [service] = c.service_id == null ? [] : await this.ds.query('SELECT id, name FROM services WHERE company_id = ? AND id = ?', [companyId, c.service_id]);
     return {
       id: Number(c.id), name: c.name, createdAt: iso(c.created_at),
       service: service ? { id: Number(service.id), name: service.name } : null,
       allDoctors: !!c.all_doctors, doctorIds,
       messages: messages.map((m) => ({ id: Number(m.id), title: m.title, body: m.body })),
+      doctorMessages: [...perDoctor.entries()].map(([doctorId, list]) => ({ doctorId, messages: list })),
+      form: this.formView(c),
       setters: await this.setterIds(companyId, c),
       portal: await this.portalView(companyId, id),
       placeholders: PLACEHOLDER_KEYS,
@@ -207,7 +217,7 @@ export class CampaignsService {
   async copySource(user: TenantPrincipal, dto: CopyMessagesDto) {
     const companyId = tenantScope(user) as string;
     if (dto.fromCampaignId) {
-      const rows = await this.ds.getRepository(CampaignMessage).find({ where: { company_id: companyId, campaign_id: dto.fromCampaignId }, order: { sort_order: 'ASC', id: 'ASC' } });
+      const rows = await this.ds.getRepository(CampaignMessage).find({ where: { company_id: companyId, campaign_id: dto.fromCampaignId, doctor_id: IsNull() }, order: { sort_order: 'ASC', id: 'ASC' } });
       return { messages: rows.map((m) => ({ title: m.title, body: m.body })) };
     }
     if (dto.fromDoctorId) {
@@ -234,10 +244,22 @@ export class CampaignsService {
     };
   }
 
-  /** Replaces the campaign's messages with the edited list; every {{placeholder}} must be one the system knows. */
+  /**
+   * Replaces the campaign's general messages with the edited list - or, with a doctor, that doctor's own messages for the
+   * campaign (an empty list puts him back on the general ones). Every {{placeholder}} must be one the system knows.
+   */
   async setMessages(user: TenantPrincipal, id: number, dto: CampaignMessagesDto) {
     const companyId = tenantScope(user) as string;
-    await this.campaignOf(companyId, id);
+    const c = await this.campaignOf(companyId, id);
+    const doctorId = dto.doctorId ? Number(dto.doctorId) : null;
+    if (doctorId != null) {
+      const inCampaign = c.doctor_id != null
+        ? Number(c.doctor_id) === doctorId
+        : c.all_doctors
+          ? (await this.ds.query('SELECT 1 FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId])).length > 0
+          : (await this.ds.query('SELECT 1 FROM campaign_doctors WHERE company_id = ? AND campaign_id = ? AND doctor_id = ?', [companyId, id, doctorId])).length > 0;
+      if (!inCampaign) throw new BadRequestException('هذا الطبيب غير مربوط بالحملة');
+    }
     const list = (dto.messages ?? []).map((m) => ({ title: m.title.trim(), body: m.body.replace(/\r\n/g, '\n').trim() }));
     for (const m of list) {
       if (!m.title || !m.body) throw new BadRequestException('كل رسالة تحتاج عنوانًا ونصًا');
@@ -245,10 +267,35 @@ export class CampaignsService {
       if (unknown.length) throw new BadRequestException(`في رسالة «${m.title}» متغير غير معروف: ${unknown.map((k) => `{{${k}}}`).join('، ')}`);
     }
     await this.ds.transaction(async (em) => {
-      await em.getRepository(CampaignMessage).delete({ company_id: companyId, campaign_id: id });
-      for (const [i, m] of list.entries()) await em.getRepository(CampaignMessage).insert({ company_id: companyId, campaign_id: id, title: m.title, body: m.body, sort_order: i });
+      await em.getRepository(CampaignMessage).delete({ company_id: companyId, campaign_id: id, doctor_id: doctorId == null ? IsNull() : doctorId });
+      for (const [i, m] of list.entries()) await em.getRepository(CampaignMessage).insert({ company_id: companyId, campaign_id: id, doctor_id: doctorId, title: m.title, body: m.body, sort_order: i });
     });
     return this.detail(user, id);
+  }
+
+  // ───────────────────────────── the registration link ─────────────────────────────
+
+  private formView(c: Campaign) {
+    return c.form_slug ? { slug: c.form_slug, url: `${this.webBase()}/f/${c.form_slug}`, enabled: !!c.form_enabled } : null;
+  }
+
+  /** Makes the campaign's registration link on first call; later switches it on or off. */
+  async setForm(user: TenantPrincipal, id: number, dto: CampaignFormDto) {
+    const companyId = tenantScope(user) as string;
+    const c = await this.campaignOf(companyId, id);
+    const enabled = dto.enabled === undefined ? true : !!dto.enabled;
+    if (!c.form_slug) await this.ds.query('UPDATE campaigns SET form_slug = ?, form_enabled = ? WHERE company_id = ? AND id = ?', [newSlug(), enabled ? 1 : 0, companyId, id]);
+    else await this.ds.query('UPDATE campaigns SET form_enabled = ? WHERE company_id = ? AND id = ?', [enabled ? 1 : 0, companyId, id]);
+    return { form: this.formView(await this.campaignOf(companyId, id)) };
+  }
+
+  /** A new address: the old link stops at once (shared somewhere it should not be, say). */
+  async rotateForm(user: TenantPrincipal, id: number) {
+    const companyId = tenantScope(user) as string;
+    const c = await this.campaignOf(companyId, id);
+    if (!c.form_slug) throw new NotFoundException('لا يوجد رابط تسجيل لهذه الحملة بعد');
+    await this.ds.query('UPDATE campaigns SET form_slug = ? WHERE company_id = ? AND id = ?', [newSlug(), companyId, id]);
+    return { form: this.formView(await this.campaignOf(companyId, id)) };
   }
 
   // ───────────────────────────── step 4: Setters (optional) ─────────────────────────────

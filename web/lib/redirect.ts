@@ -27,10 +27,10 @@ export function loginUrl(destination: string): string {
   return next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`;
 }
 
-/** Reachable without a session: sign-in and sign-up, the public lead form and clinic page, the app's short download link (/a/…), static files and the brand images (the sign-in page shows the logo before anyone is signed in), the API proxy. */
+/** Reachable without a session: sign-in and sign-up, the public lead forms (a doctor's /dr/…, a campaign's /f/…) and clinic page, the app's short download link (/a/…), static files and the brand images (the sign-in page shows the logo before anyone is signed in), the API proxy. */
 export function isPublicPath(pathname: string): boolean {
   if (['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/privacy', '/favicon.ico', '/icon.png', '/apple-icon.png', '/welcome', '/robots.txt', '/sitemap.xml', '/manifest.webmanifest'].includes(pathname)) return true;
-  return ['/dr/', '/clinic/', '/campaign/', '/a/', '/_next/', '/fonts/', '/brand/', '/api/'].some((prefix) => pathname.startsWith(prefix) && pathname.length > prefix.length);
+  return ['/dr/', '/f/', '/clinic/', '/campaign/', '/a/', '/_next/', '/fonts/', '/brand/', '/api/'].some((prefix) => pathname.startsWith(prefix) && pathname.length > prefix.length);
 }
 
 /**

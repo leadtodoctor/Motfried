@@ -44,6 +44,15 @@ export class CampaignMessageDto {
 export class CampaignMessagesDto {
   @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => CampaignMessageDto)
   messages: CampaignMessageDto[];
+
+  /** Set: the list is that doctor's own messages for the campaign (an empty list = he uses the general ones). */
+  @IsOptional() @IsInt() @Min(1)
+  doctorId?: number;
+}
+
+export class CampaignFormDto {
+  @IsOptional() @IsBoolean()
+  enabled?: boolean;
 }
 
 export class CopyMessagesDto {
