@@ -2,6 +2,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import * as cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import { csrfProtection } from './common/security/csrf';
 
 /**
  * Everything the running app and the integration tests share, so the tests exercise the same HTTP
@@ -21,6 +22,8 @@ export function configureApp(app: NestExpressApplication) {
   if (hops) app.set('trust proxy', hops);
   app.use(helmet());
   app.use(cookieParser());
+  // requests that change something must come from the site's own pages (common/security/csrf.ts)
+  app.use(csrfProtection());
   app.setGlobalPrefix('api');
   // The call-log sync body legitimately grows (200 entries with contact names pass 100 KB; a 413 there
   // left the app retrying the same batch forever), so JSON bodies may be up to 1 MB.
