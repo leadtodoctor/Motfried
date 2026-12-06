@@ -17,7 +17,7 @@ function shortCode(seed: string): string {
  * The Setters' app: one button that copies a short link (/a/<code>). A Setter opens it on the phone and the app downloads
  * straight away. The address itself is not shown; the card only says which app it is and whether it is ready.
  */
-export function AppDownloadCard({ rep = 'Setter', companyId = '' }: { rep?: string; companyId?: string }) {
+export function AppDownloadCard({ rep = 'Call Center', companyId = '' }: { rep?: string; companyId?: string }) {
   const [release, setRelease] = useState<Release | null | undefined>(undefined);
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);

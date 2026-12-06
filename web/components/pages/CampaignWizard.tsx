@@ -53,7 +53,7 @@ export function CampaignWizard({ terms: t, doctors, services: initialServices, i
     { key: 'basics', title: `بيانات ${withAl(t.campaign)}`, hint: 'الاسم والخدمة' },
     { key: 'doctors', title: t.units, hint: 'من يستقبل الحجوزات' },
     { key: 'messages', title: 'الرسائل', hint: 'نصوص واتساب الجاهزة' },
-    { key: 'setters', title: 'Setters', hint: 'اختياري' },
+    { key: 'setters', title: 'Call Center', hint: 'اختياري' },
     { key: 'leads', title: 'مصدر الليدز', hint: 'الشيت ومدة السحب' },
     { key: 'link', title: 'الروابط', hint: 'التسجيل والنتائج' },
   ];
@@ -324,7 +324,7 @@ function DoctorsStep({ t, campaign, doctors, onSaved, onBack }: { t: Terms; camp
 
   return (
     <form onSubmit={submit} noValidate>
-      <StepHead title={`ربط ${withAl(t.units)}`} lead={`عند وجود أكثر من ${t.unit}، يختار الـ Setter ${withAl(t.unit)} وقت الحجز حسب رغبة العميل.`} />
+      <StepHead title={`ربط ${withAl(t.units)}`} lead={`عند وجود أكثر من ${t.unit}، يختار الـ Call Center ${withAl(t.unit)} وقت الحجز حسب رغبة العميل.`} />
       <label className={`cw-all${all ? ' on' : ''}`}>
         <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
         <span>
@@ -515,9 +515,9 @@ function MessagesEditor({ t, campaign, doctorId, doctorName, initial, onSaved, o
   return (
     <form onSubmit={submit} noValidate>
       {doctorId == null ? (
-        <StepHead title={`رسائل ${withAl(t.campaign)}`} lead="الرسائل التي يرسلها الـ Setter للعميل على واتساب. انسخها من مصدر جاهز ثم عدّلها، أو اكتبها من البداية." />
+        <StepHead title={`رسائل ${withAl(t.campaign)}`} lead="الرسائل التي يرسلها الـ Call Center للعميل على واتساب. انسخها من مصدر جاهز ثم عدّلها، أو اكتبها من البداية." />
       ) : (
-        <StepHead title={`رسائل ${doctorName ?? ''} في ${withAl(t.campaign)}`} lead={`تظهر للـ Setter بدل الرسائل العامة مع كل ${t.lead} محجوز عند ${doctorName ?? ''}. اتركها فارغة واحفظ ليستخدم الرسائل العامة.`} />
+        <StepHead title={`رسائل ${doctorName ?? ''} في ${withAl(t.campaign)}`} lead={`تظهر للـ Call Center بدل الرسائل العامة مع كل ${t.lead} محجوز عند ${doctorName ?? ''}. اتركها فارغة واحفظ ليستخدم الرسائل العامة.`} />
       )}
 
       <div className="cw-copy">
@@ -631,14 +631,14 @@ function SettersStep({ t, campaign, onDone, onBack }: { t: Terms; campaign: Camp
 
   return (
     <form onSubmit={submit} noValidate>
-      <StepHead title="تعيين الـ Setters" lead={`خطوة اختيارية: الـ Setter المختار يسحب ليدز ${withAl(t.campaign)} من التطبيق. يمكن تعديل ذلك لاحقًا من صفحة التوزيع.`} />
+      <StepHead title="تعيين الـ Call Center" lead={`خطوة اختيارية: موظف الـ Call Center المختار يسحب ليدز ${withAl(t.campaign)} من التطبيق. يمكن تعديل ذلك لاحقًا من صفحة التوزيع.`} />
       {setters === null ? (
         <div className="cw-skeleton" aria-busy="true">
           {[0, 1, 2].map((i) => <span key={i} />)}
         </div>
       ) : setters.length === 0 ? (
         <div className="empty">
-          <strong>لا يوجد Setters في الشركة بعد</strong>يمكنك تخطي هذه الخطوة، وإضافة الموظفين لاحقًا من صفحة الحسابات.
+          <strong>لا يوجد موظفو Call Center في الشركة بعد</strong>يمكنك تخطي هذه الخطوة، وإضافة الموظفين لاحقًا من صفحة الحسابات.
         </div>
       ) : (
         <div className="cw-doc-grid">
@@ -1168,7 +1168,7 @@ function FormLink({ t, campaign, onSaved }: { t: Terms; campaign: CampaignDetail
   }
   return (
     <div className="cw-form-link" data-guide="form-link">
-      <StepHead title={`رابط تسجيل ${t.leads}`} lead={`أرسله إلى ${withAl(t.lead)} أو ضعه في الإعلان: يكتب اسمه ورقم هاتفه ورقم الواتساب، وعند الإرسال يُضاف ${t.lead} جديد مربوط بهذه ${withAl(t.campaign)} ويظهر للـ Setters. الرقم المسجّل من قبل لا يُضاف مرتين.`} />
+      <StepHead title={`رابط تسجيل ${t.leads}`} lead={`أرسله إلى ${withAl(t.lead)} أو ضعه في الإعلان: يكتب اسمه ورقم هاتفه ورقم الواتساب، وعند الإرسال يُضاف ${t.lead} جديد مربوط بهذه ${withAl(t.campaign)} ويظهر للـ Call Center. الرقم المسجّل من قبل لا يُضاف مرتين.`} />
       {!form ? (
         <div className="cw-box">
           <motion.button type="button" className="primary cw-pull" onClick={() => run('create', 'form', 'PUT', { enabled: true })} disabled={busy !== null} whileTap={{ scale: 0.97 }}>

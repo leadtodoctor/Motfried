@@ -36,7 +36,7 @@ export class AppInviteService {
       companyId ? [userId, companyId] : [userId],
     );
     if (!u) throw new NotFoundException('الحساب غير موجود');
-    if (u.role !== 'sales') throw new BadRequestException({ message: 'التطبيق لحسابات الـ Setter فقط', code: 'NOT_A_SETTER' });
+    if (u.role !== 'sales') throw new BadRequestException({ message: 'التطبيق لحسابات الـ Call Center فقط', code: 'NOT_A_SETTER' });
     if (u.status !== 'active' && u.status !== 'pending') throw new BadRequestException({ message: 'الحساب متوقف؛ فعّله أولًا ثم أرسل التطبيق', code: 'ACCOUNT_STOPPED' });
     if (!u.email) throw new BadRequestException({ message: 'لا يوجد بريد إلكتروني لهذا الحساب؛ أضفه من «تعديل» ثم أرسل التطبيق', code: 'NO_EMAIL' });
     const release = await this.releases.current();

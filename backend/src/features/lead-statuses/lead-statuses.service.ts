@@ -10,9 +10,9 @@ const COLOR = /^#[0-9a-fA-F]{6}$/;
 
 /** What each kind does, in the words the settings page shows next to it. */
 export const KIND_HELP: Record<StatusKind, { label: string; help: string }> = {
-  very_interested: { label: 'مهتم جدًا', help: 'يبقى مع الـ Setter ويُتابَع حتى الحجز' },
-  interested: { label: 'مهتم', help: 'يبقى مع الـ Setter ويُتابَع' },
-  follow_up: { label: 'متابعة بموعد', help: 'يطلب من الـ Setter موعدًا للاتصال مرة أخرى' },
+  very_interested: { label: 'مهتم جدًا', help: 'يبقى مع الـ Call Center ويُتابَع حتى الحجز' },
+  interested: { label: 'مهتم', help: 'يبقى مع الـ Call Center ويُتابَع' },
+  follow_up: { label: 'متابعة بموعد', help: 'يطلب من الـ Call Center موعدًا للاتصال مرة أخرى' },
   no_answer: { label: 'لم يرد', help: 'يُعاد الاتصال به حسب سياسة المكالمات' },
   unreachable: { label: 'إغلاق: تعذّر الوصول', help: 'يُغلق بعد استنفاد المحاولات' },
   not_interested: { label: 'إغلاق: غير مهتم', help: 'يُغلق كنتيجة سلبية' },

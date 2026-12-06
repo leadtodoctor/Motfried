@@ -13,7 +13,7 @@ export function AuthShell({ children, headline }: { children: ReactNode; headlin
           <h1>{headline ?? <>كل عميل، <em>وكل متابعة</em>، في مكان واحد.</>}</h1>
           <ul className="auth-points">
             <li><span className="material-symbols-outlined">check_circle</span>متابعة العملاء والحجوزات أول بأول</li>
-            <li><span className="material-symbols-outlined">check_circle</span>فريق Setter بصلاحيات واضحة لكل واحد</li>
+            <li><span className="material-symbols-outlined">check_circle</span>فريق Call Center بصلاحيات واضحة لكل واحد</li>
             <li><span className="material-symbols-outlined">check_circle</span>بيانات كل شركة معزولة تمامًا عن غيرها</li>
           </ul>
         </div>

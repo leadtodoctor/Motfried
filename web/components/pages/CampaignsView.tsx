@@ -31,7 +31,7 @@ export function CampaignsView({ terms: t, rows, canManage }: { terms: Terms; row
           </Link>
         )}
       </div>
-      <p className="hint">أنشئ {withAl(t.campaign)} خطوة بخطوة: الخدمة، {withAl(t.units)}، الرسائل، الـ Setters، مصدر الليدز، ثم رابط تسجيل الليدز ورابط النتائج.</p>
+      <p className="hint">أنشئ {withAl(t.campaign)} خطوة بخطوة: الخدمة، {withAl(t.units)}، الرسائل، الـ Call Center، مصدر الليدز، ثم رابط تسجيل الليدز ورابط النتائج.</p>
       {rows.length === 0 ? (
         <div className="empty">
           <strong>لا توجد {t.campaigns} بعد</strong>ابدأ بإنشاء أول {t.campaign} لربط مصدر الليدز ومتابعة النتائج.

@@ -99,7 +99,7 @@ export function WorkloadView() {
             <table className="ops-table">
               <thead><tr><th>الموظف</th><th>{withAl(t.campaign)} الأساسية</th><th>يعمل الآن</th><th>سُحب اليوم</th><th>الإجمالي</th></tr></thead>
               <tbody>
-                {data.reps.length === 0 && <tr><td colSpan={5} className="hint">لا يوجد Setter.</td></tr>}
+                {data.reps.length === 0 && <tr><td colSpan={5} className="hint">لا يوجد موظفو Call Center.</td></tr>}
                 {data.reps.map((r) => (
                   <tr key={r.id} style={r.active ? undefined : { opacity: 0.55 }}>
                     <td>{r.name}{!r.active && <span className="hint"> (متوقف)</span>}</td>

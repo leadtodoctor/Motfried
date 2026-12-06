@@ -58,7 +58,7 @@ export class OnboardingService {
         key: 'messages', label: 'الرسائل الجاهزة', required: false, done: messages > 0,
         detail: messages ? [Number(ownMessages) ? `${Number(ownMessages)} رسالة خاصة به` : null, Number(campaignMessages) ? `${Number(campaignMessages)} رسالة في حملاته` : null].filter(Boolean).join(' · ') : 'لا توجد رسائل',
       },
-      { key: 'reps', label: 'تعيين Setter', required: true, done: reps.length > 0, detail: reps.length ? reps.map((r) => r.name).join('، ') : 'لا يوجد Setter مرتبط' },
+      { key: 'reps', label: 'تعيين Call Center', required: true, done: reps.length > 0, detail: reps.length ? reps.map((r) => r.name).join('، ') : 'لا يوجد موظف Call Center مرتبط' },
     ];
     if (links) {
       steps.push({

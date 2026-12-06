@@ -185,11 +185,11 @@ export function RecordingsView({ initial, total, alerts: initialAlerts = [], com
             مكالمات بدون تسجيل ({shownAlerts.length})
           </h3>
           <p className="hint" style={{ margin: '0 0 8px' }}>
-            مكالمات تم الرد فيها مع {t.leads} ولم يصل تسجيلها بعد 20 دقيقة من انتهائها: إما أن الهاتف لم يسجّلها، أو أن التطبيق لم يرفعها. يمكنك إرسال ملاحظة للـ Setter عن أي منها، ولا يُغلق التنبيه إلا عندما يكتب الـ CRM Admin «تم الاطلاع»{canCloseAlerts ? '' : '؛ هذا الإغلاق له وحده'}.
+            مكالمات تم الرد فيها مع {t.leads} ولم يصل تسجيلها بعد 20 دقيقة من انتهائها: إما أن الهاتف لم يسجّلها، أو أن التطبيق لم يرفعها. يمكنك إرسال ملاحظة للـ Call Center عن أي منها، ولا يُغلق التنبيه إلا عندما يكتب الـ CRM Admin «تم الاطلاع»{canCloseAlerts ? '' : '؛ هذا الإغلاق له وحده'}.
           </p>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>الـ Setter</th><th>{t.lead}</th><th>الوقت</th><th>المدة</th><th>الحالة المسجّلة</th><th>ملاحظة للـ Setter</th><th /></tr></thead>
+              <thead><tr><th>الـ Call Center</th><th>{t.lead}</th><th>الوقت</th><th>المدة</th><th>الحالة المسجّلة</th><th>ملاحظة للـ Call Center</th><th /></tr></thead>
               <tbody>
                 {shownAlerts.map((a) => (
                   <tr key={a.id}>
@@ -221,7 +221,7 @@ export function RecordingsView({ initial, total, alerts: initialAlerts = [], com
 
       {groups.length === 0 && (
         <p className="hint">
-          لا توجد تسجيلات بعد. يرفعها تطبيق الـ Setter تلقائيًا بعد كل مكالمة، بشرط تفعيل «تسجيل المكالمات تلقائيًا» في تطبيق
+          لا توجد تسجيلات بعد. يرفعها تطبيق الـ Call Center تلقائيًا بعد كل مكالمة، بشرط تفعيل «تسجيل المكالمات تلقائيًا» في تطبيق
           الاتصال على الهاتف، والسماح للتطبيق بالوصول إلى الملفات الصوتية. تظهر حالة الرفع في الصفحة الرئيسية للتطبيق.
         </p>
       )}
@@ -230,7 +230,7 @@ export function RecordingsView({ initial, total, alerts: initialAlerts = [], com
           <h3 style={{ margin: '0 0 8px' }}>{name} <span className="hint">({list.length})</span></h3>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>الوقت</th><th>{t.lead}</th><th>النوع</th><th>المدة</th><th>الصوت</th><th>ملاحظة للـ Setter</th><th /></tr></thead>
+              <thead><tr><th>الوقت</th><th>{t.lead}</th><th>النوع</th><th>المدة</th><th>الصوت</th><th>ملاحظة للـ Call Center</th><th /></tr></thead>
               <tbody>
                 {list.map((r) => (
                   <tr key={r.id}>

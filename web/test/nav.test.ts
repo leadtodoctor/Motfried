@@ -32,8 +32,8 @@ describe('navigation', () => {
     const added = new Set(['call-analytics']);
     // Pages taken out of the menu on purpose: none («حسابات الموظفين» is back under المالية).
     const removed = new Set<string>();
-    // Deliberate title changes: "sales" is called Setter on screen; campaigns moved to their own page.
-    const renamed: Record<string, string> = { 'السيلز والأداء': 'Setter والأداء', 'الأطباء والحملات': 'الأطباء' };
+    // Deliberate title changes: "sales" is called Call Center on screen; campaigns moved to their own page.
+    const renamed: Record<string, string> = { 'السيلز والأداء': 'Call Center والأداء', 'الأطباء والحملات': 'الأطباء' };
     expect(NAV.filter((n) => !added.has(n.id)).map((n) => ({ id: n.id, label: n.label, group: n.group, badge: n.badge }))).toEqual(
       original.filter((n) => !removed.has(n.id)).map((n) => ({ id: n.id, label: renamed[n.label] ?? n.label, group: n.group, badge: n.badge })),
     );

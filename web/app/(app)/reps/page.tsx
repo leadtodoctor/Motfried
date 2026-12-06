@@ -7,6 +7,6 @@ export const dynamic = 'force-dynamic';
 export default async function RepsPage() {
   const can = await abilities();
   if (!can) return null;
-  if (!can.has('leads.manage')) return <EmptyState title="Setter والأداء" message={NO_ACCESS} />;
+  if (!can.has('leads.manage')) return <EmptyState title="Call Center والأداء" message={NO_ACCESS} />;
   return <RepsView />;
 }

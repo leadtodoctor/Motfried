@@ -120,7 +120,7 @@ function DeviceHealth() {
   }, []);
   if (error) return <p className="ca-error" role="alert">{error}</p>;
   if (!rows) return <p className="hint">جارٍ التحميل…</p>;
-  if (!rows.length) return <div className="empty"><strong>لا يوجد Setters نشطون</strong>أضف الموظفين من صفحة الحسابات.</div>;
+  if (!rows.length) return <div className="empty"><strong>لا يوجد موظفو Call Center نشطون</strong>أضف الموظفين من صفحة الحسابات.</div>;
   const yes = (v: boolean | null) => (v == null ? <span className="ca-dim">—</span> : v ? <span className="ca-ok">✓</span> : <span className="ca-no">✕</span>);
   const ago = (iso: string | null) => {
     if (!iso) return '—';
@@ -238,7 +238,7 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
     { label: 'مدة المكالمات', value: dur(k.totalDuration), sub: `المتوسط ${dur(k.avgDuration)}`, tone: 'brand', def: 'avgDuration', key: 'totalDuration' },
     { label: 'بتسجيل', value: num(k.withRecording), sub: `${num(k.withoutRecording)} مُجابة بلا تسجيل`, tone: 'good', def: 'withRecording', key: 'withRecording', good: 'up' },
     { label: 'غير مطابقة لليد', value: num(k.unmatched), sub: 'رقم غير موجود في الشركة', tone: 'warn', def: 'unmatched', key: 'unmatched', good: 'down' },
-    { label: t.bookings, value: num(k.bookings), sub: 'سجّلها الـ Setters في الفترة', tone: 'good', def: 'bookings', key: 'bookings', good: 'up' },
+    { label: t.bookings, value: num(k.bookings), sub: 'سجّلها الـ Call Center في الفترة', tone: 'good', def: 'bookings', key: 'bookings', good: 'up' },
   ] : [];
   const prev = data?.previous?.kpi;
   /** The change against the previous period; answerRate moves in points, everything else in percent. */
@@ -275,7 +275,7 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
             </div>
             <div className="ca-f"><span>من</span><DateField value={from} max={to} onChange={setFrom} aria-label="من" /></div>
             <div className="ca-f"><span>إلى</span><DateField value={to} min={from} max={today} onChange={setTo} aria-label="إلى" /></div>
-            <label className="ca-f"><span>Setter</span>
+            <label className="ca-f"><span>Call Center</span>
               <Select value={repId} onChange={(e) => setRepId(e.target.value)}><option value="">الكل</option>{reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select>
             </label>
             <label className="ca-f"><span>النوع</span>
@@ -335,7 +335,7 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
               </AnimatePresence>
 
               {k && k.total === 0 ? (
-                <div className="empty"><strong>لا توجد مكالمات في هذه الفترة</strong>تظهر المكالمات بعد أن يزامن تطبيق الـ Setter سجل المكالمات.</div>
+                <div className="empty"><strong>لا توجد مكالمات في هذه الفترة</strong>تظهر المكالمات بعد أن يزامن تطبيق الـ Call Center سجل المكالمات.</div>
               ) : (
                 <>
                   <div className="ca-grid">
@@ -357,7 +357,7 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
 
               <section className="card ca-card">
                 <div className="ca-card-head">
-                  <h3>أداء الـ Setters</h3>
+                  <h3>أداء الـ Call Center</h3>
                   <label className="ca-f inline"><span>الترتيب حسب</span>
                     <Select value={rank} onChange={(e) => setRank(e.target.value as keyof SetterRow)}>{RANKS.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}</Select>
                   </label>
@@ -366,7 +366,7 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
                 {ranked.length === 0 ? <p className="hint">لا توجد بيانات.</p> : (
                   <div className="table-wrap">
                     <table>
-                      <thead><tr><th>#</th><th>الـ Setter</th><th>{rankDef.label}</th><th>المكالمات</th><th>مُجابة</th><th>نسبة الرد</th><th>مدة المكالمات</th><th>المتوسط</th><th>مكالمات/ساعة عمل</th><th>ليدز تحدّث معها</th><th>{t.bookings}</th><th>التحويل</th><th>تغطية التسجيل</th></tr></thead>
+                      <thead><tr><th>#</th><th>الـ Call Center</th><th>{rankDef.label}</th><th>المكالمات</th><th>مُجابة</th><th>نسبة الرد</th><th>مدة المكالمات</th><th>المتوسط</th><th>مكالمات/ساعة عمل</th><th>ليدز تحدّث معها</th><th>{t.bookings}</th><th>التحويل</th><th>تغطية التسجيل</th></tr></thead>
                       <tbody>
                         {ranked.map((s, i) => (
                           <tr key={s.userId}>

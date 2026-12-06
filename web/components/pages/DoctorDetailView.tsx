@@ -119,7 +119,7 @@ export function DoctorDetailView({ id, features, profile }: { id: number; featur
 
       {profile && <div id="dd-profile">{profile}</div>}
 
-      <Section id="dd-messages" i={1} title="الرسائل الجاهزة" count={messages.length} lead="رسائل واتساب التي يرسلها الـ Setter للعميل، بالمتغيرات التي تُملأ تلقائيًا.">
+      <Section id="dd-messages" i={1} title="الرسائل الجاهزة" count={messages.length} lead="رسائل واتساب التي يرسلها الـ Call Center للعميل، بالمتغيرات التي تُملأ تلقائيًا.">
         <Messages doctorId={id} messages={messages} placeholders={placeholders} onChange={load} />
       </Section>
 

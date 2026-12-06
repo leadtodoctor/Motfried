@@ -40,7 +40,7 @@ const TERM_GROUPS: { title: string; hint: string; single?: boolean; rows: TermRo
     title: 'الأدوار',
     hint: 'أسماء الأشخاص في الشركة.',
     rows: [
-      { label: 'Setter', one: 'rep', many: 'reps' },
+      { label: 'Call Center', one: 'rep', many: 'reps' },
       { label: 'رئيس الفريق', one: 'team_lead' },
       { label: 'الميديا باير', one: 'media_buyer' },
     ],

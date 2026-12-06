@@ -43,7 +43,7 @@ export class RbacService {
       throw new BadRequestException(`Unknown role '${roleKey}'`);
     }
     if (opts.mustExist !== false && RETIRED_ROLE_KEYS.includes(roleKey)) {
-      throw new BadRequestException({ message: 'أُلغي هذا الدور؛ الأدوار المتاحة: CRM Admin وSetter وميديا باير', code: 'ROLE_RETIRED' });
+      throw new BadRequestException({ message: 'أُلغي هذا الدور؛ الأدوار المتاحة: CRM Admin وCall Center وميديا باير', code: 'ROLE_RETIRED' });
     }
     if (isPlatformAdmin(actor)) return;
     if (roleKey === OWNER_KEY) throw new ForbiddenException(`Only a platform admin can assign or change the '${OWNER_KEY}' role`);

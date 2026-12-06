@@ -49,7 +49,7 @@ export class MobileAuthService {
     }
     // The app is the call centre's: only the Setter accounts the company adds from its dashboard sign in here.
     if (membership.role !== 'sales') {
-      throw new ForbiddenException({ message: 'هذا التطبيق لحسابات الـ Setter التي يضيفها مسؤول الشركة من لوحة التحكم؛ ادخل من موقع متفرّد', code: 'NOT_A_SETTER' });
+      throw new ForbiddenException({ message: 'هذا التطبيق لحسابات الـ Call Center التي يضيفها مسؤول الشركة من لوحة التحكم؛ ادخل من موقع متفرّد', code: 'NOT_A_SETTER' });
     }
     await this.bindDevice(user, deviceIdParam, deviceNameParam);
     // The app signs in with phone + password only (no emailed code): the Setter goes straight on to choosing the work line.

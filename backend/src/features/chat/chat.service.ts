@@ -213,7 +213,7 @@ export class ChatService {
   }
 }
 
-const ROLE_NAMES: Record<string, string> = { sales: 'Setter', media_buyer: 'Media Buyer', owner: 'CRM Admin' };
+const ROLE_NAMES: Record<string, string> = { sales: 'Call Center', media_buyer: 'Media Buyer', owner: 'CRM Admin' };
 
 function toMessage(r: any): ChatMessage {
   return {

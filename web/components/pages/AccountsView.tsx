@@ -19,7 +19,7 @@ export const roleLabels = (t: Terms): Record<string, string> => ({
   // retired roles (accounts moved to CRM Admin); kept so an old row still reads
   admin: 'مسؤول (ملغى)',
   team_lead: `${t.team_lead} (ملغي)`,
-  sales: 'Setter',
+  sales: 'Call Center',
   media_buyer: 'Media Buyer',
 });
 
@@ -157,7 +157,7 @@ export function AccountsView({
             { value: 'media_buyer', label: 'Media Buyer (حساب واحد للشركة)' },
           ],
         },
-        { name: 'phone', label: 'رقم الهاتف (مطلوب للـ Setter)', type: 'tel', placeholder: '01xxxxxxxxx' },
+        { name: 'phone', label: 'رقم الهاتف (مطلوب للـ Call Center)', type: 'tel', placeholder: '01xxxxxxxxx' },
         { name: 'email', label: 'البريد الإلكتروني', type: 'email', required: true, autoComplete: 'off' },
         { name: 'password', label: 'كلمة المرور', type: 'password', required: true, autoComplete: 'new-password' },
       ],

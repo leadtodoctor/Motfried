@@ -341,7 +341,7 @@ export class CampaignsService {
     const members: any[] = wanted.length
       ? await this.ds.query(`SELECT user_id FROM company_memberships WHERE company_id = ? AND role = 'sales' AND status = 'active' AND user_id IN (${wanted.map(() => '?').join(',')})`, [companyId, ...wanted])
       : [];
-    if (members.length !== wanted.length) throw new BadRequestException('أحد الموظفين المختارين غير موجود أو ليس Setter');
+    if (members.length !== wanted.length) throw new BadRequestException('أحد الموظفين المختارين غير موجود أو ليس من موظفي الـ Call Center');
     const already = new Set(await this.setterIds(companyId, c));
     const full: string[] = [];
     await this.ds.transaction(async (em) => {

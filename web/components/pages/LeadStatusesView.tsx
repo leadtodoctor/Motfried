@@ -50,7 +50,7 @@ export function LeadStatusesView({ initial, kinds, max, canWrite }: { initial: L
       });
       setRows(toRows(r.statuses));
       setSaved(JSON.stringify(r.statuses));
-      toast('تم حفظ حالات العملاء، وستظهر في تطبيق الـ Setter عند فتحه', 'good');
+      toast('تم حفظ حالات العملاء، وستظهر في تطبيق الـ Call Center عند فتحه', 'good');
     } catch (e) {
       setError(e instanceof ApiError || e instanceof Error ? e.message : 'حدث خطأ');
     } finally {
@@ -65,8 +65,8 @@ export function LeadStatusesView({ initial, kinds, max, canWrite }: { initial: L
         <span className="hint" style={{ margin: 0 }}>{rows.filter((r) => r.active).length} حالة مفعّلة</span>
       </div>
       <p className="hint">
-        هذه هي الاختيارات التي تظهر للـ Setter في نهاية كل مكالمة، وبها تُحسب نتائج الحملات. أضف ما تحتاجه من حالات بأسماء شركتك، ورتّبها بالسحب.
-        نوع كل حالة يحدد ما يفعله النظام بالعميل بعدها. الاسم هنا هو الاسم الوحيد للحالة: يظهر على زرار الـ Setter، وعلى شارة العميل في
+        هذه هي الاختيارات التي تظهر للـ Call Center في نهاية كل مكالمة، وبها تُحسب نتائج الحملات. أضف ما تحتاجه من حالات بأسماء شركتك، ورتّبها بالسحب.
+        نوع كل حالة يحدد ما يفعله النظام بالعميل بعدها. الاسم هنا هو الاسم الوحيد للحالة: يظهر على زرار الـ Call Center، وعلى شارة العميل في
         التطبيق والموقع، وفي التقارير.
       </p>
 

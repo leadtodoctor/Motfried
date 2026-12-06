@@ -28,13 +28,13 @@ const COMPANY_PAGES: Record<string, Copy> = {
     icon: 'query_stats',
     title: 'نظرة عامة',
     body: 'كل شيء في شاشة واحدة: الليدز الداخلة لكل جهة وحملة، والحجوزات والكشوفات، ونتائج المكالمات بنسبها، وما يحتاج إلى تدخّلك اليوم.',
-    tip: 'اضغط على أي رقم لترى من عمل كم ولأي جهة. وانسخ من هنا رابط تحميل تطبيق الـ Setter.',
+    tip: 'اضغط على أي رقم لترى من عمل كم ولأي جهة. وانسخ من هنا رابط تحميل تطبيق الـ Call Center.',
   }),
   leads: (t) => ({
     icon: 'group',
     title: t.clients,
     body: `جميع ${t.leads} الشركة وحالاتها، مع البحث والتصفية وعدد كل حالة.`,
-    tip: 'حدّد عدة صفوف لإغلاقها أو نقلها إلى Setter آخر، وصدّر القائمة إلى Excel.',
+    tip: 'حدّد عدة صفوف لإغلاقها أو نقلها إلى موظف Call Center آخر، وصدّر القائمة إلى Excel.',
   }),
   worksheet: (t) => ({
     icon: 'fact_check',
@@ -51,8 +51,8 @@ const COMPANY_PAGES: Record<string, Copy> = {
   reminders: (t) => ({
     icon: 'notifications_active',
     title: t.followups,
-    body: `مواعيد ${withAl(t.followup)} التي حدّدها الـ Setter، والعملاء الذين لم يُتصل بهم بعد، ومحاولات اليوم الثاني.`,
-    tip: 'عند غياب موظف، حدّد صفوفه وحوّلها إلى Setter آخر.',
+    body: `مواعيد ${withAl(t.followup)} التي حدّدها الـ Call Center، والعملاء الذين لم يُتصل بهم بعد، ومحاولات اليوم الثاني.`,
+    tip: 'عند غياب موظف، حدّد صفوفه وحوّلها إلى موظف Call Center آخر.',
   }),
   'plan-start': (t) => ({
     icon: 'healing',
@@ -73,7 +73,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
   'call-analytics': () => ({
     icon: 'monitoring',
     title: 'تحليلات المكالمات',
-    body: 'أرقام مكالمات الفريق في فترة تختارها: المُجابة وغير المُجابة، ونسبة الرد، وأفضل وقت للاتصال، وترتيب كل Setter، وحالة هواتفهم.',
+    body: 'أرقام مكالمات الفريق في فترة تختارها: المُجابة وغير المُجابة، ونسبة الرد، وأفضل وقت للاتصال، وترتيب كل موظف Call Center، وحالة هواتفهم.',
   }),
   reps: (t) => ({
     icon: 'groups',
@@ -83,7 +83,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
   distribution: (t) => ({
     icon: 'hub',
     title: 'التوزيع والربط',
-    body: `اربط كل Setter بـ${t.unit} أساسي، ثم باحتياطي أول وثانٍ. يسحب من الأساسي حتى تنفد ${t.leads}، ثم ينتقل إلى الاحتياطي.`,
+    body: `اربط كل موظف Call Center بـ${t.unit} أساسي، ثم باحتياطي أول وثانٍ. يسحب من الأساسي حتى تنفد ${t.leads}، ثم ينتقل إلى الاحتياطي.`,
     tip: `يمكنك ربطه بحملة محددة، وإلا يسحب من جميع ${t.leads} ${withAl(t.unit)}.`,
   }),
   workload: (t) => ({
@@ -112,7 +112,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
   campaigns: (t) => ({
     icon: 'campaign',
     title: t.campaigns,
-    body: `كل حملة إعلانية في مكان واحد: ${t.units}، والرسائل العامة أو الخاصة بكل ${t.unit}، والـ Setters، ومصدر ${t.leads}، ورابط تسجيل ${t.leads}، ورابط النتائج.`,
+    body: `كل حملة إعلانية في مكان واحد: ${t.units}، والرسائل العامة أو الخاصة بكل ${t.unit}، والـ Call Center، ومصدر ${t.leads}، ورابط تسجيل ${t.leads}، ورابط النتائج.`,
     tip: 'زر «+ حملة جديدة» يفتح معالجًا من ست خطوات، و«نسخ رابط التسجيل» ينسخ رابط الفورم لإرساله، و«+ إضافة ليدز» يضيف ملفًا أو شيتًا في أي وقت.',
   }),
   'doctor-report': (t) => ({
@@ -136,7 +136,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
     icon: 'payments',
     title: 'حسابات الموظفين',
     body: `${t.cases} كل موظف، ومكافآته، وراتبه.`,
-    tip: `في «${t.cases}» صفِّ بـ${withAl(t.place)} فتظهر أسماء الـ Setters العاملين معه فقط، وسجّل «بدأت» و«تم دفع البونص» من الصف نفسه.`,
+    tip: `في «${t.cases}» صفِّ بـ${withAl(t.place)} فتظهر أسماء موظفي الـ Call Center العاملين معه فقط، وسجّل «بدأت» و«تم دفع البونص» من الصف نفسه.`,
   }),
   'clinic-revenue': (t) => ({
     icon: 'account_balance_wallet',
@@ -158,7 +158,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
   templates: () => ({
     icon: 'chat',
     title: 'نصوص الرسائل',
-    body: 'رسائل واتساب الجاهزة التي يرسلها الـ Setter بنقرة واحدة. عدّلها كما تشاء، أو استعد النص الأصلي.',
+    body: 'رسائل واتساب الجاهزة التي يرسلها الـ Call Center بنقرة واحدة. عدّلها كما تشاء، أو استعد النص الأصلي.',
   }),
   accounts: (t) => ({
     icon: 'manage_accounts',
@@ -180,7 +180,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
   'lead-statuses': () => ({
     icon: 'label',
     title: 'حالات العملاء',
-    body: 'حالات خاصة بشركتك، لكل منها نوع ولون. يختار منها الـ Setter نتيجة المكالمة، وتُحتسب بها نتائج الحملات.',
+    body: 'حالات خاصة بشركتك، لكل منها نوع ولون. يختار منها الـ Call Center نتيجة المكالمة، وتُحتسب بها نتائج الحملات.',
   }),
   roles: () => ({
     icon: 'admin_panel_settings',
@@ -205,7 +205,7 @@ const PLATFORM_PAGES: Record<string, Omit<TourStep, 'id' | 'target'>> = {
   'platform-companies': { icon: 'apartment', title: 'الشركات', body: 'جميع الشركات وحالة اشتراك كل منها. افتح أي شركة لتمديد اشتراكها أو إيقافها أو تعديل بياناتها وموظفيها.' },
   'platform-payments': { icon: 'fact_check', title: 'مراجعة المدفوعات', body: 'تحويلات InstaPay المرسلة من الشركات. زر «قبول» يفعّل الاشتراك فورًا، وزر «رفض» يعيد الطلب إلى الشركة مع ملاحظتك.' },
   'platform-plans': { icon: 'sell', title: 'الباقات والأسعار', body: 'الباقات المعروضة في صفحة الاشتراك. أضف باقة بسعر شهري أو سنوي، وميّز الباقة «الأكثر اختيارًا».' },
-  'platform-app-release': { icon: 'system_update', title: 'إصدار التطبيق', body: 'ارفع ملف APK جديدًا لتطبيق الـ Setter ليحل محل القديم، وتنسخ كل شركة رابط التحميل من لوحتها.' },
+  'platform-app-release': { icon: 'system_update', title: 'إصدار التطبيق', body: 'ارفع ملف APK جديدًا لتطبيق الـ Call Center ليحل محل القديم، وتنسخ كل شركة رابط التحميل من لوحتها.' },
   'platform-recordings': { icon: 'graphic_eq', title: 'تسجيلات المكالمات', body: 'تسجيلات مكالمات أي شركة في أي وقت.' },
   'platform-support': { icon: 'support_agent', title: 'الدعم', body: 'محادثات مسؤولي الشركات معك، ويصلهم ردّك في نافذة المحادثة داخل لوحتهم.' },
 };
@@ -247,7 +247,7 @@ export function companyTour(navIds: readonly string[], t: Terms, who: { name?: s
 export function platformTour(navIds: readonly string[], name?: string): TourStep[] {
   const first = name?.trim().split(/\s+/)[0];
   return [
-    { id: 'intro', icon: 'waving_hand', title: first ? `أهلًا ${first}` : 'أهلًا بك', body: 'هذه لوحة إدارة المنصة: الشركات، والاشتراكات، والمدفوعات، وتطبيق الـ Setter، والدعم الفني.' },
+    { id: 'intro', icon: 'waving_hand', title: first ? `أهلًا ${first}` : 'أهلًا بك', body: 'هذه لوحة إدارة المنصة: الشركات، والاشتراكات، والمدفوعات، وتطبيق الـ Call Center، والدعم الفني.' },
     ...navIds.filter((id) => PLATFORM_PAGES[id]).map((id): TourStep => ({ id, target: id, ...PLATFORM_PAGES[id], icon: NAV_ICON[id] ?? PLATFORM_PAGES[id].icon })),
     { id: 'done', icon: 'task_alt', title: 'انتهت الجولة', body: 'تبدأ كل شركة جديدة بفترة تجريبية مجانية، وتظهر في صفحة «الشركات».', tip: REPLAY },
   ];
