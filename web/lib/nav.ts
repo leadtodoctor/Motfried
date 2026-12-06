@@ -75,7 +75,6 @@ export const SAAS_NAV: NavItem[] = [
 /** New pages that sit inside one of the original's groups, after the item they follow (the original NAV stays untouched). */
 export const SAAS_INLINE: { after: string; item: NavItem }[] = [
   { after: 'reps', item: item('team-watch', 'رقابة الفريق', null, { permission: 'leads.manage' }) },
-  { after: 'finance', item: item('clinic-revenue', 'حسابات العيادات', null, { permission: 'finance.view' }) },
   { after: 'doctors', item: item('campaigns', 'الحملات', null, { permission: 'doctors.manage' }) },
   { after: 'doctor-report', item: item('clinic-pages', 'صفحات العيادات', null, { permission: 'dashboard.view' }) },
   { after: 'doctor-report', item: item('media', 'لوحة الميديا', null, { permission: 'media.view' }) },
@@ -107,7 +106,6 @@ const TITLES: Partial<Record<string, (t: Terms) => string>> = {
   reminders: (t) => t.followups,
   overdue: (t) => `${t.followups} المتأخرة`,
   'clinic-pages': (t) => `صفحات ${t.places}`,
-  'clinic-revenue': (t) => `حسابات ${t.places}`,
   doctors: (t) => t.units,
   'doctor-report': (t) => `تقرير ${withAl(t.unit)}`,
   campaigns: (t) => t.campaigns,
@@ -176,7 +174,7 @@ export const currentItem = (items: NavItem[], pathname: string) =>
 export const NAV_ICON: Record<string, string> = {
   overview: 'query_stats', leads: 'group', worksheet: 'fact_check', bookings: 'event', reminders: 'notifications_active',
   'plan-start': 'healing', overdue: 'alarm', calls: 'call', reps: 'groups', 'call-analytics': 'monitoring', distribution: 'hub', workload: 'balance',
-  attendance: 'event_available', upload: 'database', doctors: 'stethoscope', 'doctor-report': 'summarize', campaigns: 'ads_click', 'clinic-pages': 'storefront', media: 'campaign', finance: 'payments', 'team-watch': 'visibility', 'clinic-revenue': 'account_balance_wallet',
+  attendance: 'event_available', upload: 'database', doctors: 'stethoscope', 'doctor-report': 'summarize', campaigns: 'ads_click', 'clinic-pages': 'storefront', media: 'campaign', finance: 'payments', 'team-watch': 'visibility',
   services: 'tune', templates: 'chat', accounts: 'manage_accounts', 'company-settings': 'settings', 'call-policy': 'phone_in_talk', 'lead-statuses': 'label', recordings: 'graphic_eq', roles: 'admin_panel_settings',
   billing: 'receipt_long', platform: 'dashboard', 'platform-companies': 'apartment',
   'platform-payments': 'fact_check', 'platform-plans': 'sell', 'platform-app-release': 'system_update', 'platform-recordings': 'graphic_eq', 'platform-support': 'support_agent',

@@ -139,14 +139,8 @@ const COMPANY_PAGES: Record<string, Copy> = {
   finance: (t) => ({
     icon: 'payments',
     title: 'حسابات الموظفين',
-    body: `${t.cases} الخاصة بكل موظف، ومكافآته، وراتبه.`,
+    body: `${t.cases} الخاصة بكل موظف في الشهر: من بدأ ${t.plan}، ومن دُفع بونصه.`,
     tip: `في «${t.cases}» صفِّ بـ${withAl(t.place)} فتظهر أسماء موظفي الـ Call Center العاملين معه فقط، وسجّل «بدأت» و«تم دفع البونص» من الصف نفسه.`,
-  }),
-  'clinic-revenue': (t) => ({
-    icon: 'account_balance_wallet',
-    title: `حسابات ${t.places}`,
-    body: `ما تستحقه الشركة من كل ${t.unit} في الشهر: الاشتراك الثابت ومكافأة كل ${t.case} بدأت ${t.plan}، وما حُصّل منه وما بقي.`,
-    tip: 'اضبط شروط كل عيادة مرة واحدة، ثم سجّل التحصيل عند استلامه.',
   }),
   'team-watch': (t) => ({
     icon: 'visibility',
@@ -258,7 +252,7 @@ const SECTIONS: { group: string; title: string; icon: string; body: (t: Terms) =
     group: 'المالية',
     title: 'قسم المالية',
     icon: 'payments',
-    body: (t) => `حسابات الشركة المالية: مستحقات الموظفين ومكافآتهم، وما تستحقه الشركة من كل ${t.unit}.`,
+    body: (t) => `${t.cases} الخاصة بكل موظف في الشهر، ومن بدأ منها ${t.plan}، ومن دُفع بونصه ومن لم يُدفع بعد.`,
   },
   {
     group: 'الإعدادات',
