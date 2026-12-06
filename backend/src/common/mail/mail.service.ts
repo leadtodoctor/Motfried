@@ -13,7 +13,7 @@ export interface Mail { to: string; subject: string; text: string; html: string 
  * the refresh token). Then the Brevo HTTP API when BREVO_API_KEY is set (sender from BREVO_SENDER or MAIL_FROM,
  * written `Name <address>`; the address must be a verified sender in Brevo). It goes over HTTPS, so it works on Railway
  * plans that block outbound SMTP. Then SMTP when MAIL_HOST is set (MAIL_PORT, MAIL_USER, MAIL_PASSWORD, MAIL_FROM such as
- * `Motfried <motfried@zohomail.com>`; port 465 is implicit TLS), otherwise the Resend HTTP API (RESEND_API_KEY, EMAIL_FROM,
+ * `Motafared <motfried@zohomail.com>`; port 465 is implicit TLS), otherwise the Resend HTTP API (RESEND_API_KEY, EMAIL_FROM,
  * optional EMAIL_FROM_NAME). With neither nothing is sent: production logs an error, other environments log the message so a
  * developer can follow the link.
  */
@@ -170,7 +170,7 @@ export class MailService {
       const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ raw: MailService.gmailRaw(mail, { name: process.env.GMAIL_FROM_NAME?.trim() || 'Motfried', email: process.env.GMAIL_USER?.trim() }) }),
+        body: JSON.stringify({ raw: MailService.gmailRaw(mail, { name: process.env.GMAIL_FROM_NAME?.trim() || 'Motafared', email: process.env.GMAIL_USER?.trim() }) }),
         signal: AbortSignal.timeout(15_000),
       });
       if (!res.ok) {
@@ -193,7 +193,7 @@ export class MailService {
     return domain ? `${user.slice(0, 2)}***@${domain}` : '***';
   }
 
-  /** `Motfried <a@b.com>` or a bare address. */
+  /** `Motafared <a@b.com>` or a bare address. */
   static parseSender(raw: string): { name?: string; email: string } {
     const m = raw.trim().match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
     if (m) return m[1].trim() ? { name: m[1].trim(), email: m[2].trim() } : { email: m[2].trim() };

@@ -18,7 +18,7 @@ function trialPeriod(days: number) {
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'سجّل شركتك في متفرّد CRM — تجربة مجانية 7 أيام',
-  description: 'أنشئ حساب شركتك في متفرّد (Motfried)، نظام CRM عربي لإدارة العملاء المحتملين وفرق المكالمات، وابدأ تجربة مجانية لمدة 7 أيام دون بطاقة دفع.',
+  description: 'أنشئ حساب شركتك في متفرّد (Motafared)، نظام CRM عربي لإدارة العملاء المحتملين وفرق المكالمات، وابدأ تجربة مجانية لمدة 7 أيام دون بطاقة دفع.',
   alternates: { canonical: '/register' },
 };
 

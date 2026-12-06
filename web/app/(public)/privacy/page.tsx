@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import './privacy.css';
 
-export const metadata = { title: 'سياسة الخصوصية | Privacy Policy - متفرّد Motfried', alternates: { canonical: '/privacy' } };
+export const metadata = { title: 'سياسة الخصوصية | Privacy Policy - متفرّد Motafared', alternates: { canonical: '/privacy' } };
 
-/** Public privacy policy: linked from the sign-in page and required by Google for the app that sends Motfried's email. */
+/** Public privacy policy: linked from the sign-in page and required by Google for the app that sends Motafared's email. */
 export default function PrivacyPage() {
   return (
     <main className="legal" dir="rtl">
@@ -15,7 +15,7 @@ export default function PrivacyPage() {
 
       <section>
         <h2>من نحن</h2>
-        <p>متفرّد (Motfried) منصة لإدارة العملاء المحتملين وفرق الاتصال والحجوزات، تستخدمها الشركات المشتركة لإدارة عملها.</p>
+        <p>متفرّد (Motafared) منصة لإدارة العملاء المحتملين وفرق الاتصال والحجوزات، تستخدمها الشركات المشتركة لإدارة عملها.</p>
       </section>
 
       <section>
@@ -60,10 +60,10 @@ export default function PrivacyPage() {
 
       <section className="legal-en" dir="ltr" lang="en">
         <h2>Privacy Policy (English)</h2>
-        <p>Motfried is a lead, call-center and booking management platform used by subscribing companies.</p>
+        <p>Motafared is a lead, call-center and booking management platform used by subscribing companies.</p>
         <p><b>Data we collect:</b> account details (name, email, phone, hashed password); the business data a subscriber uploads (leads, call outcomes, bookings, follow-ups); call recordings uploaded by the subscriber's call-center app; technical data needed for operation and security (sign-in times, IP address).</p>
         <p><b>How we use it:</b> to run the service for the subscribing company, visible only to its authorised users; to send service emails (sign-in codes, email confirmation, password reset); for security. We do not sell data or share it for advertising. Each company's data is isolated from every other company.</p>
-        <p><b>Google user data:</b> Motfried sends its service emails from its own Gmail account through the Gmail API with the send-only scope (gmail.send). It never reads messages or accesses any user's mailbox. Motfried's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+        <p><b>Google user data:</b> Motafared sends its service emails from its own Gmail account through the Gmail API with the send-only scope (gmail.send). It never reads messages or accesses any user's mailbox. Motafared's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
         <p><b>Retention and deletion:</b> data is kept while the company's subscription is active; a company may ask for its account and data to be deleted at any time.</p>
         <p><b>Contact:</b> <a href="mailto:leadtodoctor@gmail.com">leadtodoctor@gmail.com</a></p>
       </section>

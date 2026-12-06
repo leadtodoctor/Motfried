@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'تسجيل الدخول — متفرّد CRM',
-  description: 'ادخل إلى لوحة تحكم شركتك في متفرّد (Motfried)، نظام CRM لإدارة العملاء المحتملين وفرق المكالمات.',
+  description: 'ادخل إلى لوحة تحكم شركتك في متفرّد (Motafared)، نظام CRM لإدارة العملاء المحتملين وفرق المكالمات.',
   alternates: { canonical: '/login' },
 };
 
