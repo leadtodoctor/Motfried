@@ -55,7 +55,7 @@ export function goStepFor(step: GuideStep, pathname: string, labelOf: (navId: st
       target: ['[data-guide="new-campaign"]'],
       icon: 'touch_app',
       title: 'افتح معالج الإنشاء',
-      body: `اضغط «إنشاء حملة جديدة» لنكمل من خطوة «${step.title}».`,
+      body: `اضغط زر «إنشاء حملة جديدة» لنتابع من خطوة «${step.title}».`,
       wait: { path: step.path },
     };
   }
@@ -67,8 +67,8 @@ export function goStepFor(step: GuideStep, pathname: string, labelOf: (navId: st
     go: true,
     target: [`#nav [data-tour="${navId}"]`],
     icon: 'touch_app',
-    title: `انتقل إلى «${label}»`,
-    body: `الخطوة التالية في صفحة «${label}». اضغطها في القائمة لنكمل.`,
+    title: `انتقل إلى صفحة «${label}»`,
+    body: `الخطوة التالية في صفحة «${label}». اضغط عليها في القائمة الجانبية لنتابع.`,
     wait: { path: step.path === '/campaigns/new' ? '/campaigns' : step.path },
   };
 }

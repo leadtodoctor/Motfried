@@ -70,3 +70,10 @@
   .guide-spot.guide-live::after, .guide-dot, .guide-scrim, .guide-choose-back { animation: none; }
   .guide-progress span { transition: none; }
 }
+
+/* The window can be dragged by its top row. */
+.guide-head { cursor: grab; touch-action: none; user-select: none; }
+.guide-card.dragging, .guide-card.dragging .guide-head { cursor: grabbing; }
+.guide-card.dragging { box-shadow: var(--shadow-lg), 0 18px 40px -18px rgba(45, 27, 105, 0.45); }
+.guide-grip { font-size: 18px; color: var(--text-muted); margin-inline-start: -6px; opacity: 0.7; transition: opacity 160ms ease; }
+.guide-head:hover .guide-grip { opacity: 1; }

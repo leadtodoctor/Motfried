@@ -1,8 +1,8 @@
 'use client';
 
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useDragControls, useMotionValue, useReducedMotion } from 'motion/react';
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { briefSteps, goStepFor, guideStepsFor, guideStorageKey, type GuideStep } from '../../lib/guide';
 import { GUIDE_SIGNAL_EVENT } from '../../lib/guide-signal';
@@ -66,6 +66,24 @@ function cardSpot(box: Box | null, h: number): { top: number; left: number } | n
   return { top: vh - h - EDGE, left: EDGE };
 }
 
+/** A menu item's own words: its icon is a ligature («manage_accounts») whose text must not end up in a sentence. */
+function navLabel(id: string): string | null {
+  const el = document.querySelector(`#nav [data-tour="${id}"] .nav-label`) ?? document.querySelector(`#nav [data-tour="${id}"]`);
+  if (!el) return null;
+  const copy = el.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('.material-symbols-outlined, .count').forEach((n) => n.remove());
+  return copy.textContent?.replace(/\s+/g, ' ').trim() || null;
+}
+
+/** The element «اضغط هنا» presses for the person: the step's first target that exists, shown or not (a closed drawer). */
+function pressable(step: GuideStep): HTMLElement | null {
+  for (const sel of step.target ?? []) {
+    const el = document.querySelector<HTMLElement>(sel);
+    if (el) return el;
+  }
+  return null;
+}
+
 const same = (a: Box | null, b: Box | null) => (!a || !b ? a === b : Math.abs(a.top - b.top) < 1 && Math.abs(a.left - b.left) < 1 && Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1);
 
 /**
@@ -107,6 +125,17 @@ export function GuidedSetup({
   const card = useRef<HTMLDivElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
   const done = useRef<number>(-1);
+  /** A step reached with «السابق»: what it waits for may already be true (its page is open), so it waits for a press. */
+  const cameBack = useRef<number>(-1);
+  const drag = useDragControls();
+  /** Where the person dragged the window to: it stays there for the following steps until the guide closes. */
+  const [moved, setMoved] = useState<{ top: number; left: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const dx = useMotionValue(0);
+  const dy = useMotionValue(0);
+  const root = useRef<HTMLDivElement>(null);
+  // the drag offset becomes the window's own place before the next paint
+  useLayoutEffect(() => { dx.set(0); dy.set(0); }, [moved, dx, dy]);
 
   const steps = useMemo(() => (state?.mode === 'brief' ? briefSteps(full) : full), [state?.mode, full]);
   const index = state ? Math.min(state.index, steps.length - 1) : 0;
@@ -114,7 +143,7 @@ export function GuidedSetup({
   // on the wrong page: first a window that shows where to press to get there (the guide never moves the page itself)
   const go = useMemo(() => {
     if (!current || typeof document === 'undefined') return null;
-    const label = (id: string) => document.querySelector(`#nav [data-tour="${id}"]`)?.textContent?.trim() || null;
+    const label = (id: string) => navLabel(id);
     return goStepFor(current, pathname, label);
   }, [current, pathname]);
   // a link the person just pressed is still loading its page: wait a moment before asking them to go there
@@ -150,6 +179,7 @@ export function GuidedSetup({
 
   const finish = useCallback(() => {
     save(null);
+    setMoved(null);
     try { localStorage.setItem(tourKey, '1'); } catch { /* the server flag still holds */ }
     apiRequest('/onboarding/tour', { method: 'POST', body: { seen: true } }).catch(() => undefined);
   }, [save, tourKey]);
@@ -157,8 +187,10 @@ export function GuidedSetup({
   const goTo = useCallback((i: number) => {
     if (!state) return;
     if (i >= steps.length) return finish();
-    save({ mode: state.mode, index: Math.max(0, i) });
-  }, [state, steps.length, save, finish]);
+    const to = Math.max(0, i);
+    cameBack.current = to < index ? to : -1;
+    save({ mode: state.mode, index: to });
+  }, [state, steps.length, save, finish, index]);
 
   /** Moves on once per step, however many of its conditions fire. */
   const advance = useCallback(() => {
@@ -184,6 +216,7 @@ export function GuidedSetup({
       const c = cardSpot(b, card.current?.offsetHeight ?? 280);
       setSpot((old) => (old && c && Math.abs(old.top - c.top) < 1 && Math.abs(old.left - c.left) < 1) || (!old && !c) ? old : c);
       if (step.go) return; // reaching the page swaps this window for the real step; it does not count as one
+      if (cameBack.current === index) return; // went back to it: it moves on only when the person acts again
       if (step.wait?.appear && document.querySelector(step.wait.appear)) advance();
       if (step.wait?.path && window.location.pathname === step.wait.path) advance();
     };
@@ -191,7 +224,7 @@ export function GuidedSetup({
     const id = window.setInterval(tick, 200);
     window.addEventListener('resize', tick);
     return () => { window.clearInterval(id); window.removeEventListener('resize', tick); };
-  }, [step, reduce, advance]);
+  }, [step, reduce, advance, index]);
 
   // A click on the lit element.
   useEffect(() => {
@@ -237,12 +270,19 @@ export function GuidedSetup({
   if (!step) return chooserWindow ? createPortal(chooserWindow, document.body) : null; // also: between pages
 
   const waiting = !!step.wait;
-  const prev = index > 0 ? steps[index - 1] : undefined;
+  const canBack = index > 0;
+  const canPress = !!(step.go || step.wait?.click) && !!pressable(step);
+  const press = () => pressable(step)?.click();
+  const startDrag = (e: ReactPointerEvent) => {
+    if ((e.target as HTMLElement).closest('button, a')) return;
+    drag.start(e);
+  };
+  const place = moved ?? spot;
   const pct = Math.round(((index + 1) / steps.length) * 100);
   const vw = window.innerWidth, vh = window.innerHeight;
 
   return createPortal(
-    <div className="guide" role="presentation">
+    <div className="guide" role="presentation" ref={root}>
       {box ? (
         <>
           {/* everything but the lit element is dimmed and does not take clicks */}
@@ -266,18 +306,31 @@ export function GuidedSetup({
         <motion.div
           key={`${state?.mode}-${step.id}`}
           ref={card}
-          className={`guide-card${spot ? ' docked' : ''}`}
+          className={`guide-card${place ? ' docked' : ''}${dragging ? ' dragging' : ''}`}
           role="dialog"
           aria-modal="false"
           aria-labelledby="guide-title"
           aria-describedby="guide-body"
-          style={spot ? { top: spot.top, left: spot.left } : undefined}
-          initial={reduce ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.99 }}
+          style={place ? { top: place.top, left: place.left, x: dx, y: dy } : { x: dx, y: dy }}
+          drag
+          dragControls={drag}
+          dragListener={false}
+          dragMomentum={false}
+          dragElastic={0}
+          dragConstraints={root}
+          onDragStart={() => setDragging(true)}
+          onDragEnd={() => {
+            setDragging(false);
+            const r = card.current?.getBoundingClientRect();
+            if (r) setMoved({ top: Math.round(r.top), left: Math.round(r.left) });
+          }}
+          initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
           transition={{ duration: reduce ? 0.12 : 0.26, ease: EASE }}
         >
-          <div className="guide-head">
+          <div className="guide-head" onPointerDown={startDrag} title="اسحب من هنا لتحريك النافذة">
+            <span className="guide-grip material-symbols-outlined" aria-hidden="true">drag_indicator</span>
             <span className="guide-icon material-symbols-outlined" aria-hidden="true">{step.icon}</span>
             <span className="guide-count">{index + 1} من {steps.length}</span>
             <button type="button" className="guide-skip" onClick={finish}>{index === steps.length - 1 ? 'إغلاق' : 'تخطّي الإعداد'}</button>
@@ -292,18 +345,21 @@ export function GuidedSetup({
           {step.tip && <p className="guide-tip">{step.tip}</p>}
           <div className="guide-progress" aria-hidden="true"><span style={{ transform: `scaleX(${pct / 100})` }} /></div>
           <div className="guide-actions">
+            {waiting && (
+              <span className="guide-wait" role="status"><span className="guide-dot" aria-hidden="true" />{step.go ? 'بانتظار انتقالك' : 'بانتظار تنفيذ الخطوة'}</span>
+            )}
+            {canBack && <button type="button" onClick={() => goTo(index - 1)}>السابق</button>}
             {waiting ? (
               <>
-                <span className="guide-wait" role="status"><span className="guide-dot" aria-hidden="true" />{step.go ? 'بانتظار انتقالك' : 'بانتظار تنفيذ الخطوة'}</span>
-                {!step.go && <button type="button" className="guide-pass" onClick={advance}>{step.skippable ? 'تخطّي هذه الخطوة' : 'التالي'}</button>}
+                {!step.go && (
+                  <button type="button" className="guide-pass" onClick={advance}>{step.skippable ? 'تخطّي هذه الخطوة' : 'التالي'}</button>
+                )}
+                {canPress && <button type="button" className="primary" onClick={press}>اضغط هنا</button>}
               </>
             ) : (
-              <>
-                {prev && !prev.wait && <button type="button" onClick={() => goTo(index - 1)}>السابق</button>}
-                <button type="button" className="primary" ref={primary} onClick={advance}>
-                  {index === steps.length - 1 ? 'ابدأ العمل' : index === 0 ? 'ابدأ' : 'التالي'}
-                </button>
-              </>
+              <button type="button" className="primary" ref={primary} onClick={advance}>
+                {index === steps.length - 1 ? 'ابدأ العمل' : index === 0 ? 'ابدأ' : 'التالي'}
+              </button>
             )}
           </div>
         </motion.div>
