@@ -23,6 +23,7 @@ export default async function DoctorsPage() {
       terms={can.terms}
       initial={doctors.data}
       canManage={can.canWrite}
+      industry={can.me.company?.industry ?? 'clinic'}
     />
   );
 }

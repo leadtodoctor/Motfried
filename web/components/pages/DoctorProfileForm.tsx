@@ -4,7 +4,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useRouter } from 'next/navigation';
 import { useId, useState, type ReactNode } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
-import { CLINIC_SPECIALTIES } from '../../lib/specialties';
+import { DOCTOR_SPECIALTIES, OTHER_SPECIALTY, OTHER_SPECIALTY_LABEL, specialtyChoice } from '../../lib/specialties';
+import { Select } from '../ui/Select';
 import { withAl, type Terms } from '../../lib/terms';
 import type { Doctor } from '../../lib/types';
 import { nameError, phoneError, urlError } from '../../lib/validate';
@@ -14,9 +15,6 @@ const EASE = [0.23, 1, 0.32, 1] as const;
 type Key = 'name' | 'specialty' | 'experience' | 'bio' | 'phone' | 'whatsapp' | 'city' | 'address' | 'maps_url' | 'hours' | 'facebook_url' | 'instagram_url';
 const KEYS: Key[] = ['name', 'specialty', 'experience', 'bio', 'phone', 'whatsapp', 'city', 'address', 'maps_url', 'hours', 'facebook_url', 'instagram_url'];
 
-/** Suggestions for the specialty box: a clinic's specialties for medical companies; other industries write their own. */
-const suggestionsFor = (industry: string) =>
-  industry === 'clinic' ? CLINIC_SPECIALTIES.map((s) => s.label.replace(/^عيادة\s+/, '')) : [];
 
 /**
  * A doctor's (or agent's, consultant's…) profile in the company's own word: name, specialty, experience, a description,
@@ -35,7 +33,14 @@ export function DoctorProfileForm({ doctor, terms: t, industry, canEdit }: { doc
   const [saved, setSaved] = useState(false);
   const changed = KEYS.filter((k) => v[k].trim() !== base[k].trim());
   const set = (k: Key) => (e: { target: { value: string } }) => { setV((s) => ({ ...s, [k]: e.target.value })); setSaved(false); };
-  const suggestions = suggestionsFor(industry);
+  // a medical company picks the specialty from the list, or «تخصص آخر» to type one; other industries type it
+  const listed = industry === 'clinic';
+  const [choice, setChoice] = useState(() => specialtyChoice(initial.specialty));
+  const pickSpecialty = (value: string) => {
+    setChoice(value);
+    setV((s) => ({ ...s, specialty: value === OTHER_SPECIALTY ? (specialtyChoice(s.specialty) === OTHER_SPECIALTY ? s.specialty : '') : value }));
+    setSaved(false);
+  };
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -111,14 +116,23 @@ export function DoctorProfileForm({ doctor, terms: t, industry, canEdit }: { doc
       {group('الأساسية', 0, (
         <>
           {field('name', `اسم ${withAl(t.unit)}`, { placeholder: 'مثال: د. زياد كمال' })}
-          {field('specialty', 'التخصص', { placeholder: industry === 'clinic' ? 'مثال: زراعة وتجميل الأسنان' : 'مثال: وحدات سكنية في التجمع', list: suggestions.length ? `${uid}-sp` : undefined })}
+          {listed ? (
+            <>
+              <div className={`field dp-field${choice !== specialtyChoice(base.specialty) ? ' dirty' : ''}`}>
+                <label htmlFor={`${uid}-specialty-pick`}>التخصص</label>
+                <Select id={`${uid}-specialty-pick`} value={choice} onChange={(e) => pickSpecialty(e.target.value)} disabled={!canEdit}>
+                  <option value="">اختر التخصص</option>
+                  {DOCTOR_SPECIALTIES.map((s) => <option key={s} value={s}>{s}</option>)}
+                  <option value={OTHER_SPECIALTY}>{OTHER_SPECIALTY_LABEL}</option>
+                </Select>
+              </div>
+              {choice === OTHER_SPECIALTY && field('specialty', 'اسم التخصص', { placeholder: 'مثال: زراعة الشعر' })}
+            </>
+          ) : (
+            field('specialty', 'التخصص', { placeholder: 'مثال: وحدات سكنية في التجمع' })
+          )}
           {field('experience', 'الخبرة', { placeholder: 'مثال: 15 سنة' })}
           {field('bio', 'نبذة ووصف', { area: true, wide: true, placeholder: `اكتب نبذة قصيرة عن ${withAl(t.unit)}: الشهادات، الخبرات، ما يميّزه…` })}
-          {suggestions.length > 0 && (
-            <datalist id={`${uid}-sp`}>
-              {suggestions.map((s) => <option key={s} value={s} />)}
-            </datalist>
-          )}
         </>
       ))}
 

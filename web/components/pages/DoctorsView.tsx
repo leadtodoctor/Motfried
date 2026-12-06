@@ -9,6 +9,7 @@ import type { Doctor } from '../../lib/types';
 import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 import { guideSignal } from '../../lib/guide-signal';
+import { DOCTOR_SPECIALTIES, OTHER_SPECIALTY, OTHER_SPECIALTY_LABEL } from '../../lib/specialties';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 
@@ -27,7 +28,7 @@ const ChatIcon = () => (
  * The doctors page: one card per doctor (or branch, agent…) with its specialty and numbers. A doctor is stopped, never
  * deleted (the API keeps its history). Campaigns are made on the campaigns page, not here.
  */
-export function DoctorsView({ terms: t, initial, canManage }: { terms: Terms; initial: Doctor[]; canManage: boolean }) {
+export function DoctorsView({ terms: t, initial, canManage, industry = 'clinic' }: { terms: Terms; initial: Doctor[]; canManage: boolean; industry?: string }) {
   const reduce = useReducedMotion();
   const [doctors, setDoctors] = useState(initial);
   const [q, setQ] = useState('');
@@ -53,13 +54,25 @@ export function DoctorsView({ terms: t, initial, canManage }: { terms: Terms; in
       confirmLabel: 'إضافة',
       fields: [
         { name: 'name', label: `اسم ${withAl(t.unit)}`, required: true },
-        { name: 'specialty', label: 'التخصص', placeholder: 'مثال: زراعة وتجميل الأسنان' },
+        ...(industry === 'clinic'
+          ? [
+              {
+                name: 'specialty',
+                label: 'التخصص',
+                type: 'select' as const,
+                value: '',
+                options: [{ value: '', label: 'اختر التخصص' }, ...DOCTOR_SPECIALTIES.map((s) => ({ value: s, label: s })), { value: OTHER_SPECIALTY, label: OTHER_SPECIALTY_LABEL }],
+              },
+              { name: 'specialty_other', label: 'اسم التخصص', placeholder: 'مثال: زراعة الشعر', required: true, maxLength: 150, showWhen: { field: 'specialty', value: OTHER_SPECIALTY } },
+            ]
+          : [{ name: 'specialty', label: 'التخصص', placeholder: 'مثال: وحدات سكنية في التجمع' }]),
         { name: 'phone', label: 'رقم الهاتف', type: 'tel', placeholder: '01xxxxxxxxx' },
         { name: 'whatsapp', label: 'رقم الواتساب', type: 'tel', placeholder: '01xxxxxxxxx', hint: `باقي البيانات (الخبرة، الوصف، العنوان…) من صفحة ${withAl(t.unit)} بعد الإضافة` },
       ],
       submit: async (v) => {
         const opt = (s: string | undefined) => (s && s.trim() ? s.trim() : undefined);
-        await apiRequest('/doctors', { method: 'POST', body: { name: v.name, specialty: opt(v.specialty), phone: opt(v.phone), whatsapp: opt(v.whatsapp) } });
+        const specialty = v.specialty === OTHER_SPECIALTY ? v.specialty_other : v.specialty;
+        await apiRequest('/doctors', { method: 'POST', body: { name: v.name, specialty: opt(specialty), phone: opt(v.phone), whatsapp: opt(v.whatsapp) } });
         guideSignal('unit-created');
         toast(`${gu('أُضيف', 'أُضيفت')} ${v.name}`, 'good');
         await reload();

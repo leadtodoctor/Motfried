@@ -22,6 +22,8 @@ export interface DialogField {
   /** Extra check for this field; a message is shown under it. */
   check?: (value: string, values: DialogValues) => string | null;
   maxLength?: number;
+  /** Shown only while a select field of the same form holds this value (a «تخصص آخر» box, for example). */
+  showWhen?: { field: string; value: string };
 }
 
 /** The built-in check for a field, from its kind (or its type). */
@@ -121,6 +123,18 @@ function Dialog({ title, sub, fields = [], confirmLabel = 'تأكيد', cancelLa
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  // what each select currently holds, so a field that depends on one shows or hides as it changes
+  const [picked, setPicked] = useState<Record<string, string>>(() =>
+    Object.fromEntries(fields.filter((f) => f.type === 'select').map((f) => [f.name, f.value ?? f.options?.[0]?.value ?? ''])),
+  );
+  const shown = fields.filter((f) => !f.showWhen || picked[f.showWhen.field] === f.showWhen.value);
+  const revealed = useRef<string | null>(null);
+  useEffect(() => {
+    const name = revealed.current;
+    if (!name) return;
+    revealed.current = null;
+    panel.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
+  }, [picked]);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -155,19 +169,19 @@ function Dialog({ title, sub, fields = [], confirmLabel = 'تأكيد', cancelLa
     if (busy) return;
     const data = new FormData(e.currentTarget);
     const values: DialogValues = {};
-    for (const field of fields) {
+    for (const field of shown) {
       const raw = String(data.get(field.name) ?? '');
       values[field.name] = field.type === 'password' ? raw : raw.trim();
     }
     const errors: Record<string, string> = {};
-    for (const field of fields) {
+    for (const field of shown) {
       if (field.type === 'select') continue;
       const value = values[field.name];
       const problem = field.required && !value ? `${field.label.replace(/\s*\(.*\)\s*$/, '')} مطلوب` : value ? fieldProblem(field, value, values) : null;
       if (problem) errors[field.name] = problem;
     }
     setFieldErrors(errors);
-    const firstBad = fields.find((f) => errors[f.name]);
+    const firstBad = shown.find((f) => errors[f.name]);
     if (firstBad) {
       setError('');
       panel.current?.querySelector<HTMLElement>(`[name="${firstBad.name}"]`)?.focus();
@@ -192,13 +206,24 @@ function Dialog({ title, sub, fields = [], confirmLabel = 'تأكيد', cancelLa
       <form ref={panel} className="modal" role="dialog" aria-modal="true" aria-labelledby={`${baseId}-t`} onSubmit={onSubmit} noValidate>
         <h2 id={`${baseId}-t`}>{title}</h2>
         {sub && <div className="sub">{sub}</div>}
-        {fields.map((field, i) => {
+        {shown.map((field) => {
+          const i = fields.indexOf(field);
           const id = `${baseId}-f${i}`;
           return (
             <div className="field" key={field.name}>
               <label htmlFor={id}>{field.label}</label>
               {field.type === 'select' ? (
-                <Select id={id} name={field.name} defaultValue={field.value}>
+                <Select
+                  id={id}
+                  name={field.name}
+                  defaultValue={field.value}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    const opens = fields.find((f) => f.showWhen?.field === field.name && f.showWhen.value === value);
+                    if (opens) revealed.current = opens.name;
+                    setPicked((p) => ({ ...p, [field.name]: value }));
+                  }}
+                >
                   {(field.options ?? []).map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
