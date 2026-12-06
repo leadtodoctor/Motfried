@@ -256,9 +256,9 @@ export function guideStepsFor(t: Terms, who: { name?: string; navIds: readonly s
         target: ['[data-cw-step="doctors"]'],
         icon: 'groups',
         title: `${units} في ${withAl(camp)}`,
-        body: `حدّد من يستقبل ${t.bookings} هذه ${withAl(camp)}. «جميع ${units}» يشمل كل ${unit} نشط الآن وأي ${unit} يُضاف لاحقًا، أو اختر ${units} بعينهم.`,
-        tip: `إن كان في ${withAl(camp)} أكثر من ${unit}، يختار الـ ${rep} أحدهم وقت ${withAl(t.booking)} حسب رغبة العميل.`,
-        brief: `اختر ${units}، ثم «حفظ ومتابعة».`,
+        body: `حدّد من يستقبل ${t.bookings} هذه ${withAl(camp)}: اختر «جميع ${units}» ليشمل كل ${unit} نشط الآن وكل ${unit} تضيفه لاحقًا، أو اختر ${units} بعينهم.`,
+        tip: `إذا ضمّت ${withAl(camp)} أكثر من ${unit}، يختار موظف الـ ${rep} ${withAl(unit)} المناسب عند تسجيل ${withAl(t.booking)} وفق رغبة العميل.`,
+        brief: `اختر من يستقبل ${t.bookings} ${withAl(camp)}، ثم اضغط «حفظ ومتابعة».`,
         wait: { appear: '[data-cw-step="messages"]' },
       },
       {

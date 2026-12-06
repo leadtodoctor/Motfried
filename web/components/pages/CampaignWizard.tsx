@@ -324,20 +324,20 @@ function DoctorsStep({ t, campaign, doctors, onSaved, onBack }: { t: Terms; camp
 
   return (
     <form onSubmit={submit} noValidate>
-      <StepHead title={`ربط ${withAl(t.units)}`} lead={`عند وجود أكثر من ${t.unit}، يختار الـ Call Center ${withAl(t.unit)} وقت الحجز حسب رغبة العميل.`} />
+      <StepHead title={`اختيار ${withAl(t.units)}`} lead={`حدّد من يستقبل ${t.bookings} هذه ${withAl(t.campaign)} من ${withAl(t.units)}. وإذا اخترت أكثر من ${t.unit}، يختار موظف الـ ${t.rep} ${withAl(t.unit)} المناسب عند تسجيل ${withAl(t.booking)} وفق رغبة العميل.`} />
       <label className={`cw-all${all ? ' on' : ''}`}>
         <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
         <span>
-          <b>جميع {withAl(t.units)} (تلقائيًا)</b>
-          <small>يشمل كل {t.unit} نشط الآن، وأي {t.unit} يُضاف لاحقًا.</small>
+          <b>جميع {withAl(t.units)}</b>
+          <small>يشمل كل {t.unit} نشط الآن، وكل {t.unit} تضيفه لاحقًا دون الحاجة إلى تعديل {withAl(t.campaign)}.</small>
         </span>
       </label>
       <Reveal show={!all}>
         <div className="cw-doc-tools">
           {active.length > 8 && <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`ابحث عن ${t.unit}…`} aria-label={`بحث في ${withAl(t.units)}`} />}
-          <span className="cw-count">{picked.size} من {active.length} محدد</span>
-          <button type="button" className="cw-btn-ghost" onClick={() => setPicked(new Set(active.map((d) => d.id)))}>تحديد الكل</button>
-          {picked.size > 0 && <button type="button" className="cw-btn-ghost" onClick={() => setPicked(new Set())}>إلغاء التحديد</button>}
+          <span className="cw-count">تم اختيار {picked.size} من {active.length}</span>
+          <button type="button" className="cw-btn-ghost" onClick={() => setPicked(new Set(active.map((d) => d.id)))}>اختيار الكل</button>
+          {picked.size > 0 && <button type="button" className="cw-btn-ghost" onClick={() => setPicked(new Set())}>إلغاء الاختيار</button>}
         </div>
         {active.length === 0 ? (
           <div className="empty"><strong>لا يوجد {t.units} نشطون</strong>أضف {t.unit} من صفحة {withAl(t.units)} أولًا.</div>
