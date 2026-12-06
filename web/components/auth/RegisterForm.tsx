@@ -137,7 +137,7 @@ export function RegisterForm({ industries }: { industries: IndustryTemplate[] })
           {values.industry === 'clinic' && (
             <div className="field">
               <label htmlFor="reg-specialty">نوع العيادة</label>
-              <Select id="reg-specialty" value={values.specialty} onChange={(e) => set('specialty', e.target.value)} aria-invalid={!!errors.specialty} aria-describedby={describedBy('specialty')}>
+              <Select id="reg-specialty" className={values.specialty ? 'picked' : undefined} value={values.specialty} onChange={(e) => set('specialty', e.target.value)} aria-invalid={!!errors.specialty} aria-describedby={describedBy('specialty')}>
                 <option value="">اختر نوع العيادة</option>
                 {CLINIC_SPECIALTIES.map((s) => (
                   <option key={s.key} value={s.key}>

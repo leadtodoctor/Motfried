@@ -47,3 +47,9 @@
 /* The public lead forms (/dr/…, /f/…): each label sits above its field. */
 #login-view form label.hint { display: grid; gap: 6px; }
 #login-view form label.hint input, #login-view form label.hint textarea { width: 100%; box-sizing: border-box; }
+
+/* A clinic type has been picked: the field takes the same selected look as the industry cards above it. */
+.mf-select.picked { background: var(--brand-soft); box-shadow: inset 0 0 0 1.5px var(--accent), var(--field-shadow); }
+.mf-select.picked .mf-select-value { color: var(--accent); font-weight: 650; }
+.mf-select.picked .mf-select-chevron { background: var(--accent); color: #fff; }
+.mf-select.picked:hover:not(:disabled):not(.open) { box-shadow: inset 0 0 0 1.5px var(--accent), var(--field-shadow-hover); }
