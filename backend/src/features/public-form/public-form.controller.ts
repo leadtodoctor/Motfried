@@ -24,6 +24,26 @@ export class PublicFormController {
   }
 }
 
+/** A campaign's readable registration link (/<company>/<campaign>, asked as /f/:company/:campaign): same as /f/:slug. */
+@Controller('f/:company/:campaign')
+export class CampaignPathFormController {
+  constructor(private readonly service: PublicFormService) {}
+
+  @Get('info')
+  info(@Param('company') company: string, @Param('campaign') campaign: string) {
+    return this.service.pathInfo(company, campaign);
+  }
+
+  @Post('lead')
+  @HttpCode(201)
+  @Throttle({ default: { limit: LIMIT, ttl: 60000 } })
+  async lead(@Param('company') company: string, @Param('campaign') campaign: string, @Body() body: any) {
+    const res = await this.service.pathSubmit(company, campaign, body);
+    if (res.fields) throw new BadRequestException({ message: 'راجع البيانات', error: 'راجع البيانات', fields: res.fields });
+    return { ok: true };
+  }
+}
+
 /** A campaign's public registration page API (/f/:slug): every lead it takes lands in that campaign. */
 @Controller('f/:slug')
 export class CampaignFormController {

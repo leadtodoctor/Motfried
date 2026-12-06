@@ -1,4 +1,5 @@
 /** Where a visitor may be sent after signing in, and which paths need a session at all. */
+import { isCampaignFormPath } from './form-path';
 
 const CONTROL_OR_BACKSLASH = /[\u0000-\u001f\u007f\\]/;
 const SELF_PAGES = new Set(['/login', '/register', '/change-password', '/forgot-password', '/reset-password']);
@@ -30,6 +31,7 @@ export function loginUrl(destination: string): string {
 /** Reachable without a session: sign-in and sign-up, the public lead forms (a doctor's /dr/…, a campaign's /f/…) and clinic page, the app's short download link (/a/…), static files and the brand images (the sign-in page shows the logo before anyone is signed in), the API proxy. */
 export function isPublicPath(pathname: string): boolean {
   if (['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/privacy', '/favicon.ico', '/icon.png', '/apple-icon.png', '/welcome', '/robots.txt', '/sitemap.xml', '/manifest.webmanifest'].includes(pathname)) return true;
+  if (isCampaignFormPath(pathname)) return true; // a campaign's readable link, /<company>/<campaign>
   return ['/dr/', '/f/', '/clinic/', '/campaign/', '/a/', '/_next/', '/fonts/', '/brand/', '/api/'].some((prefix) => pathname.startsWith(prefix) && pathname.length > prefix.length);
 }
 

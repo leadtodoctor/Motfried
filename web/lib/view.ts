@@ -5,6 +5,8 @@
  * tells the API which company with a header; the API honours it for a platform admin alone, read-only.
  */
 
+import { isCampaignFormPath } from './form-path';
+
 export const VIEW_HEADER = 'x-view-company';
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -39,6 +41,7 @@ export function isDashboardPage(pathname: string): boolean {
   if (pathname.startsWith('/platform') || pathname.startsWith('/api') || pathname.startsWith('/_next')) return false;
   if (OWN_PAGES.has(pathname)) return false;
   if (['/dr/', '/f/', '/clinic/', '/campaign/', '/fonts/', '/brand/'].some((p) => pathname.startsWith(p))) return false;
+  if (isCampaignFormPath(pathname)) return false;
   return !/\.[a-z0-9]+$/i.test(pathname); // files such as /icon.png
 }
 

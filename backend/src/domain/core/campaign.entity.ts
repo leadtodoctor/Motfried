@@ -51,6 +51,10 @@ export class Campaign {
   @Column({ type: 'boolean', default: true })
   form_enabled: boolean;
 
+  /** The campaign's part of its readable registration link (/<company>/<campaign>), unique in its company. */
+  @Column({ type: 'varchar', length: 80, nullable: true })
+  path_slug: string | null;
+
   @UtcNow('created_at')
   created_at: Date;
 }

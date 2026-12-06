@@ -16,6 +16,7 @@ const EXEMPT: Record<string, string> = {
   PlanPricesController: 'public price catalogue (writes are platform_admin only)',
   IndustriesController: 'public list of industry templates (words and features); holds no company data',
   PublicFormController: "a doctor's public registration link (/dr/:slug): no login by design, the slug is the key; strict validation, honeypot, rate limit, and it never reveals stored data",
+  CampaignPathFormController: "a campaign's readable registration link (/<company>/<campaign>): the same public form as /f/:slug, found by the company's and campaign's link parts; same validation, honeypot and rate limit",
   CampaignFormController: "a campaign's public registration link (/f/:slug): no login by design, the slug is the key; same validation, honeypot, rate limit and silence about stored data as the doctor's link",
   CampaignResultsController: "a campaign's results page (/campaign/:slug): its own password and its own kind of token (never a staff session); counts only, login rate-limited",
   ClinicPortalPublicController: "a clinic's own page (/clinic/:slug): its own password and its own kind of token (never a staff session); read-only, login rate-limited, one answer for every kind of refusal",

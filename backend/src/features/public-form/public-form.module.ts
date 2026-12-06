@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { CampaignFormController, PublicFormController } from './public-form.controller';
+import { CampaignFormController, CampaignPathFormController, PublicFormController } from './public-form.controller';
 import { PublicFormService } from './public-form.service';
 
-@Module({ controllers: [PublicFormController, CampaignFormController], providers: [PublicFormService] })
+@Module({ controllers: [PublicFormController, CampaignPathFormController, CampaignFormController], providers: [PublicFormService] })
 export class PublicFormModule {}

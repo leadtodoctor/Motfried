@@ -27,6 +27,10 @@ export class Company {
   @Column({ length: 255 })
   name: string;
 
+  /** The company's part of its campaigns' readable registration links (/<company>/<campaign>), unique on the site. */
+  @Column({ type: 'varchar', length: 80, nullable: true })
+  path_slug: string | null;
+
   @Column({ name: 'type_company', length: 100, nullable: true })
   type_company: string;
 

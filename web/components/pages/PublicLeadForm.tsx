@@ -8,7 +8,7 @@ import { nameError, phoneError, textError } from '../../lib/validate';
  * The public registration form: a doctor's (/dr/:slug, with a note) or a campaign's (/f/:slug: name, phone, WhatsApp).
  * POST /api/<base>/:slug/lead; a hidden field traps bots.
  */
-export function PublicLeadForm({ slug, base = 'dr', withNote = true }: { slug: string; base?: 'dr' | 'f'; withNote?: boolean }) {
+export function PublicLeadForm({ slug, base = 'dr', withNote = true, path }: { slug: string; base?: 'dr' | 'f'; withNote?: boolean; /** The API address to post to, already encoded (a readable campaign link). */ path?: string }) {
   const opened = useRef(Date.now());
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -28,7 +28,7 @@ export function PublicLeadForm({ slug, base = 'dr', withNote = true }: { slug: s
     if (Object.keys(local).length) { setFields(local); setError(null); return; }
     setBusy(true); setError(null); setFields({});
     try {
-      await apiRequest(`/${base}/${encodeURIComponent(slug)}/lead`, {
+      await apiRequest(path ?? `/${base}/${encodeURIComponent(slug)}/lead`, {
         method: 'POST',
         body: { name: f.get('name'), phone: f.get('phone'), whatsapp: f.get('whatsapp') || undefined, note: f.get('note') || undefined, website: f.get('website'), openedAt: opened.current },
       });

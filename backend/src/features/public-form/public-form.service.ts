@@ -54,9 +54,33 @@ export class PublicFormService {
     return c;
   }
 
+  /** The campaign behind a readable link /<company>/<campaign>: both parts as stored, the form switched on. */
+  private async byPath(companyPart: string, campaignPart: string) {
+    const clean = (s: string) => { try { return decodeURIComponent(String(s || '')).trim(); } catch { return ''; } };
+    const co = clean(companyPart), ca = clean(campaignPart);
+    const ok = (s: string) => s.length > 0 && s.length <= 80;
+    const [row] = ok(co) && ok(ca)
+      ? await this.ds.query('SELECT c.form_slug AS slug FROM campaigns c JOIN companies co ON co.id = c.company_id WHERE co.path_slug = ? AND c.path_slug = ? LIMIT 1', [co, ca])
+      : [];
+    if (!row?.slug) throw new NotFoundException({ message: NOT_FOUND });
+    return this.byFormSlug(row.slug);
+  }
+
+  async pathInfo(companyPart: string, campaignPart: string) {
+    return this.formInfoOf(await this.byPath(companyPart, campaignPart));
+  }
+
+  async pathSubmit(companyPart: string, campaignPart: string, body: any): Promise<{ fields?: Record<string, string> }> {
+    const c = await this.byPath(companyPart, campaignPart);
+    return this.take(body, `/${c.company_id}/${c.id}`, c.company_id, async () => Number(c.id), c.service_id == null ? null : Number(c.service_id));
+  }
+
   /** Whose page this is: the campaign's doctor (one-doctor campaign) or the company, and the service it advertises. */
   async formInfo(slug: string) {
-    const c = await this.byFormSlug(slug);
+    return this.formInfoOf(await this.byFormSlug(slug));
+  }
+
+  private async formInfoOf(c: Campaign) {
     const [row] = await this.ds.query(
       `SELECT d.name AS doctorName, d.city, s.name AS serviceName, co.name AS companyName FROM campaigns c
          JOIN companies co ON co.id = c.company_id

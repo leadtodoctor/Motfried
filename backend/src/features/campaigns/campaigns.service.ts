@@ -12,6 +12,7 @@ import { DoctorMessage } from '../../domain/core/doctor-message.entity';
 import { Service } from '../../domain/core/service.entity';
 import { UserDoctor } from '../../domain/core/user-doctor.entity';
 import { PLACEHOLDER_KEYS, unknownPlaceholders } from '../../modules/mobile/messages/templates';
+import { RESERVED_TOP, freeSlug, pathSlug } from '../../common/slug/path-slug';
 import { CampaignDoctorsDto, CampaignFormDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto } from './campaigns.dto';
 
 const RANKS = ['primary', 'secondary', 'tertiary'] as const;
@@ -87,12 +88,14 @@ export class CampaignsService {
         ORDER BY c.id DESC`,
       [companyId],
     );
+    const links = new Map<number, string>();
+    for (const r of rows) if (r.formSlug) links.set(Number(r.id), await this.formUrl(companyId, Number(r.id)));
     return rows.map((r) => ({
       id: Number(r.id), name: r.name, serviceName: r.serviceName ?? null, createdAt: iso(r.createdAt),
       isGeneral: r.doctorId == null && GENERAL_NAMES.includes(r.name),
       doctorId: r.doctorId == null ? null : Number(r.doctorId), doctorName: r.doctorName ?? null, allDoctors: !!Number(r.allDoctors),
       doctorCount: r.doctorId != null ? 1 : n(r.doctorCount), leads: n(r.leads), sheets: n(r.sheets), portal: r.portalEnabled == null ? 'none' : Number(r.portalEnabled) ? 'on' : 'off',
-      form: r.formSlug ? { url: `${this.webBase()}/f/${r.formSlug}`, enabled: !!Number(r.formEnabled) } : null,
+      form: r.formSlug ? { url: links.get(Number(r.id)) as string, enabled: !!Number(r.formEnabled) } : null,
     }));
   }
 
@@ -117,7 +120,7 @@ export class CampaignsService {
       allDoctors: !!c.all_doctors, doctorIds,
       messages: messages.map((m) => ({ id: Number(m.id), title: m.title, body: m.body })),
       doctorMessages: [...perDoctor.entries()].map(([doctorId, list]) => ({ doctorId, messages: list })),
-      form: this.formView(c),
+      form: await this.formView(c),
       setters: await this.setterIds(companyId, c),
       portal: await this.portalView(companyId, id),
       placeholders: PLACEHOLDER_KEYS,
@@ -275,8 +278,30 @@ export class CampaignsService {
 
   // ───────────────────────────── the registration link ─────────────────────────────
 
-  private formView(c: Campaign) {
-    return c.form_slug ? { slug: c.form_slug, url: `${this.webBase()}/f/${c.form_slug}`, enabled: !!c.form_enabled } : null;
+  private async formView(c: Campaign) {
+    return c.form_slug ? { slug: c.form_slug, url: await this.formUrl(c.company_id, Number(c.id)), enabled: !!c.form_enabled } : null;
+  }
+
+  /**
+   * The readable registration link, motafaredcrm.com/<company>/<campaign>: both parts come from the names and are filled
+   * the first time the link is shown, then kept (renaming the company or the campaign does not break a shared link).
+   */
+  private async formUrl(companyId: string, campaignId: number): Promise<string> {
+    const [co] = await this.ds.query('SELECT name, path_slug AS slug FROM companies WHERE id = ?', [companyId]);
+    let company: string = co?.slug;
+    if (!company) {
+      company = await freeSlug(pathSlug(co?.name ?? ''), async (x) => (await this.ds.query('SELECT 1 FROM companies WHERE path_slug = ? LIMIT 1', [x])).length > 0, RESERVED_TOP);
+      await this.ds.query('UPDATE companies SET path_slug = ? WHERE id = ? AND path_slug IS NULL', [company, companyId]);
+      [{ slug: company }] = await this.ds.query('SELECT path_slug AS slug FROM companies WHERE id = ?', [companyId]);
+    }
+    const [ca] = await this.ds.query('SELECT name, path_slug AS slug FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId]);
+    let campaign: string = ca?.slug;
+    if (!campaign) {
+      campaign = await freeSlug(pathSlug(ca?.name ?? ''), async (x) => (await this.ds.query('SELECT 1 FROM campaigns WHERE company_id = ? AND path_slug = ? LIMIT 1', [companyId, x])).length > 0);
+      await this.ds.query('UPDATE campaigns SET path_slug = ? WHERE company_id = ? AND id = ? AND path_slug IS NULL', [campaign, companyId, campaignId]);
+      [{ slug: campaign }] = await this.ds.query('SELECT path_slug AS slug FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId]);
+    }
+    return `${this.webBase()}/${encodeURIComponent(company)}/${encodeURIComponent(campaign)}`;
   }
 
   /** Makes the campaign's registration link on first call; later switches it on or off. */
@@ -286,7 +311,7 @@ export class CampaignsService {
     const enabled = dto.enabled === undefined ? true : !!dto.enabled;
     if (!c.form_slug) await this.ds.query('UPDATE campaigns SET form_slug = ?, form_enabled = ? WHERE company_id = ? AND id = ?', [newSlug(), enabled ? 1 : 0, companyId, id]);
     else await this.ds.query('UPDATE campaigns SET form_enabled = ? WHERE company_id = ? AND id = ?', [enabled ? 1 : 0, companyId, id]);
-    return { form: this.formView(await this.campaignOf(companyId, id)) };
+    return { form: await this.formView(await this.campaignOf(companyId, id)) };
   }
 
   /** A new address: the old link stops at once (shared somewhere it should not be, say). */
@@ -294,8 +319,11 @@ export class CampaignsService {
     const companyId = tenantScope(user) as string;
     const c = await this.campaignOf(companyId, id);
     if (!c.form_slug) throw new NotFoundException('لا يوجد رابط تسجيل لهذه الحملة بعد');
-    await this.ds.query('UPDATE campaigns SET form_slug = ? WHERE company_id = ? AND id = ?', [newSlug(), companyId, id]);
-    return { form: this.formView(await this.campaignOf(companyId, id)) };
+    // a new link: the old /f/ address and the old readable one both stop working
+    const [cur] = await this.ds.query('SELECT name FROM campaigns WHERE company_id = ? AND id = ?', [companyId, id]);
+    const fresh = await freeSlug(`${pathSlug(cur?.name ?? '')}-${newSlug().slice(0, 4).toLowerCase()}`, async (x) => (await this.ds.query('SELECT 1 FROM campaigns WHERE company_id = ? AND path_slug = ? LIMIT 1', [companyId, x])).length > 0);
+    await this.ds.query('UPDATE campaigns SET form_slug = ?, path_slug = ? WHERE company_id = ? AND id = ?', [newSlug(), fresh, companyId, id]);
+    return { form: await this.formView(await this.campaignOf(companyId, id)) };
   }
 
   // ───────────────────────────── step 4: Setters (optional) ─────────────────────────────
