@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   PLACEHOLDER_LABELS,
+  READY_MESSAGES,
   randomPassword,
   type CampaignDetail,
   type CampaignDoctorLink,
@@ -427,7 +428,9 @@ function MessagesEditor({ t, campaign, doctorId, doctorName, initial, onSaved, o
   t: Terms; campaign: CampaignDetail; doctorId: number | null; doctorName: string | null; initial: CampaignMessageDraft[];
   onSaved: (c: CampaignDetail, count: number) => void; onBack: () => void;
 }) {
-  const [list, setList] = useState<CampaignMessageDraft[]>(initial.length ? initial : []);
+  // a campaign without general messages starts with the ready ones, to edit or delete before saving
+  const startsReady = !initial.length && doctorId == null;
+  const [list, setList] = useState<CampaignMessageDraft[]>(initial.length ? initial : startsReady ? READY_MESSAGES.map((m) => ({ ...m })) : []);
   const [sources, setSources] = useState<Sources | null>(null);
   const [source, setSource] = useState('');
   const [copying, setCopying] = useState(false);
@@ -453,6 +456,10 @@ function MessagesEditor({ t, campaign, doctorId, doctorName, initial, onSaved, o
     setError(null);
     try {
       const [kind, id] = source.split(':');
+      if (kind === 'r') {
+        replace(READY_MESSAGES.map((m) => ({ ...m })));
+        return;
+      }
       if (kind === 'g') {
         if (!campaign.messages.length) setError('لا توجد رسائل عامة في هذه الحملة بعد');
         else replace(campaign.messages.map((m) => ({ title: m.title, body: m.body })));
@@ -510,7 +517,7 @@ function MessagesEditor({ t, campaign, doctorId, doctorName, initial, onSaved, o
     }
   }
 
-  const hasSources = (doctorId != null && campaign.messages.length > 0) || (!!sources && (sources.doctors.length > 0 || sources.campaigns.filter((c) => c.id !== campaign.id).length > 0));
+  const hasSources = true; // the ready messages are always there to copy
 
   return (
     <form onSubmit={submit} noValidate>
@@ -523,8 +530,9 @@ function MessagesEditor({ t, campaign, doctorId, doctorName, initial, onSaved, o
       <div className="cw-copy">
         <Select value={source} onChange={(e) => setSource(e.target.value)} placeholder="انسخ الرسائل من…" disabled={!hasSources} aria-label="مصدر الرسائل">
           <option value="" disabled>
-            {sources === null ? 'جارٍ التحميل…' : hasSources ? 'انسخ الرسائل من…' : 'لا توجد رسائل محفوظة للنسخ'}
+            انسخ الرسائل من…
           </option>
+          <option value="r:0">الرسائل الجاهزة من متفرّد ({READY_MESSAGES.length})</option>
           {doctorId != null && campaign.messages.length > 0 && <option value="g:0">الرسائل العامة لهذه {withAl(t.campaign)} ({campaign.messages.length})</option>}
           {sources?.doctors.map((d) => (
             <option key={`d${d.id}`} value={`d:${d.id}`}>
@@ -553,6 +561,9 @@ function MessagesEditor({ t, campaign, doctorId, doctorName, initial, onSaved, o
         ))}
       </div>
 
+      {startsReady && list.length > 0 && (
+        <p className="cw-saved-note" role="note">أضفنا لك رسائل جاهزة لتبدأ بها: عدّلها كما تشاء أو احذف ما لا تحتاج إليه، ثم اضغط «حفظ ومتابعة».</p>
+      )}
       <div className="cw-msgs">
         <AnimatePresence initial={false}>
           {list.map((m, i) => (

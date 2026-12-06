@@ -84,7 +84,35 @@ export const PLACEHOLDER_LABELS: Record<string, string> = {
   contacted_date: 'تاريخ التواصل',
   contacted_time: 'ساعة التواصل',
   booking_notes: 'ملاحظات الحجز',
+  campaign_name: 'اسم الحملة',
 };
+
+/**
+ * Ready WhatsApp messages every campaign starts with (Modern Standard Arabic, industry-neutral wording). The person
+ * edits or deletes them before saving, and can bring them back from «انسخ الرسائل من…».
+ */
+export const READY_MESSAGES: CampaignMessageDraft[] = [
+  {
+    title: 'تأكيد الحجز',
+    body: 'مرحبًا {{lead_name}} 👋\nيسعدنا تأكيد حجزك مع {{doctor_name}} لـ{{service_name}}.\n📅 اليوم: {{scheduled_weekday}} {{scheduled_date}}\n⏰ الساعة: {{scheduled_time}}\nنرجو الحضور قبل الموعد بعشر دقائق، ولتعديل الموعد أو إلغائه يكفي الرد على هذه الرسالة.\nمع تحيات {{rep_name}}',
+  },
+  {
+    title: 'تذكير بالموعد',
+    body: 'مرحبًا {{lead_name}}،\nنذكّرك بموعدك مع {{doctor_name}} يوم {{scheduled_weekday}} {{scheduled_date}} الساعة {{scheduled_time}}.\nيُرجى تأكيد الحضور بالرد على هذه الرسالة. نحن في انتظارك 🌟',
+  },
+  {
+    title: 'لم يرد على المكالمة',
+    body: 'مرحبًا {{lead_name}} 👋\nحاولنا الاتصال بك بخصوص استفسارك عن {{service_name}}، ولم نتمكن من الوصول إليك.\nأخبرنا بالوقت المناسب لك، وسنتواصل معك فورًا.',
+  },
+  {
+    title: 'لم يحضر الموعد',
+    body: 'مرحبًا {{lead_name}}،\nلاحظنا أنك لم تتمكن من الحضور إلى موعدك مع {{doctor_name}}، ونتمنى أن تكون بخير.\nهل تودّ أن نحدد لك موعدًا جديدًا يناسبك؟',
+  },
+  {
+    title: 'شكر بعد الزيارة',
+    body: 'مرحبًا {{lead_name}}،\nشكرًا لزيارتك {{doctor_name}}. نتمنى أن تكون تجربتك معنا مريحة.\nإن كان لديك أي سؤال عن الخطوات التالية، فنحن هنا لمساعدتك في أي وقت.',
+  },
+];
 
 /** A readable random password for the results link (no look-alike letters). */
 export function randomPassword(length = 10): string {
