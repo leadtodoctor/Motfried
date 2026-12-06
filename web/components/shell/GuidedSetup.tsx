@@ -273,6 +273,13 @@ export function GuidedSetup({
   const canBack = index > 0;
   const canPress = !!(step.go || step.wait?.click) && !!pressable(step);
   const press = () => pressable(step)?.click();
+  // a wizard step is done when the wizard's next screen appears: «التالي» presses the wizard's own button, so the
+  // screen and this window never part (a form that is not filled in yet stays where it is, with its message)
+  const next = () => {
+    const own = step.wait?.appear ? document.querySelector<HTMLElement>('[data-guide="cw-next"]') : null;
+    if (own && !(own as HTMLButtonElement).disabled) own.click();
+    else if (!own) advance();
+  };
   const startDrag = (e: ReactPointerEvent) => {
     if ((e.target as HTMLElement).closest('button, a')) return;
     drag.start(e);
@@ -352,7 +359,7 @@ export function GuidedSetup({
             {waiting ? (
               <>
                 {!step.go && (
-                  <button type="button" className="guide-pass" onClick={advance}>{step.skippable ? 'تخطّي هذه الخطوة' : 'التالي'}</button>
+                  <button type="button" className="guide-pass" onClick={next}>{step.skippable ? 'تخطّي هذه الخطوة' : 'التالي'}</button>
                 )}
                 {canPress && <button type="button" className="primary" onClick={press}>اضغط هنا</button>}
               </>

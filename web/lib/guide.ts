@@ -246,7 +246,7 @@ export function guideStepsFor(t: Terms, who: { name?: string; navIds: readonly s
         icon: 'edit',
         title: `بيانات ${withAl(camp)}`,
         body: `اكتب اسمًا يميّز ${withAl(camp)} في التقارير، مثل الخدمة والشهر. ثم اختر ${withAl(svc)} التي تُعلن عنها، واضغط «إنشاء ${withAl(camp)} ومتابعة».`,
-        tip: `إن لم تجد ${withAl(svc)} في القائمة فاختر «${svc} أخرى…» واكتب اسمها، فتُضاف إلى ${svcs} تلقائيًا. ويمكن ترك ${withAl(svc)} فارغة.`,
+        tip: `إن لم تجد ${withAl(svc)} في القائمة فاختر «${svc} أخرى…» واكتب اسمها، فتُضاف إلى ${svcs} تلقائيًا. اختيار ${withAl(svc)} مطلوب للمتابعة.`,
         brief: `اكتب الاسم واختر ${withAl(svc)}، ثم «إنشاء ${withAl(camp)} ومتابعة».`,
         wait: { appear: '[data-cw-step="doctors"]' },
       },

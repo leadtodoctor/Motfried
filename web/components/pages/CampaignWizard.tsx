@@ -190,7 +190,7 @@ function Footer({ onBack, primary, busy, disabled, extra }: { onBack?: () => voi
       )}
       <div className="cw-foot-end">
         {extra}
-        <motion.button type="submit" className="primary cw-btn-main" disabled={busy || disabled} whileTap={{ scale: 0.97 }}>
+        <motion.button type="submit" className="primary cw-btn-main" data-guide="cw-next" disabled={busy || disabled} whileTap={{ scale: 0.97 }}>
           {busy ? <span className="cw-spin" aria-hidden="true" /> : null}
           {busy ? 'جارٍ الحفظ…' : primary}
         </motion.button>
@@ -236,6 +236,7 @@ function BasicsStep({ t, campaign, services, onServices, onSaved }: { t: Terms; 
     e.preventDefault();
     const nameProblem = textError(name, { required: true, label: `اسم ${withAl(t.campaign)}`, min: 2, max: 255 });
     if (nameProblem) return setError(nameProblem);
+    if (!serviceId) return setError(`يُرجى اختيار ${withAl(t.service)}، أو إضافة ${t.service} جديدة من «${t.service} أخرى…»`);
     if (other) {
       const svc = nameError(newService, { required: true, label: `اسم ${withAl(t.service)}`, max: 255 });
       if (svc) return setError(svc);
@@ -243,7 +244,7 @@ function BasicsStep({ t, campaign, services, onServices, onSaved }: { t: Terms; 
     setBusy(true);
     setError(null);
     try {
-      const body = { name: name.trim(), ...(other ? { newServiceName: newService.trim() } : { serviceId: serviceId ? Number(serviceId) : null }) };
+      const body = { name: name.trim(), ...(other ? { newServiceName: newService.trim() } : { serviceId: Number(serviceId) }) };
       const c = campaign
         ? await apiRequest<CampaignDetail>(`/campaigns/${campaign.id}/info`, { method: 'PATCH', body })
         : await apiRequest<CampaignDetail>('/campaigns', { method: 'POST', body });
@@ -267,7 +268,7 @@ function BasicsStep({ t, campaign, services, onServices, onSaved }: { t: Terms; 
         <div className="field">
           <label htmlFor="cw-service">{t.service}</label>
           <Select id="cw-service" value={serviceId} onChange={(e) => setServiceId(e.target.value)} placeholder={`اختر ${withAl(t.service)}`}>
-            <option value="">بدون {t.service} محددة</option>
+            <option value="" disabled>اختر {withAl(t.service)}</option>
             {active.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
