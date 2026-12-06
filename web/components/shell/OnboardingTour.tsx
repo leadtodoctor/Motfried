@@ -12,6 +12,14 @@ const DESKTOP = 860;
 
 interface Box { top: number; left: number; width: number; height: number }
 
+/** What a window points at in the sidebar: a whole section (its title and every page under it) or one page. */
+function targetsOf(step: TourStep | undefined): HTMLElement[] {
+  if (!step) return [];
+  const sel = step.group ? `#nav [data-group-title="${step.group}"]` : step.target ? `#nav [data-tour="${step.target}"]` : null;
+  if (!sel) return [];
+  return Array.from(document.querySelectorAll<HTMLElement>(sel)).filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+}
+
 const remember = (key: string) => { try { localStorage.setItem(key, '1'); } catch { /* private window: the server flag still holds */ } };
 const remembered = (key: string) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
 
@@ -44,6 +52,7 @@ export function OnboardingTour({
   const [spot, setSpot] = useState<Box | null>(null);
   const [card, setCard] = useState<{ top: number; left: number } | null>(null);
   const primary = useRef<HTMLButtonElement>(null);
+  const cardEl = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   const step = steps[Math.min(index, steps.length - 1)];
   const last = index >= steps.length - 1;
@@ -76,28 +85,32 @@ export function OnboardingTour({
 
   // Where the window goes: beside the sidebar item it explains, or centred when there is none on screen.
   const place = useCallback(() => {
-    const el = step?.target ? document.querySelector<HTMLElement>(`#nav [data-tour="${step.target}"]`) : null;
-    const wide = window.innerWidth > DESKTOP;
-    if (!el || !wide) { setSpot(null); setCard(null); return; }
-    const r = el.getBoundingClientRect();
-    if (r.width === 0 || r.height === 0) { setSpot(null); setCard(null); return; }
-    const pad = 4;
-    setSpot({ top: r.top - pad, left: r.left - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+    const els = targetsOf(step);
+    if (!els.length || window.innerWidth <= DESKTOP) { setSpot(null); setCard(null); return; }
+    let top = Infinity, left = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const el of els) {
+      const r = el.getBoundingClientRect();
+      top = Math.min(top, r.top); left = Math.min(left, r.left); right = Math.max(right, r.right); bottom = Math.max(bottom, r.bottom);
+    }
+    const pad = 4, vh = window.innerHeight;
+    top = Math.max(top - pad, 4); bottom = Math.min(bottom + pad, vh - 4); left -= pad; right += pad; // a long section is lit where it shows
+    setSpot({ top, left, width: right - left, height: Math.max(0, bottom - top) });
+    const h = cardEl.current?.offsetHeight ?? 300;
     const rtl = document.documentElement.dir !== 'ltr';
-    const left = rtl ? r.left - GAP - CARD_W : r.right + GAP;
-    const top = Math.max(16, Math.min(r.top + r.height / 2 - 120, window.innerHeight - 300));
-    setCard({ top, left: Math.max(16, Math.min(left, window.innerWidth - CARD_W - 16)) });
-  }, [step?.target]);
+    const x = rtl ? left - GAP - CARD_W : right + GAP;
+    const y = Math.max(16, Math.min((top + bottom) / 2 - h / 2, vh - h - 16));
+    setCard({ top: y, left: Math.max(16, Math.min(x, window.innerWidth - CARD_W - 16)) });
+  }, [step]);
 
   useLayoutEffect(() => {
     if (!open) return;
-    const el = step?.target ? document.querySelector<HTMLElement>(`#nav [data-tour="${step.target}"]`) : null;
-    el?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    const el = targetsOf(step)[0];
+    el?.scrollIntoView({ block: step?.group ? 'start' : 'center', behavior: reduce ? 'auto' : 'smooth' });
     place();
     const again = window.setTimeout(place, reduce ? 0 : 340); // after the sidebar has finished scrolling
     window.addEventListener('resize', place);
     return () => { window.clearTimeout(again); window.removeEventListener('resize', place); };
-  }, [open, index, place, reduce, step?.target]);
+  }, [open, index, place, reduce, step]);
 
   useEffect(() => { if (open) primary.current?.focus({ preventScroll: true }); }, [open, index]);
 
@@ -127,6 +140,7 @@ export function OnboardingTour({
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={step.id}
+          ref={cardEl}
           className={`tour-card${card ? ' docked' : ''}`}
           role="dialog"
           aria-modal="true"
@@ -145,6 +159,13 @@ export function OnboardingTour({
           </div>
           <h2 id="tour-title" className="tour-title">{step.title}</h2>
           <p id="tour-body" className="tour-body">{step.body}</p>
+          {step.list && (
+            <ul className="tour-list">
+              {step.list.map((x) => (
+                <li key={x.title}><b>{x.title}</b><span>{x.body}</span></li>
+              ))}
+            </ul>
+          )}
           {step.tip && !brief && <p className="tour-tip">{step.tip}</p>}
           <div className="tour-progress" aria-hidden="true"><span style={{ transform: `scaleX(${pct / 100})` }} /></div>
           <div className="tour-actions">

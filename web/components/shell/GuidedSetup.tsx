@@ -256,7 +256,7 @@ export function GuidedSetup({
         <p className="guide-choose-sub">اختر ما يناسبك الآن.</p>
         <button type="button" className="guide-option" onClick={() => { setChooser(false); window.dispatchEvent(new Event(TOUR_QUICK_EVENT)); }}>
           <span className="material-symbols-outlined" aria-hidden="true">explore</span>
-          <span><b>تعرّف على الأقسام</b><small>نافذة قصيرة لكل صفحة في القائمة: ما هي وما الذي تجده فيها.</small></span>
+          <span><b>تعرّف على الأقسام</b><small>نافذة لكل قسم في القائمة: النظرة العامة، والعمل اليومي، والفريق، والبيانات، والمالية، والإعدادات، مع صفحات كل قسم.</small></span>
         </button>
         <button type="button" className="guide-option" onClick={() => { setChooser(false); save({ mode: 'brief', index: 0 }); }}>
           <span className="material-symbols-outlined" aria-hidden="true">checklist</span>

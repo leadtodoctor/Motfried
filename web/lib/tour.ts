@@ -4,7 +4,7 @@
  * the company's own words, so a custom role, the media buyer and the platform admin each get their own tour.
  * Pure data: the window (components/shell/OnboardingTour) only shows what this returns.
  */
-import { NAV_ICON } from './nav';
+import { NAV, NAV_ICON, SAAS_NAV, withInline } from './nav';
 import { withAl, type Terms } from './terms';
 
 export interface TourStep {
@@ -18,6 +18,10 @@ export interface TourStep {
   body: string;
   /** The buttons that matter on that page, in one short line. */
   tip?: string;
+  /** A whole menu section the window points at (`data-group-title` on the sidebar), instead of one item. */
+  group?: string;
+  /** The pages of that section the person can open, each with one line on what it is for. */
+  list?: { title: string; body: string }[];
 }
 
 type Copy = (t: Terms) => Omit<TourStep, 'id' | 'target'>;
@@ -33,7 +37,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
   leads: (t) => ({
     icon: 'group',
     title: t.clients,
-    body: `جميع ${t.leads} الشركة وحالاتها، مع البحث والتصفية وعدد كل حالة.`,
+    body: `جميع ${t.leads} في الشركة وحالاتها، مع البحث والتصفية وعدد كل حالة.`,
     tip: 'حدّد عدة صفوف لإغلاقها أو نقلها إلى موظف Call Center آخر، وصدّر القائمة إلى Excel.',
   }),
   worksheet: (t) => ({
@@ -135,7 +139,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
   finance: (t) => ({
     icon: 'payments',
     title: 'حسابات الموظفين',
-    body: `${t.cases} كل موظف، ومكافآته، وراتبه.`,
+    body: `${t.cases} الخاصة بكل موظف، ومكافآته، وراتبه.`,
     tip: `في «${t.cases}» صفِّ بـ${withAl(t.place)} فتظهر أسماء موظفي الـ Call Center العاملين معه فقط، وسجّل «بدأت» و«تم دفع البونص» من الصف نفسه.`,
   }),
   'clinic-revenue': (t) => ({
@@ -163,7 +167,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
   accounts: (t) => ({
     icon: 'manage_accounts',
     title: 'الحسابات والصلاحيات',
-    body: `أضف فريقك: يدخل ${t.reps} التطبيق برقم الهاتف، ويرى حساب ${t.media_buyer} الواحد لوحة الميديا فقط.`,
+    body: `أضف فريقك: يدخل فريق ${t.reps} التطبيق برقم الهاتف، ويرى حساب ${t.media_buyer} الواحد لوحة الميديا فقط.`,
     tip: 'عدّل بيانات أي موظف وكلمة مروره من الصف نفسه.',
   }),
   'company-settings': () => ({
@@ -212,24 +216,102 @@ const PLATFORM_PAGES: Record<string, Omit<TourStep, 'id' | 'target'>> = {
 
 const REPLAY = 'يمكنك إعادة الجولة في أي وقت من زر «جولة تعريفية» أسفل القائمة.';
 
-/** The company tour for the menu items a person can reach, in menu order. */
+/** The menu section of every company page, as the sidebar prints it (the overview sits in the untitled first one). */
+const SECTION_OF: Record<string, string> = (() => {
+  const out: Record<string, string> = {};
+  let group = 'main';
+  for (const n of withInline(NAV).concat(SAAS_NAV)) {
+    if (n.group) group = n.group;
+    out[n.id] = group;
+  }
+  return out;
+})();
+
+/** One window per menu section: what the section is for, in the company's own words. */
+const SECTIONS: { group: string; title: string; icon: string; body: (t: Terms) => string; tip?: (t: Terms) => string }[] = [
+  {
+    group: 'main',
+    title: 'قسم النظرة العامة',
+    icon: 'query_stats',
+    body: (t) => `صفحتك الرئيسية لمتابعة أداء الشركة كل يوم: ${t.leads} الداخلة لكل ${t.unit} ولكل ${t.campaign}، و${t.bookings} و${t.visits}، ونتائج المكالمات بنسبها، وما يحتاج إلى تدخّلك اليوم.`,
+    tip: (t) => `اضغط على أي رقم لترى تفاصيله حسب الموظف و${withAl(t.unit)}، وانسخ من هنا رابط تحميل تطبيق ${t.reps}.`,
+  },
+  {
+    group: 'العمل اليومي',
+    title: 'قسم العمل اليومي',
+    icon: 'today',
+    body: (t) => `ما يعمل عليه فريقك كل يوم: ${t.clients} وحالاتهم، والمتابعات ومواعيدها، و${t.bookings} وتذكيراتها، وسجل كل مكالمة جرت.`,
+  },
+  {
+    group: 'الفريق',
+    title: 'قسم الفريق',
+    icon: 'groups',
+    body: (t) => `متابعة فريق ${t.reps}: أداء كل موظف مقارنةً بهدفه، وتوزيع ${t.leads} على الموظفين، وحضورهم وغيابهم.`,
+  },
+  {
+    group: 'البيانات',
+    title: 'قسم البيانات',
+    icon: 'database',
+    body: (t) => `مصادر ${t.leads} وكل ما يخص ${t.units} و${t.campaigns}: رفع الملفات، وبطاقة كل ${t.unit}، والتقارير والصفحات الخاصة به.`,
+  },
+  {
+    group: 'المالية',
+    title: 'قسم المالية',
+    icon: 'payments',
+    body: (t) => `حسابات الشركة المالية: مستحقات الموظفين ومكافآتهم، وما تستحقه الشركة من كل ${t.unit}.`,
+  },
+  {
+    group: 'الإعدادات',
+    title: 'قسم الإعدادات',
+    icon: 'settings',
+    body: () => 'تخصيص النظام لشركتك: الخدمات، ونصوص الرسائل، والحسابات والأدوار، وسياسة المكالمات، وحالات العملاء، والاشتراك، وتسجيلات المكالمات.',
+  },
+];
+
+/** The first sentence of a page's description: enough to say what the page is for inside a section window. */
+const firstSentence = (text: string) => {
+  const end = text.search(/[.؟!](\s|$)/);
+  return (end > 0 ? text.slice(0, end + 1) : text).trim();
+};
+
+/** The company tour: a welcome, then one window per menu section the person can reach, in menu order. */
 export function companyTour(navIds: readonly string[], t: Terms, who: { name?: string; owner: boolean; mediaOnly: boolean }): TourStep[] {
   const first = who.name?.trim().split(/\s+/)[0];
   const hello = first ? `أهلًا ${first}` : 'أهلًا بك';
-  const intro: TourStep = who.mediaOnly
-    ? { id: 'intro', icon: 'waving_hand', title: `${hello} في متفرّد`, body: `هذه لوحتك بصفتك ${t.media_buyer}: نتائج الإعلانات لكل ${t.unit}، من وصول ${withAl(t.lead)} حتى ${withAl(t.visit)}.`, tip: 'جولة قصيرة تعرّفك بمحتوى اللوحة.' }
-    : {
-        id: 'intro',
-        icon: 'waving_hand',
-        title: `${hello} في متفرّد`,
-        body: who.owner
-          ? `شركتك جاهزة، وبدأت فترتك التجريبية المجانية. في دقيقتين نتعرّف معًا على أقسام القائمة.`
-          : 'نتعرّف معًا على الأقسام المتاحة لك في القائمة.',
-        tip: 'تنقّل بزرّي «التالي» و«السابق» أو بأسهم لوحة المفاتيح.',
-      };
-  const pages = navIds
-    .filter((id, i) => COMPANY_PAGES[id] && navIds.indexOf(id) === i)
-    .map((id): TourStep => { const c = COMPANY_PAGES[id](t); return { id, target: id, ...c, icon: NAV_ICON[id] ?? c.icon }; });
+  const reachable = navIds.filter((id, i) => COMPANY_PAGES[id] && navIds.indexOf(id) === i);
+  if (who.mediaOnly) {
+    const pages = reachable.map((id): TourStep => { const c = COMPANY_PAGES[id](t); return { id, target: id, ...c, icon: NAV_ICON[id] ?? c.icon }; });
+    return [
+      { id: 'intro', icon: 'waving_hand', title: `${hello} في متفرّد`, body: `هذه لوحتك بصفتك ${t.media_buyer}: نتائج الإعلانات لكل ${t.unit}، من وصول ${withAl(t.lead)} حتى ${withAl(t.visit)}.`, tip: 'جولة قصيرة تعرّفك بمحتوى اللوحة.' },
+      ...pages,
+      { id: 'done', icon: 'task_alt', title: 'انتهت الجولة', body: 'أنت الآن جاهز للعمل.', tip: REPLAY },
+    ];
+  }
+  const intro: TourStep = {
+    id: 'intro',
+    icon: 'waving_hand',
+    title: `${hello} في متفرّد`,
+    body: who.owner
+      ? 'شركتك جاهزة، وبدأت فترتك التجريبية المجانية. في دقيقتين نتعرّف معًا على أقسام القائمة قسمًا قسمًا.'
+      : 'نتعرّف معًا على أقسام القائمة المتاحة لك، قسمًا قسمًا.',
+    tip: 'تنقّل بزرّي «التالي» و«السابق» أو بأسهم لوحة المفاتيح.',
+  };
+  const sections = SECTIONS.flatMap((sec): TourStep[] => {
+    const ids = reachable.filter((id) => SECTION_OF[id] === sec.group);
+    if (!ids.length) return [];
+    const list = ids.map((id) => { const c = COMPANY_PAGES[id](t); return { title: c.title, body: firstSentence(c.body) }; });
+    const lone = sec.group === 'main';
+    return [{
+      id: `section-${sec.group}`,
+      group: lone ? undefined : sec.group,
+      target: lone ? ids[0] : undefined,
+      icon: sec.icon,
+      title: sec.title,
+      body: sec.body(t),
+      tip: sec.tip?.(t),
+      list: lone ? undefined : list,
+    }];
+  });
   const canSetUp = ['doctors', 'campaigns', 'accounts', 'distribution'].every((id) => navIds.includes(id));
   const outro: TourStep = canSetUp
     ? {
@@ -240,7 +322,7 @@ export function companyTour(navIds: readonly string[], t: Terms, who: { name?: s
         tip: `ثم انسخ رابط التطبيق من «نظرة عامة» وأرسله إلى فريقك. ${REPLAY}`,
       }
     : { id: 'done', icon: 'task_alt', title: 'انتهت الجولة', body: 'أنت الآن جاهز للعمل.', tip: REPLAY };
-  return [intro, ...pages, outro];
+  return [intro, ...sections, outro];
 }
 
 /** The platform administrator's tour of /platform. */
