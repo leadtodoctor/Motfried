@@ -1,9 +1,13 @@
 /**
  * The backend's origin, without /api: API_URL (Docker: http://backend:3000). NEXT_PUBLIC_API_URL is still read
  * for older setups that pass it, and a trailing /api on either is dropped so the proxy never asks for /api/api.
+ * A bare host (api.example.com, as Railway's domain variables give it) is read as https://, since Next refuses a
+ * rewrite whose destination has no scheme and the whole build fails.
  */
-const apiOrigin = () =>
-  (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000').replace(/\/+$/, '').replace(/\/api$/, '');
+const apiOrigin = () => {
+  const raw = (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000').trim().replace(/\/+$/, '').replace(/\/api$/, '');
+  return /^https?:\/\//i.test(raw) ? raw : `https://${raw.replace(/^\/+/, '')}`;
+};
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
