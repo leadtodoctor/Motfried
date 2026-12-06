@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as argon2 from 'argon2';
+import { verifyPassword } from '../../common/password/verify-password';
 import { User, UserStatus } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -101,7 +102,7 @@ export class UsersService {
   }
 
   async update(id: string, dto: UpdateUserDto, actor: TenantPrincipal) {
-    const { password, role: _role, ...rest } = dto as any;
+    const { password, current_password: currentPassword, role: _role, ...rest } = dto as any;
     let target: User;
 
     if (isPlatformAdmin(actor)) {
@@ -129,6 +130,13 @@ export class UsersService {
       );
       if (forbidden.length) {
         throw new ForbiddenException(`Not allowed to change: ${[...new Set(forbidden)].join(', ')}`);
+      }
+      // A company's CRM Admin sets an employee's new password only with the employee's current one.
+      if (password && !isSelf) {
+        if (!currentPassword) throw new BadRequestException({ message: 'أدخل كلمة المرور الحالية للموظف لتغييرها', code: 'CURRENT_PASSWORD_REQUIRED' });
+        if (!(await verifyPassword(target.password_hash, currentPassword))) {
+          throw new BadRequestException({ message: 'كلمة المرور الحالية للموظف غير صحيحة', code: 'CURRENT_PASSWORD_WRONG' });
+        }
       }
     }
 

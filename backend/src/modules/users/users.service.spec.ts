@@ -12,7 +12,7 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { CompanyMembership } from '../company-memberships/entities/company-membership.entity';
 import { RbacService } from '../rbac/rbac.service';
-import { NotFoundException, ConflictException } from '@nestjs/common';
+import { BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
 
 // argon2 is a native module; hashing is not what these tests check.
 jest.mock('argon2', () => ({ hash: jest.fn(async (p: string) => `hashed:${p}`), verify: jest.fn(async () => true) }));
@@ -163,11 +163,21 @@ describe('UsersService', () => {
         .mockResolvedValueOnce(null) // nobody else has the new email
         .mockResolvedValueOnce({ ...mockUser, email: 'new@example.com' });
       mockRepo.update.mockResolvedValue({ affected: 1, raw: [] });
-      await service.update('test-user-id', { name: 'N', email: ' new@example.com ', password: 'newpass123' }, crmAdmin);
+      await service.update('test-user-id', { name: 'N', email: ' new@example.com ', password: 'newpass123', current_password: 'oldpass123' } as any, crmAdmin);
       const [, updates] = mockRepo.update.mock.calls.at(-1);
       expect(updates).toMatchObject({ name: 'N', email: 'new@example.com' });
       expect(typeof updates.password_hash).toBe('string');
       expect(updates.password).toBeUndefined();
+    });
+
+    it("asks the CRM Admin for the member's current password before setting a new one", async () => {
+      mockMemberships.findOne = jest.fn().mockResolvedValue({ role: 'sales' });
+      mockRepo.findOne.mockReset();
+      mockRepo.findOne.mockResolvedValue(mockUser);
+      await expect(service.update('test-user-id', { password: 'newpass123' }, crmAdmin)).rejects.toThrow(BadRequestException);
+      const argon2 = jest.requireMock('argon2');
+      argon2.verify.mockResolvedValueOnce(false);
+      await expect(service.update('test-user-id', { password: 'newpass123', current_password: 'wrong' } as any, crmAdmin)).rejects.toThrow(BadRequestException);
     });
 
     it("refuses an email another account already uses", async () => {

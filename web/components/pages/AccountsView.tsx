@@ -220,10 +220,10 @@ export function AccountsView({
     const withRole = m.role !== 'owner' && m.user_id !== currentUserId;
     await openDialog({
       title: `تعديل بيانات ${u.name}`,
-      sub: 'غيّر أي بيان من بيانات الموظف. كلمة المرور الجديدة تُطبَّق من أول دخول بعد الحفظ.',
+      sub: 'غيّر أي بيان من بيانات الموظف. لتغيير كلمة المرور اكتب كلمة المرور الحالية ثم الجديدة، وتُطبَّق الجديدة من أول دخول بعد الحفظ.',
       confirmLabel: 'حفظ',
       fields: [
-        ...memberFields(u, m.role === 'sales'),
+        ...memberFields(u, m.role === 'sales', true),
         ...(withRole ? [{ name: 'role', label: 'الدور', type: 'select' as const, value: m.role, options: roleOptions }] : []),
       ],
       validate: memberCheck,
