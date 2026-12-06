@@ -2,7 +2,7 @@
  * The public face of متفرّد to search engines: the canonical address, the name in every spelling people type, and the
  * descriptions shared by the root layout, the homepage, the sitemap and the structured data.
  */
-export const SITE_URL = (process.env.PUBLIC_SITE_URL || 'https://motafaredcrm.com').replace(/\/+$/, '');
+export const SITE_URL = (process.env.PUBLIC_SITE_URL || 'https://app.motafaredcrm.com').replace(/\/+$/, '');
 export const SITE_NAME = 'متفرّد';
 export const SITE_TITLE = 'متفرّد CRM | نظام إدارة العملاء المحتملين ومراكز الاتصال';
 export const SITE_DESCRIPTION =

@@ -7,10 +7,16 @@ import { isDashboardPage, parseViewPath, viewBase, viewFromReferer, VIEW_HEADER 
  * It also serves the platform admin's view of a company: /platform/view/<company>/<page> renders the company's
  * <page> with the company named in a request header (the API decides whether this user may see it).
  */
+/** Old addresses of the site and the one they now move to. */
+const APP_HOST_FOR: Record<string, string> = { 'motafaredcrm.com': 'app.motafaredcrm.com', 'www.motafaredcrm.com': 'app.motafaredcrm.com' };
+
 export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
-  // one address for search engines: www.motafaredcrm.com answers with a permanent move to motafaredcrm.com
-  const host = (req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? '').split(',')[0].trim().toLowerCase();
+  // one address for everyone: motafaredcrm.com and www.motafaredcrm.com move permanently to app.motafaredcrm.com,
+  // keeping the path, so every link sent before (forms, results pages, e-mails) still lands where it pointed
+  const host = (req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? '').split(',')[0].trim().toLowerCase().replace(/:\d+$/, '');
+  const moved = APP_HOST_FOR[host];
+  if (moved) return NextResponse.redirect(`https://${moved}${pathname}${search}`, 308);
   if (host.startsWith('www.')) {
     return NextResponse.redirect(`https://${host.slice(4)}${pathname}${search}`, 308);
   }
