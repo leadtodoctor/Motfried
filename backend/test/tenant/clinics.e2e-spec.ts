@@ -6,6 +6,7 @@ import { bootstrap } from './harness';
 import { Doctor } from '../../src/domain/core/doctor.entity';
 import { Campaign } from '../../src/domain/core/campaign.entity';
 import { Lead } from '../../src/domain/core/lead.entity';
+import { Team } from '../../src/domain/core/team.entity';
 import { CompanyMembership } from '../../src/modules/company-memberships/entities/company-membership.entity';
 import { Company, CompanyStatus } from '../../src/modules/companies/entities/company.entity';
 import { Subscription, SubscriptionStatus } from '../../src/modules/subscriptions/entities/subscription.entity';
@@ -37,37 +38,17 @@ describe('Clinics: teams, doctors, campaigns, services', () => {
   });
   afterAll(async () => { await h.app?.close(); });
 
-  describe('teams', () => {
-    it('are created by those who may change settings, with a code unique within the company', async () => {
-      const a = await h.post('owner_A', '/teams', { name: 'الفريق أ', code: 'A' });
-      expect(a.status).toBe(201);
-      expect(a.body).toMatchObject({ name: 'الفريق أ', code: 'A' });
-      expect(typeof a.body.id).toBe('number');
-      ids.teamA1 = a.body.id;
-      ids.teamA2 = (await h.post('owner_A', '/teams', { name: 'الفريق ب', code: 'B' })).body.id;
-      expect((await h.post('owner_A', '/teams', { name: 'again', code: 'A' })).status).toBe(409);
-      ids.teamB1 = (await h.post('owner_B', '/teams', { name: 'Team', code: 'A' })).body.id; // same code, another company
-      expect(ids.teamB1).toBeGreaterThan(0);
+  describe('teams are gone: the company is one group', () => {
+    beforeAll(async () => {
+      // the teams table stays for old rows, and a doctor may still carry a team of its own company
+      const t = h.db.getRepository(Team);
+      ids.teamA1 = (await t.insert({ company_id: ids.A, name: 'الفريق أ', code: 'A' } as any)).identifiers[0].id;
+      ids.teamA2 = (await t.insert({ company_id: ids.A, name: 'الفريق ب', code: 'B' } as any)).identifiers[0].id;
+      ids.teamB1 = (await t.insert({ company_id: ids.B, name: 'Team', code: 'A' } as any)).identifiers[0].id;
     });
-    it('are listed in code order for anyone who opens the dashboard, only for their own company', async () => {
-      const res = await h.get('team_lead_A', '/teams');
-      expect(res.status).toBe(200);
-      expect(res.body.map((t: any) => t.code)).toEqual(['A', 'B']);
-      expect(JSON.stringify((await h.get('owner_B', '/teams')).body)).not.toContain(`"id":${ids.teamA1}`);
-    });
-    it('can be renamed; refused to those without settings.manage; invalid input is a 400', async () => {
-      expect((await h.patch('owner_A', `/teams/${ids.teamA1}`, { name: 'الفريق الأول' })).body.name).toBe('الفريق الأول');
-      for (const w of ['admin_A', 'team_lead_A', 'sales_A']) {
-        // admin holds settings.manage by default; team lead and sales do not
-        const r = await h.post(w, '/teams', { name: 'x', code: `Z${w.length}` });
-        expect(w === 'admin_A' ? [201] : [403]).toContain(r.status);
-      }
-      for (const body of [{}, { name: '', code: 'C' }, { name: 'x', code: '' }, { name: 'x', code: 'c'.repeat(21) }, { name: 'x', code: 'C', extra: 1 }]) {
-        expect((await h.post('owner_A', '/teams', body)).status).toBe(400);
-      }
-    });
-    it("another company's team cannot be read or changed", async () => {
-      expect((await h.patch('owner_B', `/teams/${ids.teamA1}`, { name: 'pwned' })).status).toBe(404);
+    it('there is no teams page or API any more', async () => {
+      expect((await h.get('owner_A', '/teams')).status).toBe(404);
+      expect((await h.post('owner_A', '/teams', { name: 'x', code: 'Z' })).status).toBe(404);
     });
   });
 
@@ -116,7 +97,6 @@ describe('Clinics: teams, doctors, campaigns, services', () => {
       expect((await h.post('viewer_A', '/doctors', { name: 'x' })).status).toBe(403);
       expect((await h.patch('viewer_A', `/doctors/${ids.docA1}`, { city: 'x' })).status).toBe(403);
       expect((await h.post('viewer_A', `/doctors/${ids.docA1}/campaigns`, { name: 'x' })).status).toBe(403);
-      expect((await h.post('viewer_A', '/teams', { name: 'x', code: 'V' })).status).toBe(403);
     });
     it('reading needs the dashboard (a rep without dashboard.view is refused)', async () => {
       expect((await h.get('sales_A', '/doctors')).status).toBe(403);
@@ -215,45 +195,36 @@ describe('Clinics: teams, doctors, campaigns, services', () => {
     });
   });
 
-  describe('team scoping: a manager of one team sees only that team', () => {
+  describe('one group: a manager with doctors.manage reaches every doctor of the company', () => {
     beforeAll(async () => {
-      // the team lead may now manage clinics, but has no scope.all_teams
+      // the team lead may now manage clinics; an old team on the membership changes nothing
       await put('owner_A', '/roles/team_lead', { permissions: ['leads.work', 'dashboard.view', 'reports.view', 'leads.manage', 'accounts.view', 'doctors.manage'] });
       await h.db.getRepository(CompanyMembership).update({ user_id: ids.team_lead_A }, { team_id: ids.teamA1 } as any);
     });
-    it('lists, reads and edits only doctors of their own team', async () => {
-      const list = await h.get('team_lead_A', '/doctors');
-      expect(list.body.map((d: any) => d.id)).toEqual([ids.docA1]);
-      expect((await h.get('team_lead_A', `/doctors/${ids.docA2}`)).status).toBe(404); // other team
-      expect((await h.get('team_lead_A', `/doctors/${ids.docA3}`)).status).toBe(404); // no team
-      expect((await h.patch('team_lead_A', `/doctors/${ids.docA2}`, { city: 'x' })).status).toBe(404);
-      expect((await h.get('team_lead_A', `/doctors/${ids.docA2}/campaigns`)).status).toBe(404);
+    it('lists, reads and edits every doctor of the company, never another company\'s', async () => {
+      const list = (await h.get('team_lead_A', '/doctors')).body.map((d: any) => d.id);
+      expect(list).toEqual(expect.arrayContaining([ids.docA1, ids.docA2, ids.docA3]));
+      expect(list).not.toContain(ids.docB1);
+      expect((await h.get('team_lead_A', `/doctors/${ids.docA2}`)).status).toBe(200);
+      expect((await h.get('team_lead_A', `/doctors/${ids.docA2}/campaigns`)).status).toBe(200);
       expect((await h.patch('team_lead_A', `/doctors/${ids.docA1}`, { city: 'مدينة نصر' })).status).toBe(200);
+      expect((await h.get('team_lead_A', `/doctors/${ids.docB1}`)).status).toBe(404);
     });
-    it("cannot rename or add campaigns of another team's clinic", async () => {
+    it('renames and adds campaigns on any clinic of the company', async () => {
       const other = (await h.post('owner_A', `/doctors/${ids.docA2}/campaigns`, { name: 'حملة فريق ب' })).body.id;
-      expect((await h.patch('team_lead_A', `/campaigns/${other}`, { name: 'pwned' })).status).toBe(404);
-      expect((await h.post('team_lead_A', `/doctors/${ids.docA2}/campaigns`, { name: 'x' })).status).toBe(404);
-      expect((await h.db.getRepository(Campaign).findOneByOrFail({ id: other })).name).toBe('حملة فريق ب');
+      expect((await h.patch('team_lead_A', `/campaigns/${other}`, { name: 'حملة ب' })).status).toBe(200);
+      expect((await h.db.getRepository(Campaign).findOneByOrFail({ id: other })).name).toBe('حملة ب');
       expect((await h.patch('team_lead_A', `/campaigns/${ids.campA1}`, { name: 'حملة فريقي' })).status).toBe(200);
     });
-    it('creates doctors only inside their own team', async () => {
-      const own = await h.post('team_lead_A', '/doctors', { name: 'new in my team', team_id: ids.teamA1 });
-      expect(own.status).toBe(201);
+    it('creates doctors with no team unless one of the company\'s own is named', async () => {
       const unset = await h.post('team_lead_A', '/doctors', { name: 'team omitted' });
       expect(unset.status).toBe(201);
-      expect(unset.body.team_id).toBe(ids.teamA1); // defaults to theirs
-      expect((await h.post('team_lead_A', '/doctors', { name: 'elsewhere', team_id: ids.teamA2 })).status).toBe(403);
-      expect((await h.patch('team_lead_A', `/doctors/${ids.docA1}`, { team_id: ids.teamA2 })).status).toBe(403); // cannot move it out
+      expect(unset.body.team_id).toBeNull();
+      expect((await h.post('team_lead_A', '/doctors', { name: 'named team', team_id: ids.teamA2 })).body.team_id).toBe(ids.teamA2);
+      expect((await h.post('team_lead_A', '/doctors', { name: 'elsewhere', team_id: ids.teamB1 })).status).toBe(400); // another company's team
     });
-    it('a manager with no team works the whole company; one with scope.all_teams (admin, owner) sees everything', async () => {
-      await h.db.getRepository(CompanyMembership).update({ user_id: ids.team_lead_A }, { team_id: null } as any);
-      expect((await h.get('team_lead_A', '/doctors?active=true')).body.length).toBeGreaterThanOrEqual(3);
-      await h.db.getRepository(CompanyMembership).update({ user_id: ids.team_lead_A }, { team_id: ids.teamA1 } as any);
-      expect((await h.get('admin_A', '/doctors?active=true')).body.length).toBeGreaterThanOrEqual(3);
-    });
-    it('the team shows up on the session so the web can tell', async () => {
-      expect((await h.get('team_lead_A', '/auth/me')).body.team_id).toBe(ids.teamA1);
+    it('the session carries no team', async () => {
+      expect((await h.get('team_lead_A', '/auth/me')).body.team_id).toBeNull();
     });
   });
 
@@ -307,9 +278,7 @@ describe('Clinics: teams, doctors, campaigns, services', () => {
     it('a lapsed company\'s owner can read clinics but not change them', async () => {
       await h.db.getRepository(Company).update(ids.X, { status: CompanyStatus.ACTIVE } as any);
       expect((await h.get('owner_X', '/doctors')).status).toBe(200);
-      expect((await h.get('owner_X', '/teams')).status).toBe(200);
       expect([402, 403]).toContain((await h.post('owner_X', '/doctors', { name: 'x' })).status);
-      expect([402, 403]).toContain((await h.post('owner_X', '/teams', { name: 'x', code: 'Q' })).status);
       expect([402, 403]).toContain((await h.post('owner_X', '/services', { name: 'x' })).status);
     });
   });

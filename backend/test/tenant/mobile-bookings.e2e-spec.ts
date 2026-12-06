@@ -112,7 +112,7 @@ describe('Mobile bookings (/api/mobile)', () => {
     it('one live booking per lead, and the lead is not worked as a plain call meanwhile', async () => {
       const again = await post('rep1', '/bookings', { leadId: ids.first, scheduledFor: `${cairoDay(ahead(3))} 10:00` });
       expect(again.status).toBe(400);
-      expect(again.body.error).toContain('الليد ده عنده حجز قايم بالفعل');
+      expect(again.body.error).toContain('لدى الليد حجز قائم');
       expect(again.body.bookingId).toBe(Number((await repo(Booking).findOneByOrFail({ lead_id: ids.first })).id));
       expect(await repo(Booking).countBy({ company_id: ids.A, lead_id: ids.first })).toBe(1);
     });
@@ -198,7 +198,7 @@ describe('Mobile bookings (/api/mobile)', () => {
       expect((await post('repB', `/bookings/${ids.b_rc}/reminder-call`, { outcome: 'reminder_no_answer' })).status).toBe(404);
       await mk('rcDead', 'rep1');
       await mkBooking('rcDead', 'rep1', ahead(2), { status: 'cancelled' });
-      expect((await post('rep1', `/bookings/${ids.b_rcDead}/reminder-call`, { outcome: 'reminder_no_answer' })).body.error).toBe('الحجز غير قائم: أُلغي أو سُجّلت نتيجته خلاص');
+      expect((await post('rep1', `/bookings/${ids.b_rcDead}/reminder-call`, { outcome: 'reminder_no_answer' })).body.error).toBe('الحجز غير قائم: أُلغي أو سُجّلت نتيجته');
     });
 
     it('"no answer" needs no proof; it counts a ring once per half hour and writes the next-morning call', async () => {
@@ -301,7 +301,7 @@ describe('Mobile bookings (/api/mobile)', () => {
       // a booking with a result is the dashboard's to correct
       const again = await post('rep1', `/bookings/${ids.b_att}/attendance`, { attended: false });
       expect(again.status).toBe(400);
-      expect(again.body.error).toBe('الحجز غير قائم: أُلغي أو سُجّلت نتيجته خلاص');
+      expect(again.body.error).toBe('الحجز غير قائم: أُلغي أو سُجّلت نتيجته');
     });
 
     it('"مجاش": no-show, and the client is rung the next morning', async () => {

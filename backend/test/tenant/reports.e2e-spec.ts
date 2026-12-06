@@ -85,13 +85,13 @@ describe('Reports: overview and rep reports', () => {
       expect(res.body.totalCalls).toBe(3);
       expect(res.body.repCount).toBe(3);
     });
-    it('narrows by doctor, campaign and rep; a team lead sees only their team', async () => {
+    it('narrows by doctor, campaign and rep; a team lead sees the whole company (teams are gone)', async () => {
       expect((await h.get('admin_A', `/overview?doctorId=${ids.d2}`)).body.total).toBe(1);
       expect((await h.get('admin_A', `/overview?campaignId=${ids.c1}`)).body).toMatchObject({ total: 5, repCount: 2 });
       expect((await h.get('admin_A', `/overview?repId=${ids.s1}`)).body.total).toBe(3);
       const tl = await h.get('tl1', '/overview');
-      expect(tl.body).toMatchObject({ total: 5, totalCalls: 2, repCount: 2 });
-      expect((await h.get('tl2', '/overview')).body.total).toBe(1);
+      expect(tl.body).toMatchObject({ total: 6, totalCalls: 3, repCount: 3 });
+      expect((await h.get('tl2', '/overview')).body.total).toBe(6);
     });
   });
 
@@ -105,7 +105,7 @@ describe('Reports: overview and rep reports', () => {
       expect(res.body.leadsToday.byDoctor.map((d: any) => [d.doctorName, d.n])).toEqual([['د. واحد', 5], ['د. اتنين', 1]]);
       expect((await h.get('admin_A', `/overview/day?doctorId=${ids.d2}`)).body.leadsToday.total).toBe(1);
       expect((await h.get('admin_A', `/overview/day?date=${addDays(today, -3)}`)).body.leadsToday.total).toBe(0);
-      expect((await h.get('tl2', '/overview/day')).body.leadsToday.total).toBe(1);
+      expect((await h.get('tl2', '/overview/day')).body.leadsToday.total).toBe(6);
     });
     it('activity: bookings made, visits by outcome, and the last result per lead', async () => {
       const a = (await h.get('admin_A', '/overview/day')).body.activity;
@@ -123,10 +123,11 @@ describe('Reports: overview and rep reports', () => {
       expect(s1).toMatchObject({ callsToday: 3, low: true, noWorkPresses: 0 });
       expect(s1.todo).toHaveProperty('total');
       expect(res.reps.find((r: any) => r.name === 's2')).toMatchObject({ callsToday: 0, low: true });
-      expect((await h.get('tl1', '/overview/day')).body.reps.map((r: any) => r.name).sort()).toEqual(['s1', 's2']);
+      expect((await h.get('tl1', '/overview/day')).body.reps.map((r: any) => r.name).sort()).toEqual(['s1', 's2', 's4']);
       expect(res.sheets).toEqual([expect.objectContaining({ label: 'شيت د. واحد', doctorName: 'د. واحد', enabled: true, leads7d: 2 })]);
       expect(res.noShowAfterConfirm.rows).toEqual([expect.objectContaining({ leadName: 'a5', doctorName: 'د. واحد', repName: 's1', rebooked: false })]);
-      expect((await h.get('tl2', '/overview/day')).body.noShowAfterConfirm.rows).toEqual([]);
+      expect((await h.get('tl2', '/overview/day')).body.noShowAfterConfirm.rows).toHaveLength(1);
+      expect((await h.get('owner_B', '/overview/day')).body.noShowAfterConfirm.rows).toEqual([]);
     });
   });
 
@@ -139,7 +140,7 @@ describe('Reports: overview and rep reports', () => {
       expect(s1.todayCalls).toEqual({ outboundAnswered: 2, outboundRings: 1, inbound: 0, outboundTalk: 90, inboundTalk: 0 });
       expect(s1.todayStats).toMatchObject({ answered_count: 10 });
       expect(res.body.reps.find((r: any) => r.name === 's2').todayCalls).toBeNull();
-      expect((await h.get('tl2', '/reps')).body.reps.map((r: any) => r.name)).toEqual(['s4']);
+      expect((await h.get('tl2', '/reps')).body.reps.map((r: any) => r.name).sort()).toEqual(['s1', 's2', 's4']);
     });
     it('monthly: real calls by outcome, the phone\'s totals split into outbound, and the rep\'s doctors', async () => {
       const res = await h.get('admin_A', `/reps/${ids.s1}/monthly`);
@@ -159,11 +160,11 @@ describe('Reports: overview and rep reports', () => {
       expect(res.body.totals).toMatchObject({ daysReported: 1, calls: 14, bookingsMade: 1, goodDays: 0, badDays: 0 });
       expect(res.body.target).toBeNull();
     });
-    it('validates ranges and keeps a team lead to their own team', async () => {
+    it('validates ranges; any manager of the company reaches every rep, another company none', async () => {
       expect((await h.get('admin_A', `/reps/${ids.s1}/daily?from=${addDays(today, -100)}&to=${today}`)).status).toBe(400);
       expect((await h.get('admin_A', `/reps/${ids.s1}/daily?from=${today}&to=${addDays(today, -1)}`)).status).toBe(400);
-      expect((await h.get('tl2', `/reps/${ids.s1}/daily`)).status).toBe(403);
-      expect((await h.get('tl2', `/reps/${ids.s1}/monthly`)).status).toBe(403);
+      expect((await h.get('tl2', `/reps/${ids.s1}/daily`)).status).toBe(200);
+      expect((await h.get('tl2', `/reps/${ids.s1}/monthly`)).status).toBe(200);
       expect((await h.get('admin_A', `/reps/${ids.admin_A}/daily`)).status).toBe(404);
       expect((await h.get('owner_B', `/reps/${ids.s1}/daily`)).status).toBe(404);
     });
@@ -193,12 +194,12 @@ describe('Reports: overview and rep reports', () => {
       expect(o1).toMatchObject({ repName: 's1', doctorName: 'د. واحد', attemptsTotal: 2, attemptDays: 1 });
       expect(res.body.leads.find((l: any) => l.id === ids.o2)).toMatchObject({ attemptsTotal: 0 });
     });
-    it('narrows by rep, doctor and claim date; a team lead sees only their team', async () => {
+    it('narrows by rep, doctor and claim date; every manager sees the whole company', async () => {
       expect(await list('admin_A', `?repId=${ids.s2}`)).toEqual([ids.o2]);
       expect(await list('admin_A', `?doctorId=${ids.d2}`)).toEqual([ids.o6]);
       expect(await list('admin_A', `?fromDate=${addDays(today, -3)}&toDate=${addDays(today, -3)}`)).toEqual([ids.o1]);
-      expect(await list('tl1')).toEqual([ids.o1, ids.o2]);
-      expect(await list('tl2')).toEqual([ids.o6]);
+      expect(await list('tl1')).toEqual([ids.o6, ids.o1, ids.o2]);
+      expect(await list('tl2')).toEqual([ids.o6, ids.o1, ids.o2]);
       expect(await list('owner_B')).toEqual([]);
     });
   });

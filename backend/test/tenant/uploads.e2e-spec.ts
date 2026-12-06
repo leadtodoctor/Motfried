@@ -124,7 +124,7 @@ describe('Uploads: Excel / CSV import', () => {
       const c = await cols('admin_A', ids.campA, up.body.rawToken, { phone: 'الرقم', name: 'الاسم', phoneBackup: 'احتياطي', whatsapp: 'واتس', serviceId: ids.svc });
       expect(c.status).toBe(200);
       expect(c.body).toMatchObject({ totalRows: 6, validCount: 3, duplicateCount: 2, invalidCount: 1, linkedRepCount: 0, noLinkedReps: true });
-      expect(c.body.warning).toContain('مفيش أي موظف');
+      expect(c.body.warning).toContain('لا يوجد موظف مرتبط');
       expect(c.body.rejected.map((r: any) => r.reason).sort()).toEqual(['رقم غير صحيح', 'مكرر', 'مكرر']);
       const noForce = await confirm('admin_A', ids.campA, c.body.batchToken);
       expect(noForce.status).toBe(409);

@@ -88,7 +88,7 @@ describe('Follow-ups board', () => {
     const items = await list('owner_A', '?kind=untouched');
     expect(items.map((i) => i.id).sort()).toEqual([waiting, other].sort());
     expect(items.find((i) => i.id === waiting).next_action).toBe('اتصل');
-    expect((await list('team_lead_A', '?kind=untouched')).map((i) => i.id)).toEqual([waiting]);
+    expect((await list('team_lead_A', '?kind=untouched')).map((i) => i.id).sort()).toEqual([waiting, other].sort()); // one group: the whole company
     expect((await list('owner_A', `?kind=untouched&owner=${ids.sales3_A}`)).map((i) => i.id)).toEqual([other]);
   });
 
@@ -129,14 +129,13 @@ describe('Follow-ups board', () => {
     expect(l.first_claimed_at).not.toBeNull();
     expect((await h.db.getRepository(Reminder).findOneByOrFail({ id: ids.late })).user_id).toBe(ids.sales2_A);
     expect(await h.db.getRepository(LeadHandover).count({ where: { lead_id: ids.leadPromise, to_user_id: ids.sales2_A } })).toBe(1);
-    // again: already theirs; another team's rep cannot take a team-1 lead
+    // again: already theirs
     expect((await h.post('owner_A', '/followups/transfer', { kind: 'scheduled', ids: [ids.late], user_id: ids.sales2_A })).body.skipped[0].reason).toBe('already_owned');
-    expect((await h.post('owner_A', '/followups/transfer', { kind: 'untouched', ids: [ids.waiting], user_id: ids.sales3_A })).body.skipped[0].reason).toBe('target_team');
   });
 
   it('transfer: an untouched lead moves itself, with a fresh claim that keeps the first one', async () => {
     const before = await h.db.getRepository(Lead).findOneByOrFail({ id: ids.waiting });
-    expect((await h.post('team_lead_A', '/followups/transfer', { kind: 'untouched', ids: [ids.waiting, ids.other], user_id: ids.sales2_A })).body).toMatchObject({ moved_count: 1, skipped: [{ id: ids.other, reason: 'missing' }] });
+    expect((await h.post('team_lead_A', '/followups/transfer', { kind: 'untouched', ids: [ids.waiting, 999999], user_id: ids.sales2_A })).body).toMatchObject({ moved_count: 1, skipped: [{ id: 999999, reason: 'missing' }] });
     const after = await h.db.getRepository(Lead).findOneByOrFail({ id: ids.waiting });
     expect(after.owner_user_id).toBe(ids.sales2_A);
     expect(after.claimed_at!.getTime()).toBeGreaterThan(before.claimed_at!.getTime());

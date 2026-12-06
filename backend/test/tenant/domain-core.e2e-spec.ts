@@ -262,10 +262,10 @@ describe('Rebuilt tenant domain: database guarantees', () => {
   });
 
   describe('lead values', () => {
-    it('only the ten statuses and the known sources are accepted', async () => {
-      await fails(lead(A, { status: 'won' }), 'WARN_DATA_TRUNCATED');
+    it('only the known statuses (the ten, won, archived) and the known sources are accepted', async () => {
+      await fails(lead(A, { status: 'lost_forever' }), 'WARN_DATA_TRUNCATED');
       await fails(lead(A, { source: 'telepathy' }), 'WARN_DATA_TRUNCATED');
-      for (const status of ['new', 'no_answer', 'interested', 'very_interested', 'follow_up', 'booked', 'examined', 'no_show', 'not_interested', 'unreachable']) {
+      for (const status of ['new', 'no_answer', 'interested', 'very_interested', 'follow_up', 'booked', 'examined', 'no_show', 'not_interested', 'unreachable', 'won', 'archived']) {
         await expect(lead(A, { status })).resolves.toBeDefined();
       }
     });

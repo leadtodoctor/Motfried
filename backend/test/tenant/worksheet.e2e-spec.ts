@@ -71,7 +71,7 @@ describe('Worksheet', () => {
     const res = await h.get('owner_A', '/worksheet');
     expect(res.status).toBe(200);
     expect(res.body.count).toBe(3);
-    expect(rowOf(res.body.rows, ids.fresh)).toMatchObject({ called: 'لا', statusKey: 'needs_call', status: 'محتاج اتصال', source: 'فيسبوك', doctor: 'د. سارة', rep: '' });
+    expect(rowOf(res.body.rows, ids.fresh)).toMatchObject({ called: 'لا', statusKey: 'needs_call', status: 'يحتاج اتصالًا', source: 'فيسبوك', doctor: 'د. سارة', rep: '' });
     const b = rowOf(res.body.rows, ids.booked);
     expect(b).toMatchObject({
       name: 'محجوز', called: 'نعم', answered: 'نعم', booked: 'نعم', statusKey: 'booked', status: 'حجز موعد',
@@ -82,11 +82,11 @@ describe('Worksheet', () => {
     expect(rowOf(res.body.rows, ids.foreign)).toBeUndefined();
   });
 
-  it('follows the leads list filters and the team scope', async () => {
+  it('follows the leads list filters; a team lead sees the whole company', async () => {
     expect((await h.get('owner_A', `/worksheet?campaign_id=${ids.c2}`)).body.rows.map((r: any) => r.leadId)).toEqual([ids.other]);
     expect((await h.get('owner_A', `/worksheet?q=${encodeURIComponent('محجوز')}`)).body.rows.map((r: any) => r.leadId)).toEqual([ids.booked]);
     const tl = (await h.get('team_lead_A', '/worksheet')).body.rows.map((r: any) => r.leadId).sort();
-    expect(tl).toEqual([ids.fresh, ids.booked].sort());
+    expect(tl).toEqual([ids.fresh, ids.booked, ids.other].sort());
     expect((await h.get('owner_B', '/worksheet')).body.rows.map((r: any) => r.leadId)).toEqual([ids.foreign]);
   });
 
@@ -105,13 +105,13 @@ describe('Worksheet', () => {
     expect(header).toEqual(expect.arrayContaining(['حجز موعد؟', 'الدكتور', 'الحالة']));
     expect(ws.rowCount).toBe(3);
     const statusCol = header.indexOf('الحالة') + 1;
-    expect([ws.getRow(2).getCell(statusCol).value, ws.getRow(3).getCell(statusCol).value].sort()).toEqual(['حجز موعد', 'محتاج اتصال'].sort());
+    expect([ws.getRow(2).getCell(statusCol).value, ws.getRow(3).getCell(statusCol).value].sort()).toEqual(['حجز موعد', 'يحتاج اتصالًا'].sort());
   });
 
   it('uses the company\'s own words', async () => {
     await h.db.getRepository(Company).update({ id: ids.A }, { industry: 'kitchens' } as any);
     try {
-      expect(rowOf((await h.get('owner_A', '/worksheet')).body.rows, ids.booked).status).toBe('عنده معاينة');
+      expect(rowOf((await h.get('owner_A', '/worksheet')).body.rows, ids.booked).status).toBe('لديه معاينة');
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load((await xlsx('owner_A')).body);
       expect(wb.worksheets[0].getRow(1).values).toEqual(expect.arrayContaining(['معاينة؟', 'الفرع']));

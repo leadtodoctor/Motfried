@@ -59,7 +59,7 @@ describe('Bookings', () => {
   });
   afterAll(async () => { await h.app?.close(); });
 
-  it('lists bookings with the reminder clock, in Cairo wall time, inside the caller\'s team and company', async () => {
+  it('lists bookings with the reminder clock, in Cairo wall time, inside the caller\'s company (one group: no teams)', async () => {
     const past = await booking(await lead('أمس'), new Date(Date.now() - 2 * DAY), { case_name: 'ابنها يوسف', notes: 'أول زيارة' });
     const soon = await booking(await lead('بكرة'), new Date(Date.now() + 3 * 3600e3));
     const later = await booking(await lead('بعدين'), new Date(Date.now() + 10 * DAY));
@@ -76,7 +76,7 @@ describe('Bookings', () => {
     expect(row.scheduled_for).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
     expect(res.body.bookings.find((b: any) => b.id === soon).reminder_late).toBe(true); // a day before a visit 3h away has passed
     expect(res.body.bookings.find((b: any) => b.id === later).reminder_late).toBe(false);
-    expect((await listIds('team_lead_A')).sort()).toEqual([past, soon, later].sort());
+    expect((await listIds('team_lead_A')).sort()).toEqual([past, soon, later, other].sort());
     expect(await listIds('owner_B')).toEqual([foreign]);
   });
 
@@ -132,7 +132,7 @@ describe('Bookings', () => {
     const done = await booking(await lead('خلص'), new Date(Date.now() - DAY));
     await h.post('owner_A', '/bookings/attendance', { booking_ids: [done], attended: true });
     expect((await h.post('owner_A', `/bookings/${done}/cancel`, {})).body.code).toBe('ALREADY_RECORDED');
-    expect((await h.post('team_lead_A', `/bookings/${ids.other}/cancel`, {})).status).toBe(404);
+    expect((await h.post('owner_B', `/bookings/${ids.other}/cancel`, {})).status).toBe(404); // another company
   });
 
   it('moving a live visit restarts its reminder call; a recorded visit can only move into the past; the case name is correctable', async () => {
@@ -158,8 +158,8 @@ describe('Bookings', () => {
     expect((await h.patch('owner_A', `/bookings/${done}`, { scheduled_for: 'tomorrow' })).status).toBe(400);
   });
 
-  it('hands the reminder call to another rep of the same team, while it is still owed', async () => {
-    expect((await h.post('owner_A', `/bookings/${ids.soon}/reminder-owner`, { user_id: ids.sales3_A })).body.code).toBe('OWNER_OTHER_TEAM');
+  it('hands the reminder call to another rep of the company, while it is still owed', async () => {
+    expect((await h.post('owner_A', `/bookings/${ids.soon}/reminder-owner`, { user_id: ids.sales_B })).body.code).toBe('OWNER_NOT_FOUND'); // another company's rep
     const res = await h.post('team_lead_A', `/bookings/${ids.soon}/reminder-owner`, { user_id: ids.sales2_A });
     expect(res.body).toMatchObject({ reminder_owner_id: ids.sales2_A, reminder_owner_name: 'Rep Two' });
     const b = await bookingRow(ids.soon);
@@ -178,7 +178,9 @@ describe('Bookings', () => {
     expect(res.body.whatsappUrl).toMatch(/^https:\/\/wa\.me\/20/);
     await h.db.getRepository(Company).update({ id: ids.A }, { industry: 'kitchens' } as any);
     try {
-      expect((await h.get('owner_A', `/bookings/${ids.past}/summary`)).body.text).toContain('الفرع: د. سارة');
+      const kitchen = (await h.get('owner_A', `/bookings/${ids.past}/summary`)).body.text;
+      expect(kitchen).toContain('اسم الطلب: ابنها يوسف'); // the company's own word for a case
+      expect(kitchen).not.toContain('اسم الحالة');
     } finally {
       await h.db.getRepository(Company).update({ id: ids.A }, { industry: 'clinic' } as any);
     }

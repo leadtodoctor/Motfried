@@ -6,7 +6,6 @@ import { Company } from '../../src/modules/companies/entities/company.entity';
 import { CompanyMembership } from '../../src/modules/company-memberships/entities/company-membership.entity';
 import { Booking } from '../../src/domain/history/booking.entity';
 import { Reminder } from '../../src/domain/history/reminder.entity';
-import { DoctorSheet } from '../../src/domain/core/doctor-sheet.entity';
 
 describe('Account exit, follow-up counts, onboarding', () => {
   let h: Awaited<ReturnType<typeof bootstrap>>;
@@ -59,12 +58,12 @@ describe('Account exit, follow-up counts, onboarding', () => {
       const all = (await h.get('admin', '/followups/counts')).body;
       expect(all.date).toBe(today);
       const rep2 = all.reps.find((r: any) => r.id === ids.rep2);
-      expect(rep2).toMatchObject({ scheduled: 1, bookings: 1, untouched: 1, secondDay: 0, total: 3, teamId: ids.t1 });
+      expect(rep2).toMatchObject({ scheduled: 1, bookings: 1, untouched: 1, secondDay: 0, total: 3, teamId: null }); // teams are gone
       expect(all.reps.find((r: any) => r.id === ids.rep3)).toMatchObject({ scheduled: 1, total: 1 });
       expect(all.totals.total).toBe(all.reps.reduce((a: number, r: any) => a + r.total, 0));
 
-      const mine = (await h.get('tl1', '/followups/counts')).body;
-      expect(mine.reps.map((r: any) => r.id).sort()).toEqual([ids.rep1, ids.rep2].sort());
+      const mine = (await h.get('tl1', '/followups/counts')).body; // a team lead reaches the whole company
+      expect(mine.reps.map((r: any) => r.id).sort()).toEqual([ids.rep1, ids.rep2, ids.rep3].sort());
       expect((await h.get('rep2', '/followups/counts')).status).toBe(403);
       const other = (await h.get('admin', `/followups/counts?date=${addDays(today, 30)}`)).body;
       expect(other.date).toBe(addDays(today, 30));
@@ -85,14 +84,13 @@ describe('Account exit, follow-up counts, onboarding', () => {
       const r = await h.get('owner', `/users/${ids.rep1}/deactivation-preview`);
       expect(r.status).toBe(200);
       expect(r.body).toMatchObject({ id: ids.rep1, name: 'rep1', role: 'sales', returnable: 2, transferable: 2, closed: 1, pendingReminderCalls: 1, pendingFollowUps: 2 });
-      expect(r.body.candidates.map((c: any) => c.id)).toEqual([ids.rep2]);
+      expect(r.body.candidates.map((c: any) => c.id).sort()).toEqual([ids.rep2, ids.rep3].sort()); // any active Setter of the company
       expect((await h.get('tl1', `/users/${ids.rep1}/deactivation-preview`)).status).toBe(403);
       expect((await h.get('owner', `/users/${ids.adminK}/deactivation-preview`)).status).toBe(404);
     });
 
     it('refuses the wrong hand-overs and the self-lockout', async () => {
       const go = (id: string, body: any = {}) => h.post('owner', `/users/${id}/deactivate`, body);
-      expect((await go(ids.rep1, { transferToUserId: ids.rep3 })).status).toBe(400); // another team
       expect((await go(ids.rep1, { transferToUserId: ids.rep1 })).status).toBe(400);
       expect((await go(ids.rep1, { transferToUserId: ids.tl1 })).status).toBe(400); // not a sales rep
       expect((await go(ids.rep1, { transferToUserId: '00000000-0000-0000-0000-000000000000' })).status).toBe(400);
@@ -154,19 +152,19 @@ describe('Account exit, follow-up counts, onboarding', () => {
     it('starts with what is missing, split into required and nice-to-have', async () => {
       const r = (await one('admin', ids.d1)).body;
       expect(r).toMatchObject({ doctorId: ids.d1, doctorName: 'د. التجهيز', complete: false, missingRequired: 2 });
-      expect(r.steps.map((s: any) => s.key)).toEqual(['basics', 'sheet', 'messages', 'reps', 'portal']);
-      expect(step(r, 'basics').done).toBe(true);
-      expect(step(r, 'sheet').done).toBe(false);
+      // sheets belong to campaigns now, so the unit's checklist has no sheet step
+      expect(r.steps.map((s: any) => s.key)).toEqual(['basics', 'messages', 'reps', 'portal']);
+      expect(step(r, 'basics').done).toBe(false); // no phone or WhatsApp yet
       expect(r.missingCount).toBe(4);
     });
 
-    it('is scoped to the unit\'s own team', async () => {
+    it('is open to every manager of the company (one group), not to reps or other companies', async () => {
       expect((await one('tl1', ids.d1)).status).toBe(200);
-      expect((await one('tl2', ids.d1)).status).toBe(403);
+      expect((await one('tl2', ids.d1)).status).toBe(200);
       expect((await one('admin', 999999)).status).toBe(404);
       expect((await one('rep2', ids.d1)).status).toBe(403);
       const all1 = (await h.get('tl1', '/onboarding')).body.doctors.map((d: any) => d.doctorId);
-      expect(all1).toEqual([ids.d1]);
+      expect(all1.sort()).toEqual([ids.d1, ids.d2].sort());
       expect((await h.get('admin', '/onboarding')).body.doctors.map((d: any) => d.doctorId).sort()).toEqual([ids.d1, ids.d2].sort());
     });
 
@@ -174,15 +172,9 @@ describe('Account exit, follow-up counts, onboarding', () => {
       await fx.link(ids.A, ids.rep2, ids.d1, 'primary');
       expect(step((await one('admin', ids.d1)).body, 'reps')).toMatchObject({ done: true, detail: 'rep2' });
       await h.post('admin', `/doctors/${ids.d1}/messages`, { title: 'العنوان', body: 'x' });
-      expect(step((await one('admin', ids.d1)).body, 'messages')).toMatchObject({ done: true, detail: '1 رسالة' });
-      const sheet = await h.db.getRepository(DoctorSheet).save({
-        company_id: ids.A, doctor_id: ids.d1, campaign_id: ids.camp, label: 'شيت', sheet_url: 'https://docs.google.com/spreadsheets/d/abc/edit',
-        columns_json: '{}', interval_minutes: 5, enabled: false,
-      } as any);
-      expect(step((await one('admin', ids.d1)).body, 'sheet')).toMatchObject({ done: true, warn: 'الفحص متوقف' });
-      await h.db.query("UPDATE doctor_sheets SET last_status = 'error', enabled = 1, next_poll_at = NULL WHERE id = ?", [sheet.id]);
-      expect(step((await one('admin', ids.d1)).body, 'sheet').warn).toBe('آخر فحص للشيت فشل');
-      await h.db.query("UPDATE doctor_sheets SET enabled = 0 WHERE id = ?", [sheet.id]);
+      expect(step((await one('admin', ids.d1)).body, 'messages')).toMatchObject({ done: true, detail: '1 رسالة خاصة به' });
+      await h.db.query('UPDATE doctors SET phone = ? WHERE company_id = ? AND id = ?', ['01012345678', ids.A, ids.d1]);
+      expect(step((await one('admin', ids.d1)).body, 'basics').done).toBe(true);
       const mid = (await one('admin', ids.d1)).body;
       expect(mid).toMatchObject({ complete: false, missingRequired: 0, missingCount: 1 });
       await h.db.query('UPDATE doctors SET slug = ? WHERE company_id = ? AND id = ?', ['dr-setup', ids.A, ids.d1]);
@@ -194,7 +186,7 @@ describe('Account exit, follow-up counts, onboarding', () => {
 
     it('leaves out the clinic links for an industry that has none', async () => {
       const r = (await h.get('adminK', `/doctors/${ids.dK}/onboarding`)).body;
-      expect(r.steps.map((s: any) => s.key)).toEqual(['basics', 'sheet', 'messages', 'reps']);
+      expect(r.steps.map((s: any) => s.key)).toEqual(['basics', 'messages', 'reps']);
       expect((await h.get('admin', `/doctors/${ids.dK}/onboarding`)).status).toBe(404);
     });
   });

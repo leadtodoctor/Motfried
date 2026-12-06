@@ -75,7 +75,7 @@ describe('Mobile follow-ups (/api/mobile/my/followups)', () => {
     expect(res.status).toBe(200);
     expect(leadIds(res)).toEqual([ids.promiseA, ids.promiseB]);
     expect(res.body.items[0]).toMatchObject({
-      reminderReason: 'no_show', reminderReasonLabel: 'مجاش الكشف - كلّمه واحجزله معاد جديد', caseName: 'ابنها',
+      reminderReason: 'no_show', reminderReasonLabel: 'لم يحضر، تواصل معه واحجز موعدًا جديدًا', caseName: 'ابنها',
       doctorName: 'د. متابعة', serviceName: 'زراعة', bookingId: null, plan: null,
     });
     expect(res.body.items[0].at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);

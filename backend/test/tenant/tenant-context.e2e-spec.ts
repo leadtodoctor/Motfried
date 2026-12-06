@@ -37,9 +37,9 @@ describe('Tenant context', () => {
     it('has one fixed shape for a member (and never leaks credentials)', async () => {
       const me = (await h.get('owner_A', '/auth/me')).body;
       expect(Object.keys(me).sort()).toEqual(
-        ['company', 'company_id', 'email', 'entitlement', 'id', 'must_change_password', 'name', 'permissions', 'platform_role', 'role', 'team_id'].sort(),
+        ['company', 'company_id', 'email', 'email_verified', 'entitlement', 'id', 'must_change_password', 'name', 'permissions', 'platform_role', 'role', 'team_id'].sort(),
       );
-      expect(me).toMatchObject({ id: ids.owner_A, name: 'Owner', company_id: ids.A, role: 'owner', team_id: ids.teamA1, must_change_password: false });
+      expect(me).toMatchObject({ id: ids.owner_A, name: 'Owner', company_id: ids.A, role: 'owner', team_id: null, must_change_password: false }); // teams are gone: one group
       expect(me.platform_role).toBeNull();
       expect(Array.isArray(me.permissions)).toBe(true);
       expect(JSON.stringify(me)).not.toMatch(/password_hash|token_version|phone_key/);
@@ -48,7 +48,7 @@ describe('Tenant context', () => {
     it('has the same shape for a platform admin: no company, no role, no permissions', async () => {
       const me = (await h.get('platform', '/auth/me')).body;
       expect(Object.keys(me).sort()).toEqual(
-        ['company', 'company_id', 'email', 'entitlement', 'id', 'must_change_password', 'name', 'permissions', 'platform_role', 'role', 'team_id'].sort(),
+        ['company', 'company_id', 'email', 'email_verified', 'entitlement', 'id', 'must_change_password', 'name', 'permissions', 'platform_role', 'role', 'team_id'].sort(),
       );
       expect(me).toMatchObject({ platform_role: 'platform_admin', company_id: null, company: null, role: null, permissions: [] });
     });
@@ -61,9 +61,9 @@ describe('Tenant context', () => {
       await h.db.getRepository(CompanyMembership).update({ company_id: ids.A, user_id: ids.sales_A }, { status: MembershipStatus.ACTIVE });
     });
 
-    it('is re-read on every request: the team changes at once', async () => {
+    it('carries no team: an old team on the membership changes nothing, the reach is the whole company', async () => {
       await h.db.getRepository(CompanyMembership).update({ user_id: ids.owner_A }, { team_id: ids.teamA2 } as any);
-      expect((await h.get('owner_A', '/auth/me')).body.team_id).toBe(ids.teamA2);
+      expect((await h.get('owner_A', '/auth/me')).body.team_id).toBeNull();
     });
   });
 

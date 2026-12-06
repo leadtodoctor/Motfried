@@ -93,7 +93,7 @@ describe('Plan follow-up: examined clients who have not started', () => {
     it('"no answer" needs no proof, comes back in two days, and uses one try', async () => {
       const r = await m('rep1', `/my/plan-followups/${ids.p1}/outcome`, { outcome: 'no_answer' });
       expect(r.status).toBe(200);
-      expect(r.body.case).toMatchObject({ tries: 1, nextOn: addDays(today, 2), due: false, lastOutcomeLabel: 'مردّش' });
+      expect(r.body.case).toMatchObject({ tries: 1, nextOn: addDays(today, 2), due: false, lastOutcomeLabel: 'لم يرد' });
       expect(r.body.counts).toMatchObject({ pending: 1, due: 0 });
     });
 
@@ -105,7 +105,7 @@ describe('Plan follow-up: examined clients who have not started', () => {
       const chat = await m('rep1', `/my/plan-followups/${ids.p1}/outcome`, { outcome: 'undecided', contactedVia: 'whatsapp', contactNote: 'قال هيرد الأسبوع الجاي', note: 'محتار' });
       expect(chat.status).toBe(200);
       // the second try of the same day replaces the first: still one try, now "undecided", a week on
-      expect(chat.body.case).toMatchObject({ tries: 1, lastOutcomeLabel: 'لسه مقررش - متابعة لاحقاً', nextOn: addDays(today, 7) });
+      expect(chat.body.case).toMatchObject({ tries: 1, lastOutcomeLabel: 'لم يقرر بعد، متابعة لاحقة', nextOn: addDays(today, 7) });
       expect(chat.body.case.lastNote).toContain('رد مكتوب');
       const rings = await h.db.query('SELECT outcome, evidence FROM fin_case_followups WHERE company_id = ? AND case_id = ?', [ids.A, ids.p1]);
       expect(rings).toHaveLength(1);
@@ -131,7 +131,7 @@ describe('Plan follow-up: examined clients who have not started', () => {
         await h.db.query('INSERT INTO fin_case_followups (company_id, case_id, user_id, outcome, evidence, created_at) VALUES (?,?,?,?,?,?)', [ids.A, ids.p2, ids.rep1, 'no_answer', 'manual', past(n)]);
       }
       const r = await m('rep1', `/my/plan-followups/${ids.p2}/outcome`, { outcome: 'no_answer' });
-      expect(r.body.case).toMatchObject({ state: 'closed', closedReasonLabel: 'خلصت المحاولات', tries: 4 });
+      expect(r.body.case).toMatchObject({ state: 'closed', closedReasonLabel: 'انتهت المحاولات', tries: 4 });
       expect(r.body.counts.closed).toBe(1);
     });
 
@@ -148,7 +148,7 @@ describe('Plan follow-up: examined clients who have not started', () => {
       await mkCase('p4', 'free');
       const r = await m('free', `/my/plan-followups/${ids.p4}/outcome`, { outcome: 'will_start', nextOn: addDays(today, 5) });
       expect(r.status).toBe(200);
-      expect(r.body.case).toMatchObject({ lastOutcomeLabel: 'هيبدأ', nextOn: addDays(today, 5) });
+      expect(r.body.case).toMatchObject({ lastOutcomeLabel: 'سيبدأ', nextOn: addDays(today, 5) });
     });
   });
 
@@ -166,19 +166,17 @@ describe('Plan follow-up: examined clients who have not started', () => {
   });
 
   describe('the dashboard', () => {
-    it('sales are refused; a team lead works their own team; an admin sees every team', async () => {
+    it('sales are refused; every manager sees the whole company (teams are gone)', async () => {
       expect((await h.get('rep1', '/plan-followups')).status).toBe(403);
       const tl1 = (await h.get('tl1', '/plan-followups?state=all')).body;
       expect(tl1.cases.map((c: any) => c.caseId)).toEqual(expect.arrayContaining([ids.p1, ids.p2, ids.p3, ids.p4, ids.p5]));
       expect(tl1.summary).toMatchObject({ examined: 5, started: 1, startedAfterFollowup: 1, closed: 2 });
-      expect((await h.get('tl2', '/plan-followups?state=all')).body.cases).toEqual([]);
+      expect((await h.get('tl2', '/plan-followups?state=all')).body.cases.length).toBe(5);
       expect((await h.get('admin_A', '/plan-followups?state=all')).body.cases.length).toBe(5);
       expect((await h.get('admin_A', `/plan-followups?state=pending&userId=${ids.rep2}`)).body.cases.map((c: any) => c.caseId)).toEqual([ids.p5]);
     });
 
-    it('hands a chase over without moving the credit; refuses another team', async () => {
-      expect((await h.post('tl2', '/plan-followups/transfer', { caseIds: [ids.p5], toUserId: ids.rep3 })).body.moved).toBe(0); // not their team's case
-      expect((await h.post('tl2', '/plan-followups/transfer', { caseIds: [ids.p5], toUserId: ids.rep1 })).status).toBe(403); // not their team's rep
+    it('hands a chase over without moving the credit; refuses an account that is not a sales rep', async () => {
       expect((await h.post('tl1', '/plan-followups/transfer', { caseIds: [ids.p5], toUserId: ids.tl1 })).status).toBe(400); // not a sales rep
       const r = await h.post('tl1', '/plan-followups/transfer', { caseIds: [ids.p5, 99999], toUserId: ids.rep1 });
       expect(r.body).toMatchObject({ ok: true, moved: 1, skipped: 1 });
@@ -193,7 +191,6 @@ describe('Plan follow-up: examined clients who have not started', () => {
       const closed = await h.post('tl1', '/plan-followups/close', { caseIds: [ids.p4] });
       expect(closed.body).toMatchObject({ closed: 1 });
       expect((await h.post('tl1', '/plan-followups/close', {})).status).toBe(400);
-      expect((await h.post('tl2', `/plan-followups/${ids.p4}/reopen`, {})).status).toBe(403);
       expect((await h.post('tl1', `/plan-followups/${ids.p1}/reopen`, {})).status).toBe(400); // not closed
       const re = await h.post('tl1', `/plan-followups/${ids.p2}/reopen`, {});
       expect(re.body.case).toMatchObject({ state: 'pending', tries: 0, due: true });
@@ -203,8 +200,7 @@ describe('Plan follow-up: examined clients who have not started', () => {
     it('looks a case up and flips it from the dashboard', async () => {
       const found = (await h.get('tl1', `/plan-cases?q=${encodeURIComponent('p3')}`)).body;
       expect(found.cases.map((c: any) => c.caseId)).toContain(ids.p3);
-      expect((await h.get('tl2', `/plan-cases?q=${encodeURIComponent('p3')}`)).body.cases).toEqual([]);
-      expect((await h.post('tl2', `/plan-cases/${ids.p3}/started`, { started: true })).status).toBe(403);
+      expect((await h.get('tl2', `/plan-cases?q=${encodeURIComponent('p3')}`)).body.cases.map((c: any) => c.caseId)).toContain(ids.p3); // one group
       const r = await h.post('tl1', `/plan-cases/${ids.p3}/started`, { started: true });
       expect(r.body.case).toMatchObject({ planStarted: true });
       expect((await h.post('tl1', `/plan-cases/${ids.p3}/started`, { started: 1 })).status).toBe(400);

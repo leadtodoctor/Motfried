@@ -125,7 +125,7 @@ describe('Company profile: industry words, features, name and logo', () => {
     const t = await h.patch('owner_A', '/company-profile', { terms: { doctor: 'x' } });
     expect(t.status).toBe(400);
     expect(t.body).toMatchObject({ code: 'INVALID_TERMS' });
-    expect(t.body.message).toMatch(/مش معروف/);
+    expect(t.body.message).toMatch(/غير معروف/);
     expect((await h.patch('owner_A', '/company-profile', { terms: { unit: '' } })).status).toBe(400);
     expect((await h.patch('owner_A', '/company-profile', { terms: { unit: 'x'.repeat(41) } })).status).toBe(400);
     expect((await h.patch('owner_A', '/company-profile', { features: { payroll: true } })).body.code).toBe('INVALID_FEATURES');

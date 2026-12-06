@@ -105,12 +105,12 @@ describe('Messages admin + app release', () => {
       expect((await h.post('admin', `/doctors/${ids.dB}/messages`, { title: 't', body: 'b' })).status).toBe(404);
     });
 
-    it('are listed to the doctor\'s own team, not to others or to reps', async () => {
+    it('are listed to every manager of the company (one group), not to reps or other companies', async () => {
       const r = (await h.get('tl1', `/doctors/${ids.d1}/messages`)).body;
       expect(r).toMatchObject({ doctorId: ids.d1, doctorName: 'د. أحمد' });
       expect(r.messages.map((m: any) => m.title)).toEqual(['العنوان', 'تأكيد']);
       expect(r.placeholders).toContain('case_name');
-      expect((await h.get('tl2', `/doctors/${ids.d1}/messages`)).status).toBe(403);
+      expect((await h.get('tl2', `/doctors/${ids.d1}/messages`)).status).toBe(200);
       expect((await h.get('rep', `/doctors/${ids.d1}/messages`)).status).toBe(403);
       expect((await h.get('admin', `/doctors/${ids.dB}/messages`)).status).toBe(404);
     });

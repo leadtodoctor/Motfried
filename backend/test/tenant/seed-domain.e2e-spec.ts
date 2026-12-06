@@ -22,7 +22,7 @@ describe('Demo data for the rebuilt schema', () => {
     expect(await count()).toEqual(first);
   });
 
-  it('the demo owner sees every clinic, the demo team lead only team A\'s', async () => {
+  it('the demo owner and the demo team lead both see every clinic (teams are gone: the company is one group)', async () => {
     const login = async (phone: string) => (await h.http().post('/api/auth/login').send({ phone, password: 'Password@123' })).body.access_token;
     const owner = { Authorization: `Bearer ${await login('+201111111111')}` };
     const lead = { Authorization: `Bearer ${await login('+201111111150')}` };
@@ -30,7 +30,8 @@ describe('Demo data for the rebuilt schema', () => {
     expect(all.status).toBe(200);
     expect(all.body).toHaveLength(4);
     const mine = await h.http().get('/api/doctors').set(lead);
-    expect(mine.body.map((d: any) => d.team.code)).toEqual(['A', 'A']);
+    expect(mine.status).toBe(200);
+    expect(mine.body).toHaveLength(4);
     expect(PASSWORD).toBeTruthy();
   });
 });

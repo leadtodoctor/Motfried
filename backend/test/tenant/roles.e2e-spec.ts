@@ -47,12 +47,13 @@ describe('Role management (/api/roles, /api/permissions)', () => {
   });
 
   describe('GET /roles', () => {
-    it('lists the four system roles with their defaults and member counts', async () => {
+    it('lists the system roles still handed out (CRM Admin, media buyer, Setter) with their defaults and member counts', async () => {
+      // admin and team lead are retired: they still resolve for old rows but are no longer offered
       const res = await h.get('owner_A', '/roles');
       expect(res.status).toBe(200);
-      expect(res.body.map((r: any) => r.key)).toEqual(['owner', 'admin', 'team_lead', 'sales']);
+      expect(res.body.map((r: any) => r.key)).toEqual(['owner', 'media_buyer', 'sales']);
       for (const r of res.body) {
-        expect(r).toMatchObject({ is_system: true, customized: false, member_count: 1 });
+        expect(r).toMatchObject({ is_system: true, customized: false, member_count: r.key === 'media_buyer' ? 0 : 1 });
         expect(sorted(r.permissions)).toEqual(sorted(systemRole(r.key)!.permissions));
       }
     });
@@ -78,8 +79,8 @@ describe('Role management (/api/roles, /api/permissions)', () => {
     });
 
     it('is visible in the list after the system roles, and only in its own company', async () => {
-      expect((await h.get('owner_A', '/roles')).body.map((r: any) => r.key)).toEqual(['owner', 'admin', 'team_lead', 'sales', 'night_shift']);
-      expect((await h.get('owner_B', '/roles')).body.map((r: any) => r.key)).toEqual(['owner', 'admin', 'team_lead', 'sales']);
+      expect((await h.get('owner_A', '/roles')).body.map((r: any) => r.key)).toEqual(['owner', 'media_buyer', 'sales', 'night_shift']);
+      expect((await h.get('owner_B', '/roles')).body.map((r: any) => r.key)).toEqual(['owner', 'media_buyer', 'sales']);
       expect((await h.get('owner_B', '/roles/night_shift')).status).toBe(404);
     });
 
@@ -222,7 +223,9 @@ describe('Role management (/api/roles, /api/permissions)', () => {
       const res = await h.del('owner_A', '/roles/night_shift');
       expect(res.status).toBe(409);
       expect(res.body.code).toBe('ROLE_IN_USE');
-      await h.patch('owner_A', `/company-memberships/${m.id}`, { role: 'team_lead' });
+      // team lead is a retired role: it is no longer handed out through the API, so the old row is put back directly
+      expect((await h.patch('owner_A', `/company-memberships/${m.id}`, { role: 'team_lead' })).body.code).toBe('ROLE_RETIRED');
+      await h.db.getRepository(CompanyMembership).update({ id: m.id }, { role: 'team_lead' } as any);
     });
 
     it('deletes an unused custom role', async () => {

@@ -100,9 +100,14 @@ describe('Permissions on routes', () => {
       await expectMatrix('create sales', create('sales', 'c1'), ['owner', 'admin', 'platform']);
     });
 
-    it('creating an admin or a team lead needs accounts.admin (owner only)', async () => {
-      await expectMatrix('create admin', create('admin', 'c2'), ['owner', 'platform']);
-      await expectMatrix('create team_lead', create('team_lead', 'c3'), ['owner', 'platform']);
+    it('admin and team lead are retired roles: nobody hands them out any more, and the reason says so', async () => {
+      for (const role of ['admin', 'team_lead']) {
+        for (const who of ['owner', 'admin', 'platform'] as Who[]) {
+          const r = await create(role, 'Retired')(who);
+          expect([role, who, r.status, r.body.code]).toEqual([role, who, 400, 'ROLE_RETIRED']);
+        }
+        for (const who of ['team_lead', 'sales'] as Who[]) expect([role, who, (await create(role, 'Retired')(who)).status]).toEqual([role, who, 403]);
+      }
     });
 
     it('nobody inside a company can create another owner; an unknown role is a 400', async () => {
@@ -134,9 +139,10 @@ describe('Permissions on routes', () => {
       const salesM = await mem(ids.sales_A);
       const leadM = await mem(ids.team_lead_A);
       const patch = (id: string, role: string) => (who: Who) => h.http().patch(`/api/company-memberships/${id}`).set(h.as(tok(who))).send({ role });
-      expect((await patch(salesM.id, 'admin')('admin')).status).toBe(403); // promoting
+      expect((await patch(salesM.id, 'media_buyer')('admin')).status).toBe(403); // promoting needs accounts.admin
+      expect((await patch(salesM.id, 'admin')('owner')).body.code).toBe('ROLE_RETIRED'); // a retired role is never handed out
       expect((await patch(leadM.id, 'sales')('admin')).status).toBe(403); // touching a team lead
-      expect((await patch(salesM.id, 'team_lead')('owner')).status).toBe(200);
+      expect((await patch(salesM.id, 'media_buyer')('owner')).status).toBe(200);
       expect((await patch(salesM.id, 'sales')('owner')).status).toBe(200);
       const ownerM = await mem(ids.owner_A);
       expect((await patch(ownerM.id, 'sales')('owner')).status).toBe(403); // no tenant actor can demote an owner
@@ -184,9 +190,9 @@ describe('Permissions on routes', () => {
       await setRole(ids.C, 'admin', ['leads.work', 'accounts.manage', 'accounts.admin', 'accounts.view']);
       await setRole(ids.C, 'cashier', ['leads.work', 'billing.manage'], 'Cashier');
       const post = (role: string) =>
-        h.http().post('/api/users').set(h.as('admin_C')).send({ name: 'x', email: `esc-${role}@new.test`, password: 'Sup3r#Secret', role });
+        h.http().post('/api/users').set(h.as('admin_C')).send({ name: 'Escalation Test', email: `esc-${role}@new.test`, password: 'Sup3r#Secret', role });
       expect((await post('cashier')).status).toBe(403);
-      expect((await post('team_lead')).status).toBe(403); // team_lead holds leads.manage/dashboard.view which this admin no longer has
+      expect((await post('team_lead')).status).toBe(400); // a retired role: refused before anything else
       expect((await post('sales')).status).toBe(201);
     });
   });

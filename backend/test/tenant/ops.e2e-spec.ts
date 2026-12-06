@@ -87,9 +87,9 @@ describe('Ops: call log, no-work feed, pool return', () => {
       expect(page.body.rows).toHaveLength(2);
       expect(page.body.total).toBe(5);
     });
-    it('a team lead sees their own team only; another company sees nothing', async () => {
-      expect((await h.get('tl2', `/call-log?from=${yesterday}&to=${today}`)).body.total).toBe(2);
-      expect((await h.get('tl1', `/call-log?from=${yesterday}&to=${today}`)).body.total).toBe(4);
+    it('every manager sees the whole company (teams are gone); another company sees nothing', async () => {
+      expect((await h.get('tl2', `/call-log?from=${yesterday}&to=${today}`)).body.total).toBe(6);
+      expect((await h.get('tl1', `/call-log?from=${yesterday}&to=${today}`)).body.total).toBe(6);
       expect((await h.get('owner_B', `/call-log?from=${yesterday}&to=${today}`)).body.total).toBe(0);
     });
     it('exports the filtered rows as .xlsx', async () => {
@@ -111,12 +111,12 @@ describe('Ops: call log, no-work feed, pool return', () => {
       await repo.save({ company_id: ids.A, user_id: ids.s4, result: 'no_work', created_at: new Date(Date.now() - 1 * 3600e3) } as any);
       await repo.save({ company_id: ids.A, user_id: ids.s4, result: 'claimed', created_at: new Date() } as any);
     });
-    it('lists presses newest first with the day tally; scoped by team and company', async () => {
+    it('lists presses newest first with the day tally; scoped by company', async () => {
       const res = await h.get('admin_A', '/no-work/recent');
       expect(res.status).toBe(200);
       expect(res.body.required).toBe(5);
       expect(res.body.presses.map((p: any) => [p.repName, p.countToday])).toEqual([['s4', 1], ['s1', 2], ['s1', 1]]);
-      expect((await h.get('tl2', '/no-work/recent')).body.presses.map((p: any) => p.repName)).toEqual(['s4']);
+      expect((await h.get('tl2', '/no-work/recent')).body.presses.map((p: any) => p.repName)).toEqual(['s4', 's1', 's1']);
       expect((await h.get('owner_B', '/no-work/recent')).body.presses).toEqual([]);
       expect((await h.get('s1', '/no-work/recent')).status).toBe(403);
       const since = new Date(Date.now() - 90 * 60e3).toISOString().slice(0, 19).replace('T', ' ');

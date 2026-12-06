@@ -148,7 +148,7 @@ describe('Mobile call results and reminders (/api/mobile)', () => {
     const res = await post('rep1', '/call-results', { leadId: ids.guarded, outcome: 'interested' });
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ code: 'NEEDS_REAL_CALL', contactedViaOptions: ['whatsapp'], contactNoteRequired: true, contactNoteMaxLength: 300 });
-    expect(res.body.error).toContain('لازم تتصل بالعميل فعليًا الأول');
+    expect(res.body.error).toContain('يجب الاتصال بالعميل فعليًا أولًا');
     expect(await results('guarded')).toHaveLength(0);
     expect((await lead('guarded')).status).toBe('new');
     // a ring nobody picked up is not a connected call
@@ -178,7 +178,7 @@ describe('Mobile call results and reminders (/api/mobile)', () => {
     expect(noNote.body.error).toBe('اكتب ملخصًا قصيرًا لما قاله العميل');
     const badChannel = await post('rep1', '/call-results', { leadId: ids.chat, outcome: 'interested', contactedVia: 'telegram', contactNote: 'x' });
     expect(badChannel.status).toBe(400);
-    expect(badChannel.body.error).toContain('وسيلة تواصل مش مدعومة');
+    expect(badChannel.body.error).toContain('وسيلة تواصل غير مدعومة');
 
     const res = await post('rep1', '/call-results', { leadId: ids.chat, outcome: 'interested', contactedVia: 'WhatsApp', contactNote: 'قال هيجي الأسبوع الجاي', direction: 'outbound', durationSeconds: 99 });
     expect(res.status).toBe(201);
@@ -240,7 +240,7 @@ describe('Mobile call results and reminders (/api/mobile)', () => {
     const same = await post('rep1', '/call-results', { leadId: ids.twice, outcome: 'follow_up' });
     expect(same.status).toBe(400);
     expect(same.body.code).toBe('NEEDS_NEW_CALL');
-    expect(same.body.error).toContain('اتصل تاني الأول وبعدين سجّل');
+    expect(same.body.error).toContain('اتصل مرة أخرى ثم سجّل');
 
     const fix = await post('rep1', '/call-results', { leadId: ids.twice, outcome: 'interested' });
     expect(fix.status).toBe(201);
@@ -277,7 +277,7 @@ describe('Mobile call results and reminders (/api/mobile)', () => {
     await repo(Booking).save({ company_id: ids.A, lead_id: ids.seen, booked_by_user_id: ids.rep1, reminder_owner_user_id: ids.rep1, contacted_at: hours(30), scheduled_for: hours(5), status: 'examined' } as any);
     const seen = await post('rep1', '/call-results', { leadId: ids.seen, outcome: 'no_answer' });
     expect(seen.status).toBe(400);
-    expect(seen.body.error).toContain('العميل ده اتكشف خلاص');
+    expect(seen.body.error).toContain('تم الكشف على العميل');
 
     // a no-show is still to be brought in, and a cancelled booking blocks nothing
     await mk('noshow', 'rep1', { status: 'no_show' });
@@ -289,7 +289,7 @@ describe('Mobile call results and reminders (/api/mobile)', () => {
     await mk('chase', 'rep1');
     const res = await post('rep1', '/call-results', { leadId: ids.chase, outcome: 'unreachable' });
     expect(res.status).toBe(400);
-    expect(res.body.error).toContain('مينفعش تقفل الليد لسه');
+    expect(res.body.error).toContain('لا يمكن إغلاق الليد بعد');
     expect(res.body.closeReason).toEqual(expect.any(String));
     expect(await results('chase')).toHaveLength(0);
 

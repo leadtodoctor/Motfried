@@ -63,7 +63,7 @@ describe('Distribution: workload, pool, redistribute, return to pool', () => {
   });
 
   describe('workload and pool', () => {
-    it('lists reps with open counts split by kind; a team lead sees only their team', async () => {
+    it('lists reps with open counts split by kind; a team lead sees the whole company', async () => {
       const res = await h.get('admin_A', '/distribution/workload');
       expect(res.status).toBe(200);
       expect(res.body.reps.map((r: any) => r.name).sort()).toEqual(['s1', 's2', 's3', 's4']);
@@ -71,7 +71,7 @@ describe('Distribution: workload, pool, redistribute, return to pool', () => {
       expect(s1).toMatchObject({ activeCount: 6, todayCount: 7, totalCount: 7, active: true, activeByKind: { new: 2, no_answer: 1, interested: 1, follow_up: 1, booked: 1 } });
       expect(res.body.reps.find((r: any) => r.id === ids.s2).primaryDoctorName).toBe('د. واحد');
       const tl = await h.get('tl2', '/distribution/workload');
-      expect(tl.body.reps.map((r: any) => r.name)).toEqual(['s4']);
+      expect(tl.body.reps.map((r: any) => r.name).sort()).toEqual(['s1', 's2', 's3', 's4']);
     });
     it('shows what waits per campaign and who is linked (an older whole-doctor link reaches its campaigns)', async () => {
       const res = await h.get('admin_A', '/distribution/pool');
@@ -79,7 +79,7 @@ describe('Distribution: workload, pool, redistribute, return to pool', () => {
       expect(c1).toMatchObject({ unowned: 2, doctorName: 'د. واحد', linkedReps: [{ id: ids.s2, name: 's2', rank: 'primary' }] });
       const c2 = res.body.campaigns.find((c: any) => c.id === ids.c2);
       expect(c2).toMatchObject({ unowned: 0, linkedReps: [] });
-      expect((await h.get('tl2', '/distribution/pool')).body.campaigns.map((c: any) => c.id)).toEqual([ids.c2]);
+      expect((await h.get('tl2', '/distribution/pool')).body.campaigns.map((c: any) => c.id).sort((a: number, b: number) => a - b)).toEqual([ids.c1, ids.c2].sort((a: number, b: number) => a - b));
     });
   });
 
@@ -88,9 +88,8 @@ describe('Distribution: workload, pool, redistribute, return to pool', () => {
     it('validates the people involved', async () => {
       expect((await redistribute('admin_A', { fromUserId: ids.s1, toUserIds: [] })).status).toBe(400);
       expect((await redistribute('admin_A', { fromUserId: ids.s1, toUserIds: [ids.s1] })).status).toBe(400);
-      expect((await redistribute('admin_A', { fromUserId: ids.s1, toUserIds: [ids.s4] })).status).toBe(400); // another team
       expect((await redistribute('admin_A', { fromUserId: ids.owner_A, toUserIds: [ids.s2] })).status).toBe(404);
-      expect((await redistribute('tl2', { fromUserId: ids.s1, toUserIds: [ids.s2] })).status).toBe(403); // not their team
+      expect((await redistribute('s1', { fromUserId: ids.s1, toUserIds: [ids.s2] })).status).toBe(403); // a Setter cannot
       expect((await redistribute('admin_A', { fromUserId: ids.s1, toUserIds: [ids.s2], kinds: ['bogus'] })).status).toBe(400);
     });
     it('hands the chosen kinds out round-robin, restarting the clock, with the reminder call and the promised call following', async () => {
@@ -127,7 +126,7 @@ describe('Distribution: workload, pool, redistribute, return to pool', () => {
       expect(res.status).toBe(200);
       expect(res.body.returnedCount).toBeGreaterThanOrEqual(2);
       expect(res.body.keptCount).toBeGreaterThanOrEqual(1);
-      expect(res.body.note).toContain('بتفضل');
+      expect(res.body.note).toContain('تبقى الليدز المهتمة');
       const n1 = await h.db.getRepository(Lead).findOneByOrFail({ id: ids.n1 });
       expect(n1).toMatchObject({ owner_user_id: null, claimed_at: null, whatsapp_sent_at: null });
       expect((await h.db.getRepository(Lead).findOneByOrFail({ id: ids.int1 })).owner_user_id).toBe(ids.s2);

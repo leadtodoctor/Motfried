@@ -75,7 +75,7 @@ describe('Mobile claim engine', () => {
   it('claiming with no linked doctor is refused and logged', async () => {
     const r = await claim('rep1', 5);
     expect(r.status).toBe(400);
-    expect(r.body.error).toContain('مفيش دكتور');
+    expect(r.body.error).toContain('لا يوجد طبيب مرتبط بك');
     expect((await attempts(ids.rep1)).map((a) => a.result)).toEqual(['blocked_nolink']);
   });
 
@@ -114,7 +114,7 @@ describe('Mobile claim engine', () => {
     const r = await claim('rep1', 5);
     expect(r.status).toBe(400);
     expect(r.body).toMatchObject({ uncalledHeld: 5 });
-    expect(r.body.error).toContain('لسه معاك 5');
+    expect(r.body.error).toContain('لديك 5 ليد لم تتصل بهم');
     expect((await attempts(ids.rep1)).pop()!.result).toBe('blocked_hold');
 
     // a manual close is not work; only a real call counts
@@ -133,7 +133,7 @@ describe('Mobile claim engine', () => {
     await worked(ids.pool1.slice(5), ids.rep1);
     const empty = await claim('rep1', 5);
     expect(empty.status).toBe(400);
-    expect(empty.body.error).toContain('مفيش ليدز');
+    expect(empty.body.error).toContain('لا توجد ليدز متاحة');
     expect((await attempts(ids.rep1)).pop()).toMatchObject({ result: 'empty', requested: 5 });
   });
 
@@ -175,7 +175,7 @@ describe('Mobile claim engine', () => {
 
     const closed = await claim('rep3', 5);
     expect(closed.status).toBe(400);
-    expect(closed.body.error).toContain('مفتوح من');
+    expect(closed.body.error).toContain('متاح من');
     expect((await attempts(ids.rep3)).pop()!.result).toBe('blocked_window');
     expect((await status('rep3')).body).toMatchObject({ canClaim: false, window: { open: false } });
 
@@ -207,7 +207,7 @@ describe('Mobile claim engine', () => {
     await pool(ids.dr2.c, 1);
     const waiting = await h.post('rep4', '/mobile/my/no-work');
     expect(waiting.status).toBe(400);
-    expect(waiting.body.error).toContain('ليد مستنية');
+    expect(waiting.body.error).toContain('ليد بانتظارك');
   });
 
   it('a shared pool under a race: two reps pulling at once never get the same lead', async () => {

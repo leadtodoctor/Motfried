@@ -74,11 +74,9 @@ describe('Leads (dashboard)', () => {
 
   it('who may enter leads, and where', async () => {
     expect((await h.post('sales_A', '/leads', { name: 'x', phone: '01055550000', campaign_id: ids.c1 })).status).toBe(403);
-    // a team lead (team 1) works inside their own team only
+    // a team lead works the whole company (teams are gone)
     expect((await h.post('team_lead_A', '/leads', { name: 'ف1', phone: '01055550001', campaign_id: ids.c1 })).status).toBe(201);
-    expect((await h.post('team_lead_A', '/leads', { name: 'ف2', phone: '01055550002', campaign_id: ids.c2 })).body.code).toBe('OTHER_TEAM');
-    // a rep of another team cannot get a lead of this campaign; another company's campaign does not exist here
-    expect((await h.post('admin_A', '/leads', { name: 'y', phone: '01055550003', campaign_id: ids.c1, owner_user_id: ids.sales2_A })).body.code).toBe('OWNER_OTHER_TEAM');
+    // another company's campaign and rep do not exist here
     expect((await h.post('admin_A', '/leads', { name: 'z', phone: '01055550004', campaign_id: ids.cB })).body.code).toBe('CAMPAIGN_NOT_FOUND');
     expect((await h.post('admin_A', '/leads', { name: 'z', phone: '01055550005', campaign_id: ids.c1, owner_user_id: ids.sales_B })).body.code).toBe('OWNER_NOT_FOUND');
   });
@@ -103,10 +101,10 @@ describe('Leads (dashboard)', () => {
     expect((await h.get('admin_A', '/leads?limit=999')).status).toBe(400);
   });
 
-  it('a team lead sees only their team\'s leads; another company sees none of them', async () => {
+  it('a team lead sees every lead of the company; another company sees none of them', async () => {
     const tl = (await h.get('team_lead_A', '/leads')).body.leads.map((l: any) => l.name).sort();
-    expect(tl).toEqual(['سارة', 'ف1', 'هبة محمد'].sort());
-    expect((await h.get('team_lead_A', `/leads/${ids.l2}`)).status).toBe(404);
+    expect(tl).toEqual(['سارة', 'ف1', 'كريم علي', 'هبة محمد'].sort());
+    expect((await h.get('team_lead_A', `/leads/${ids.l2}`)).status).toBe(200);
     expect((await h.get('owner_B', `/leads/${ids.l1}`)).status).toBe(404);
     expect((await h.patch('owner_B', `/leads/${ids.l1}`, { name: 'hijack' })).status).toBe(404);
     expect(JSON.stringify((await h.get('owner_B', '/leads')).body)).not.toContain('هبة');
@@ -124,7 +122,7 @@ describe('Leads (dashboard)', () => {
     const ho = await h.db.getRepository(LeadHandover).findOneByOrFail({ lead_id: ids.l2 });
     expect(ho).toMatchObject({ from_user_id: null, to_user_id: ids.sales2_A, reason: 'manual' });
     expect((await h.patch('admin_A', `/leads/${ids.l2}`, { phone: '01001234567' })).body.code).toBe('PHONE_TAKEN');
-    expect((await h.patch('admin_A', `/leads/${ids.l2}`, { owner_user_id: ids.sales_A })).body.code).toBe('OWNER_OTHER_TEAM');
+    expect((await h.patch('admin_A', `/leads/${ids.l2}`, { owner_user_id: ids.sales_B })).body.code).toBe('OWNER_NOT_FOUND'); // another company's rep
     expect((await h.patch('admin_A', `/leads/${ids.l2}`, { status: 'archived' })).status).toBe(400);
     expect((await h.patch('sales_A', `/leads/${ids.l1}`, { name: 'x' })).status).toBe(403);
   });

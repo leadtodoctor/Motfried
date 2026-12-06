@@ -220,10 +220,10 @@ describe('Clinic portal + doctor report', () => {
     });
     afterAll(() => aiSpy?.mockRestore());
 
-    it('is closed for other industries, for reps, and across teams and companies', async () => {
+    it('is closed for other industries, for reps, and across companies (a company is one group: every manager reaches every doctor)', async () => {
       expect((await h.get('admin_K', `/doctors/${ids.dK}/report`)).status).toBe(403);
       expect((await h.get('rep1', `/doctors/${ids.d2}/report`)).status).toBe(403);
-      expect((await h.get('tl2', `/doctors/${ids.d2}/report`)).status).toBe(403);
+      expect((await h.get('tl2', `/doctors/${ids.d2}/report?ai=0`)).status).toBe(200);
       expect((await h.get('tl1', `/doctors/${ids.d2}/report?ai=0`)).status).toBe(200);
       expect((await h.get('admin_A', `/doctors/${ids.dK}/report`)).status).toBe(404);
       expect((await h.get('admin_A', '/doctors/999999/report')).status).toBe(404);

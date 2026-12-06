@@ -71,20 +71,21 @@ describe('Performance: daily stats, targets, badges, attendance', () => {
   });
 
   describe('targets', () => {
-    it('are set per rep or for everybody by managers, inside their team', async () => {
+    it('are set per rep or for everybody by managers, across the whole company (teams are gone)', async () => {
       expect((await h.http().put(`/api/performance/targets/${ids.r1}`).set(h.as('r1')).send({ callsTarget: 10 })).status).toBe(403);
       const ok = await h.http().put(`/api/performance/targets/${ids.r1}`).set(h.as('tl1')).send({ callsTarget: 100, minutesTarget: 30 });
       expect(ok.body).toEqual({ ok: true, userId: ids.r1, callsTarget: 100, minutesTarget: 30 });
-      expect((await h.http().put(`/api/performance/targets/${ids.r3}`).set(h.as('tl1')).send({ callsTarget: 5 })).status).toBe(403);
+      expect((await h.http().put(`/api/performance/targets/${ids.r3}`).set(h.as('tl1')).send({ callsTarget: 5 })).status).toBe(200);
       expect((await h.http().put(`/api/performance/targets/${ids.r1}`).set(h.as('tl1')).send({ callsTarget: 5000 })).status).toBe(400);
       expect((await h.http().put(`/api/performance/targets/${ids.r1}`).set(h.as('tl1')).send({ callsTarget: 'x' })).status).toBe(400);
       const all = await h.http().put('/api/performance/targets').set(h.as('tl1')).send({ callsTarget: 20 });
-      expect(all.body).toMatchObject({ ok: true, updated: 2, callsTarget: 20, minutesTarget: null });
+      expect(all.body).toMatchObject({ ok: true, updated: 3, callsTarget: 20, minutesTarget: null });
       const list = await h.get('tl1', '/performance/targets');
-      expect(list.body.reps.map((r: any) => [r.name, r.callsTarget])).toEqual([['r1', 20], ['r2', 20]]);
+      expect(list.body.reps.map((r: any) => [r.name, r.callsTarget])).toEqual([['r1', 20], ['r2', 20], ['r3', 20]]);
       expect((await h.get('admin', '/performance/targets')).body.reps).toHaveLength(3);
       await h.http().put(`/api/performance/targets/${ids.r1}`).set(h.as('tl1')).send({ callsTarget: 0, minutesTarget: '' }); // clears
       expect((await h.get('tl1', '/performance/targets')).body.reps.find((r: any) => r.name === 'r1').callsTarget).toBeNull();
+      await h.http().put(`/api/performance/targets/${ids.r3}`).set(h.as('tl1')).send({ callsTarget: 0, minutesTarget: '' }); // r3 stays without a target
     });
   });
 
@@ -130,7 +131,7 @@ describe('Performance: daily stats, targets, badges, attendance', () => {
       expect((await h.post('admin', `/performance/badges/${ids.r2}/override`, { date: yesterday })).status).toBe(400);
       const set = await h.post('admin', `/performance/badges/${ids.r2}/override`, { date: yesterday, reason: 'عطل في الشبكة', status: 'good' });
       expect(set.body.badge).toMatchObject({ status: 'good', source: 'override', reason: 'عطل في الشبكة' });
-      expect((await h.post('tl2', `/performance/badges/${ids.r2}/override`, { date: yesterday, reason: 'x' })).status).toBe(403);
+      expect((await h.post('r1', `/performance/badges/${ids.r2}/override`, { date: yesterday, reason: 'x' })).status).toBe(403);
       const del = await h.http().delete(`/api/performance/badges/${ids.r2}/override?date=${yesterday}`).set(h.as('admin'));
       expect(del.body.badge.status).toBe('bad');
     });
@@ -164,15 +165,15 @@ describe('Performance: daily stats, targets, badges, attendance', () => {
       expect(res.body).toMatchObject({ date: yesterday, weeklyOff: false, noWorkRequired: 5 });
       expect(res.body.reps.find((r: any) => r.name === 'r2').activeWorkSeconds).toBeNull();
     });
-    it('records, replaces and removes; validates kind and times; confines team leads to their team', async () => {
+    it('records, replaces and removes; validates kind and times; any manager of the company may record', async () => {
       expect((await h.post('admin', '/performance/attendance', { userId: ids.r3, date: yesterday, kind: 'sick' })).status).toBe(400);
       expect((await h.post('admin', '/performance/attendance', { userId: ids.r3, date: yesterday, kind: 'permission', fromTime: '12:00', toTime: '11:00' })).status).toBe(400);
       expect((await h.post('admin', '/performance/attendance', { userId: ids.r3, date: yesterday, kind: 'permission' })).status).toBe(400);
-      expect((await h.post('tl1', '/performance/attendance', { userId: ids.r3, date: yesterday, kind: 'absent' })).status).toBe(403);
+      expect((await h.post('r1', '/performance/attendance', { userId: ids.r3, date: yesterday, kind: 'absent' })).status).toBe(403);
       expect((await h.post('admin', '/performance/attendance', { userId: ids.admin, date: yesterday, kind: 'absent' })).status).toBe(404);
       expect((await h.post('tl2', '/performance/attendance', { userId: ids.r3, date: yesterday, kind: 'absent', note: 'مريض' })).body).toEqual({ ok: true, userId: ids.r3, date: yesterday, kind: 'absent' });
       await h.post('tl2', '/performance/attendance', { userId: ids.r3, date: yesterday, kind: 'leave' });
-      const rec = (await h.get('tl2', `/performance/attendance?date=${yesterday}`)).body.reps[0].record;
+      const rec = (await h.get('tl2', `/performance/attendance?date=${yesterday}`)).body.reps.find((r: any) => r.name === 'r3').record;
       expect(rec).toMatchObject({ kind: 'leave', approved: true });
       expect((await h.http().delete(`/api/performance/attendance?userId=${ids.r3}`).set(h.as('tl2'))).status).toBe(400);
       expect((await h.http().delete(`/api/performance/attendance?userId=${ids.r3}&date=${yesterday}`).set(h.as('tl2'))).body).toEqual({ ok: true, deleted: 1 });

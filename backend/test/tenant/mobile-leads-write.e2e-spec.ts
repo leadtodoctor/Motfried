@@ -143,7 +143,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
 
     it.each([
       [{ phone: '01011112222' }, 400, 'أدخل اسم العميل'],
-      [{ name: 'x', phone: 'abc' }, 400, 'رقم الهاتف مش صحيح - مصري زي 01xxxxxxxxx، أو أي دولة عربية بكود الدولة زي +966…'],
+      [{ name: 'x', phone: 'abc' }, 400, 'رقم الهاتف غير صحيح: رقم مصري مثل 01xxxxxxxxx أو رقم دولي بمفتاح الدولة مثل +966…'],
       [{ name: 'x', phone: '01011112222', whatsappPhone: '123' }, 400, 'رقم الواتساب غير صحيح'],
     ])('rejects %j with the legacy message', async (body, status, error) => {
       const res = await api.post('repA1', '/leads', body);
@@ -167,12 +167,12 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       const own = await row('own');
       const mineDup = await api.post('repA1', '/leads', { name: 'dup', phone: own.phone.replace(/^0/, '+20') });
       expect(mineDup.status).toBe(409);
-      expect(mineDup.body).toMatchObject({ error: 'الرقم ده موجود عندك أصلاً باسم "own"', leadId: mob.own, leadName: 'own', mine: true, ownerName: 'repA1' });
+      expect(mineDup.body).toMatchObject({ error: 'الرقم موجود لديك باسم "own"', leadId: mob.own, leadName: 'own', mine: true, ownerName: 'repA1' });
 
       const colleague = await row('colleague');
       const theirs = await api.post('repA1', '/leads', { name: 'dup', phone: colleague.phone });
       expect(theirs.status).toBe(409);
-      expect(theirs.body).toMatchObject({ error: 'الرقم ده موجود كليد باسم "colleague" مع repA2', mine: false, ownerName: 'repA2', leadId: mob.colleague });
+      expect(theirs.body).toMatchObject({ error: 'الرقم موجود كليد باسم "colleague" مع repA2', mine: false, ownerName: 'repA2', leadId: mob.colleague });
 
       const byWhatsapp = await api.post('repA1', '/leads', { name: 'dup', phone: '01512345678' }); // own lead's WhatsApp line
       expect(byWhatsapp.status).toBe(409);
@@ -181,7 +181,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       const free = await row('orphan');
       const pool = await api.post('repA1', '/leads', { name: 'dup', phone: free.phone });
       expect(pool.status).toBe(409);
-      expect(pool.body).toMatchObject({ error: 'الرقم ده موجود كليد باسم "orphan" ومش مع حد دلوقتي - تقدر ترجّعه من سجل الليدز', mine: false, ownerName: null });
+      expect(pool.body).toMatchObject({ error: 'الرقم موجود كليد باسم "orphan" دون مسؤول حاليًا؛ يمكنك استعادته من سجل الليدز', mine: false, ownerName: null });
     });
 
     it('the same number in another company is not a duplicate', async () => {
@@ -233,7 +233,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
     it.each([
       [{}, 'لا يوجد ما يُحدَّث'],
       [{ name: '   ' }, 'لا يمكن أن يكون اسم العميل فارغًا'],
-      [{ altPhone: 'zzz' }, 'الرقم الثاني مش صحيح - مصري 11 رقم، أو دولة عربية بكود الدولة زي +966…'],
+      [{ altPhone: 'zzz' }, 'الرقم الثاني غير صحيح: رقم مصري من 11 خانة أو رقم دولي بمفتاح الدولة مثل +966…'],
     ])('rejects %j', async (body, error) => {
       const res = await api.patch('repA1', `/leads/${mob.imported}`, body);
       expect(res.status).toBe(400);
@@ -244,7 +244,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       const own = await row('own');
       const res = await api.patch('repA1', `/leads/${mob.own}`, { altPhone: own.phone });
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('ده نفس رقم العميل - الرقم الثاني لازم يكون رقم مختلف');
+      expect(res.body.error).toBe('هذا رقم العميل نفسه؛ يجب أن يكون الرقم الثاني مختلفًا');
     });
 
     it('the contact number changes only on leads the rep added themselves, and never onto a taken number', async () => {
@@ -351,7 +351,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
 
       const held = await api.post('repA1', `/leads/${mob.touchedOwned}/reopen`);
       expect(held.status).toBe(409);
-      expect(held.body).toMatchObject({ error: 'الليد ده مع repA2 دلوقتي - اطلب من الأدمن ينقله ليك', ownerName: 'repA2' });
+      expect(held.body).toMatchObject({ error: 'الليد مع repA2 حاليًا؛ اطلب من المسؤول نقله إليك', ownerName: 'repA2' });
       expect((await row('touchedOwned')).owner_user_id).toBe(ids.repA2);
     });
 
@@ -392,7 +392,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       expect(none.body).toMatchObject({ error: 'اختار وسيلة التواصل', contactedViaOptions: ['whatsapp'] });
       const sms = await api.post('repA1', `/leads/${mob.nodoctor}/written-contact`, { contactedVia: 'sms', contactNote: 'x' });
       expect(sms.status).toBe(400);
-      expect(sms.body.error).toBe('وسيلة تواصل مش مدعومة - المتاح: whatsapp');
+      expect(sms.body.error).toBe('وسيلة تواصل غير مدعومة؛ المتاح: whatsapp');
       const noNote = await api.post('repA1', `/leads/${mob.nodoctor}/written-contact`, { contactedVia: 'whatsapp' });
       expect(noNote.status).toBe(400);
       expect(noNote.body.error).toBe('اكتب ملخصًا قصيرًا لما قاله العميل');

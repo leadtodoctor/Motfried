@@ -242,7 +242,7 @@ describe('Mobile lead reads (/api/mobile)', () => {
       expect(events.map((e: any) => e.type)).toEqual(['call', 'call', 'whatsapp', 'written_contact']);
       expect(events[0]).toMatchObject({ label: 'لم يرد', repName: 'Rep A1' });
       expect(events[0].time).toMatch(STAMP);
-      expect(events[2]).toMatchObject({ label: 'اتبعتت رسالة واتساب', repName: null });
+      expect(events[2]).toMatchObject({ label: 'أُرسلت رسالة واتساب', repName: null });
       expect(events[3].label).toBe('العميل رد على واتساب — رد على الرسالة');
       expect(phoneCalls).toEqual([]);
       expect(counts.outcomes).toBe(2);

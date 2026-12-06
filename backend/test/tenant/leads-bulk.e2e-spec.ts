@@ -87,7 +87,7 @@ describe('Leads: bulk actions and export', () => {
     expect((await h.db.getRepository(Lead).findOneByOrFail({ id: ids.foreign })).status).toBe('new');
   });
 
-  it('assign: moves the selection to one rep with its follow-ups and reminder calls, never across teams', async () => {
+  it('assign: moves the selection to one rep with its follow-ups and reminder calls, anywhere in the company (teams are gone)', async () => {
     const a = await mk('a', ids.c1, ids.sales_A);
     const b = await mk('b', ids.c1);
     const other = await mk('other team', ids.c2);
@@ -96,23 +96,22 @@ describe('Leads: bulk actions and export', () => {
     await h.db.getRepository(Booking).save({ company_id: ids.A, lead_id: a, booked_by_user_id: ids.sales_A, reminder_owner_user_id: ids.sales_A, contacted_at: now, scheduled_for: new Date(now.getTime() + 864e5), status: 'scheduled' } as any);
 
     const dry = (await h.post('owner_A', '/leads/bulk-assign', { ids: [a, b, other], user_id: ids.sales2_A, dry_run: true })).body;
-    expect(dry).toEqual({ dry_run: true, affected: 2, skipped: 1, rep_name: 'Rep Two' });
+    expect(dry).toEqual({ dry_run: true, affected: 3, skipped: 0, rep_name: 'Rep Two' });
     expect((await h.db.getRepository(Lead).findOneByOrFail({ id: a })).owner_user_id).toBe(ids.sales_A);
 
-    expect((await h.post('owner_A', '/leads/bulk-assign', { ids: [a, b, other], user_id: ids.sales2_A })).body).toMatchObject({ affected: 2, skipped: 1 });
-    for (const id of [a, b]) expect((await h.db.getRepository(Lead).findOneByOrFail({ id })).owner_user_id).toBe(ids.sales2_A);
-    expect((await h.db.getRepository(Lead).findOneByOrFail({ id: other })).owner_user_id).toBeNull();
+    expect((await h.post('owner_A', '/leads/bulk-assign', { ids: [a, b, other], user_id: ids.sales2_A })).body).toMatchObject({ affected: 3, skipped: 0 });
+    for (const id of [a, b, other]) expect((await h.db.getRepository(Lead).findOneByOrFail({ id })).owner_user_id).toBe(ids.sales2_A);
     expect((await h.db.getRepository(Reminder).findOneByOrFail({ lead_id: a })).user_id).toBe(ids.sales2_A);
     expect((await h.db.getRepository(Booking).findOneByOrFail({ lead_id: a })).reminder_owner_user_id).toBe(ids.sales2_A);
     expect(await h.db.getRepository(LeadHandover).count({ where: { lead_id: a } })).toBe(1);
     expect((await h.post('owner_A', '/leads/bulk-assign', { ids: [a], user_id: ids.sales_B })).body.code).toBe('OWNER_NOT_FOUND');
   });
 
-  it('only leads.manage may act; a team lead acts only inside their team; input is bounded', async () => {
+  it('only leads.manage may act; a team lead acts on the whole company; input is bounded', async () => {
     const x = await mk('x', ids.c1);
     const y = await mk('y', ids.c2);
     expect((await h.post('sales_A', '/leads/bulk-close', { ids: [x] })).status).toBe(403);
-    expect((await h.post('team_lead_A', '/leads/bulk-close', { ids: [x, y], dry_run: true })).body).toMatchObject({ affected: 1, skipped: 1 });
+    expect((await h.post('team_lead_A', '/leads/bulk-close', { ids: [x, y], dry_run: true })).body).toMatchObject({ affected: 2, skipped: 0 });
     expect((await h.post('owner_A', '/leads/bulk-close', { ids: [] })).status).toBe(400);
     expect((await h.post('owner_A', '/leads/bulk-close', { ids: Array.from({ length: 501 }, (_, i) => i + 1) })).status).toBe(400);
     expect((await h.post('owner_A', '/leads/bulk-close', { ids: ['1'] })).status).toBe(400);
@@ -134,7 +133,7 @@ describe('Leads: bulk actions and export', () => {
     expect(ws.getRow(1).values).toEqual(expect.arrayContaining(['الاسم', 'رقم الهاتف', 'الحالة', 'تاريخ الإضافة']));
     const names = ws.getColumn(1).values.slice(2);
     expect(names.sort()).toEqual(['done', 'free']);
-    expect(ws.getRow(2).getCell(7).value).toBe('مقفول - مبيردش');
+    expect(ws.getRow(2).getCell(7).value).toBe('مغلق - لا يرد');
     expect(String(ws.getRow(2).getCell(11).value)).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
     // another company exports its own leads only
     const other = await h.http().get('/api/leads/export').set(h.as('owner_B')).buffer(true).parse((r, cb) => {
