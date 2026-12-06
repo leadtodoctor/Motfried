@@ -98,14 +98,16 @@ export class OverviewService {
     if (from) { where.push('l.created_at >= ?'); params.push(cairoDayRange(from).start); }
     if (to) { where.push('l.created_at < ?'); params.push(cairoDayRange(to).end); }
     const rows: any[] = await this.ds.query(
-      `SELECT l.source, d.id AS doctorId, d.name AS doctorName, l.owner_user_id AS repId, u.name AS repName, COUNT(*) AS n,
+      `SELECT l.source, d.id AS doctorId, d.name AS doctorName, c.id AS campaignId, c.name AS campaignName, l.owner_user_id AS repId, u.name AS repName, COUNT(*) AS n,
               COALESCE(SUM(EXISTS (SELECT 1 FROM call_results cr WHERE cr.company_id = l.company_id AND cr.lead_id = l.id AND cr.kind = 'lead')), 0) AS called
        FROM leads l ${LEAD_JOIN} LEFT JOIN users u ON u.id = l.owner_user_id
-       WHERE ${where.join(' AND ')} GROUP BY l.source, d.id, d.name, l.owner_user_id, u.name`,
+       WHERE ${where.join(' AND ')} GROUP BY l.source, d.id, d.name, c.id, c.name, l.owner_user_id, u.name`,
       params,
     );
     const bySource: Record<string, number> = { sheet: 0, link: 0, rep: 0, import: 0, upload: 0, manual: 0 };
     const byDoctor = new Map<number, { doctorId: number; doctorName: string; n: number }>();
+    // the same arrivals by campaign, each with the unit it belongs to: the overview's "per campaign" chips
+    const byCampaign = new Map<number, { campaignId: number; campaignName: string; doctorId: number | null; doctorName: string | null; n: number }>();
     const detail = rows.map((r) => {
       const kind = SOURCE_KIND[r.source] ?? 'manual';
       const count = n(r.n);
@@ -113,11 +115,16 @@ export class OverviewService {
       const d = byDoctor.get(Number(r.doctorId)) ?? { doctorId: Number(r.doctorId), doctorName: r.doctorName, n: 0 };
       d.n += count;
       byDoctor.set(d.doctorId, d);
+      const cid = Number(r.campaignId);
+      const cg = byCampaign.get(cid) ?? { campaignId: cid, campaignName: r.campaignName, doctorId: r.doctorId == null ? null : Number(r.doctorId), doctorName: r.doctorName ?? null, n: 0 };
+      cg.n += count;
+      byCampaign.set(cid, cg);
       return { kind, doctorId: Number(r.doctorId), doctorName: r.doctorName, repId: r.repId, repName: r.repName, n: count, called: n(r.called) };
     });
     return {
       total: Object.values(bySource).reduce((a, b) => a + b, 0), bySource,
       byDoctor: [...byDoctor.values()].sort((a, b) => b.n - a.n),
+      byCampaign: [...byCampaign.values()].sort((a, b) => b.n - a.n),
       period: { from, to, isRange, doctorId: f.doctorId }, detail,
     };
   }

@@ -34,6 +34,7 @@ export class PlanFollowupAdminService {
     if (q.userId === 'none') where.push('u.id IS NULL');
     else if (q.userId) { where.push('u.id = ?'); args.push(String(q.userId)); }
     if (q.doctorId) { where.push('c.doctor_id = ?'); args.push(Number(q.doctorId)); }
+    if (q.campaignId) { where.push('ld.campaign_id = ?'); args.push(Number(q.campaignId)); }
     if (q.origin === 'system') where.push('c.booking_id IS NOT NULL');
     else if (q.origin === 'manual') where.push('c.booking_id IS NULL');
     if (q.due === '1') { where.push(`${NEXT_ON_SQL} <= ?`); args.push(today); }
@@ -41,9 +42,14 @@ export class PlanFollowupAdminService {
     if (DAY_RE.test(String(q.to || ''))) { where.push('c.day <= ?'); args.push(String(q.to)); }
     const text = str(q.q, 60);
     if (text) {
-      where.push('(c.case_name LIKE ? OR c.phone LIKE ? OR c.clinic_name LIKE ? OR d.name LIKE ?)');
+      // the case, its lead (name, every number, notes) and its campaign; a number matches with or without its leading zero
       const like = `%${text}%`;
-      args.push(like, like, like, like);
+      const digits = searchDigits(text);
+      const num = digits.length >= 4 ? `%${digits}%` : null;
+      where.push(`(c.case_name LIKE ? OR c.clinic_name LIKE ? OR d.name LIKE ? OR ld.name LIKE ? OR ld.alt_name LIKE ? OR cg.name LIKE ? OR c.notes LIKE ?
+        OR c.phone LIKE ? OR ld.phone LIKE ?${num ? ' OR c.phone LIKE ? OR ld.phone LIKE ? OR ld.whatsapp_phone LIKE ? OR ld.alt_phone LIKE ?' : ''})`);
+      args.push(like, like, like, like, like, like, like, like, like);
+      if (num) args.push(num, num, num, num);
     }
     const t = this.teamSql(s);
     return { where: where.join(' AND ') + t.sql, args: [...args, ...t.args], state };

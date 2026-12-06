@@ -26,7 +26,7 @@ export const CASE_SELECT = `
          c.employee_id AS employeeId, COALESCE(e.name, c.employee_name) AS employeeName, e.user_id AS creditedUserId,
          u.id AS ownerUserId, u.name AS ownerName, om.team_id AS ownerTeamId,
          c.plan_started AS planStarted, c.plan_started_on AS planStartedOn, pr.name AS planReportedByName,
-         prm.role AS planReportedByRole, ld.name AS leadName,
+         prm.role AS planReportedByRole, ld.name AS leadName, ld.campaign_id AS campaignId, cg.name AS campaignName,
          c.followup_closed_at AS closedAt, c.followup_closed_reason AS closedReason,
          c.booking_id AS bookingId, b.lead_id AS leadId, c.source, c.followup_user_id AS assignedUserId,
          ${STATE_SQL} AS state, ${NEXT_ON_SQL} AS nextOn, ${TRIES_SQL} AS tries,
@@ -36,6 +36,7 @@ export const CASE_SELECT = `
   LEFT JOIN fin_employees e ON e.company_id = c.company_id AND e.id = c.employee_id
   LEFT JOIN bookings b ON b.company_id = c.company_id AND b.id = c.booking_id
   LEFT JOIN leads ld ON ld.company_id = c.company_id AND ld.id = b.lead_id
+  LEFT JOIN campaigns cg ON cg.company_id = ld.company_id AND cg.id = ld.campaign_id
   LEFT JOIN company_memberships om ON om.company_id = c.company_id AND om.user_id = COALESCE(c.followup_user_id, e.user_id, b.booked_by_user_id)
        AND om.role = 'sales' AND om.status = 'active'
   LEFT JOIN users u ON u.id = om.user_id
@@ -94,6 +95,7 @@ export class PlanFollowupService {
         employeeId: r.employeeId == null ? null : Number(r.employeeId),
         bookingId: r.bookingId == null ? null : Number(r.bookingId),
         leadId: r.leadId == null ? null : Number(r.leadId),
+        campaignId: r.campaignId == null ? null : Number(r.campaignId),
         tries: Number(r.tries) || 0,
         followups: Number(r.followups) || 0,
         closedAt: stampOf(r.closedAt),

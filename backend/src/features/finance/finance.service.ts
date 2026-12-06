@@ -246,8 +246,18 @@ export class FinanceService {
     const startedNow = new Map<number, number>();
     for (const c of await this.bonusCases(companyId, cairoMonth())) if (c.employeeId != null) startedNow.set(c.employeeId, (startedNow.get(c.employeeId) || 0) + 1);
     const used = new Set((await this.ds.query('SELECT DISTINCT employee_id AS id FROM fin_cases WHERE company_id = ? AND employee_id IS NOT NULL', [companyId])).map((r: any) => Number(r.id)));
+    // the units each employee works: the rep's linked units (user_doctors), and any unit a case of theirs came from
+    const unitsOf = new Map<number, Set<number>>();
+    const addUnit = (emp: number, doc: number) => { if (!unitsOf.has(emp)) unitsOf.set(emp, new Set()); unitsOf.get(emp)!.add(doc); };
+    for (const r of await this.ds.query(
+      `SELECT e.id AS emp, ud.doctor_id AS doc FROM fin_employees e JOIN user_doctors ud ON ud.company_id = e.company_id AND ud.user_id = e.user_id
+       WHERE e.company_id = ? AND ud.doctor_id IS NOT NULL
+       UNION SELECT c.employee_id AS emp, c.doctor_id AS doc FROM fin_cases c WHERE c.company_id = ? AND c.employee_id IS NOT NULL AND c.doctor_id IS NOT NULL`,
+      [companyId, companyId],
+    )) addUnit(Number(r.emp), Number(r.doc));
     const employees = (await this.employeeRows(companyId)).map((e) => ({
       ...e, bonus: e.bonusPerCase ?? settings.bonusPerCase, planStartedThisMonth: startedNow.get(e.id) || 0, deletable: !used.has(e.id), needsData: e.salary == null || !e.joinedOn,
+      doctorIds: [...(unitsOf.get(e.id) ?? [])],
     }));
     return { employees, unlinkedUsers: unlinked, settings };
   }

@@ -7,6 +7,7 @@ import { splitWall } from '../../lib/bookings';
 import { Select } from '../ui/Select';
 import { DateField } from '../ui/DatePicker';
 import { useTerms } from '../shell/TermsProvider';
+import { OverviewTileSets, type DetailRow } from './OverviewTileSets';
 
 /** /overview/day: the day's arrivals, activity, reps and loose ends (backend reports/overview.service.ts). */
 interface Todo { scheduled: number; untouched: number; secondDay: number; bookings: number; messages: number; attendance: number; total: number }
@@ -17,12 +18,17 @@ interface Day {
   date: string;
   isToday: boolean;
   lowWorkCalls: number;
-  leadsToday: { total: number; bySource: Record<string, number>; byDoctor: { doctorId: number; doctorName: string; n: number }[] };
+  leadsToday: {
+    total: number; bySource: Record<string, number>; byDoctor: { doctorId: number; doctorName: string; n: number }[];
+    byCampaign?: { campaignId: number; campaignName: string; doctorId: number | null; doctorName: string | null; n: number }[];
+    period?: { from: string | null; to: string | null; isRange: boolean }; detail?: DetailRow[];
+  };
   activity: {
     bookingsMade: number; bookingsMadeCancelled: number; planStarted: number; outcomesLeads: number;
     visits: { total: number; examined: number; noShow: number; cancelled: number; unrecorded: number };
     outcomes: Record<string, number>;
     services: { name: string; made: number; visits: number; examined: number }[];
+    detail?: { made: DetailRow[]; visits: DetailRow[]; started: DetailRow[]; outcomes: DetailRow[] };
   };
   reps: RepRow[];
   sheets: Sheet[];
@@ -35,8 +41,6 @@ interface Unworked { reps: { id: string; name: string; uncalled: number }[] }
 interface BadgeRow { id: string; name: string; badge: { status: string; reason: string | null } }
 interface Opt { id: number | string; name: string; doctorId?: number | null }
 
-const SOURCE: Record<string, string> = { sheet: 'من الشيتات', link: 'من نموذج الطبيب', rep: 'أضافها الموظف', upload: 'من الرفع', import: 'استيراد', manual: 'يدوي' };
-const OUTCOME: Record<string, string> = { booked: 'حجز', very_interested: 'مهتم جدًا', interested: 'مهتم', follow_up: 'متابعة لاحقة', no_answer: 'لم يرد', not_interested: 'غير مهتم', unreachable: 'مغلق' };
 
 const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
 const plusDays = (day: string, n: number) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -137,7 +141,6 @@ export function OverviewBoard({ canManage }: { canManage: boolean }) {
   const reminderText = (b: Booking) =>
     b.reminder_outcome === 'reminder_confirmed' ? 'أكّد' : b.reminder_outcome === 'reminder_no_answer' ? `لم يرد${b.no_answer_count > 1 ? ` ×${b.no_answer_count}` : ''}` : b.reminder_outcome === 'reminder_rescheduled' ? 'طلب التأجيل' : 'لم تتم مكالمة التذكير';
   const a = day?.activity;
-  const period = filtered && (from || to) ? `${from || '…'} ← ${to || 'اليوم'}` : 'اليوم';
 
   return (
     <div className="ov-board">
@@ -166,18 +169,9 @@ export function OverviewBoard({ canManage }: { canManage: boolean }) {
       </div>
       {error && <p className="hint" role="alert">{error}</p>}
 
-      {day && a && (
-        <div className="tiles">
-          <div className="tile"><div className="label">{t.clients} جدد ({period})</div><div className="value">{day.leadsToday.total}</div>
-            <div className="pct">{Object.entries(day.leadsToday.bySource).filter(([, n]) => n).map(([k, n]) => `${SOURCE[k] ?? k}: ${n}`).join(' · ') || 'لا شيء بعد'}</div></div>
-          <div className="tile"><div className="label">{t.bookings} تمت ({period})</div><div className="value">{a.bookingsMade}</div>
-            <div className="pct">{a.bookingsMadeCancelled ? `منها ${a.bookingsMadeCancelled} أُلغي` : ' '}</div></div>
-          <div className="tile"><div className="label">{t.visits} في الفترة</div><div className="value">{a.visits.total - a.visits.cancelled}</div>
-            <div className="pct">{t.attended}: {a.visits.examined} · لم يحضر: {a.visits.noShow} · يحتاج تسجيل: {a.visits.unrecorded}</div></div>
-          <div className="tile"><div className="label">بدأوا {t.plan}</div><div className="value">{a.planStarted}</div></div>
-          <div className="tile"><div className="label">نتائج المكالمات ({a.outcomesLeads} {t.lead})</div>
-            <div className="pct" style={{ marginTop: 6, lineHeight: 1.8 }}>{Object.entries(a.outcomes).filter(([, n]) => n).map(([k, n]) => `${OUTCOME[k] ?? k}: ${n}`).join(' · ') || 'لا توجد نتائج بعد'}</div></div>
-        </div>
+      {day && (
+        <OverviewTileSets day={day} doctorId={doctorId} campaignId={campaignId}
+          onPickDoctor={(id) => { setDoctorId(id); setCampaignId(''); }} onPickCampaign={setCampaignId} />
       )}
 
       <div className="ov-grid">
