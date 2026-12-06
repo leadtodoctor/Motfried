@@ -26,7 +26,19 @@ export class OnboardingService {
   private async of(companyId: string, d: { id: number; name: string; teamId: number | null; slug: string | null }, links: boolean) {
     const one = async (sql: string, args: unknown[]) => (await this.ds.query(sql, args)) as any[];
     const sheets = await one('SELECT enabled, last_status AS lastStatus, total_added AS added FROM doctor_sheets WHERE company_id = ? AND doctor_id = ?', [companyId, d.id]);
-    const [{ n: messages }] = await one('SELECT COUNT(*) AS n FROM doctor_messages WHERE company_id = ? AND doctor_id = ?', [companyId, d.id]);
+    const [{ n: ownMessages }] = await one('SELECT COUNT(*) AS n FROM doctor_messages WHERE company_id = ? AND doctor_id = ?', [companyId, d.id]);
+    // a campaign of this unit that has messages covers it too: its own wording for this unit, or the campaign's general ones
+    const [{ n: campaignMessages }] = await one(
+      `SELECT COUNT(*) AS n FROM campaign_messages m JOIN campaigns c ON c.company_id = m.company_id AND c.id = m.campaign_id
+        WHERE m.company_id = ? AND (m.doctor_id = ? OR (m.doctor_id IS NULL AND (c.doctor_id = ? OR c.all_doctors = 1
+          OR EXISTS (SELECT 1 FROM campaign_doctors cd WHERE cd.company_id = c.company_id AND cd.campaign_id = c.id AND cd.doctor_id = ?))))`,
+      [companyId, d.id, d.id, d.id]);
+    const messages = Number(ownMessages) + Number(campaignMessages);
+    // a campaign of this unit (its own, or one it shares) with a registration link that takes sign-ups
+    const [{ n: forms }] = links ? await one(
+      `SELECT COUNT(*) AS n FROM campaigns c WHERE c.company_id = ? AND c.form_slug IS NOT NULL AND c.form_enabled = 1 AND (c.doctor_id = ? OR c.all_doctors = 1
+         OR EXISTS (SELECT 1 FROM campaign_doctors cd WHERE cd.company_id = c.company_id AND cd.campaign_id = c.id AND cd.doctor_id = ?))`,
+      [companyId, d.id, d.id]) : [{ n: 0 }];
     const reps = await one(
       `SELECT DISTINCT u.name FROM user_doctors ud JOIN users u ON u.id = ud.user_id JOIN company_memberships cm ON cm.company_id = ud.company_id AND cm.user_id = ud.user_id
        WHERE ud.company_id = ? AND ud.doctor_id = ? AND cm.status = 'active' AND u.status IN ('active','pending') ORDER BY u.name`, [companyId, d.id]);
@@ -42,13 +54,16 @@ export class OnboardingService {
         key: 'basics', label: 'البيانات الأساسية', required: true, done: reachable,
         detail: reachable ? [info?.specialty, info?.phone || info?.whatsapp].filter(Boolean).join(' · ') : 'لا يوجد رقم هاتف أو واتساب',
       },
-      { key: 'messages', label: 'الرسائل الجاهزة', required: false, done: Number(messages) > 0, detail: Number(messages) ? `${Number(messages)} رسالة` : 'لا توجد رسائل' },
+      {
+        key: 'messages', label: 'الرسائل الجاهزة', required: false, done: messages > 0,
+        detail: messages ? [Number(ownMessages) ? `${Number(ownMessages)} رسالة خاصة به` : null, Number(campaignMessages) ? `${Number(campaignMessages)} رسالة في حملاته` : null].filter(Boolean).join(' · ') : 'لا توجد رسائل',
+      },
       { key: 'reps', label: 'تعيين Setter', required: true, done: reps.length > 0, detail: reps.length ? reps.map((r) => r.name).join('، ') : 'لا يوجد Setter مرتبط' },
     ];
     if (links) {
       steps.push({
-        key: 'portal', label: 'الرابط العام وصفحة العيادة', required: false, done: Boolean(d.slug && portal),
-        detail: [d.slug ? `/dr/${d.slug}` : 'لا يوجد رابط', portal ? (Number(portal.enabled) ? 'صفحة العيادة مفعّلة' : 'صفحة العيادة متوقفة') : 'لا توجد صفحة عيادة'].join(' · '),
+        key: 'portal', label: 'الرابط العام وصفحة العيادة', required: false, done: Boolean((d.slug || Number(forms) > 0) && portal),
+        detail: [d.slug ? `/dr/${d.slug}` : Number(forms) ? null : 'لا يوجد رابط تسجيل', Number(forms) ? `رابط تسجيل في ${Number(forms)} حملة` : null, portal ? (Number(portal.enabled) ? 'صفحة العيادة مفعّلة' : 'صفحة العيادة متوقفة') : 'لا توجد صفحة عيادة'].filter(Boolean).join(' · '),
       });
     }
     const missing = steps.filter((s) => !s.done);

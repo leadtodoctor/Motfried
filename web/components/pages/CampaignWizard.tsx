@@ -1087,7 +1087,7 @@ function LinkStep({ t, campaign, onSaved, onBack, onFinish }: { t: Terms; campai
       <StepHead title="رابط نتائج الحملة" lead="أي شخص لديه الرابط وكلمة المرور يرى أرقام الحملة من بدايتها: الليدز والتواصل والحجوزات والحضور، دون أسماء العملاء أو أرقامهم." />
 
       {!portal ? (
-        <div className="cw-box">
+        <div className="cw-box" data-guide="portal-box">
           <div className="field">
             <label htmlFor="cw-pass">كلمة مرور الرابط</label>
             <div className="cw-url">
@@ -1100,7 +1100,7 @@ function LinkStep({ t, campaign, onSaved, onBack, onFinish }: { t: Terms; campai
           </motion.button>
         </div>
       ) : (
-        <motion.div className="cw-box cw-link-box" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }}>
+        <motion.div className="cw-box cw-link-box" data-guide="portal-box" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }}>
           <div className="cw-link-row">
             <code dir="ltr">{portal.url}</code>
             <button type="button" onClick={() => copy(portal.url, 'url')}>{copied === 'url' ? 'تم النسخ ✓' : 'نسخ الرابط'}</button>
@@ -1150,6 +1150,7 @@ function FormLink({ t, campaign, onSaved }: { t: Terms; campaign: CampaignDetail
     try {
       const r = await apiRequest<{ form: CampaignDetail['form'] }>(`/campaigns/${campaign.id}/${path}`, { method, body });
       onSaved({ ...campaign, form: r.form });
+      if (kind === 'create') guideSignal('form-created');
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -1166,7 +1167,7 @@ function FormLink({ t, campaign, onSaved }: { t: Terms; campaign: CampaignDetail
     }
   }
   return (
-    <div className="cw-form-link">
+    <div className="cw-form-link" data-guide="form-link">
       <StepHead title={`رابط تسجيل ${t.leads}`} lead={`أرسله إلى ${withAl(t.lead)} أو ضعه في الإعلان: يكتب اسمه ورقم هاتفه ورقم الواتساب، وعند الإرسال يُضاف ${t.lead} جديد مربوط بهذه ${withAl(t.campaign)} ويظهر للـ Setters. الرقم المسجّل من قبل لا يُضاف مرتين.`} />
       {!form ? (
         <div className="cw-box">

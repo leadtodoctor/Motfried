@@ -5,7 +5,7 @@
  */
 export const GUIDE_SIGNAL_EVENT = 'motfried:guide-signal';
 
-export type GuideSignal = 'setter-created' | 'app-sent' | 'unit-created' | 'service-created' | 'sheet-linked' | 'portal-created' | 'campaign-saved';
+export type GuideSignal = 'setter-created' | 'app-sent' | 'unit-created' | 'service-created' | 'sheet-linked' | 'portal-created' | 'form-created' | 'campaign-saved';
 
 export function guideSignal(name: GuideSignal) {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(GUIDE_SIGNAL_EVENT, { detail: name }));

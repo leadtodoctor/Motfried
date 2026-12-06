@@ -10,7 +10,7 @@ describe('the guided setup', () => {
   const steps = guideStepsFor(CLINIC_TERMS, { name: 'منى أحمد', navIds: ALL, groups: GROUPS });
 
   it('goes in the order the owner asked for: accounts, the app, services, units, a campaign, leads, sections, chat', () => {
-    const order = ['welcome', 'overview', 'accounts', 'new-account', 'account-form', 'send-app', 'services', 'units', 'new-unit', 'unit-form', 'unit-done', 'campaigns', 'new-campaign', 'cw-basics', 'cw-sheet-link', 'cw-columns', 'cw-portal', 'cw-finish', 'manage', 'add-leads', 'upload', 'section-main', 'section-الإعدادات', 'chat', 'done'];
+    const order = ['welcome', 'overview', 'accounts', 'new-account', 'account-form', 'send-app', 'services', 'units', 'new-unit', 'unit-form', 'unit-done', 'campaigns', 'new-campaign', 'cw-basics', 'cw-sheet-link', 'cw-columns', 'cw-form-link', 'cw-portal', 'cw-finish', 'manage', 'add-leads', 'upload', 'section-main', 'section-الإعدادات', 'chat', 'done'];
     const at = order.map((id) => ids(steps).indexOf(id));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
@@ -35,6 +35,12 @@ describe('the guided setup', () => {
     expect(steps.find((s) => s.id === 'account-form')!.wait).toEqual({ signal: 'setter-created' });
     expect(steps.find((s) => s.id === 'cw-basics')!.wait?.appear).toContain('doctors');
     expect(steps.find((s) => s.id === 'new-campaign')!.wait?.path).toBe('/campaigns/new');
+    expect(steps.find((s) => s.id === 'cw-form-link')!.wait).toEqual({ signal: 'form-created' });
+  });
+
+  it('the link step lights the registration link and the results link separately', () => {
+    expect(steps.find((s) => s.id === 'cw-form-link')!.target).toEqual(['[data-cw-step="link"] [data-guide="form-link"]']);
+    expect(steps.find((s) => s.id === 'cw-portal')!.target).toEqual(['[data-cw-step="link"] [data-guide="portal-box"]']);
   });
 
   it('leaves out what the person cannot reach', () => {

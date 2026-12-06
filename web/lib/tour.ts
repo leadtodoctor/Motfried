@@ -27,8 +27,8 @@ const COMPANY_PAGES: Record<string, Copy> = {
   overview: () => ({
     icon: 'query_stats',
     title: 'نظرة عامة',
-    body: 'ملخص اليوم في شاشة واحدة: العملاء، والمكالمات، ونسبة الرد، والحجوزات، والمتابعات المتأخرة.',
-    tip: 'انسخ من هنا رابط تحميل تطبيق الـ Setter، وتابع ما ينقص كل جهة لاستكمال تجهيزها.',
+    body: 'كل شيء في شاشة واحدة: الليدز الداخلة لكل جهة وحملة، والحجوزات والكشوفات، ونتائج المكالمات بنسبها، وما يحتاج إلى تدخّلك اليوم.',
+    tip: 'اضغط على أي رقم لترى من عمل كم ولأي جهة. وانسخ من هنا رابط تحميل تطبيق الـ Setter.',
   }),
   leads: (t) => ({
     icon: 'group',
@@ -58,6 +58,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
     icon: 'healing',
     title: t.plan,
     body: `متابعة من حضر: هل بدأ ${t.plan} أم يحتاج إلى اتصال؟`,
+    tip: `صفِّ بـ${withAl(t.unit)} أو ${withAl(t.campaign)}، أو ابحث باسم العميل أو أي رقم له.`,
   }),
   overdue: (t) => ({
     icon: 'alarm',
@@ -111,8 +112,8 @@ const COMPANY_PAGES: Record<string, Copy> = {
   campaigns: (t) => ({
     icon: 'campaign',
     title: t.campaigns,
-    body: `كل حملة إعلانية في مكان واحد: ${t.units}، والرسائل، والـ Setters، ومصدر ${t.leads}، ورابط النتائج.`,
-    tip: 'زر «+ حملة جديدة» يفتح معالجًا من ست خطوات، وزر «+ إضافة ليدز» يضيف ملفًا أو شيتًا في أي وقت.',
+    body: `كل حملة إعلانية في مكان واحد: ${t.units}، والرسائل العامة أو الخاصة بكل ${t.unit}، والـ Setters، ومصدر ${t.leads}، ورابط تسجيل ${t.leads}، ورابط النتائج.`,
+    tip: 'زر «+ حملة جديدة» يفتح معالجًا من ست خطوات، و«نسخ رابط التسجيل» ينسخ رابط الفورم لإرساله، و«+ إضافة ليدز» يضيف ملفًا أو شيتًا في أي وقت.',
   }),
   'doctor-report': (t) => ({
     icon: 'summarize',
@@ -135,6 +136,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
     icon: 'payments',
     title: 'حسابات الموظفين',
     body: `${t.cases} كل موظف، ومكافآته، وراتبه.`,
+    tip: `في «${t.cases}» صفِّ بـ${withAl(t.place)} فتظهر أسماء الـ Setters العاملين معه فقط، وسجّل «بدأت» و«تم دفع البونص» من الصف نفسه.`,
   }),
   'clinic-revenue': (t) => ({
     icon: 'account_balance_wallet',
