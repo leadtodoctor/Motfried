@@ -47,7 +47,7 @@ export function CampaignsView({ terms: t, rows, canManage }: { terms: Terms; row
                 </small>
               </div>
               <div className="cw-row-stats">
-                <span><b>{c.leads.toLocaleString('ar-EG')}</b> ليد</span>
+                <span><b>{c.leads.toLocaleString('ar-EG-u-nu-latn')}</b> ليد</span>
                 <span><b>{c.sheets}</b> شيت</span>
                 {c.form && <span className={`pill ${c.form.enabled ? 'good' : 'muted'}`}>{c.form.enabled ? 'رابط التسجيل مفعّل' : 'رابط التسجيل متوقف'}</span>}
                 <span className={`pill ${c.portal === 'on' ? 'good' : 'muted'}`}>{c.portal === 'on' ? 'رابط النتائج مفعّل' : c.portal === 'off' ? 'رابط النتائج متوقف' : 'بدون رابط نتائج'}</span>

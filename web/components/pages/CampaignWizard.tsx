@@ -1127,7 +1127,7 @@ function LinkStep({ t, campaign, onSaved, onBack, onFinish }: { t: Terms; campai
           )}
           <label className={`cw-all compact${portal.enabled ? ' on' : ''}`}>
             <input type="checkbox" checked={portal.enabled} onChange={(e) => save({ enabled: e.target.checked }, 'toggle')} disabled={busy !== null} />
-            <span><b>{portal.enabled ? 'الرابط مفعّل' : 'الرابط متوقف'}</b><small>{portal.lastSeenAt ? `آخر دخول: ${new Date(portal.lastSeenAt).toLocaleString('ar-EG')}` : 'لم يُفتح بعد'}</small></span>
+            <span><b>{portal.enabled ? 'الرابط مفعّل' : 'الرابط متوقف'}</b><small>{portal.lastSeenAt ? `آخر دخول: ${new Date(portal.lastSeenAt).toLocaleString('ar-EG-u-nu-latn')}` : 'لم يُفتح بعد'}</small></span>
           </label>
           <div className="cw-url">
             <input type="text" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="كلمة مرور جديدة" aria-label="كلمة مرور جديدة" autoComplete="off" maxLength={64} />
@@ -1266,7 +1266,7 @@ function DoctorLinks({ t, campaign }: { t: Terms; campaign: CampaignDetail }) {
               <motion.div key={r.doctorId} className="cw-doclink" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 10) * 0.04 }}>
                 <div>
                   <b>{r.name}</b>
-                  <small>{!r.link ? 'لا يوجد رابط بعد' : !r.link.enabled ? 'الرابط متوقف' : r.link.lastSeenAt ? `آخر دخول: ${new Date(r.link.lastSeenAt).toLocaleString('ar-EG')}` : 'لم يُفتح بعد'}</small>
+                  <small>{!r.link ? 'لا يوجد رابط بعد' : !r.link.enabled ? 'الرابط متوقف' : r.link.lastSeenAt ? `آخر دخول: ${new Date(r.link.lastSeenAt).toLocaleString('ar-EG-u-nu-latn')}` : 'لم يُفتح بعد'}</small>
                 </div>
                 <div className="cw-doclink-actions">
                   {!r.link ? (

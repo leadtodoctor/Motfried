@@ -42,7 +42,7 @@ export interface RecordingAlert {
 interface Note { id: number; body: string; author_name: string; created_at: number | null; read_at: number | null }
 
 const DIRECTION: Record<string, string> = { outbound: 'صادرة', inbound: 'واردة', missed: 'فائتة' };
-const clock = (ms: number) => new Date(ms).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
+const clock = (ms: number) => new Date(ms).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' });
 const mins = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 /** Tells the sidebar's badge on «تسجيلات المكالمات» the new number of open alerts. */

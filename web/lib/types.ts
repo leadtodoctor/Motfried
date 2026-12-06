@@ -95,7 +95,7 @@ export function lastSeenText(at: string | null | undefined, now: Date = new Date
   const h = Math.floor(min / 60);
   if (h < 24) return h === 1 ? 'منذ ساعة' : h === 2 ? 'منذ ساعتين' : `منذ ${h} ${h <= 10 ? 'ساعات' : 'ساعة'}`;
   const d = Math.floor(h / 24);
-  if (d === 1) return `أمس ${t.toLocaleTimeString('ar-EG', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' })}`;
+  if (d === 1) return `أمس ${t.toLocaleTimeString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' })}`;
   if (d < 7) return d === 2 ? 'منذ يومين' : `منذ ${d} أيام`;
-  return t.toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', year: 'numeric' });
+  return t.toLocaleDateString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', year: 'numeric' });
 }

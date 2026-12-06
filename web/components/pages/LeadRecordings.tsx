@@ -5,7 +5,7 @@ import { ApiError, apiRequest } from '../../lib/http';
 import type { RecordingRow } from './RecordingsView';
 
 const DIRECTION: Record<string, string> = { outbound: 'صادرة', inbound: 'واردة', missed: 'فايتة' };
-const clock = (ms: number) => new Date(ms).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
+const clock = (ms: number) => new Date(ms).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' });
 const mins = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /** The calls recorded with this lead (matched by number when the app uploaded them), newest first, each playable. */

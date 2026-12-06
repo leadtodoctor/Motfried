@@ -11,7 +11,7 @@ const dayLabel = (d: string) => {
   const x = new Date(`${d}T12:00:00Z`);
   return `${x.getUTCDate()} ${MONTHS[x.getUTCMonth()]}`;
 };
-const fmt = (n: number) => n.toLocaleString('ar-EG');
+const fmt = (n: number) => n.toLocaleString('ar-EG-u-nu-latn');
 type Range = 'all' | '7' | '30';
 
 function useCountUp(value: number, duration = 900) {
@@ -215,7 +215,7 @@ function Board({ data, range, onRange, busy, error }: { data: CampaignStats; ran
           </div>
         </section>
       )}
-      <p className="cr-foot">تُحدَّث الأرقام تلقائيًا كل دقيقتين · آخر تحديث {new Date(data.generatedAt).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}</p>
+      <p className="cr-foot">تُحدَّث الأرقام تلقائيًا كل دقيقتين · آخر تحديث {new Date(data.generatedAt).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' })}</p>
     </div>
   );
 }

@@ -291,14 +291,14 @@ export function AccountsView({
                     <td>{m.user!.phone ? <span dir="ltr">{m.user!.phone}</span> : '—'}</td>
                     <td>
                       {m.user!.mobile_device_id ? (
-                        <span title={m.user!.mobile_device_bound_at ? `منذ ${new Date(m.user!.mobile_device_bound_at).toLocaleDateString('ar-EG')}` : undefined}>
+                        <span title={m.user!.mobile_device_bound_at ? `منذ ${new Date(m.user!.mobile_device_bound_at).toLocaleDateString('ar-EG-u-nu-latn')}` : undefined}>
                           {m.user!.mobile_device_name || 'هاتف مسجّل'}
                         </span>
                       ) : (
                         <span className="muted">لم يدخل بعد</span>
                       )}
                     </td>
-                    <td className="nowrap" title={m.last_seen_at ? new Date(m.last_seen_at).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' }) : undefined}>
+                    <td className="nowrap" title={m.last_seen_at ? new Date(m.last_seen_at).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo' }) : undefined}>
                       <LastSeen m={m} />
                     </td>
                     {canAddSales && (
@@ -376,7 +376,7 @@ export function AccountsView({
                         {m.role === 'sales' && (
                           <div className="cell-sub" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                             {m.user!.mobile_device_id
-                              ? `مرتبط بـ ${m.user!.mobile_device_name || 'هاتف'}${m.user!.mobile_device_bound_at ? ` منذ ${new Date(m.user!.mobile_device_bound_at).toLocaleDateString('ar-EG')}` : ''}`
+                              ? `مرتبط بـ ${m.user!.mobile_device_name || 'هاتف'}${m.user!.mobile_device_bound_at ? ` منذ ${new Date(m.user!.mobile_device_bound_at).toLocaleDateString('ar-EG-u-nu-latn')}` : ''}`
                               : 'لم يدخل التطبيق بعد'}
                           </div>
                         )}

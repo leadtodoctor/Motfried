@@ -302,7 +302,7 @@ function PortalBox({ doctorId, portal, place, onChange }: { doctorId: number; po
             <input type="checkbox" checked={portal.enabled} disabled={busy !== null} onChange={(e) => run('toggle', () => apiRequest(`/doctors/${doctorId}/portal`, { method: 'PUT', body: { enabled: e.target.checked } }))} />
             <span>
               <b>{portal.enabled ? 'الصفحة مفعّلة' : 'الصفحة متوقفة'}</b>
-              <small>{portal.lastSeenAt ? `آخر دخول: ${new Date(portal.lastSeenAt).toLocaleString('ar-EG')}` : 'لم تُفتح بعد'}</small>
+              <small>{portal.lastSeenAt ? `آخر دخول: ${new Date(portal.lastSeenAt).toLocaleString('ar-EG-u-nu-latn')}` : 'لم تُفتح بعد'}</small>
             </span>
           </label>
         </>

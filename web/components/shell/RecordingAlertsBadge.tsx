@@ -13,7 +13,7 @@ const POLL_MS = 60_000;
 interface Latest { id: number; rep_name: string; lead_name: string | null; phone_number: string; occurred_at: number }
 interface Count { count: number; latest: Latest | null }
 
-const clock = (ms: number) => new Date(ms).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
+const clock = (ms: number) => new Date(ms).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' });
 const readSeen = () => { try { return Number(window.localStorage.getItem(SEEN_KEY)) || 0; } catch { return 0; } };
 const writeSeen = (id: number) => { try { window.localStorage.setItem(SEEN_KEY, String(id)); } catch { /* private mode: announced again next visit */ } };
 const canNotify = () => typeof window !== 'undefined' && 'Notification' in window;
