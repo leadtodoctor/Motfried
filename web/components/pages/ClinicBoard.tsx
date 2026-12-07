@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
-import { DoctorCampaigns, type DoctorCampaignRow } from './DoctorCampaigns';
+import type { DoctorCampaignRow } from './DoctorCampaigns';
 
 export interface ClinicEvent { kind: string; detail: any; at: string | null; byName: string | null }
 export interface ClinicBooking {
@@ -172,21 +172,26 @@ export function ClinicBoard({ data, onRefresh, busy, onWindow }: { data: ClinicD
   }
   const toggle = (id: number) => setOpen((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
+  const camps = data.campaigns ?? [];
+  const sum = camps.reduce((a, c) => ({ leads: a.leads + c.leads, booked: a.booked + c.booked, examined: a.examined + c.examined, noShow: a.noShow + c.noShow, plans: a.plans + c.plans }), { leads: 0, booked: 0, examined: 0, noShow: 0, plans: 0 });
+  const share = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
+  const maxLeads = Math.max(1, ...camps.map((c) => c.leads));
+
   return (
-    <div className="cr cb" dir="rtl">
-      <header className="cr-head">
-        <div className="cr-title">
-          <span className="cr-avatar" aria-hidden="true">{data.clinic.name.trim()[0] ?? '؟'}</span>
+    <div className="kc" dir="rtl">
+      <header className="kc-head">
+        <div className="kc-id">
+          <span className="kc-mono" aria-hidden="true">{data.clinic.name.trim()[0] ?? '؟'}</span>
           <div>
             <h2>{data.clinic.name}</h2>
             <p>{data.clinic.city ? `${data.clinic.city} · ` : ''}حجوزات العيادة</p>
           </div>
         </div>
-        <div className="cr-sync">
-          <span><i className="cr-live" aria-hidden="true" />محدّث {clock(cairo(data.generatedAt))}</span>
+        <div className="kc-live">
+          <span><i aria-hidden="true" />محدّث {clock(cairo(data.generatedAt))}</span>
           {onRefresh && (
-            <button type="button" className="cb-icon" onClick={onRefresh} disabled={busy} aria-label="تحديث" title="تحديث">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={busy ? 'cb-spin' : undefined} aria-hidden="true">
+            <button type="button" className="kc-icon" onClick={onRefresh} disabled={busy} aria-label="تحديث" title="تحديث">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={busy ? 'kc-spin' : undefined} aria-hidden="true">
                 <path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" />
               </svg>
             </button>
@@ -194,127 +199,159 @@ export function ClinicBoard({ data, onRefresh, busy, onWindow }: { data: ClinicD
         </div>
       </header>
 
-      <div className="cb-tiles">
+      <div className="kc-stats" role="group" aria-label="ملخص الحجوزات">
         {tiles.map((t) => (
-          <button key={t.key} type="button" className={`cb-tile ${t.tone}`} onClick={() => tile(t.key)}>
+          <button key={t.key} type="button" className={`kc-stat t-${t.tone}`} onClick={() => tile(t.key)}>
             <b>{t.n}</b>
-            <span>{t.label}</span>
+            <span><i aria-hidden="true" />{t.label}</span>
           </button>
         ))}
       </div>
 
-      <div className="cb-bar">
-        <div className="cr-periods" role="tablist" aria-label="الفترة">
+      <div className="kc-tools">
+        <div className="kc-seg" role="tablist" aria-label="الفترة">
           {RANGES.map(([k, label]) => (
             <button key={k} type="button" role="tab" aria-selected={range === k} className={range === k ? 'on' : undefined} onClick={() => setRange(k)}>
-              {range === k && <motion.span layoutId="cb-range" className="cr-period-pill" transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 34 }} />}
-              <span className="cr-period-txt">{label}</span>
+              {range === k && <motion.span layoutId="kc-seg" className="kc-seg-pill" transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 34 }} />}
+              <span className="kc-seg-txt">{label}</span>
             </button>
           ))}
         </div>
-        <input className="cb-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث بالاسم أو الرقم" aria-label="بحث في الحجوزات" />
+        <label className="kc-search">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث بالاسم أو الرقم" aria-label="بحث في الحجوزات" />
+        </label>
       </div>
 
       {range === 'custom' && (
-        <div className="cb-range">
+        <div className="kc-range">
           <label>من <input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
           <label>إلى <input type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
-          <button type="button" className="cb-quick" onClick={() => { setFrom(addDays(today, -1)); setTo(today); }}>من أمس إلى اليوم</button>
+          <button type="button" className="kc-link" onClick={() => { setFrom(addDays(today, -1)); setTo(today); }}>من أمس إلى اليوم</button>
         </div>
       )}
 
       {Object.keys(STATES).some((k) => counts[k] || state === k) && (
-        <div className="cb-chips">
+        <div className="kc-chips">
           {Object.entries(STATES).map(([k, s]) =>
             counts[k] || state === k ? (
-              <button key={k} type="button" title={s.hint} className={`cb-chip s-${k}${state === k ? ' on' : ''}`} aria-pressed={state === k} onClick={() => setState(state === k ? null : k)}>
-                <i aria-hidden="true" />{s.label} {counts[k] ?? 0}
+              <button key={k} type="button" title={s.hint} className={`kc-chip s-${k}${state === k ? ' on' : ''}`} aria-pressed={state === k} onClick={() => setState(state === k ? null : k)}>
+                <i aria-hidden="true" />{s.label}<b>{counts[k] ?? 0}</b>
               </button>
             ) : null,
           )}
         </div>
       )}
 
-      {data.campaigns && (
-        <DoctorCampaigns rows={data.campaigns} title={`نتائج الحملات · ${winLabel}`} />
-      )}
-
-      {days.length === 0 ? (
-        <div className="cb-empty">
-          <b>لا توجد حجوزات هنا</b>
-          <span>{q.trim() ? 'جرّب اسمًا أو رقمًا آخر' : range === 'today' ? 'لا توجد حجوزات اليوم' : 'تظهر الحجوزات هنا تلقائيًا فور تسجيلها'}</span>
-        </div>
-      ) : (
-        days.map(({ day, list }) => (
-          <section key={day} className="cb-day">
-            <h3 className={day === today ? 'today' : undefined}>
-              {dayTitle(day, today)}
-              {day === today && <em>اليوم</em>}
-              <small>{countWord(list.length)}</small>
-            </h3>
-            <div className="cb-list">
-              {list.map((b) => {
-                const st = STATES[b.state] ?? STATES.pending;
-                const caseName = (b.caseName ?? '').trim();
-                const phone = b.leadPhone || b.whatsappPhone || null;
-                const past = dayOf(b.scheduledFor) < today;
-                const isOpen = open.has(b.id);
-                return (
-                  <article key={b.id} className={`cb-card s-${b.state}${past ? ' past' : ''}`}>
-                    <div className="cb-when">
-                      <b>{clock(b.scheduledFor) || '—'}</b>
-                      <small>{weekday(dayOf(b.scheduledFor))}</small>
-                    </div>
-                    <div className="cb-body">
-                      <div className="cb-top">
-                        <div className="cb-names">
-                          <h4>{caseName || b.leadName || 'بدون اسم'}</h4>
-                          {caseName && b.leadName && caseName !== b.leadName && <span>العميل: {b.leadName}</span>}
-                        </div>
-                        <span className="cb-pill" title={st.hint}><i aria-hidden="true" />{st.label}</span>
-                      </div>
-                      <div className="cb-meta">
-                        {b.serviceName && <span>🦷 {b.serviceName}</span>}
-                        {b.fromCases && <span>📋 مسجّلة في الحالات</span>}
-                        {phone && <a href={`tel:${digits(phone)}`} dir="ltr">📞 {phone}</a>}
-                        {phone && <a href={wa(b.whatsappPhone || phone)} target="_blank" rel="noreferrer">واتساب</a>}
-                      </div>
-                      {b.notes && <p className="cb-note">📝 {b.notes}</p>}
-                      {b.events.length > 0 && (
-                        <>
-                          <button type="button" className="cb-story-toggle" aria-expanded={isOpen} onClick={() => toggle(b.id)}>
-                            {isOpen ? 'إخفاء التفاصيل' : `التفاصيل (${b.events.length})`}
-                          </button>
-                          <AnimatePresence initial={false}>
-                            {isOpen && (
-                              <motion.ul
-                                className="cb-story"
-                                initial={reduce ? false : { opacity: 0, height: 0 }}
-                                animate={{ opacity: 1, height: 'auto' }}
-                                exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                                transition={{ duration: 0.22, ease: EASE }}
-                              >
-                                {b.events.map((e, i) => (
-                                  <li key={i}>
-                                    <b>{eventText(e)}</b>
-                                    <small>{wallText(cairo(e.at))}{e.byName ? ` · ${e.byName}` : ''}</small>
-                                  </li>
-                                ))}
-                              </motion.ul>
-                            )}
-                          </AnimatePresence>
-                        </>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
+      <div className="kc-main">
+        <div className="kc-book">
+          {days.length === 0 ? (
+            <div className="kc-empty">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
+              <b>لا توجد حجوزات في هذه الفترة</b>
+              <span>{q.trim() ? 'جرّب اسمًا أو رقمًا آخر' : 'تظهر الحجوزات هنا تلقائيًا فور تسجيلها'}</span>
             </div>
-          </section>
-        ))
-      )}
+          ) : (
+            days.map(({ day, list }) => (
+              <section key={day} className={`kc-day${day === today ? ' today' : ''}`}>
+                <h3>
+                  <span>{dayTitle(day, today)}</span>
+                  {day === today && <em>اليوم</em>}
+                  <small>{countWord(list.length)}</small>
+                </h3>
+                <ol className="kc-slots">
+                  {list.map((b) => {
+                    const st = STATES[b.state] ?? STATES.pending;
+                    const caseName = (b.caseName ?? '').trim();
+                    const phone = b.leadPhone || b.whatsappPhone || null;
+                    const isOpen = open.has(b.id);
+                    return (
+                      <li key={b.id} className={`kc-slot s-${b.state}`}>
+                        <time className="kc-time">{clock(b.scheduledFor) || '—'}</time>
+                        <div className="kc-card">
+                          <div className="kc-top">
+                            <div className="kc-who">
+                              <h4>{caseName || b.leadName || 'بدون اسم'}</h4>
+                              {caseName && b.leadName && caseName !== b.leadName && <span>العميل: {b.leadName}</span>}
+                            </div>
+                            <span className="kc-state" title={st.hint}><i aria-hidden="true" />{st.label}</span>
+                          </div>
+                          <div className="kc-meta">
+                            {b.serviceName && <span>{b.serviceName}</span>}
+                            {b.fromCases && <span>مسجّلة في الحالات</span>}
+                            {phone && <a href={`tel:${digits(phone)}`} dir="ltr">{phone}</a>}
+                            {phone && <a className="kc-wa" href={wa(b.whatsappPhone || phone)} target="_blank" rel="noreferrer">واتساب</a>}
+                          </div>
+                          {b.notes && <p className="kc-note">{b.notes}</p>}
+                          {b.events.length > 0 && (
+                            <>
+                              <button type="button" className="kc-link" aria-expanded={isOpen} onClick={() => toggle(b.id)}>
+                                {isOpen ? 'إخفاء التفاصيل' : `التفاصيل (${b.events.length})`}
+                              </button>
+                              <AnimatePresence initial={false}>
+                                {isOpen && (
+                                  <motion.ul
+                                    className="kc-story"
+                                    initial={reduce ? false : { opacity: 0, height: 0 }}
+                                    animate={{ opacity: 1, height: 'auto' }}
+                                    exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                                    transition={{ duration: 0.22, ease: EASE }}
+                                  >
+                                    {b.events.map((e, i) => (
+                                      <li key={i}>
+                                        <b>{eventText(e)}</b>
+                                        <small>{wallText(cairo(e.at))}{e.byName ? ` · ${e.byName}` : ''}</small>
+                                      </li>
+                                    ))}
+                                  </motion.ul>
+                                )}
+                              </AnimatePresence>
+                            </>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            ))
+          )}
+        </div>
 
-      <p className="cr-foot">تتحدّث هذه الصفحة تلقائيًا كل دقيقة.</p>
+        {data.campaigns && (
+          <aside className="kc-camps" aria-label="نتائج الحملات">
+            <header>
+              <h3>نتائج الحملات</h3>
+              <small>{winLabel}</small>
+            </header>
+            <div className="kc-funnel">
+              <div><b>{sum.leads}</b><span>ليد</span></div>
+              <div><b>{sum.booked}</b><span>حجزوا ({share(sum.booked, sum.leads)}%)</span></div>
+              <div><b>{sum.examined}</b><span>تم الكشف ({share(sum.examined, sum.booked)}%)</span></div>
+            </div>
+            {camps.length === 0 ? (
+              <p className="kc-muted">لم تصل ليدز من الحملات في هذه الفترة.</p>
+            ) : (
+              <ul className="kc-camp-list">
+                {camps.map((c) => (
+                  <li key={c.campaignId}>
+                    <div className="kc-camp-name"><b>{c.name}</b><span>{c.leads} ليد</span></div>
+                    <div className="kc-bar" aria-hidden="true"><span style={{ width: `${(c.leads / maxLeads) * 100}%` }} /></div>
+                    <div className="kc-camp-nums">
+                      <span>حجزوا <b>{c.booked}</b></span>
+                      <span>تم الكشف <b>{c.examined}</b></span>
+                      <span>لم يحضروا <b>{c.noShow}</b></span>
+                      {c.plans > 0 && <span>بدأوا الخطة <b>{c.plans}</b></span>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </aside>
+        )}
+      </div>
+
+      <p className="kc-foot">تتحدّث هذه الصفحة تلقائيًا كل دقيقة.</p>
     </div>
   );
 }

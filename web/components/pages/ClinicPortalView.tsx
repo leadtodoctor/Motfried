@@ -56,7 +56,7 @@ export function ClinicPortalView({ slug }: { slug: string }) {
     );
   }
   return (
-    <div className="cr-portal">
+    <div className="kc-portal">
       {error && <p role="alert" style={{ color: '#b42323', margin: '0 auto 8px', maxWidth: 1040 }}>{error}</p>}
       <ClinicBoard data={data} onRefresh={refresh} busy={busy} onWindow={(w) => setWin((p) => (p && p.from === w.from && p.to === w.to ? p : w))} />
     </div>

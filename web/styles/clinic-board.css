@@ -1,0 +1,147 @@
+/* صفحة العيادة: the clinic's appointment book. The same page in صفحات العيادات and behind the clinic's password.
+   Its own prefix (kc-): the older clinic.css (.cb…) and the campaign results page (.cr…) style other things. */
+.kc {
+  --kc-line: var(--border, rgba(45, 27, 105, 0.14));
+  --kc-card: var(--surface-1, #fff);
+  --kc-soft: var(--surface-2, #f5f3ff);
+  --kc-ink: var(--text-primary, #1a1433);
+  --kc-muted: var(--text-muted, #6f6a8f);
+  --kc-head: var(--heading, #2d1b69);
+  --kc-brand: var(--brand, #2d1b69);
+  --kc-accent: var(--accent, #7c3aed);
+  display: grid; gap: 14px; max-width: 1120px; width: 100%; margin: 0 auto; color: var(--kc-ink); text-align: start;
+}
+.kc { grid-template-columns: minmax(0, 1fr); }
+.kc > * { min-width: 0; }
+.kc h2, .kc h3, .kc h4, .kc p { margin: 0; }
+.kc button { box-shadow: none; }
+
+/* state colours, shared by the chips, the time and the card's edge */
+.kc .s-pending { --s: var(--warning, #b45309); } .kc .s-confirmed { --s: var(--good, #047857); } .kc .s-moved { --s: var(--violet, #7c3aed); }
+.kc .s-unreached { --s: #64748b; } .kc .s-overdue { --s: var(--critical, #b91c1c); } .kc .s-attended { --s: var(--teal, #059669); }
+.kc .s-no_show { --s: var(--critical, #b91c1c); } .kc .s-cancelled { --s: #94a3b8; }
+
+/* header */
+.kc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 4px 2px; }
+.kc-id { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.kc-mono { width: 46px; height: 46px; flex: none; display: grid; place-items: center; border-radius: 14px; color: #fff; font-size: 20px; font-weight: 700;
+  background: linear-gradient(140deg, var(--kc-accent), var(--kc-brand)); }
+.kc-id h2 { font-size: 22px; line-height: 1.25; color: var(--kc-head); font-weight: 700; }
+.kc-id p { font-size: 13px; color: var(--kc-muted); margin-top: 2px; }
+.kc-live { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--kc-muted); }
+.kc-live > span { display: inline-flex; align-items: center; gap: 7px; }
+.kc-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--good, #047857); box-shadow: 0 0 0 3px var(--good-soft, rgba(5, 150, 105, 0.15)); }
+.kc .kc-icon { width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--kc-line); background: var(--kc-card); color: var(--kc-brand); cursor: pointer; }
+.kc .kc-icon:hover:not(:disabled) { background: var(--kc-soft); }
+.kc .kc-icon:disabled { opacity: 0.6; cursor: default; }
+.kc-spin { animation: kc-spin 0.9s linear infinite; }
+@keyframes kc-spin { to { transform: rotate(360deg); } }
+
+/* the five numbers: one strip, each cell filters the book */
+.kc-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--kc-card); border: 1px solid var(--kc-line); border-radius: 18px; overflow: hidden; }
+.kc .kc-stat { --t: var(--kc-accent); height: auto; display: grid; gap: 4px; justify-items: start; padding: 16px 18px; border: 0; border-radius: 0; background: transparent;
+  font: inherit; color: var(--kc-ink); text-align: start; cursor: pointer; transition: background-color 160ms; }
+.kc .kc-stat + .kc-stat { border-inline-start: 1px solid var(--kc-line); }
+.kc .kc-stat:hover { background: var(--kc-soft); }
+.kc-stat b { font-size: 28px; line-height: 1.1; font-weight: 700; color: var(--kc-head); font-variant-numeric: tabular-nums; }
+.kc-stat span { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: var(--kc-muted); }
+.kc-stat i { width: 8px; height: 8px; border-radius: 50%; background: var(--t); flex: none; }
+.kc-stat.t-green { --t: var(--good, #047857); } .kc-stat.t-amber { --t: var(--warning, #b45309); } .kc-stat.t-blue { --t: var(--kc-accent); } .kc-stat.t-red { --t: var(--critical, #b91c1c); }
+
+/* period + search */
+.kc-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.kc-seg { min-width: 0; display: inline-flex; gap: 2px; padding: 4px; border-radius: 14px; background: var(--kc-card); border: 1px solid var(--kc-line); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.kc .kc-seg button { position: relative; height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--kc-muted); cursor: pointer; white-space: nowrap; }
+.kc .kc-seg button:hover { background: transparent; color: var(--kc-head); }
+.kc .kc-seg button.on { color: #fff; }
+.kc-seg-pill { position: absolute; inset: 0; border-radius: 10px; background: var(--kc-brand); }
+.kc-seg-txt { position: relative; }
+.kc-search { flex: 1; min-width: 220px; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 14px; background: var(--kc-card); border: 1px solid var(--kc-line); color: var(--kc-muted); }
+.kc-search:focus-within { border-color: var(--kc-accent); box-shadow: 0 0 0 3px var(--brand-soft, rgba(124, 58, 237, 0.12)); }
+.kc .kc-search input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; padding: 0; font: inherit; font-size: 13.5px; color: var(--kc-ink); box-shadow: none; outline: none; }
+.kc-range { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; font-size: 13px; color: var(--kc-muted); }
+.kc-range label { display: inline-flex; align-items: center; gap: 8px; }
+.kc .kc-range input { width: auto; height: 40px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--kc-line); background: var(--kc-card); font: inherit; color: var(--kc-ink); box-shadow: none; }
+
+.kc-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.kc .kc-chip { height: 32px; display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--kc-line); background: var(--kc-card); font: inherit; font-size: 12.5px; font-weight: 600; color: var(--kc-ink); cursor: pointer; }
+.kc .kc-chip:hover { background: var(--kc-card); border-color: color-mix(in srgb, var(--s) 50%, transparent); }
+.kc .kc-chip.on { background: color-mix(in srgb, var(--s) 10%, var(--kc-card)); border-color: var(--s); }
+.kc-chip i, .kc-state i { width: 8px; height: 8px; border-radius: 50%; background: var(--s); flex: none; }
+.kc-chip b { font-weight: 700; color: var(--s); font-variant-numeric: tabular-nums; }
+
+/* the book and, beside it, the campaign results */
+.kc-main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.kc-book { display: grid; gap: 18px; min-width: 0; }
+.kc-day h3 { display: flex; align-items: baseline; gap: 10px; font-size: 15px; font-weight: 700; color: var(--kc-head); margin-bottom: 10px; }
+.kc-day.today h3 > span { color: var(--kc-accent); }
+.kc-day h3 em { font-style: normal; align-self: center; font-size: 11.5px; font-weight: 700; color: #fff; background: var(--kc-accent); border-radius: 999px; padding: 1px 10px; }
+.kc-day h3 small { font-size: 12px; font-weight: 500; color: var(--kc-muted); }
+
+.kc-slots { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; position: relative; }
+.kc-slot { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: start; }
+.kc-time { padding-top: 15px; font-size: 15px; font-weight: 700; color: var(--s); text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kc-card { display: grid; gap: 8px; padding: 14px 16px; background: var(--kc-card); border: 1px solid var(--kc-line); border-radius: 16px; border-inline-start: 4px solid var(--s); min-width: 0; }
+.kc-slot.s-cancelled .kc-card { opacity: 0.6; }
+.kc-slot.s-cancelled h4 { text-decoration: line-through; }
+.kc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.kc-who { display: grid; gap: 2px; min-width: 0; }
+.kc-who h4 { font-size: 15.5px; font-weight: 700; color: var(--kc-head); overflow-wrap: anywhere; }
+.kc-who span { font-size: 12.5px; color: var(--kc-muted); }
+.kc-state { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--s); background: color-mix(in srgb, var(--s) 11%, var(--kc-card)); white-space: nowrap; }
+.kc-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--kc-muted); }
+.kc-meta a { color: var(--kc-ink); font-weight: 600; text-decoration: none; }
+.kc-meta a:hover { color: var(--kc-accent); }
+.kc-meta .kc-wa { color: var(--good, #047857); }
+.kc-note { font-size: 13px; line-height: 1.7; color: var(--kc-muted); padding: 8px 10px; border-radius: 10px; background: var(--kc-soft); }
+.kc .kc-link { justify-self: start; height: auto; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--kc-accent); cursor: pointer; }
+.kc .kc-link:hover { background: none; text-decoration: underline; }
+.kc-story { list-style: none; margin: 0; padding: 0 12px 0 0; border-inline-start: 2px solid var(--kc-line); display: grid; gap: 8px; overflow: hidden; }
+.kc-story li { display: grid; gap: 1px; }
+.kc-story b { font-size: 13px; font-weight: 600; }
+.kc-story small { font-size: 11.5px; color: var(--kc-muted); }
+.kc-empty { display: grid; gap: 6px; justify-items: center; text-align: center; padding: 44px 16px; border-radius: 18px; border: 1px dashed var(--kc-line); background: var(--kc-card); color: var(--kc-muted); font-size: 13px; }
+.kc-empty b { color: var(--kc-head); font-size: 15px; }
+
+.kc-camps { position: sticky; top: 16px; display: grid; gap: 14px; padding: 16px; border-radius: 18px; background: var(--kc-card); border: 1px solid var(--kc-line); }
+.kc-camps header { display: grid; gap: 2px; }
+.kc-camps h3 { font-size: 15px; font-weight: 700; color: var(--kc-head); }
+.kc-camps header small { font-size: 12px; color: var(--kc-muted); }
+.kc-funnel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.kc-funnel div { display: grid; gap: 2px; padding: 10px; border-radius: 12px; background: var(--kc-soft); }
+.kc-funnel b { font-size: 20px; line-height: 1.2; color: var(--kc-head); font-variant-numeric: tabular-nums; }
+.kc-funnel span { font-size: 11.5px; color: var(--kc-muted); line-height: 1.5; }
+.kc-camp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.kc-camp-list li { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--kc-line); }
+.kc-camp-name { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+.kc-camp-name b { color: var(--kc-head); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kc-camp-name span { color: var(--kc-muted); font-size: 12.5px; white-space: nowrap; }
+.kc-bar { height: 6px; border-radius: 999px; background: var(--kc-soft); overflow: hidden; }
+.kc-bar span { display: block; height: 100%; border-radius: inherit; background: var(--kc-accent); }
+.kc-camp-nums { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--kc-muted); }
+.kc-camp-nums b { color: var(--kc-ink); }
+.kc-muted { font-size: 13px; color: var(--kc-muted); }
+.kc-foot { font-size: 12px; color: var(--kc-muted); text-align: center; }
+
+/* the clinic's own page around the book */
+.kc-portal { min-height: 100vh; padding: 24px 16px 40px; box-sizing: border-box; background: var(--page, #f8f6ff); }
+
+@media (max-width: 980px) {
+  .kc-main { grid-template-columns: minmax(0, 1fr); }
+  .kc-camps { position: static; }
+}
+@media (max-width: 760px) {
+  .kc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kc .kc-stat + .kc-stat { border-inline-start: 0; }
+  .kc .kc-stat { border-top: 1px solid var(--kc-line); }
+  .kc .kc-stat:nth-child(-n + 2) { border-top: 0; }
+  .kc .kc-stat:nth-child(even) { border-inline-start: 1px solid var(--kc-line); }
+  .kc .kc-stat:last-child { grid-column: 1 / -1; border-inline-start: 0; }
+  .kc-stat b { font-size: 24px; }
+  .kc-seg { width: 100%; flex-wrap: wrap; justify-content: space-between; }
+  .kc-search { min-width: 0; flex-basis: 100%; }
+  .kc-slot { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .kc-time { padding: 0; text-align: start; font-size: 14px; }
+  .kc-top { flex-direction: column; gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .kc-spin { animation: none; } }
