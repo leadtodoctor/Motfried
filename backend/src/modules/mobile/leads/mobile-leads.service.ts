@@ -14,7 +14,7 @@ import { MobileCallLogService } from '../call-log/mobile-call-log.service';
 import { AttemptHistory, decorateLeads } from '../lifecycle/lifecycle';
 import { loadCallPolicy } from '../lifecycle/call-policy';
 import {
-  HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LiveBooking,
+  HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LiveBooking, TERMINAL_LEAD_STATUSES, isWorkNow,
   orderForCalling, stamp, toWireLead, toWirePhoneCall,
 } from './mobile-lead.wire';
 
@@ -115,19 +115,31 @@ export class MobileLeadsService {
   }
 
   /**
-   * The rep's work in hand: only the leads they drew that nobody has called yet. Once a lead is called it leaves the
-   * list, whatever the outcome: today's calls stay reachable from the history screen, follow-ups and bookings from the
-   * follow-ups screen.
+   * The rep's work in hand: the leads that need something from them right now under the company's call policy (a new
+   * lead, a silent one with calls left today, one owed its WhatsApp or its close). Everything else they hold and have
+   * not finished (a lead that answered, a silent one waiting for tomorrow) is in the drafts, with its status.
    */
   async list(companyId: string, userId: string) {
+    const all = await this.held(companyId, userId);
+    const work = all.filter(isWorkNow);
+    return { leads: orderForCalling(work), draftCount: all.length - work.length, callWindow: await this.callWindow(companyId, userId) };
+  }
+
+  /** The drafts: leads the rep holds and has worked on but not finished, newest activity first (see list). */
+  async drafts(companyId: string, userId: string) {
+    const drafts = (await this.held(companyId, userId)).filter((l) => !isWorkNow(l));
+    return { leads: drafts, callWindow: await this.callWindow(companyId, userId) };
+  }
+
+  /** Every lead the rep holds that is still open (not closed, not booked), decorated with its attempts and next action. */
+  private async held(companyId: string, userId: string) {
     const rows = await this.baseQuery()
       .where('l.company_id = :companyId AND l.owner_user_id = :userId AND l.claimed_at IS NOT NULL', { companyId, userId })
-      .andWhere("l.status = 'new'")
-      .andWhere("NOT EXISTS (SELECT 1 FROM call_results cr WHERE cr.company_id = l.company_id AND cr.lead_id = l.id AND cr.kind = 'lead')")
+      .andWhere('l.status NOT IN (:...done)', { done: [...TERMINAL_LEAD_STATUSES, 'booked'] })
       .orderBy('l.created_at', 'DESC')
       .addOrderBy('l.id', 'DESC')
       .getMany();
-    return { leads: orderForCalling(await this.decorate(companyId, rows)), callWindow: await this.callWindow(companyId, userId) };
+    return this.decorate(companyId, rows);
   }
 
   async ownLead(companyId: string, userId: string, leadId: number, withOwner = false, em?: EntityManager) {

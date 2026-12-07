@@ -26,6 +26,7 @@ class LeadsScreen extends StatefulWidget {
 
 class LeadsScreenState extends State<LeadsScreen> {
   List<Lead> _leads = [];
+  int _drafts = 0;
   ClaimStatus? _claim;
   bool _loading = true;
   String? _error;
@@ -46,6 +47,7 @@ class LeadsScreenState extends State<LeadsScreen> {
       setState(() {
         _leads = ((r[0]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
         Session.saveKnownLeads(_leads.map((l) => l.id));
+        _drafts = (r[0]['draftCount'] as num?)?.toInt() ?? 0;
         _claim = ClaimStatus(r[1]);
         Session.setCallWindow(r[0]['callWindow']);
         _loading = false;
@@ -256,6 +258,29 @@ class LeadsScreenState extends State<LeadsScreen> {
               ),
             ),
           ],
+          if (_drafts > 0) ...[
+            const SizedBox(height: 10),
+            Material(
+              color: Pal.card,
+              borderRadius: BorderRadius.circular(18),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const DraftsScreen()));
+                  _load();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Row(children: [
+                    Icon(Icons.edit_note_rounded, color: Pal.accent),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text('لديك $_drafts في المسودة', style: const TextStyle(fontWeight: FontWeight.w700))),
+                    Icon(Icons.chevron_left, color: Pal.muted),
+                  ]),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           TextField(onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(hintText: 'ابحث بالاسم أو الرقم', prefixIcon: Icon(Icons.search_rounded))),
           const SizedBox(height: 12),
@@ -412,6 +437,84 @@ class _RoundAction extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// The drafts: leads the Call Center holds and has worked on but not finished (one that answered, a silent one waiting
+/// for its next call under the company's call policy), each with its status. A lead goes back to the work tab by itself
+/// when the policy asks for its next call.
+class DraftsScreen extends StatefulWidget {
+  const DraftsScreen({super.key});
+  @override
+  State<DraftsScreen> createState() => _DraftsScreenState();
+}
+
+class _DraftsScreenState extends State<DraftsScreen> {
+  List<Lead> _rows = [];
+  bool _loading = true;
+  String? _error;
+  String _q = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await Api.get('/leads/drafts');
+      if (!mounted) return;
+      setState(() {
+        _rows = ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
+        Session.setCallWindow(r['callWindow']);
+        _loading = false;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() {
+            _loading = false;
+            _error = errorText(e);
+          });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _q.trim().toLowerCase();
+    final list = q.isEmpty ? _rows : _rows.where((l) => l.name.toLowerCase().contains(q) || l.phone.contains(q)).toList();
+    return Scaffold(
+      appBar: AppBar(title: Text(_loading ? 'المسودة' : 'المسودة (${_rows.length})')),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: list.length + 1,
+          itemBuilder: (context, i) {
+            if (i == 0) {
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${Session.terms.leads} التي عملت عليها ولم تنتهِ بعد. يعود ${Session.terms.lead} إلى صفحة العمل وحده عندما يحين موعد مكالمته التالية حسب سياسة المكالمات.',
+                    style: TextStyle(color: Pal.muted, fontSize: 12.5, height: 1.5)),
+                const SizedBox(height: 12),
+                TextField(onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(hintText: 'ابحث بالاسم أو الرقم', prefixIcon: Icon(Icons.search_rounded))),
+                const SizedBox(height: 12),
+                if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+                if (_error != null) ErrorBox(_error!, _load),
+                if (!_loading && _error == null && list.isEmpty) EmptyBox(q.isEmpty ? 'لا توجد ${Session.terms.leads} في المسودة' : 'لا توجد نتائج لهذا البحث'),
+              ]);
+            }
+            final l = list[i - 1];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _LeadCard(l, onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: l.id)));
+                _load();
+              }),
+            );
+          },
+        ),
+      ),
+    );
+  }
 }
 
 /// Today's finished leads (number + status), with a way to put one back in the list by mistake.

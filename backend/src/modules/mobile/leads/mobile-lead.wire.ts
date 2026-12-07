@@ -71,6 +71,16 @@ export function toWireLead(l: Lead, outcomeCount: number, booking: LiveBooking |
  * come to the top, ahead of the batch that arrived this morning. "Silent and still owed a call today"
  * is the test. Stable: inside each band the list keeps its newest-first order.
  */
+/**
+ * Whether a held lead belongs on the work tab now: still being chased and the call policy asks for a call, the
+ * WhatsApp message or the close today. A lead that answered, or a silent one whose calls today are used up, waits in the
+ * drafts until the policy brings it back.
+ */
+export const WORK_NOW_ACTIONS = ['call', 'whatsapp', 'close'];
+export function isWorkNow(l: { nextAction: { action: string } | null }): boolean {
+  return !!l.nextAction && WORK_NOW_ACTIONS.includes(l.nextAction.action);
+}
+
 export function orderForCalling<T extends { status: string; attemptsToday: number; nextAction: { action: string } | null }>(leads: T[]): T[] {
   const owedFirst = (l: T) => (l.status === 'no_answer' && l.attemptsToday === 0 && l.nextAction?.action === 'call' ? 0 : 1);
   return leads

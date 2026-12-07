@@ -22,6 +22,12 @@ export class MobileLeadsController {
     return this.service.list(tenantScope(user) as string, user.id);
   }
 
+  // Declared before `leads/:id`, so "drafts" is never read as an id.
+  @Get('leads/drafts')
+  drafts(@Tenant() user: TenantPrincipal) {
+    return this.service.drafts(tenantScope(user) as string, user.id);
+  }
+
   // Declared before `leads/:id`, so "history" is never read as an id.
   @Get('leads/history')
   history(@Query('q') q: string, @Query('page') page: string, @Query('pageSize') pageSize: string, @Tenant() user: TenantPrincipal) {
