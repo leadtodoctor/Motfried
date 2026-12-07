@@ -19,6 +19,11 @@ export type FollowupKind = (typeof FOLLOWUP_KINDS)[number];
 const BOOKING_KINDS: FollowupKind[] = ['bookings', 'examined', 'attendance'];
 const FOLLOWUP_LIMIT_DEFAULT = 200;
 const FOLLOWUP_LIMIT_MAX = 500;
+/**
+ * The bookings and examined tabs are not cut at 200: a rep holding the original app's bookings has hundreds, the tab's
+ * count said so, and the list stopped at the newest 200 (the visits behind them seemed lost).
+ */
+const BOOKING_LIST_LIMIT = 3000;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A day the calendar actually has, or null (2026-13-45 matches the shape but is not a day). */
@@ -186,7 +191,8 @@ export class MobileFollowupsService {
     const to = isoDateOrNull(q.to);
     const opts: Opts = { from, to, bookedFrom: isoDateOrNull(q.bookedFrom), bookedTo: isoDateOrNull(q.bookedTo), now: new Date() };
     const requested = Number(q.limit);
-    const limit = Number.isFinite(requested) && requested > 0 ? Math.min(Math.floor(requested), FOLLOWUP_LIMIT_MAX) : FOLLOWUP_LIMIT_DEFAULT;
+    const cap = BOOKING_KINDS.includes(kind) ? BOOKING_LIST_LIMIT : FOLLOWUP_LIMIT_MAX;
+    const limit = Number.isFinite(requested) && requested > 0 ? Math.min(Math.floor(requested), cap) : BOOKING_KINDS.includes(kind) ? BOOKING_LIST_LIMIT : FOLLOWUP_LIMIT_DEFAULT;
 
     const rows = await this.rows(companyId, userId, kind, opts, limit);
     // One batched attempts query for the whole page rather than one per row.

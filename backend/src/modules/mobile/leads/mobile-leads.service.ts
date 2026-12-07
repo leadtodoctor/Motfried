@@ -202,10 +202,17 @@ export class MobileLeadsService {
       qb.andWhere('EXISTS (SELECT 1 FROM call_results cr WHERE cr.lead_id = l.id AND cr.company_id = l.company_id AND cr.user_id = :userId AND cr.created_at >= :todayStart)', { userId, todayStart });
     }
     if (q) {
-      const digits = q.replace(/\D/g, '');
+      // Arabic digits count as digits, and a number is matched on its national part: "010…", "+2010…" and "002010…"
+      // all find the same client, however the number was stored.
+      const ascii = q.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+      const raw = ascii.replace(/\D/g, '');
+      const national = raw.replace(/^(00)?20(?=1\d{6,})/, '').replace(/^0(?=1)/, '');
+      const digits = national.length >= 3 ? national : raw;
       const like = `%${escapeLike(foldText(q))}%`;
-      const nameMatch = `${foldSql('l.name')} LIKE :like ESCAPE '\\\\' OR ${foldSql('l.alt_name')} LIKE :like ESCAPE '\\\\'`;
-      if (digits) {
+      // the client's name, the second name, and the case name a booking was made under
+      const nameMatch = `${foldSql('l.name')} LIKE :like ESCAPE '\\\\' OR ${foldSql('l.alt_name')} LIKE :like ESCAPE '\\\\'
+        OR EXISTS (SELECT 1 FROM bookings bq WHERE bq.company_id = l.company_id AND bq.lead_id = l.id AND ${foldSql('bq.case_name')} LIKE :like ESCAPE '\\\\')`;
+      if (digits.length >= 3) {
         qb.andWhere(
           `(${nameMatch} OR l.phone LIKE :digits OR l.whatsapp_phone LIKE :digits OR l.alt_phone LIKE :digits
             OR EXISTS (SELECT 1 FROM lead_phones p WHERE p.company_id = l.company_id AND p.lead_id = l.id AND p.phone_key LIKE :digits))`,
