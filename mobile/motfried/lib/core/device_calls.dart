@@ -134,6 +134,25 @@ class DeviceCalls {
   static DateTime? lastSyncAt;
   static int lastSyncSent = 0;
   static String? lastSyncError;
+  /// Why the server turned calls away on the last upload, in words the rep can act on (null when none were).
+  static String? lastSkipNote;
+
+  static String? _skipNote(List<dynamic> detail) {
+    final counts = <String, int>{};
+    for (final d in detail) {
+      final r = d is Map ? '${d['reason']}' : '';
+      // calls the server keeps out on purpose (another SIM, before joining, past retention) are not a problem
+      if (['other_line', 'before_joined', 'retention', ''].contains(r)) continue;
+      counts[r] = (counts[r] ?? 0) + 1;
+    }
+    if (counts.isEmpty) return null;
+    final top = counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+    return switch (top) {
+      'future' => 'ساعة الهاتف متقدمة عن الوقت الحقيقي، لذلك رُفضت مكالمات. افتح إعدادات الهاتف ← التاريخ والوقت وفعّل «الوقت التلقائي»، ثم أعد الرفع.',
+      'too_old' => 'توجد مكالمات أقدم من أسبوعين لا يقبلها الخادم؛ المكالمات الجديدة تُرفع عاديًا.',
+      _ => 'رفض الخادم بعض المكالمات. أعد المحاولة، وإن تكرر ذلك فأبلغ الإدارة.',
+    };
+  }
 
   /// The latest call to [phone] since [since], from the phone's own log. Android writes the row when the call ends,
   /// so it looks again a few times over about five seconds before giving up.
@@ -193,6 +212,7 @@ class DeviceCalls {
       return 0;
     }
     var stored = 0;
+    final skipped = <dynamic>[];
     try {
     for (var i = 0; i < rows.length; i += 100) {
       final chunk = rows.skip(i).take(100).toList();
@@ -211,6 +231,7 @@ class DeviceCalls {
         ],
       });
       stored += (res['synced'] is num) ? (res['synced'] as num).toInt() : 0;
+      skipped.addAll((res['skippedDetail'] as List?) ?? const []);
     }
     } catch (e) {
       lastSyncError = e is ApiException ? e.message : 'لا يوجد اتصال بالإنترنت أو الخادم لا يستجيب';
@@ -220,6 +241,7 @@ class DeviceCalls {
     lastSyncAt = DateTime.now();
     lastSyncSent = rows.length;
     lastSyncError = null;
+    lastSkipNote = _skipNote(skipped);
     return stored;
   }
 

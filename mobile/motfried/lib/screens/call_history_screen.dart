@@ -9,16 +9,28 @@ import '../core/session.dart';
 import '../core/terms.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import 'lead_work_screen.dart';
 import 'leads_screen.dart';
 
 enum _Filter { today, yesterday, outbound, inbound, missed, answered, unmatched, notes, private }
 
 /// What the server knows about one of the rep's calls: the lead it matched and the rep's note.
 class _Server {
-  _Server(this.leadName, this.matched, this.note);
+  _Server(this.leadName, this.matched, this.note, this.leadId);
   final String? leadName;
   final bool matched;
   final String? note;
+  final int? leadId;
+}
+
+/// «منذ 5 دقائق», for the last day; the time of day after that.
+String _ago(DateTime t) {
+  final m = DateTime.now().difference(t).inMinutes;
+  if (m < 1) return 'الآن';
+  if (m < 60) return 'منذ $m دقيقة';
+  final h = m ~/ 60;
+  if (h < 24) return 'منذ $h ساعة';
+  return 'منذ ${h ~/ 24} يوم';
 }
 
 /// The Setter's own calls on the work line from the phone's call log, with what the server matched them to, the
@@ -80,7 +92,7 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
           final m = e as Map;
           final id = (m['deviceCallId'] as num?)?.toInt() ?? (m['occurredAt'] as num?)?.toInt();
           if (id == null) continue;
-          server[id] = _Server(m['leadName'] as String?, m['leadId'] != null, m['note'] as String?);
+          server[id] = _Server(m['leadName'] as String?, m['leadId'] != null, m['note'] as String?, (m['leadId'] as num?)?.toInt());
         }
       } catch (_) {
         offline = true;
@@ -190,6 +202,58 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
       ) ==
       true;
 
+  /// A call's details, as the original app showed them, with the way to its lead and to ring again.
+  Future<void> _details(CallLogEntry e) async {
+    final s = _server[e.timestamp ?? -1];
+    final d = DeviceCalls.direction(e.callType);
+    final dur = e.duration ?? 0;
+    final t = DateTime.fromMillisecondsSinceEpoch(e.timestamp ?? 0);
+    final kind = d == 'outbound' ? (dur > 0 ? 'صادرة' : 'صادرة دون رد') : d == 'inbound' ? 'واردة' : 'فائتة';
+    final name = (s?.leadName ?? '').trim();
+    Widget row(String k, String v) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(children: [SizedBox(width: 70, child: Text(k, style: TextStyle(color: Pal.muted))), Expanded(child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600)))]),
+        );
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('تفاصيل المكالمة', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            const SizedBox(height: 8),
+            row('الاسم', name.isEmpty ? 'غير مسجّل في النظام' : name),
+            row('الرقم', e.number ?? '—'),
+            row('النوع', kind),
+            row('المدة', dur <= 0 ? 'لم يرد' : (dur < 60 ? '$dur ثانية' : '${dur ~/ 60}:${(dur % 60).toString().padLeft(2, '0')} دقيقة')),
+            row('الموعد', '${prettyDate(t)} (${_ago(t)})'),
+            if (s?.leadId == null) Padding(padding: const EdgeInsets.only(top: 4), child: Text('هذا الرقم غير مسجّل كـ${Session.terms.lead} في النظام', style: TextStyle(color: Pal.muted, fontSize: 12))),
+            const SizedBox(height: 10),
+            if (s?.leadId != null)
+              FilledButton.icon(onPressed: () => Navigator.pop(ctx, 'lead'), icon: const Icon(Icons.open_in_new_rounded), label: Text('افتح ${Terms.al(Session.terms.lead)} — الملاحظات والواتساب والنتيجة')),
+            const SizedBox(height: 6),
+            OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'call'), icon: const Icon(Icons.call_made_rounded), label: const Text('اتصل مرة أخرى')),
+            TextButton(onPressed: () => Navigator.pop(ctx, 'more'), child: const Text('ملاحظة أو خصوصية المكالمة')),
+          ]),
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 'lead':
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: s!.leadId!)));
+        _load();
+      case 'call':
+        if (Session.callOpen || s?.leadId == null) {
+          await dial(context, e.number ?? '');
+        } else {
+          toast(context, Session.closedHoursText);
+        }
+      case 'more':
+        await _actions(e);
+    }
+  }
+
   Future<void> _actions(CallLogEntry e) async {
     final id = e.timestamp;
     final priv = _isPrivate(e);
@@ -259,9 +323,10 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            _f == _Filter.yesterday ? 'مكالمات أمس على خط العمل' : _f == _Filter.private ? 'المكالمات الخاصة لا تُرسل إلى الشركة' : 'مكالمات اليوم على خط العمل. اضغط على مكالمة لإضافة ملاحظة أو جعلها خاصة.',
+            _f == _Filter.yesterday ? 'مكالمات أمس على خط العمل' : _f == _Filter.private ? 'المكالمات الخاصة لا تُرسل إلى الشركة' : 'مكالمات اليوم على خط العمل. اضغط على مكالمة لتفاصيلها وفتح الليد أو إضافة ملاحظة.',
             style: TextStyle(color: Pal.muted, fontSize: 12),
           ),
+          if (DeviceCalls.lastSkipNote != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(DeviceCalls.lastSkipNote!, style: TextStyle(color: Pal.warn, fontSize: 12, height: 1.5))),
           if (_offline) Padding(padding: EdgeInsets.only(top: 6), child: Text('لا يوجد اتصال: لا تظهر حالة الربط والملاحظات الآن.', style: TextStyle(color: Pal.warn, fontSize: 12))),
           const SizedBox(height: 10),
           if (_loading)
@@ -280,7 +345,7 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
           else if (rows.isEmpty)
             const EmptyBox('لا توجد مكالمات هنا.')
           else
-            for (final e in rows) _CallTile(e, _rec[e.timestamp ?? -1], _server[e.timestamp ?? -1], _isPrivate(e), () => _actions(e)),
+            for (final e in rows) _CallTile(e, _rec[e.timestamp ?? -1], _server[e.timestamp ?? -1], _isPrivate(e), () => _details(e)),
         ]),
       ),
     );
@@ -305,7 +370,8 @@ class _CallTile extends StatelessWidget {
       _ => (Icons.call_missed, Pal.error, 'فائتة'),
     };
     final t = DateTime.fromMillisecondsSinceEpoch(e.timestamp ?? 0);
-    final time = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final hm = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final time = DateTime.now().difference(t).inHours < 24 ? '$hm (${_ago(t)})' : hm;
     final s = server;
     final name = (s?.leadName ?? e.name ?? '').trim();
     final note = (s?.note ?? '').trim();

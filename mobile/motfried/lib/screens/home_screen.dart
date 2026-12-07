@@ -3,6 +3,7 @@ import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'shell.dart';
 import '../core/api.dart';
+import '../core/app_update.dart';
 import '../core/device_calls.dart';
 import '../core/device_status.dart';
 import '../core/helpers.dart';
@@ -37,6 +38,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Target? _target;
   int _bookings = 0;
   int _leads = 0;
+  /// The last leads worked today («آخر نشاط»).
+  List<Lead> _recent = [];
   bool _perm = true;
   bool _loading = true;
   String? _error;
@@ -150,6 +153,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         Api.get('/my/target'),
         Api.get('/my/bookings-made'),
         Api.get('/leads'),
+        Api.get('/leads/history?pageSize=3').catchError((_) => <String, dynamic>{}),
       ]);
       if (perm) {
         DeviceCalls.pushDailyStats().catchError((_) {});
@@ -172,6 +176,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _target = Target(results[0]);
         _bookings = (results[1]['count'] as num?)?.toInt() ?? 0;
         _leads = ((results[2]['leads'] as List?) ?? const []).length;
+        _recent = ((results[3]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
         _loading = false;
         _error = null;
       });
@@ -215,6 +220,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ? 'سجل المكالمات: جارٍ الرفع…'
             : 'سجل المكالمات: رُفع ${_hm(DeviceCalls.lastSyncAt!)} (${DeviceCalls.lastSyncSent} مكالمة)';
     final recLine = rec == null ? 'التسجيلات: جارٍ البحث…' : 'التسجيلات: ${rec.summary}';
+    final skipLine = DeviceCalls.lastSkipNote;
     final recBad = rec != null && (!rec.allowed || rec.folders == 0 || rec.files == 0 || rec.failed > 0);
     return Card(
       child: Padding(
@@ -225,6 +231,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             TextButton.icon(onPressed: _syncing ? null : _syncNow, icon: const Icon(Icons.sync, size: 18), label: Text(_syncing ? 'جارٍ الرفع…' : 'ارفع الآن')),
           ]),
           Text(logLine, style: TextStyle(color: DeviceCalls.lastSyncError != null ? Pal.error : Pal.muted, fontSize: 13)),
+          if (skipLine != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(skipLine, style: TextStyle(color: Pal.warn, fontSize: 12.5, height: 1.5))),
           const SizedBox(height: 4),
           Text(recLine, style: TextStyle(color: recBad || AutoRecordings.missing > 0 ? Pal.warn : Pal.muted, fontSize: 13)),
           if (AutoRecordings.missing > 0 || (rec != null && rec.folders == 0))
@@ -393,9 +400,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     _miniStat(Icons.timer_outlined, t?.minutesTarget != null ? 'دقيقة من ${t!.minutesTarget}' : 'مدة المكالمات',
                         t?.minutesTarget != null ? CountUp(minutes) : Text(duration(_stats.talkSeconds)), Pal.accent),
                     _miniStat(Icons.event_available_rounded, Session.terms.bookings, CountUp(_bookings), Pal.primary),
+                    _miniStat(Icons.trending_up_rounded, 'نسبة الرد', Text('${_stats.outgoing == 0 ? 0 : (_stats.answered * 100 / _stats.outgoing).round()}%'), Pal.teal),
                   ]),
                 ),
               ]),
+              if (callsT != null && callsT > 0) ...[
+                const SizedBox(height: 10),
+                Text(_cheer(progress, reached), style: TextStyle(color: Pal.muted, fontSize: 13, fontWeight: FontWeight.w600)),
+              ],
             ]),
           ),
           const SizedBox(height: 12),
@@ -466,10 +478,52 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
+          const SectionTitle('آخر نشاط'),
+          if (_recent.isEmpty)
+            Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('لا يوجد نشاط اليوم بعد', style: TextStyle(color: Pal.muted, fontSize: 13)))
+          else
+            Card(
+              child: Column(children: [
+                for (final (i, l) in _recent.indexed) ...[
+                  if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
+                  ListTile(
+                    dense: true,
+                    onTap: l.mine
+                        ? () async {
+                            await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: l.id)));
+                            _load();
+                          }
+                        : null,
+                    leading: Icon(
+                      l.status == 'no_answer' || l.status == 'new' ? Icons.call_made_rounded : (l.status == 'not_interested' || l.status == 'unreachable' ? Icons.call_missed_rounded : Icons.call_received_rounded),
+                      color: statusColor(l.status),
+                      size: 20,
+                    ),
+                    title: Text(l.displayName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(l.phone, textDirection: TextDirection.ltr, style: mono.copyWith(color: Pal.muted, fontSize: 12)),
+                    trailing: Text(l.statusLabel, style: TextStyle(color: statusColor(l.status), fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ]),
+            ),
           if (_perm) ...[const SizedBox(height: 12), _syncCard()],
+          const SizedBox(height: 16),
+          // the build in hand, and a way to ask for a newer one after «لاحقًا»
+          Center(child: Text('نسخة التطبيق $appVersionName', style: TextStyle(color: Pal.muted, fontSize: 12))),
+          Center(child: TextButton(onPressed: () => AppUpdate.checkNow(context), child: const Text('تحقق من التحديث'))),
         ])),
       ),
     );
+  }
+
+  /// A calm word on the day's target, by how far along it is.
+  String _cheer(double p, bool reached) {
+    if (reached) return 'أنهيت هدف اليوم، أحسنت 🎉';
+    if (p <= 0) return 'لنبدأ بهدوء، مكالمة بعد مكالمة ☕';
+    if (p < 0.34) return 'بداية جيدة، استمر بالهدوء نفسه';
+    if (p < 0.67) return 'قطعت نصف الطريق تقريبًا 👌';
+    if (p < 0.9) return 'اقتربت كثيرًا، قليلًا وتنتهي ✨';
+    return 'على بُعد مكالمات قليلة من الهدف 🏅';
   }
 
   /// The weekday's name, [ago] days back from today (اليوم for today).
