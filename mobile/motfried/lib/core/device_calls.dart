@@ -1,4 +1,5 @@
 import 'package:call_log/call_log.dart';
+import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
@@ -48,7 +49,19 @@ class DeviceCalls {
     final start = floor != null && from.isBefore(floor) ? floor : from;
     final rows = await CallLog.query(dateFrom: start.millisecondsSinceEpoch);
     final line = Session.workLine;
-    return rows.where((e) => !onlyWorkLine || line == null || e.phoneAccountId == line).toList();
+    // Only the work SIM counts: the Call Center's personal line never reaches a count, a report or the company.
+    if (onlyWorkLine && line == null) return [];
+    return rows.where((e) => !onlyWorkLine || e.phoneAccountId == line).toList();
+  }
+
+  /// The phone's SIMs (id and name), for choosing the work line even before any call was made on it.
+  static Future<List<(String, String)>> sims() async {
+    try {
+      final list = await const MethodChannel('motfried/calls').invokeMethod<List<dynamic>>('sims') ?? const [];
+      return [for (final m in list.whereType<Map>()) ('${m['id']}', '${m['label']}')];
+    } catch (_) {
+      return const [];
+    }
   }
 
   /// The SIM lines seen in the log, with how many calls each placed in the last 30 days.
@@ -165,7 +178,8 @@ class DeviceCalls {
     for (final w in waits) {
       if (w > 0) await Future.delayed(Duration(milliseconds: w));
       // every SIM: the call just placed is looked for whatever line it went out on
-      final rows = await DeviceCalls.since(since.subtract(const Duration(minutes: 1)), onlyWorkLine: false);
+      // the work SIM only: a call to the lead from the personal line is not counted
+      final rows = await DeviceCalls.since(since.subtract(const Duration(minutes: 1)));
       final mine = rows.where((e) => (e.number ?? '').replaceAll(RegExp(r'[^0-9]'), '').contains(key)).toList()
         ..sort((a, b) => (b.timestamp ?? 0).compareTo(a.timestamp ?? 0));
       if (mine.isNotEmpty) {

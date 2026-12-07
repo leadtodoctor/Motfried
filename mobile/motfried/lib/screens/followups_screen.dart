@@ -129,7 +129,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
         padding: const EdgeInsets.only(bottom: 8),
         child: TextField(
           onChanged: (v) => setState(() => _q = v),
-          decoration: const InputDecoration(hintText: 'ابحث بالاسم أو الرقم أو اسم الحالة أو الطبيب', prefixIcon: Icon(Icons.search_rounded)),
+          decoration: InputDecoration(hintText: 'ابحث بالاسم أو الرقم أو اسم ${Terms.al(Session.terms['case'])} أو ${Terms.al(Session.terms.unit)}', prefixIcon: Icon(Icons.search_rounded)),
         ),
       ));
     }
@@ -281,14 +281,14 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
     reload();
   }
 
-  static const _reminderDone = {
+  static Map<String, String> get _reminderDone => {
     'reminder_confirmed': 'سُجّل: أكّد الحضور ✓',
     'reminder_no_answer': 'سُجّل: لم يرد ✓ — تجده في «لم يرد»',
-    'reminder_cancelled': 'سُجّل: ألغى الحجز ✓',
+    'reminder_cancelled': 'سُجّل: ألغى ${Terms.al(Session.terms.booking)} ✓',
     'reminder_rescheduled': 'سُجّل: تأجّل الموعد ✓',
   };
 
-  static const _reminderSettled = {
+  static Map<String, String> get _reminderSettled => {
     'reminder_confirmed': 'أكّد الموعد',
     'reminder_no_answer': 'لم يرد — اتصل به مرة أخرى',
     'reminder_cancelled': 'ألغى الموعد',
@@ -300,14 +300,14 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
     final name = f.caseName ?? f.leadName;
     final ok = await confirm(
       context,
-      attended ? 'تم الكشف؟' : 'لم يحضر؟',
+      attended ? '${Session.terms['attended']}؟' : 'لم يحضر؟',
       attended
-          ? 'يعني أن $name حضر إلى العيادة وتم الكشف عليه. يُسجّل باسمك ويظهر في صفحة العيادة ولوحة التحكم، ولا يمكن التراجع عنه من التطبيق.'
-          : 'يعني أن $name لم يحضر في موعده. يُسجّل باسمك ويظهر في صفحة العيادة ولوحة التحكم، ولا يمكن التراجع عنه من التطبيق.',
-      yes: attended ? 'نعم، تم الكشف' : 'نعم، لم يحضر',
+          ? 'يعني أن $name حضر إلى ${Terms.al(Session.terms['place'])} وتم ${Terms.al(Session.terms.visit)} عليه. يُسجّل باسمك ويظهر في صفحة ${Terms.al(Session.terms['place'])} ولوحة التحكم، ولا يمكن التراجع عنه من التطبيق.'
+          : 'يعني أن $name لم يحضر في موعده. يُسجّل باسمك ويظهر في صفحة ${Terms.al(Session.terms['place'])} ولوحة التحكم، ولا يمكن التراجع عنه من التطبيق.',
+      yes: attended ? 'نعم، ${Session.terms['attended']}' : 'نعم، لم يحضر',
     );
     if (!ok) return;
-    return _run(() => Api.post('/bookings/${f.bookingId}/attendance', {'attended': attended}), attended ? 'سُجّل الكشف ✓ — ستراه العيادة' : 'سُجّل أن العميل لم يحضر');
+    return _run(() => Api.post('/bookings/${f.bookingId}/attendance', {'attended': attended}), attended ? 'سُجّل ${Terms.al(Session.terms.visit)} ✓ — ستراه ${Terms.al(Session.terms['place'])}' : 'سُجّل أن ${Terms.al(Session.terms.client)} لم يحضر');
   }
 
   Future<void> _rename(FollowUp f) async {
@@ -317,12 +317,12 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: Pal.high,
-        title: const Text('اسم الحالة'),
+        title: Text('اسم ${Terms.al(Session.terms['case'])}'),
         content: TextField(controller: c, decoration: const InputDecoration(labelText: 'اسم من سيُكشف عليه')),
         actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')), TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('حفظ'))],
       ),
     );
-    if (ok == true) await _run(() => Api.patch('/bookings/${f.bookingId}/case-name', {'caseName': c.text.trim()}), 'عُدّل اسم الحالة ✓');
+    if (ok == true) await _run(() => Api.patch('/bookings/${f.bookingId}/case-name', {'caseName': c.text.trim()}), 'عُدّل اسم ${Terms.al(Session.terms['case'])} ✓');
   }
 
   /// The company's «نص مكالمة التذكير», filled for this booking, to the clipboard.
@@ -436,10 +436,10 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
           if (isBooking && _kind == 'bookings') ...[
             const SizedBox(height: 6),
             if (f.visitPassed) ...[
-              Text(f.resultOverdue ? 'فات الموعد ولم يُسجَّل الحضور' : 'اليوم — سجّله حين تعرف من العيادة', style: TextStyle(color: Pal.warn, fontSize: 12, fontWeight: FontWeight.w600)),
+              Text(f.resultOverdue ? 'فات الموعد ولم يُسجَّل الحضور' : 'اليوم — سجّله حين تعرف من ${Terms.al(Session.terms['place'])}', style: TextStyle(color: Pal.warn, fontSize: 12, fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
               Wrap(spacing: 8, runSpacing: 8, children: [
-                _pill('تم الكشف', () => _attendance(f, true), color: Pal.teal),
+                _pill('${Session.terms['attended']}', () => _attendance(f, true), color: Pal.teal),
                 _pill('لم يحضر', () => _attendance(f, false), color: Pal.warn),
               ]),
             ] else ...[
@@ -473,7 +473,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
                     onPressed: Session.canWork ? () => _run(() => Api.post('/bookings/${f.bookingId}/reminder-message'), 'سُجّل أن رسالة التذكير أُرسلت ✓') : null,
                     child: const Text('📨 أرسلت رسالة التذكير؟ علّم هنا'),
                   ),
-                TextButton(onPressed: Session.canWork ? () => _rename(f) : null, child: const Text('اسم الحالة')),
+                TextButton(onPressed: Session.canWork ? () => _rename(f) : null, child: Text('اسم ${Terms.al(Session.terms['case'])}')),
               ]),
             ],
           ],

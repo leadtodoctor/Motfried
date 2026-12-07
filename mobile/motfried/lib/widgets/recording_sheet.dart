@@ -45,7 +45,7 @@ class RecordingSheet extends StatefulWidget {
   static Future<CallWindow?> _window(String phone, DateTime openedAt) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     if (await DeviceCalls.hasPermission()) {
-      final rows = await DeviceCalls.since(openedAt.subtract(const Duration(minutes: 2)), onlyWorkLine: false);
+      final rows = await DeviceCalls.since(openedAt.subtract(const Duration(minutes: 2)));
       final tail = digits(phone).replaceAll('+', '');
       final key = tail.length > 8 ? tail.substring(tail.length - 8) : tail;
       final mine = rows.where((e) => key.isNotEmpty && digits(e.number ?? '').contains(key)).toList()

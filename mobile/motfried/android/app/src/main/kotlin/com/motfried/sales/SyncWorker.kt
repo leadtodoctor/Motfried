@@ -120,8 +120,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             if (firstName.isEmpty()) firstName = l.optString("name", "")
         }
         if (fresh.isEmpty()) return
-        val text = if (fresh.size == 1) "${firstName.ifBlank { "ليد جديد" }} — افتح التطبيق واتصل به" else "${fresh.size} ليد جديد في قائمتك، افتح التطبيق للاتصال"
-        post(applicationContext, NEW_LEADS_ID, "وصلتك ليدز جديدة", text, if (fresh.size == 1) fresh[0].toLongOrNull() else null)
+        val w = CompanyWords.of(applicationContext)
+        val text = if (fresh.size == 1) "${firstName.ifBlank { "${w["lead"]} جديد" }} — افتح التطبيق واتصل به" else "${fresh.size} ${w["lead"]} جديد في قائمتك، افتح التطبيق للبدء"
+        post(applicationContext, NEW_LEADS_ID, "وصلتك ${w["leads"]} جديدة", text, if (fresh.size == 1) fresh[0].toLongOrNull() else null)
         announced.addAll(fresh)
         // the set only needs the leads still listed
         val listed = (0 until leads.length()).map { leads.getJSONObject(it).optLong("id").toString() }.toSet()
@@ -165,7 +166,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         if (own.getString("lastCallNotified", null) == callKey) return
         own.edit().putString("lastCallNotified", callKey).apply()
 
-        val name = entry.optString("leadName", "").ifBlank { "عميل" }
+        val name = entry.optString("leadName", "").ifBlank { CompanyWords.of(applicationContext)["client"] ?: "عميل" }
         val outbound = entry.optString("direction") == "outbound"
         val text = when {
             seconds > 0 -> "سجّل نتيجة المكالمة الآن"
@@ -184,7 +185,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         if (prefs.contains("flutter.private_numbers_v1") && !prefs.contains("flutter.private_numbers_csv")) return
         val privateNumbers = csv(prefs.getString("flutter.private_numbers_csv", null)).toSet()
         val privateCalls = csv(prefs.getString("flutter.private_calls_csv", null)).mapNotNull { it.toLongOrNull() }.toSet()
-        val workLine = prefs.getString("flutter.workLine", null)
+        // the Call Center's personal SIM never counts: with no work line chosen, nothing is uploaded
+        val workLine = prefs.getString("flutter.workLine", null) ?: return
 
         val startedAt = System.currentTimeMillis()
         val saved = if (prefs.contains("flutter.callSyncFrom")) prefs.getLong("flutter.callSyncFrom", 0L) else 0L
@@ -201,7 +203,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
                 val number = c.getString(0) ?: ""
                 val date = c.getLong(3)
                 val account = c.getString(4)
-                if (workLine != null && account != workLine) continue
+                if (account != workLine) continue
                 if (date in privateCalls || privateKey(number) in privateNumbers) continue
                 val direction = when (c.getInt(1)) {
                     CallLog.Calls.OUTGOING_TYPE -> "outbound"
@@ -223,7 +225,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             val chunk = JSONArray()
             for (j in i until minOf(i + CHUNK, rows.length())) chunk.put(rows.get(j))
             val body = JSONObject().put("entries", chunk)
-            if (workLine != null) body.put("workLine", workLine)
+            body.put("workLine", workLine)
             request("POST", "$base/call-log/sync", token, body.toString())
             i += CHUNK
         }
@@ -262,7 +264,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             if (atMs > now + DUE_AHEAD_MS || atMs < now - DUE_LATE_MS) continue
             val key = "${item.optLong("leadId")}@$atMs"
             if (key in notified) continue
-            val name = item.optString("leadName", "").ifBlank { "عميل" }
+            val name = item.optString("leadName", "").ifBlank { CompanyWords.of(ctx)["client"] ?: "عميل" }
             val time = java.time.Instant.ofEpochMilli(atMs).atZone(cairo).format(clock).replace("AM", "ص").replace("PM", "م")
             post(ctx, key.hashCode(), "موعد متابعة الآن", "$name — الساعة $time", item.optLong("leadId").takeIf { it > 0 })
             notified.add(key)
@@ -277,12 +279,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             val counts = JSONObject(request("GET", "$base/my/followups/counts", token, null))
             // everything waiting today, named one by one as the original app did
             val parts = ArrayList<String>()
+            val w = CompanyWords.of(ctx)
             counts.optInt("messagesPending", 0).takeIf { it > 0 }?.let { parts.add("$it رسالة واتساب لعملاء أكدوا وموعدهم اليوم") }
-            counts.optInt("attendanceOwed", 0).takeIf { it > 0 }?.let { parts.add("$it حجز فات موعده ولم يُسجَّل حضوره") }
-            counts.optInt("reminderCallsDue", 0).takeIf { it > 0 }?.let { parts.add("$it مكالمة تذكير لحجوزات اليوم وغدًا") }
-            counts.optInt("scheduled", 0).takeIf { it > 0 }?.let { parts.add("$it متابعة") }
-            counts.optInt("untouched", 0).takeIf { it > 0 }?.let { parts.add("$it ليد لم يتصل بها أحد") }
-            counts.optInt("planFollowupsDue", 0).takeIf { it > 0 }?.let { parts.add("$it حالة كشفت ولم تبدأ الخطة وحان موعد متابعتها") }
+            counts.optInt("attendanceOwed", 0).takeIf { it > 0 }?.let { parts.add("$it ${w["booking"]} فات موعده ولم يُسجَّل حضوره") }
+            counts.optInt("reminderCallsDue", 0).takeIf { it > 0 }?.let { parts.add("$it مكالمة تذكير لـ${w["bookings"]} اليوم وغدًا") }
+            counts.optInt("scheduled", 0).takeIf { it > 0 }?.let { parts.add("$it ${w["followup"]}") }
+            counts.optInt("untouched", 0).takeIf { it > 0 }?.let { parts.add("$it ${w["lead"]} لم يتصل بها أحد") }
+            counts.optInt("planFollowupsDue", 0).takeIf { it > 0 }?.let { parts.add("$it ${w["case"]} لم تبدأ ${w["plan"]} وحان موعد متابعتها") }
             if (parts.isNotEmpty()) post(ctx, DIGEST_ID, "لديك عمل ينتظرك اليوم", parts.joinToString("، و"), null)
             own.edit().putString("digestDay", today).apply()
         }

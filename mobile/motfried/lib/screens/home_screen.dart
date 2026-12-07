@@ -9,6 +9,7 @@ import '../core/device_status.dart';
 import '../core/helpers.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/terms.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
@@ -100,12 +101,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
           const Text('نتائج لم يقبلها الخادم', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           const SizedBox(height: 4),
-          Text('سجّلها من جديد من صفحة العميل، ثم احذفها من هنا.', style: TextStyle(color: Pal.muted, fontSize: 13)),
+          Text('سجّلها من جديد من صفحة ${Terms.al(Session.terms.client)}، ثم احذفها من هنا.', style: TextStyle(color: Pal.muted, fontSize: 13)),
           const SizedBox(height: 8),
           for (final i in items)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(i.leadName.isEmpty ? 'ليد ${i.leadId}' : i.leadName),
+              title: Text(i.leadName.isEmpty ? '${Session.terms.lead} ${i.leadId}' : i.leadName),
               subtitle: Text(i.error ?? '', style: TextStyle(color: Pal.error, fontSize: 12)),
               onTap: () {
                 Navigator.pop(c);
@@ -340,7 +341,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           if (_queued > 0)
             _alert(icon: Icons.cloud_upload_outlined, color: Pal.warn, title: '$_queued نتيجة محفوظة على الهاتف', sub: 'تُرسل تلقائيًا عند عودة الاتصال بالإنترنت', action: 'أرسل الآن', onTap: _flushOutbox),
           if (_queueFailed > 0)
-            _alert(icon: Icons.error_outline, color: Pal.error, title: '$_queueFailed نتيجة رفضها الخادم', sub: 'سجّلها مرة أخرى من صفحة العميل', action: 'عرض', onTap: _showFailed),
+            _alert(icon: Icons.error_outline, color: Pal.error, title: '$_queueFailed نتيجة رفضها الخادم', sub: 'سجّلها مرة أخرى من صفحة ${Terms.al(Session.terms.client)}', action: 'عرض', onTap: _showFailed),
           if (_setupMissing > 0)
             _alert(
               icon: Icons.settings_suggest_outlined,

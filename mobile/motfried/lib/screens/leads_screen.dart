@@ -81,10 +81,10 @@ class LeadsScreenState extends State<LeadsScreen> {
   }
 
   Future<void> _doClaim(int n) async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً لاستلام ليدز'); return; }
+    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً لاستلام ${Session.terms.leads}'); return; }
     try {
       final r = await Api.post('/my/claim', {'count': n});
-      if (mounted) toast(context, 'تم استلام ${r['claimed'] ?? 0} ليد');
+      if (mounted) toast(context, 'تم استلام ${r['claimed'] ?? 0} ${Session.terms.lead}');
     } catch (e) {
       if (mounted) toast(context, errorText(e));
     }
@@ -178,10 +178,10 @@ class LeadsScreenState extends State<LeadsScreen> {
   /// Closes a lead whose chase is over (calls and WhatsApp done) as unreachable, after asking.
   Future<void> _closeUnreachable(Lead l) async {
     if (!requireWork(context)) return;
-    if (!await confirm(context, 'إغلاق الليد؟', '${l.displayName} سيُغلق على «تعذّر الوصول» ويختفي من قائمة الاتصال. لا يمكن التراجع عن هذه الخطوة.', yes: 'إغلاق')) return;
+    if (!await confirm(context, 'إغلاق ${Terms.al(Session.terms.lead)}؟', '${l.displayName} سيُغلق على «تعذّر الوصول» ويختفي من قائمة الاتصال. لا يمكن التراجع عن هذه الخطوة.', yes: 'إغلاق')) return;
     try {
       await Api.post('/call-results', {'leadId': l.id, 'outcome': 'unreachable', 'kind': 'manual'});
-      if (mounted) toast(context, 'أُغلق الليد ✓');
+      if (mounted) toast(context, 'أُغلق ${Terms.al(Session.terms.lead)} ✓');
     } catch (e) {
       if (mounted) toast(context, errorText(e));
     }
@@ -446,7 +446,7 @@ class LeadsScreenState extends State<LeadsScreen> {
             ),
           ],
           const SizedBox(height: 14),
-          TextField(onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(hintText: 'ابحث بالاسم أو اسم الحالة أو الرقم', prefixIcon: Icon(Icons.search_rounded))),
+          TextField(onChanged: (v) => setState(() => _q = v), decoration: InputDecoration(hintText: 'ابحث بالاسم أو اسم ${Terms.al(Session.terms['case'])} أو الرقم', prefixIcon: Icon(Icons.search_rounded))),
           const SizedBox(height: 10),
           if (_leads.isNotEmpty) _filters(),
           const SizedBox(height: 12),
@@ -504,13 +504,13 @@ class _LeadCard extends StatelessWidget {
                           ]),
                         ],
                         if (l.caseName != null && l.caseName != l.name)
-                          Text('اسم الحالة: ${l.caseName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11.5)),
+                          Text('اسم ${Terms.al(Session.terms['case'])}: ${l.caseName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11.5)),
                         if (l.altPhone != null)
                           Text('رقم آخر: ${[if (l.altName != null) l.altName!, l.altPhone!].join(' — ')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11.5)),
                         const SizedBox(height: 6),
                         Wrap(spacing: 6, runSpacing: 4, children: [
                           StatusChip(l.status, label: l.statusLabel),
-                          if (l.whatsappCount > 0) Chip2(l.whatsappCount > 1 ? 'واتس ✓${l.whatsappCount}' : 'واتس ✓', color: Pal.whatsapp),
+                          if (l.whatsappCount > 0) Chip2(l.whatsappCount > 1 ? 'واتساب ✓${l.whatsappCount}' : 'واتساب ✓', color: Pal.whatsapp),
                           if (l.chasing) Chip2(l.attemptsLabel, color: Pal.muted),
                           if (l.nextAction != null && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: l.lastStep ? Pal.whatsapp : Pal.warn),
                         ]),
@@ -535,7 +535,7 @@ class _LeadCard extends StatelessWidget {
                         ),
                       if (onClose != null && l.nextAction?.action == 'close') ...[
                         const SizedBox(height: 8),
-                        _RoundAction(icon: Icons.done_all_rounded, color: Pal.error, tooltip: 'أغلق الليد', onTap: onClose!),
+                        _RoundAction(icon: Icons.done_all_rounded, color: Pal.error, tooltip: 'أغلق ${Terms.al(Session.terms.lead)}', onTap: onClose!),
                       ],
                     ]),
                   ]),
@@ -678,7 +678,7 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
         await Api.post('/leads/${l.id}/reopen');
         if (mounted) toast(context, 'عاد إلى قائمتك ✓');
       } catch (e) {
-        if (mounted) toast(context, errorText(e, 'تعذّر إرجاع الليد'));
+        if (mounted) toast(context, errorText(e, 'تعذّر إرجاع ${Terms.al(Session.terms.lead)}'));
         return;
       }
     }
@@ -839,7 +839,7 @@ class _TodayLeadsScreenState extends State<TodayLeadsScreen> {
   }
 
   Future<void> _reopen(Lead l) async {
-    if (!await confirm(context, 'إرجاع الليد', 'سيعود إلى قائمتك: ${l.displayName}', yes: 'إعادته')) return;
+    if (!await confirm(context, 'إرجاع ${Terms.al(Session.terms.lead)}', 'سيعود إلى قائمتك: ${l.displayName}', yes: 'إعادته')) return;
     try {
       await Api.post('/leads/${l.id}/reopen');
       if (mounted) {

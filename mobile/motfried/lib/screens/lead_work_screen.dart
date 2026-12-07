@@ -161,7 +161,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
 
   /// Leaving after a call with nothing recorded loses that call (the old app's rule): ask first.
   Future<void> _confirmLeave() async {
-    final leave = await confirm(context, 'لم تُسجَّل نتيجة المكالمة', 'اتصلت بهذا العميل ولم تسجّل نتيجة المكالمة. هل تريد الخروج دون تسجيل؟', yes: 'خروج');
+    final leave = await confirm(context, 'لم تُسجَّل نتيجة المكالمة', 'اتصلت بهذا ${Terms.al(Session.terms.client)} ولم تسجّل نتيجة المكالمة. هل تريد الخروج دون تسجيل؟', yes: 'خروج');
     if (leave && mounted) Navigator.pop(context);
   }
 
@@ -226,16 +226,16 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     if (!requireWork(context) || l.activeBookingId == null) return;
     final ok = await confirm(
       context,
-      attended ? 'تم الكشف؟' : 'لم يحضر؟',
+      attended ? '${Session.terms['attended']}؟' : 'لم يحضر؟',
       attended
-          ? 'يعني أن ${l.displayName} حضر وتم الكشف عليه. يُسجّل باسمك ويظهر للعيادة.'
-          : 'يعني أن ${l.displayName} لم يحضر في موعده. يُسجّل باسمك ويظهر للعيادة.',
-      yes: attended ? 'نعم، تم الكشف' : 'نعم، لم يحضر',
+          ? 'يعني أن ${l.displayName} حضر وتم ${Terms.al(Session.terms.visit)} عليه. يُسجّل باسمك ويظهر في صفحة ${Terms.al(Session.terms['place'])}.'
+          : 'يعني أن ${l.displayName} لم يحضر في موعده. يُسجّل باسمك ويظهر في صفحة ${Terms.al(Session.terms['place'])}.',
+      yes: attended ? 'نعم، ${Session.terms['attended']}' : 'نعم، لم يحضر',
     );
     if (!ok) return;
     try {
       await Api.post('/bookings/${l.activeBookingId}/attendance', {'attended': attended});
-      if (mounted) toast(context, attended ? 'سُجّل الكشف ✓' : 'سُجّل أنه لم يحضر');
+      if (mounted) toast(context, attended ? 'سُجّل ${Terms.al(Session.terms.visit)} ✓' : 'سُجّل أنه لم يحضر');
       _load();
     } catch (e) {
       if (mounted) toast(context, errorText(e));
@@ -245,15 +245,15 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   Future<void> _deleteOwn() async {
     final l = _lead!;
     if (!requireWork(context)) return;
-    if (!await confirm(context, 'حذف هذا الليد؟', 'هذا ليد أضفته بنفسك. سيُحذف هو ونتائجه، ولا يمكن التراجع.', yes: 'حذف')) return;
+    if (!await confirm(context, 'حذف هذا ${Terms.al(Session.terms.lead)}؟', 'هذا ${Session.terms.lead} أضفته بنفسك. سيُحذف هو ونتائجه، ولا يمكن التراجع.', yes: 'حذف')) return;
     try {
       await Api.delete('/leads/${l.id}');
       if (!mounted) return;
-      toast(context, 'حُذف الليد');
+      toast(context, 'حُذف ${Terms.al(Session.terms.lead)}');
       setState(() => _recorded = true);
       Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) toast(context, errorText(e, 'تعذّر حذف الليد'));
+      if (mounted) toast(context, errorText(e, 'تعذّر حذف ${Terms.al(Session.terms.lead)}'));
     }
   }
 
@@ -269,7 +269,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   /// The phone's own record of the call just made to this lead, if any.
   Future<Map<String, dynamic>> _evidence(Lead l) async {
     if (!await DeviceCalls.hasPermission()) return {};
-    final rows = await DeviceCalls.since(_openedAt.subtract(const Duration(minutes: 2)), onlyWorkLine: false);
+    final rows = await DeviceCalls.since(_openedAt.subtract(const Duration(minutes: 2)));
     final tail = digits(l.phone).replaceAll('+', '');
     final key = tail.length > 8 ? tail.substring(tail.length - 8) : tail;
     for (final e in rows) {
@@ -389,7 +389,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
 
   Future<void> _closeLead() async {
     if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
-    if (!await confirm(context, 'إغلاق الليد', 'هل أنت متأكد من رغبتك في إغلاقه؟', yes: 'إغلاق')) return;
+    if (!await confirm(context, 'إغلاق ${Terms.al(Session.terms.lead)}', 'هل أنت متأكد من رغبتك في إغلاقه؟', yes: 'إغلاق')) return;
     try {
       await Api.post('/call-results', {'leadId': widget.leadId, 'outcome': 'not_interested', 'notes': _notes.text, ...await _evidence(_lead!)});
       if (!mounted) return;
@@ -429,11 +429,11 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
               TextField(controller: whatsapp, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم الواتساب (إن كان مختلفًا)')),
             ],
             const SizedBox(height: 8),
-            Text(own ? 'هذا ليد أضفته بنفسك، فيمكنك تصحيح رقمه أو حذفه.' : 'الرقم الأساسي يُعدَّل من لوحة التحكم فقط.', style: TextStyle(color: Pal.muted, fontSize: 12)),
+            Text(own ? 'هذا ${Session.terms.lead} أضفته بنفسك، فيمكنك تصحيح رقمه أو حذفه.' : 'الرقم الأساسي يُعدَّل من لوحة التحكم فقط.', style: TextStyle(color: Pal.muted, fontSize: 12)),
           ]),
         ),
         actions: [
-          if (own) TextButton(onPressed: () => Navigator.pop(c, 'delete'), child: Text('حذف الليد', style: TextStyle(color: Pal.error))),
+          if (own) TextButton(onPressed: () => Navigator.pop(c, 'delete'), child: Text('حذف ${Terms.al(Session.terms.lead)}', style: TextStyle(color: Pal.error))),
           TextButton(onPressed: () => Navigator.pop(c, 'cancel'), child: const Text('إلغاء')),
           TextButton(onPressed: () => Navigator.pop(c, 'save'), child: const Text('حفظ')),
         ],
@@ -471,19 +471,19 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
         Row(children: [
           Icon(Icons.event_available_rounded, color: Pal.teal),
           const SizedBox(width: 10),
-          Expanded(child: Text('لهذا العميل ${Session.terms.booking}${at == null ? '' : ' — ${prettyDate(at)}'}', style: TextStyle(color: Pal.teal, fontWeight: FontWeight.w700))),
+          Expanded(child: Text('لهذا ${Terms.al(Session.terms.client)} ${Session.terms.booking}${at == null ? '' : ' — ${prettyDate(at)}'}', style: TextStyle(color: Pal.teal, fontWeight: FontWeight.w700))),
         ]),
         const SizedBox(height: 6),
         Text(
           passed
               ? 'فات الموعد: سجّل هل حضر أم لا. التأكيد والتأجيل والإلغاء من بطاقة ${Terms.al(Session.terms.booking)} في ${Terms.al(Session.terms.followups)}.'
-              : 'لا تُسجّل النتائج العادية على عميل محجوز. التأكيد والتأجيل والإلغاء من بطاقة ${Terms.al(Session.terms.booking)} في ${Terms.al(Session.terms.followups)}.',
+              : 'لا تُسجّل النتائج العادية على ${Session.terms.client} محجوز. التأكيد والتأجيل والإلغاء من بطاقة ${Terms.al(Session.terms.booking)} في ${Terms.al(Session.terms.followups)}.',
           style: TextStyle(color: Pal.muted, fontSize: 12, height: 1.5),
         ),
         if (passed) ...[
           const SizedBox(height: 8),
           Row(children: [
-            Expanded(child: OutlinedButton(onPressed: () => _attendance(true), child: Text('تم الكشف', style: TextStyle(color: Pal.teal)))),
+            Expanded(child: OutlinedButton(onPressed: () => _attendance(true), child: Text('${Session.terms['attended']}', style: TextStyle(color: Pal.teal)))),
             const SizedBox(width: 8),
             Expanded(child: OutlinedButton(onPressed: () => _attendance(false), child: Text('لم يحضر', style: TextStyle(color: Pal.warn)))),
           ]),
@@ -502,7 +502,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       },
       child: Scaffold(
       appBar: AppBar(
-        title: Text(widget.position == null ? (l?.displayName ?? 'الليد') : '${l?.displayName ?? 'الليد'} · ${widget.position}'),
+        title: Text(widget.position == null ? (l?.displayName ?? '${Terms.al(Session.terms.lead)}') : '${l?.displayName ?? '${Terms.al(Session.terms.lead)}'} · ${widget.position}'),
         actions: [if (l != null) IconButton(onPressed: _edit, icon: const Icon(Icons.edit_outlined))],
       ),
       body: _error != null
@@ -514,7 +514,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                   if (widget.autoDial && _recorded)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: FilledButton.icon(onPressed: () => Navigator.pop(context, true), icon: const Icon(Icons.skip_next), label: const Text('العميل التالي')),
+                      child: FilledButton.icon(onPressed: () => Navigator.pop(context, true), icon: const Icon(Icons.skip_next), label: Text('${Terms.al(Session.terms.client)} التالي')),
                     ),
                   Card(
                     child: Padding(
@@ -625,7 +625,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                     onChanged: _notesChanged,
                     onEditingComplete: _saveNotes,
                     decoration: InputDecoration(
-                      labelText: 'ملاحظات على العميل',
+                      labelText: 'ملاحظات على ${Terms.al(Session.terms.client)}',
                       hintText: 'اتصل بعد 6 — يسأل عن السعر — رقم والدته…',
                       helperText: _notesState.isEmpty ? null : _notesState,
                       suffixIcon: IconButton(tooltip: 'إملاء بالصوت', icon: const Icon(Icons.mic_none), onPressed: _dictate),
@@ -683,7 +683,7 @@ class _CallBanner extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(call.outgoing ? 'لم يرد العميل' : 'لم تكتمل المكالمة', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(call.outgoing ? 'لم يرد ${Terms.al(Session.terms.client)}' : 'لم تكتمل المكالمة', style: const TextStyle(fontWeight: FontWeight.w700)),
                 Text('أعد الاتصال من هنا، أو سجّل النتيجة بالأسفل', style: TextStyle(color: Pal.muted, fontSize: 12)),
               ]),
             ),

@@ -60,7 +60,8 @@ class AutoRecordings {
     var sent = 0;
     try {
       final now = DateTime.now();
-      final calls = (await DeviceCalls.since(now.subtract(_lookBack), onlyWorkLine: false))
+      // the work SIM only: nothing from the personal line is uploaded
+      final calls = (await DeviceCalls.since(now.subtract(_lookBack)))
           .where((e) => (e.duration ?? 0) > 0 && (e.timestamp ?? 0) > 0)
           .where((e) => DeviceCalls.direction(e.callType) != 'missed')
           .toList();

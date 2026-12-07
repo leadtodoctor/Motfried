@@ -323,7 +323,7 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            _f == _Filter.yesterday ? 'مكالمات أمس على خط العمل' : _f == _Filter.private ? 'المكالمات الخاصة لا تُرسل إلى الشركة' : 'مكالمات اليوم على خط العمل. اضغط على مكالمة لتفاصيلها وفتح الليد أو إضافة ملاحظة.',
+            _f == _Filter.yesterday ? 'مكالمات أمس على خط العمل' : _f == _Filter.private ? 'المكالمات الخاصة لا تُرسل إلى الشركة' : 'مكالمات اليوم على خط العمل. اضغط على مكالمة لتفاصيلها وفتح ${Terms.al(Session.terms.lead)} أو إضافة ملاحظة.',
             style: TextStyle(color: Pal.muted, fontSize: 12),
           ),
           if (DeviceCalls.lastSkipNote != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(DeviceCalls.lastSkipNote!, style: TextStyle(color: Pal.warn, fontSize: 12, height: 1.5))),

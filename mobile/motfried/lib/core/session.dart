@@ -63,7 +63,9 @@ class Session {
   static String get name => _p.getString('name') ?? '';
   static String get companyName => _p.getString('company') ?? '';
   static bool get signedIn => token != null;
-  static bool get workLineChosen => _p.getBool('workLineChosen') ?? false;
+  /// A work SIM is chosen. «All lines» no longer exists (the personal line must never count), so an account that chose it
+  /// before is asked again.
+  static bool get workLineChosen => (_p.getBool('workLineChosen') ?? false) && _p.getString('workLine') != null;
   static String? get workLine => _p.getString('workLine');
 
   // Entitlement ---------------

@@ -9,6 +9,7 @@ import 'device_calls.dart';
 import 'models.dart';
 import 'theme.dart';
 import 'session.dart';
+import 'terms.dart';
 
 String digits(String s) => s.replaceAll(RegExp(r'[^0-9+]'), '');
 
@@ -187,10 +188,10 @@ Future<(String, String)?> askWrittenContact(BuildContext context, String clientN
             controller: note,
             maxLines: 3,
             onChanged: (_) => set(() {}),
-            decoration: const InputDecoration(labelText: 'ماذا قال العميل؟', hintText: 'أرسل على واتساب أنه سيلغي بسبب السفر…'),
+            decoration: InputDecoration(labelText: 'ماذا قال ${Terms.al(Session.terms.client)}؟', hintText: 'أرسل على واتساب أنه سيلغي بسبب السفر…'),
           ),
           const SizedBox(height: 8),
-          Text('يُسجّل باسمك على الليد أنه لم تحدث مكالمة وأن العميل ردّ كتابةً، وتراه الإدارة. لا تكتب إلا ما حدث فعلًا.',
+          Text('يُسجّل باسمك على ${Terms.al(Session.terms.lead)} أنه لم تحدث مكالمة وأن ${Terms.al(Session.terms.client)} ردّ كتابةً، وتراه الإدارة. لا تكتب إلا ما حدث فعلًا.',
               style: TextStyle(color: Pal.muted, fontSize: 12, height: 1.5)),
         ]),
         actions: [

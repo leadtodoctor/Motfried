@@ -16,7 +16,9 @@ class WorkLineScreen extends StatefulWidget {
 class _WorkLineScreenState extends State<WorkLineScreen> {
   bool _granted = false;
   Map<String, int> _lines = {};
-  String? _selected; // null = all lines
+  /// The SIMs the phone reports (id, name), so a line can be chosen before any call was made on it.
+  List<(String, String)> _sims = [];
+  String? _selected;
   bool _loading = true;
 
   @override
@@ -29,10 +31,15 @@ class _WorkLineScreenState extends State<WorkLineScreen> {
   Future<void> _load() async {
     final ok = await DeviceCalls.hasPermission();
     final lines = ok ? await DeviceCalls.lines() : <String, int>{};
+    final sims = ok ? await DeviceCalls.sims() : <(String, String)>[];
     if (mounted) {
       setState(() {
         _granted = ok;
         _lines = lines;
+        _sims = sims;
+        // one SIM only: it is the work line
+        final ids = {...sims.map((s) => s.$1), ...lines.keys};
+        if (_selected == null && ids.length == 1) _selected = ids.first;
         _loading = false;
       });
     }
@@ -44,6 +51,7 @@ class _WorkLineScreenState extends State<WorkLineScreen> {
   }
 
   Future<void> _confirm() async {
+    if (_selected == null) return;
     await Session.setWorkLine(_selected);
     if (!mounted) return;
     if (widget.pop) {
@@ -62,7 +70,7 @@ class _WorkLineScreenState extends State<WorkLineScreen> {
         children: [
           const Text('اختر خط العمل', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
-          Text('سيُحتسب عليه تقريرك اليومي وسجل مكالماتك. إذا أخطأت أو غيّرت الشريحة فيمكنك تغييره من التقرير اليومي.', style: TextStyle(color: Pal.muted)),
+          Text('سيُحتسب عليه تقريرك اليومي وسجل مكالماتك. إذا أخطأت أو غيّرت الشريحة فيمكنك تغييره من صفحة «حسابي».', style: TextStyle(color: Pal.muted)),
           const SizedBox(height: 16),
           if (!_granted && !_loading)
             Container(
@@ -75,21 +83,27 @@ class _WorkLineScreenState extends State<WorkLineScreen> {
               ]),
             ),
           const SizedBox(height: 12),
-          for (final e in _lines.entries)
+          for (final s in _sims)
+            _Option(
+              title: s.$2,
+              sub: '${_lines[s.$1] ?? 0} مكالمة في آخر 30 يومًا',
+              selected: _selected == s.$1,
+              onTap: () => setState(() => _selected = s.$1),
+            ),
+          // lines in the call log the phone names differently (some phones use another id there)
+          for (final e in _lines.entries.where((e) => !_sims.any((s) => s.$1 == e.key)))
             _Option(
               title: 'خط ${e.key}',
-              sub: '${e.value} مكالمة آخر 30 يوم',
+              sub: '${e.value} مكالمة في آخر 30 يومًا',
               selected: _selected == e.key,
               onTap: () => setState(() => _selected = e.key),
             ),
-          _Option(
-            title: 'كل الخطوط',
-            sub: 'ستُحتسب كل مكالمة من أي خط',
-            selected: _selected == null,
-            onTap: () => setState(() => _selected = null),
-          ),
+          if (_granted && !_loading && _sims.isEmpty && _lines.isEmpty)
+            Text('لم نجد شرائح على الهاتف بعد. اتصل مكالمة واحدة من شريحة العمل ثم ارجع إلى هذه الصفحة.', style: TextStyle(color: Pal.warn, height: 1.5)),
+          const SizedBox(height: 8),
+          Text('تُحتسب مكالمات شريحة العمل فقط. مكالمات خطك الشخصي لا تُحتسب ولا تُرسل إلى الشركة.', style: TextStyle(color: Pal.muted, fontSize: 12.5, height: 1.5)),
           const SizedBox(height: 20),
-          FilledButton(onPressed: _confirm, child: const Text('تأكيد الاختيار')),
+          FilledButton(onPressed: _selected == null ? null : _confirm, child: const Text('تأكيد الاختيار')),
         ],
       ),
     );

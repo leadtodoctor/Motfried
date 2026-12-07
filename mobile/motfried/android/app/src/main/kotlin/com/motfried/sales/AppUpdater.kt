@@ -97,19 +97,26 @@ object AppUpdater {
         false
     }
 
-    /** Opens Android's installer on the downloaded build; false when there is none or no installer answers. */
-    fun install(context: Context): Boolean {
-        val f = file ?: return false
-        if (!f.exists()) return false
+    /**
+     * Opens Android's installer on the downloaded build: "ok", "missing" (nothing downloaded, or the phone's «مسح
+     * ذاكرة التخزين المؤقت» removed it: download again) or "no_installer".
+     */
+    fun install(context: Context): String {
+        val f = file
+        if (f == null || !f.exists()) {
+            file = null
+            state = "idle"
+            return "missing"
+        }
         return try {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", f)
             val intent = Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
-            true
+            "ok"
         } catch (e: Exception) {
-            false
+            "no_installer"
         }
     }
 

@@ -195,11 +195,17 @@ class _UpdateDialogState extends State<_UpdateDialog> with WidgetsBindingObserve
       setState(() => _step = _Step.needPermission);
       return;
     }
-    final ok = await AppUpdate._ch.invokeMethod<bool>('install') ?? false;
+    final r = '${await AppUpdate._ch.invokeMethod<Object>('install')}';
     if (!mounted) return;
+    // an older native side answered true/false
+    final ok = r == 'ok' || r == 'true';
     setState(() {
       _step = ok ? _Step.installing : _Step.failed;
-      if (!ok) _error = 'لم نجد أداة تثبيت التطبيقات على هذا الهاتف. أبلغ الإدارة.';
+      if (!ok) {
+        _error = r == 'missing'
+            ? 'حُذف ملف التحديث من الهاتف (مسح الذاكرة المؤقتة). اضغط «أعد المحاولة» لتنزيله من جديد.'
+            : 'لم نجد أداة تثبيت التطبيقات على هذا الهاتف. أبلغ الإدارة.';
+      }
     });
   }
 

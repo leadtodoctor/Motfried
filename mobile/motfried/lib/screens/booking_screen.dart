@@ -130,18 +130,18 @@ class _BookingScreenState extends State<BookingScreen> {
       builder: (c) => AlertDialog(
         backgroundColor: Pal.high,
         title: Text('موعد ${Terms.al(Session.terms.visit)} فات'),
-        content: Text('هل حضر $name وتم الكشف عليه؟'),
+        content: Text('هل حضر $name وتم ${Terms.al(Session.terms.visit)} عليه؟'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('لاحقًا')),
           TextButton(onPressed: () => Navigator.pop(c, 'no'), child: Text('لم يحضر', style: TextStyle(color: Pal.warn))),
-          TextButton(onPressed: () => Navigator.pop(c, 'yes'), child: Text('حضر وتم الكشف', style: TextStyle(color: Pal.teal))),
+          TextButton(onPressed: () => Navigator.pop(c, 'yes'), child: Text('حضر وتم ${Terms.al(Session.terms.visit)}', style: TextStyle(color: Pal.teal))),
         ],
       ),
     );
     if (r == null || !mounted) return;
     try {
       await Api.post('/bookings/$_bookingId/attendance', {'attended': r == 'yes'});
-      if (mounted) setState(() => _attendance = r == 'yes' ? 'سُجّل: حضر وتم الكشف ✓' : 'سُجّل: لم يحضر');
+      if (mounted) setState(() => _attendance = r == 'yes' ? 'سُجّل: حضر وتم ${Terms.al(Session.terms.visit)} ✓' : 'سُجّل: لم يحضر');
     } catch (e) {
       if (mounted) toast(context, errorText(e, 'تعذّر تسجيل الحضور — سجّله من ${Terms.al(Session.terms.bookings)}'));
     }
@@ -165,7 +165,7 @@ class _BookingScreenState extends State<BookingScreen> {
           if (_attendance != null)
             Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(_attendance!, textAlign: TextAlign.center, style: TextStyle(color: Pal.teal, fontWeight: FontWeight.w700)))
           else if (_bookingId != null && _when != null && _when!.isBefore(DateTime.now()))
-            Padding(padding: const EdgeInsets.only(bottom: 10), child: OutlinedButton(onPressed: _askAttendance, child: const Text('سجّل: حضر وتم الكشف أم لم يحضر'))),
+            Padding(padding: const EdgeInsets.only(bottom: 10), child: OutlinedButton(onPressed: _askAttendance, child: Text('سجّل: حضر وتم ${Terms.al(Session.terms.visit)} أم لم يحضر'))),
           OutlinedButton(onPressed: () => Navigator.pop(context, true), child: const Text('رجوع')),
         ]),
       );

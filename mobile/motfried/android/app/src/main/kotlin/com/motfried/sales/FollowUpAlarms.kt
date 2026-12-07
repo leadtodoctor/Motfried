@@ -108,7 +108,8 @@ class FollowUpAlarmReceiver : BroadcastReceiver() {
         notified.add(key)
         prefs.edit().putStringSet("notified", notified).apply()
 
-        val name = intent.getStringExtra(FollowUpAlarms.EXTRA_NAME).orEmpty().ifBlank { "عميل" }
+        val w = CompanyWords.of(context)
+        val name = intent.getStringExtra(FollowUpAlarms.EXTRA_NAME).orEmpty().ifBlank { w["client"] ?: "عميل" }
         val phone = intent.getStringExtra(FollowUpAlarms.EXTRA_PHONE).orEmpty()
         val time = java.time.Instant.ofEpochMilli(atMs).atZone(ZoneId.of("Africa/Cairo"))
             .format(DateTimeFormatter.ofPattern("h:mm a")).replace("AM", "ص").replace("PM", "م")
@@ -123,7 +124,7 @@ class FollowUpAlarmReceiver : BroadcastReceiver() {
         val text = listOf(phone, "حان وقت الاتصال — الساعة $time").filter { it.isNotBlank() }.joinToString(" — ")
         val n = Notification.Builder(context, "followups")
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("متابعة مجدولة: $name")
+            .setContentTitle("${w["followup"]} مجدولة: $name")
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(open)

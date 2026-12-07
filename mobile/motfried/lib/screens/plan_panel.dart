@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/api.dart';
 import '../core/helpers.dart';
 import '../core/session.dart';
+import '../core/terms.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
@@ -46,7 +47,7 @@ class PlanCase {
   final String? planStartedOn;
   final String? closedReasonLabel;
 
-  String get title => (caseName ?? '').trim().isEmpty ? 'حالة بدون اسم' : caseName!.trim();
+  String get title => (caseName ?? '').trim().isEmpty ? '${Session.terms['case']} بدون اسم' : caseName!.trim();
   String? get mainPhone => phone ?? (phones.isEmpty ? null : phones.first);
   String? get altPhone {
     final main = mainPhone;
@@ -57,19 +58,19 @@ class PlanCase {
   }
 }
 
-const _closeReasons = [
+List<(String, String)> get _closeReasons => [
   ('price', 'السعر'),
-  ('other_clinic', 'ذهب إلى عيادة أخرى'),
+  ('other_clinic', 'ذهب إلى ${Session.terms['place']} أخرى'),
   ('not_needed', 'لا يحتاج الآن'),
   ('other', 'سبب آخر (اكتبه)'),
 ];
 
-const _doneText = {
+Map<String, String> get _doneText => {
   'will_start': 'سُجّل: سيبدأ — ستظهر لك في موعدها ✓',
   'undecided': 'سُجّل: لم يقرر بعد — ستظهر لك في موعد المتابعة ✓',
   'no_answer': 'سُجّل: لم يرد — تعود إليك بعد يومين ✓',
-  'started': 'سُجّل: بدأ الخطة ✓',
-  'not_continuing': 'سُجّل: لن يستمر — أُغلقت الحالة ✓',
+  'started': 'سُجّل: بدأ ${Session.terms['plan']} ✓',
+  'not_continuing': 'سُجّل: لن يستمر — أُغلقت ${Terms.al(Session.terms['case'])} ✓',
 };
 
 String _day(String? ymd) {
@@ -202,7 +203,7 @@ class _PlanPanelState extends State<PlanPanel> {
   }
 
   Future<void> _started(PlanCase c) async {
-    if (!await confirm(context, '${c.title} بدأ الخطة؟', 'يُسجّل باسمك ويُحتسب في حساب العيادة وفي مكافأتك. إذا سُجّل بالخطأ فالتراجع من لوحة التحكم فقط.', yes: 'نعم، بدأ الخطة')) return;
+    if (!await confirm(context, '${c.title} بدأ ${Session.terms['plan']}؟', 'يُسجّل باسمك ويُحتسب في حساب ${Terms.al(Session.terms['place'])} وفي مكافأتك. إذا سُجّل بالخطأ فالتراجع من لوحة التحكم فقط.', yes: 'نعم، بدأ ${Session.terms['plan']}')) return;
     await _send(c, {'outcome': 'started'});
   }
 
@@ -234,11 +235,11 @@ class _PlanPanelState extends State<PlanPanel> {
                 decoration: InputDecoration(labelText: reason == 'other' ? 'اكتب السبب' : 'ملاحظة (اختياري)'),
               ),
               const SizedBox(height: 6),
-              Text('تُغلق الحالة ولن تظهر لك في المتابعة مرة أخرى.', style: TextStyle(color: Pal.muted, fontSize: 12)),
+              Text('تُغلق ${Terms.al(Session.terms['case'])} ولن تظهر لك في المتابعة مرة أخرى.', style: TextStyle(color: Pal.muted, fontSize: 12)),
             ]),
             actions: [
               TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('رجوع')),
-              TextButton(onPressed: ready ? () => Navigator.pop(d, true) : null, child: Text('أغلق الحالة', style: TextStyle(color: ready ? Pal.error : Pal.muted))),
+              TextButton(onPressed: ready ? () => Navigator.pop(d, true) : null, child: Text('أغلق ${Terms.al(Session.terms['case'])}', style: TextStyle(color: ready ? Pal.error : Pal.muted))),
             ],
           );
         },
@@ -255,7 +256,7 @@ class _PlanPanelState extends State<PlanPanel> {
     if (!requireWork(context)) return;
     final ok = await confirm(
       context,
-      started ? 'بدأت الخطة العلاجية؟' : 'إرجاعها إلى «لم يبدأ»؟',
+      started ? 'بدأت ${Session.terms['plan']}؟' : 'إرجاعها إلى «لم يبدأ»؟',
       started
           ? '${c.title}${c.clinicName == null ? '' : ' — ${c.clinicName}'}\nتُحتسب حالةً بدأت الخطة من اليوم، وتُحتسب مكافأتها.'
           : '${c.title} تعود إلى «لم يبدأ» وتُلغى مكافأتها، وتعود للمتابعة.',
@@ -264,7 +265,7 @@ class _PlanPanelState extends State<PlanPanel> {
     if (!ok) return;
     try {
       await Api.post('/my/plan-cases/${c.id}/started', {'started': started});
-      if (mounted) toast(context, started ? 'سُجّل أن ${c.title} بدأت الخطة ✓' : 'أُرجعت ${c.title} إلى «لم يبدأ»');
+      if (mounted) toast(context, started ? 'سُجّل أن ${c.title} بدأت ${Session.terms['plan']} ✓' : 'أُرجعت ${c.title} إلى «لم يبدأ»');
     } catch (e) {
       if (mounted) toast(context, errorText(e));
     }
@@ -310,7 +311,7 @@ class _PlanPanelState extends State<PlanPanel> {
                   Text(c.title, style: const TextStyle(fontWeight: FontWeight.w700)),
                   if (main != null) Text(main, textDirection: TextDirection.ltr, style: mono.copyWith(color: Pal.muted, fontSize: 13)),
                   Text(
-                    [if (c.clinicName != null) c.clinicName!, 'كشف ${_day(c.visitDay)}${c.daysSinceVisit == null ? '' : ' (منذ ${c.daysSinceVisit} يوم)'}'].join(' — '),
+                    [if (c.clinicName != null) c.clinicName!, '${Session.terms.visit} ${_day(c.visitDay)}${c.daysSinceVisit == null ? '' : ' (منذ ${c.daysSinceVisit} يوم)'}'].join(' — '),
                     style: TextStyle(color: Pal.muted, fontSize: 12),
                   ),
                 ]),
@@ -357,7 +358,7 @@ class _PlanPanelState extends State<PlanPanel> {
               OutlinedButton(onPressed: () => _dated(c, 'will_start'), child: const Text('سيبدأ')),
               OutlinedButton(onPressed: () => _dated(c, 'undecided'), child: const Text('متابعة لاحقًا')),
               OutlinedButton(onPressed: () => _send(c, {'outcome': 'no_answer'}), child: const Text('لم يرد')),
-              FilledButton(onPressed: () => _started(c), child: const Text('بدأ الخطة ✓')),
+              FilledButton(onPressed: () => _started(c), child: Text('بدأ ${Session.terms['plan']} ✓')),
               TextButton(onPressed: () => _notContinuing(c), child: Text('لن يستمر', style: TextStyle(color: Pal.error))),
             ]),
           if (c.state == 'started')
@@ -376,7 +377,7 @@ class _PlanPanelState extends State<PlanPanel> {
         height: 40,
         child: ListView(scrollDirection: Axis.horizontal, children: [
           _pill('pending', 'لم يبدأ'),
-          _pill('started', 'بدأ الخطة'),
+          _pill('started', 'بدأ ${Session.terms['plan']}'),
           _pill('closed', 'أُغلقت'),
         ]),
       ),
@@ -386,7 +387,7 @@ class _PlanPanelState extends State<PlanPanel> {
           _q = v;
           if (v.trim().isEmpty || v.trim().length >= 2) _load();
         },
-        decoration: const InputDecoration(hintText: 'ابحث بالاسم أو الرقم أو العيادة — في كل الحالات', prefixIcon: Icon(Icons.search_rounded)),
+        decoration: InputDecoration(hintText: 'ابحث بالاسم أو الرقم أو ${Terms.al(Session.terms['place'])} — في كل ${Terms.al(Session.terms['cases'])}', prefixIcon: Icon(Icons.search_rounded)),
       ),
       const SizedBox(height: 8),
       if (!searching && _tab == 'pending' && (_counts['due'] ?? 0) > 0)
@@ -394,13 +395,13 @@ class _PlanPanelState extends State<PlanPanel> {
           padding: const EdgeInsets.only(bottom: 8),
           child: Text('${_counts['due']} منهم حان موعد متابعتهم — اتصل بهم واعرف متى سيبدؤون', style: TextStyle(color: Pal.warn, fontWeight: FontWeight.w700, fontSize: 13)),
         ),
-      if (searching && !_loading) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('${_cases.length} نتيجة من كل الحالات', style: TextStyle(color: Pal.muted, fontSize: 12))),
+      if (searching && !_loading) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('${_cases.length} نتيجة من كل ${Terms.al(Session.terms['cases'])}', style: TextStyle(color: Pal.muted, fontSize: 12))),
       if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
       if (_error != null) ErrorBox(_error!, _load),
       if (!_loading && _error == null && _cases.isEmpty)
         EmptyBox(searching
-            ? 'لا توجد حالة بهذا الاسم أو الرقم'
-            : switch (_tab) { 'pending' => 'لا توجد حالات كشفت ولم تبدأ', 'started' => 'لا توجد حالات بدأت الخطة بعد', _ => 'لا توجد حالات مغلقة' }),
+            ? 'لا توجد ${Session.terms['case']} بهذا الاسم أو الرقم'
+            : switch (_tab) { 'pending' => 'لا توجد ${Session.terms['cases']} لم تبدأ بعد', 'started' => 'لا توجد ${Session.terms['cases']} بدأت ${Session.terms['plan']} بعد', _ => 'لا توجد ${Session.terms['cases']} مغلقة' }),
       for (final (i, c) in _cases.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(c))),
     ]);
   }

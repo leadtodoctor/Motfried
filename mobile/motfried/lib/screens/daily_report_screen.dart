@@ -57,7 +57,7 @@ class DailyReportScreenState extends State<DailyReportScreen> {
         'آخر مكالمة: ${_clock(_s.workEndAt)}\n'
         'ساعات العمل الفعلية: ${duration(_s.activeWorkSeconds)}\n'
         '${_s.ringAverage == null ? '' : 'متوسط الرنين: ${_s.ringAverage} ث\n'}'
-        'حجوزات: $_bookings';
+        '${Session.terms.bookings}: $_bookings';
   }
 
   Future<void> _sync() async {

@@ -123,6 +123,7 @@ class MainActivity : FlutterActivity() {
                     if (phone.isNullOrBlank()) result.success("failed")
                     else result.success(PhoneCaller.place(this, phone, call.argument<String>("workLine")))
                 }
+                "sims" -> result.success(PhoneCaller.sims(this))
                 // which of WhatsApp / WhatsApp Business the phone has (the rep picks one when both are there)
                 "whatsappApps" -> result.success(
                     listOf("com.whatsapp", "com.whatsapp.w4b").filter {
