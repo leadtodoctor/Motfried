@@ -11,6 +11,7 @@ import { Booking } from '../../../domain/history/booking.entity';
 import { CallResult } from '../../../domain/history/call-result.entity';
 import { UserStatus } from '../../users/entities/user.entity';
 import { MobileCallLogService } from '../call-log/mobile-call-log.service';
+import { POOL_LEAD_STATUSES, WORKED_SINCE_CLAIM_SQL } from '../claim/claim.constants';
 import { AttemptHistory, decorateLeads } from '../lifecycle/lifecycle';
 import { loadCallPolicy } from '../lifecycle/call-policy';
 import {
@@ -124,16 +125,20 @@ export class MobileLeadsService {
   async list(companyId: string, userId: string) {
     const all = await this.held(companyId, userId);
     const back = await this.reopenedUntouched(companyId, userId);
+    // A lead pulled and not yet called is always in the work list, whatever the call policy says of it now (its dials
+    // used today's calls, the hours closed…): it is what holds the next pull back («لم تتصل بهم»), so it must be reachable.
+    const uncalled = await this.uncalledHeld(companyId, userId);
     // a lead brought back from the history («إعادة») waits at the top of the work list until the rep records something on it
     const reopened = all.filter((l) => back.has(Number(l.id)));
-    const work = all.filter((l) => !back.has(Number(l.id)) && isWorkNow(l));
+    const work = all.filter((l) => !back.has(Number(l.id)) && (isWorkNow(l) || uncalled.has(Number(l.id))));
     return { leads: [...reopened, ...orderForCalling(work)], draftCount: all.length - work.length - reopened.length, callWindow: await this.callWindow(companyId, userId) };
   }
 
   /** The drafts: leads the rep holds and has worked on but not finished, newest activity first (see list). */
   async drafts(companyId: string, userId: string) {
     const back = await this.reopenedUntouched(companyId, userId);
-    const drafts = (await this.held(companyId, userId)).filter((l) => !back.has(Number(l.id)) && !isWorkNow(l));
+    const uncalled = await this.uncalledHeld(companyId, userId);
+    const drafts = (await this.held(companyId, userId)).filter((l) => !back.has(Number(l.id)) && !uncalled.has(Number(l.id)) && !isWorkNow(l));
     return { leads: drafts, callWindow: await this.callWindow(companyId, userId) };
   }
 
@@ -141,6 +146,17 @@ export class MobileLeadsService {
    * Leads the rep brought back from the history (reopen stamps client_contact_via 'callback') with nothing recorded on
    * them since: they belong in the work list whatever their status or calls left, so the rep calls again or sets a status.
    */
+  /** The leads the claim engine counts as pulled and not called (the same rule as its hold limit). */
+  private async uncalledHeld(companyId: string, userId: string): Promise<Set<number>> {
+    const rows: { id: number }[] = await this.dataSource.query(
+      `SELECT l.id FROM leads l
+        WHERE l.company_id = ? AND l.owner_user_id = ? AND l.claimed_at IS NOT NULL
+          AND l.status IN (${POOL_LEAD_STATUSES.map(() => '?').join(',')}) AND NOT ${WORKED_SINCE_CLAIM_SQL}`,
+      [companyId, userId, ...POOL_LEAD_STATUSES],
+    );
+    return new Set(rows.map((r) => Number(r.id)));
+  }
+
   private async reopenedUntouched(companyId: string, userId: string): Promise<Set<number>> {
     const rows: { id: number }[] = await this.dataSource.query(
       `SELECT l.id FROM leads l
