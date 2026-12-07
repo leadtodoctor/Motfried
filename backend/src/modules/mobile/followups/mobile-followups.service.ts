@@ -5,6 +5,7 @@ import { AUTO_REMINDER_LABELS } from '../../../domain/booking-lifecycle';
 import { Lead } from '../../../domain/core/lead.entity';
 import { Booking } from '../../../domain/history/booking.entity';
 import { Reminder } from '../../../domain/history/reminder.entity';
+import { Service } from '../../../domain/core/service.entity';
 import { PlanFollowupService } from '../../../features/plan-followup/plan-followup.service';
 import { RepTodoService } from '../claim/rep-todo.service';
 import { VISIT_GRACE_MS, WORKED_SINCE_CLAIM_SQL } from '../claim/claim.constants';
@@ -88,7 +89,8 @@ export class MobileFollowupsService {
       .innerJoinAndSelect(leadPath, 'l')
       .leftJoinAndSelect('l.campaign', 'camp')
       .leftJoinAndSelect('camp.doctor', 'doc')
-      .leftJoinAndSelect('l.service', 'svc');
+      .leftJoinAndSelect('l.service', 'svc')
+      .leftJoinAndMapOne('camp.serviceRef', Service, 'csvc', 'csvc.id = camp.service_id AND csvc.company_id = camp.company_id');
   }
 
   private async build(companyId: string, userId: string, kind: FollowupKind, o: Opts): Promise<SelectQueryBuilder<any>> {

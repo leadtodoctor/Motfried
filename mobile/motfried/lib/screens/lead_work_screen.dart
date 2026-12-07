@@ -594,7 +594,16 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                             helperText: _nameDirty ? 'يُحفظ الاسم الجديد مع النتيجة' : null,
                           ),
                         ),
-                        if (l.doctorName != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${Terms.al(Session.terms.unit)}: ${l.doctorName}', style: TextStyle(color: Pal.muted))),
+                        // where the lead belongs: its campaign, its doctor and the service it asked about
+                        if (l.campaignName != null || l.doctorName != null || l.serviceName != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Wrap(spacing: 14, runSpacing: 4, children: [
+                              if (l.campaignName != null) _Info(Icons.campaign_rounded, '${Session.terms.campaign}: ${l.campaignName}'),
+                              if (l.doctorName != null) _Info(Icons.medical_services_rounded, '${Session.terms.unit}: ${l.doctorName}'),
+                              if (l.serviceName != null) _Info(Icons.local_offer_rounded, '${Session.terms.service}: ${l.serviceName}'),
+                            ]),
+                          ),
                         if (l.chasing || l.nextAction != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 8),
@@ -780,4 +789,17 @@ class _CallBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One line of where the lead belongs (campaign, doctor, service): a small icon and the words.
+class _Info extends StatelessWidget {
+  const _Info(this.icon, this.text);
+  final IconData icon;
+  final String text;
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 15, color: Pal.accent),
+        const SizedBox(width: 5),
+        Flexible(child: Text(text, style: TextStyle(color: Pal.muted, fontSize: 13))),
+      ]);
 }

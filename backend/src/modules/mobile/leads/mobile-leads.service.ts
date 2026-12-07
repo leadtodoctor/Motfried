@@ -47,7 +47,9 @@ export class MobileLeadsService {
       .leftJoinAndSelect('l.campaign', 'c')
       .leftJoinAndSelect('c.doctor', 'd')
       .leftJoinAndSelect('l.doctor', 'ld')
-      .leftJoinAndSelect('l.service', 's');
+      .leftJoinAndSelect('l.service', 's')
+      // the campaign's own service, for a lead that came in without one
+      .leftJoinAndMapOne('c.serviceRef', Service, 'cs', 'cs.id = c.service_id AND cs.company_id = c.company_id');
   }
 
   /** The live booking of each lead, in one query. */

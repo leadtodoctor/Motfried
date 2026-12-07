@@ -486,10 +486,11 @@ class _LeadCard extends StatelessWidget {
                         Text(l.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Pal.heading)),
                         Text(l.phone, textDirection: TextDirection.ltr, style: mono.copyWith(color: Pal.muted, fontSize: 13)),
                         // where the lead belongs: its campaign and its doctor (or that the doctor is chosen at booking)
-                        if (l.campaignName != null || l.doctorName != null || l.needsDoctor) ...[
+                        if (l.campaignName != null || l.doctorName != null || l.needsDoctor || l.serviceName != null) ...[
                           const SizedBox(height: 4),
                           Wrap(spacing: 10, runSpacing: 2, children: [
                             if (l.campaignName != null) _Where(Icons.campaign_rounded, l.campaignName!),
+                            if (l.serviceName != null) _Where(Icons.local_offer_rounded, l.serviceName!),
                             if (l.doctorName != null)
                               _Where(Icons.medical_services_rounded, l.doctorName!)
                             else if (l.needsDoctor)
