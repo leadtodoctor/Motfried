@@ -164,6 +164,13 @@ class ClaimStatus {
         noWorkRequired = _i((j['noWork'] as Map?)?['required'], 5),
         noWorkGap = _i((j['noWork'] as Map?)?['gapMinutes'], 45),
         uncalledIds = ((j['uncalledIds'] as List?) ?? const []).map((e) => _i(e)).toList(),
+        lastBatchIds = ((((j['lastBatch'] as Map?)?['leadIds']) as List?) ?? const []).map((e) => _i(e)).toList(),
+        nextNoWorkAt = DateTime.tryParse('${(j['noWork'] as Map?)?['nextAllowedAt'] ?? ''}')?.toLocal(),
+        todoScheduled = _i((j['todo'] as Map?)?['scheduled']),
+        todoUntouched = _i((j['todo'] as Map?)?['untouched']),
+        todoBookings = _i((j['todo'] as Map?)?['bookings']),
+        todoMessages = _i((j['todo'] as Map?)?['messages']),
+        todoAttendance = _i((j['todo'] as Map?)?['attendance']),
         tiers = ((j['tiers'] as List?) ?? const []).whereType<Map>().map((e) => ClaimTier(Map<String, dynamic>.from(e))).toList();
 
   final bool canClaim;
@@ -183,6 +190,13 @@ class ClaimStatus {
   final List<int> uncalledIds;
   /// The campaigns and doctors this Call Center account pulls from, in order, each with the leads still waiting there.
   final List<ClaimTier> tiers;
+  /// The leads of the account's last pull («آخر سحبة»).
+  final List<int> lastBatchIds;
+  /// When «لا يوجد عمل» may be pressed again (null: now).
+  final DateTime? nextNoWorkAt;
+  /// Work still waiting when there is nothing new to pull: follow-ups due, leads nobody called, bookings owed a
+  /// reminder call, reminder messages, visits owed their attendance.
+  final int todoScheduled, todoUntouched, todoBookings, todoMessages, todoAttendance;
 }
 
 class ClaimTier {

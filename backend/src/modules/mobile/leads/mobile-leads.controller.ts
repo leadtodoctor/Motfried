@@ -30,8 +30,8 @@ export class MobileLeadsController {
 
   // Declared before `leads/:id`, so "history" is never read as an id.
   @Get('leads/history')
-  history(@Query('q') q: string, @Query('page') page: string, @Query('pageSize') pageSize: string, @Tenant() user: TenantPrincipal) {
-    return this.service.history(tenantScope(user) as string, user.id, { q, page, pageSize });
+  history(@Query('q') q: string, @Query('page') page: string, @Query('pageSize') pageSize: string, @Query('scope') scope: string, @Tenant() user: TenantPrincipal) {
+    return this.service.history(tenantScope(user) as string, user.id, { q, page, pageSize, scope });
   }
 
   @Get('leads/:id')

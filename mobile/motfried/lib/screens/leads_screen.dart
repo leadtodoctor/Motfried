@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'shell.dart';
 import '../core/api.dart';
@@ -27,6 +29,11 @@ class LeadsScreen extends StatefulWidget {
 class LeadsScreenState extends State<LeadsScreen> {
   List<Lead> _leads = [];
   int _drafts = 0;
+  /// The list narrowed as the original app allowed: «لم تتصل بهم», «آخر سحبة», a status, a day of drawing.
+  String _filter = 'all';
+  String? _statusFilter;
+  int? _daysFilter;
+  Timer? _tick;
   ClaimStatus? _claim;
   bool _loading = true;
   String? _error;
@@ -36,6 +43,17 @@ class LeadsScreenState extends State<LeadsScreen> {
   void initState() {
     super.initState();
     _load();
+    // the «لا يوجد عمل» countdown
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      final next = _claim?.nextNoWorkAt;
+      if (mounted && next != null && _claim!.noWorkAvailable) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
   }
 
   Future<void> reload() => _load();
@@ -97,11 +115,97 @@ class LeadsScreenState extends State<LeadsScreen> {
 
   List<Lead> get _visible {
     final q = _q.trim().toLowerCase();
+    final c = _claim;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     return _leads.where((l) {
+      if (_filter == 'uncalled' && !(c?.uncalledIds.contains(l.id) ?? false)) return false;
+      if (_filter == 'batch' && !(c?.lastBatchIds.contains(l.id) ?? false)) return false;
+      if (_statusFilter != null && l.status != _statusFilter) return false;
+      if (_daysFilter != null) {
+        final at = l.claimedAt == null ? null : DateTime.tryParse('${l.claimedAt!.replaceFirst(' ', 'T')}Z')?.toLocal();
+        if (at == null) return false;
+        final day = DateTime(at.year, at.month, at.day);
+        final ago = today.difference(day).inDays;
+        if (_daysFilter == 0 && ago != 0) return false;
+        if (_daysFilter == 1 && ago != 1) return false;
+        if (_daysFilter! > 1 && ago > _daysFilter!) return false;
+      }
       if (q.isEmpty) return true;
-      return l.name.toLowerCase().contains(q) || l.phone.contains(q);
+      return l.name.toLowerCase().contains(q) || l.phone.contains(q) || (l.caseName ?? '').toLowerCase().contains(q) || (l.altPhone ?? '').contains(q);
     }).toList();
   }
+
+  /// The filter pills under the search box: who is not called yet, the last pull, each status in the list, the day.
+  Widget _filters() {
+    final c = _claim;
+    final statuses = <String, String>{};
+    for (final l in _leads) {
+      statuses.putIfAbsent(l.status, () => l.statusLabel);
+    }
+    Widget pill(String label, bool selected, VoidCallback onTap, {int? count}) => Padding(
+          padding: const EdgeInsetsDirectional.only(end: 8),
+          child: FilterPill(label: label, count: count, selected: selected, onTap: onTap),
+        );
+    const days = [(null, 'كل الأوقات'), (0, 'اليوم'), (1, 'أمس'), (7, 'آخر أسبوع'), (30, 'آخر شهر')];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SizedBox(
+        height: 38,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          pill('الكل', _filter == 'all' && _statusFilter == null, () => setState(() {
+                _filter = 'all';
+                _statusFilter = null;
+              })),
+          if (c != null && c.uncalledIds.isNotEmpty)
+            pill('لم تتصل بهم', _filter == 'uncalled', () => setState(() => _filter = _filter == 'uncalled' ? 'all' : 'uncalled'), count: c.uncalledIds.length),
+          if (c != null && c.lastBatchIds.isNotEmpty) pill('آخر سحبة', _filter == 'batch', () => setState(() => _filter = _filter == 'batch' ? 'all' : 'batch')),
+          if (statuses.length > 1)
+            for (final e in statuses.entries) pill(e.value, _statusFilter == e.key, () => setState(() => _statusFilter = _statusFilter == e.key ? null : e.key)),
+        ]),
+      ),
+      const SizedBox(height: 6),
+      SizedBox(
+        height: 34,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          for (final d in days) pill(d.$2, _daysFilter == d.$1, () => setState(() => _daysFilter = d.$1)),
+        ]),
+      ),
+    ]);
+  }
+
+  bool get _filtered => _filter != 'all' || _statusFilter != null || _daysFilter != null || _q.trim().isNotEmpty;
+
+  /// Closes a lead whose chase is over (calls and WhatsApp done) as unreachable, after asking.
+  Future<void> _closeUnreachable(Lead l) async {
+    if (!requireWork(context)) return;
+    if (!await confirm(context, 'إغلاق الليد؟', '${l.displayName} سيُغلق على «تعذّر الوصول» ويختفي من قائمة الاتصال. لا يمكن التراجع عن هذه الخطوة.', yes: 'إغلاق')) return;
+    try {
+      await Api.post('/call-results', {'leadId': l.id, 'outcome': 'unreachable', 'kind': 'manual'});
+      if (mounted) toast(context, 'أُغلق الليد ✓');
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+    _load();
+  }
+
+  /// One line of work waiting elsewhere (when there is nothing new to pull); opens the follow-ups.
+  Widget _todoRow(int n, String label) => InkWell(
+        onTap: widget.onOpenFollowups,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+              decoration: BoxDecoration(color: Pal.warn.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(99)),
+              child: Text('$n', style: mono.copyWith(color: Pal.warn, fontWeight: FontWeight.w800, fontSize: 13)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
+            Text('افتح', style: TextStyle(color: Pal.muted, fontSize: 12)),
+            Icon(Icons.chevron_left, color: Pal.muted, size: 18),
+          ]),
+        ),
+      );
 
   Widget _panel({required Widget child, Color? tint}) => _panelOf(child, tint ?? Pal.primaryFill);
 
@@ -134,7 +238,36 @@ class LeadsScreenState extends State<LeadsScreen> {
           const SizedBox(height: 6),
           Text('ضغطات «لا يوجد عمل» اليوم: ${c.noWorkPresses} من ${c.noWorkRequired}${c.noWorkDone ? ' (اكتملت)' : ''}', style: TextStyle(color: Pal.muted, fontSize: 12)),
           const SizedBox(height: 12),
-          OutlinedButton.icon(onPressed: c.noWorkDone ? null : _noWork, icon: const Icon(Icons.do_not_disturb_on_outlined), label: const Text('لا يوجد عمل')),
+          Builder(builder: (_) {
+            final left = c.nextNoWorkAt?.difference(DateTime.now());
+            final waiting = left != null && left.inSeconds > 0;
+            return OutlinedButton.icon(
+              onPressed: c.noWorkDone || waiting ? null : _noWork,
+              icon: const Icon(Icons.do_not_disturb_on_outlined),
+              label: Text(waiting
+                  ? 'الضغطة التالية بعد ${left.inMinutes.toString().padLeft(2, '0')}:${(left.inSeconds % 60).toString().padLeft(2, '0')}'
+                  : 'لا يوجد عمل'),
+            );
+          }),
+          const SizedBox(height: 6),
+          Text('تابع الإشعارات: يصلك إشعار فور وصول ${Session.terms.leads} جديدة.', style: TextStyle(color: Pal.muted, fontSize: 11)),
+        ]),
+      );
+    }
+    final todo = [
+      (c.todoScheduled, '${Session.terms.followups} حان موعدها'),
+      (c.todoUntouched, '${Session.terms.leads} لم تتصل بها'),
+      (c.todoBookings, '${Session.terms.bookings} تحتاج مكالمة تذكير'),
+      (c.todoMessages, 'رسائل تذكير لعملاء أكدوا وموعدهم اليوم'),
+      (c.todoAttendance, '${Session.terms.bookings} فات موعدها — سجّل الحضور'),
+    ].where((t) => t.$1 > 0).toList();
+    if (c.totalAvailable == 0 && todo.isNotEmpty && c.windowOpen) {
+      return _panel(
+        tint: Pal.warn,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('لا توجد ${Session.terms.leads} جديدة، لكن لديك عمل ينتظرك:', style: TextStyle(color: Pal.warn, fontWeight: FontWeight.w800, fontSize: 14)),
+          const SizedBox(height: 6),
+          for (final t in todo) _todoRow(t.$1, t.$2),
         ]),
       );
     }
@@ -184,6 +317,27 @@ class LeadsScreenState extends State<LeadsScreen> {
             ),
           ],
         ]),
+        // why the buttons are locked, said under them
+        if (!c.canClaim && c.uncalledHeld > c.holdLimit)
+          InkWell(
+            onTap: () => setState(() => _filter = 'uncalled'),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('لديك ${c.uncalledHeld} ${Session.terms.lead} لم تتصل بهم — اتصل بهم أولًا. اضغط لعرضهم',
+                  style: TextStyle(color: Pal.warn, fontWeight: FontWeight.w700, fontSize: 12.5)),
+            ),
+          )
+        else if (!c.canClaim && c.totalAvailable == 0)
+          Padding(padding: const EdgeInsets.only(top: 8), child: Text('لا توجد ${Session.terms.leads} متاحة للسحب الآن', style: TextStyle(color: Pal.muted, fontSize: 12.5))),
+        if (c.messagesPending > 0)
+          InkWell(
+            onTap: widget.onOpenFollowups,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('📨 بقي ${c.messagesPending} رسالة تذكير لعملاء أكدوا وموعدهم اليوم — اضغط لفتح ${Session.terms.bookings}',
+                  style: TextStyle(color: Pal.accent, fontWeight: FontWeight.w700, fontSize: 12.5)),
+            ),
+          ),
       ]),
     );
   }
@@ -191,7 +345,7 @@ class LeadsScreenState extends State<LeadsScreen> {
   @override
   Widget build(BuildContext context) {
     final list = _visible;
-    final queue = AutoDialerScreen.queueFrom(_leads);
+    final queue = AutoDialerScreen.queueFrom(_filtered ? list : _leads);
     return SafeArea(
       child: RefreshIndicator(
         onRefresh: () async {
@@ -215,6 +369,16 @@ class LeadsScreenState extends State<LeadsScreen> {
               ),
               const SizedBox(width: 8),
               IconButton.filledTonal(
+                tooltip: 'سجل ${Session.terms.leads} — ابحث في كل ما عملت عليه حتى المغلق',
+                style: IconButton.styleFrom(backgroundColor: Pal.card2, foregroundColor: Pal.text),
+                onPressed: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const LeadHistoryScreen()));
+                  _load();
+                },
+                icon: const Icon(Icons.manage_search_rounded),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
                 tooltip: '${Session.terms.leads} اليوم وإرجاع ${Session.terms.lead}',
                 style: IconButton.styleFrom(backgroundColor: Pal.card2, foregroundColor: Pal.text),
                 onPressed: () async {
@@ -234,7 +398,7 @@ class LeadsScreenState extends State<LeadsScreen> {
                 onPressed: () => _autoDial(queue),
                 style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), foregroundColor: Pal.teal, side: BorderSide(color: Pal.teal.withValues(alpha: 0.5))),
                 icon: const Icon(Icons.phone_forwarded_rounded),
-                label: Text('اتصال تلقائي (${queue.length})'),
+                label: Text(_filtered ? 'اتصال تلقائي على هذه القائمة (${queue.length})' : 'اتصال تلقائي (${queue.length})'),
               ),
             ),
           ],
@@ -282,13 +446,15 @@ class LeadsScreenState extends State<LeadsScreen> {
             ),
           ],
           const SizedBox(height: 14),
-          TextField(onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(hintText: 'ابحث بالاسم أو الرقم', prefixIcon: Icon(Icons.search_rounded))),
+          TextField(onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(hintText: 'ابحث بالاسم أو اسم الحالة أو الرقم', prefixIcon: Icon(Icons.search_rounded))),
+          const SizedBox(height: 10),
+          if (_leads.isNotEmpty) _filters(),
           const SizedBox(height: 12),
           if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
           if (_error != null) ErrorBox(_error!, _load),
-          if (!_loading && _error == null && list.isEmpty) EmptyBox(_q.trim().isEmpty ? 'لا توجد ${Session.terms.leads} لديك الآن. استلم من الأعلى لتبدأ.' : 'لا توجد نتائج لهذا البحث'),
+          if (!_loading && _error == null && list.isEmpty) EmptyBox(!_filtered ? 'لا توجد ${Session.terms.leads} لديك الآن. استلم من الأعلى لتبدأ.' : 'لا توجد ${Session.terms.leads} مطابقة'),
           for (var i = 0; i < list.length; i++)
-            Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(list[i], onTap: () => _open(list[i])))),
+            Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(list[i], onTap: () => _open(list[i]), onClose: () => _closeUnreachable(list[i])))),
         ]),
       ),
     );
@@ -296,9 +462,11 @@ class LeadsScreenState extends State<LeadsScreen> {
 }
 
 class _LeadCard extends StatelessWidget {
-  const _LeadCard(this.l, {required this.onTap});
+  const _LeadCard(this.l, {required this.onTap, this.onClose});
   final Lead l;
   final VoidCallback onTap;
+  /// Closing as unreachable from the card, offered once the chase is over.
+  final VoidCallback? onClose;
   @override
   Widget build(BuildContext context) {
     final stripe = statusColor(l.status);
@@ -335,9 +503,14 @@ class _LeadCard extends StatelessWidget {
                               _Where(Icons.medical_services_rounded, '${Terms.al(Session.terms.unit)} يُحدَّد عند ${Terms.al(Session.terms.booking)}'),
                           ]),
                         ],
+                        if (l.caseName != null && l.caseName != l.name)
+                          Text('اسم الحالة: ${l.caseName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11.5)),
+                        if (l.altPhone != null)
+                          Text('رقم آخر: ${[if (l.altName != null) l.altName!, l.altPhone!].join(' — ')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11.5)),
                         const SizedBox(height: 6),
                         Wrap(spacing: 6, runSpacing: 4, children: [
                           StatusChip(l.status, label: l.statusLabel),
+                          if (l.whatsappCount > 0) Chip2(l.whatsappCount > 1 ? 'واتس ✓${l.whatsappCount}' : 'واتس ✓', color: Pal.whatsapp),
                           if (l.chasing) Chip2(l.attemptsLabel, color: Pal.muted),
                           if (l.nextAction != null && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: l.lastStep ? Pal.whatsapp : Pal.warn),
                         ]),
@@ -352,9 +525,18 @@ class _LeadCard extends StatelessWidget {
                           tooltip: l.callBlock ?? 'اتصال',
                           onTap: () => l.callBlock == null ? dial(context, l.phone) : toast(context, l.callBlock!),
                         ),
-                      if (!l.lastStep && !l.chasing) const SizedBox(height: 8),
-                      if (l.lastStep || !l.chasing)
-                        _RoundAction(icon: Icons.chat_rounded, color: Pal.whatsapp, tooltip: 'واتساب', onTap: () => messageOnWhatsapp(context, l)),
+                      if (!l.lastStep && (!l.chasing || l.nextAction?.action == 'close')) const SizedBox(height: 8),
+                      if (l.lastStep || !l.chasing || l.nextAction?.action == 'close')
+                        _RoundAction(
+                          icon: Icons.chat_rounded,
+                          color: Pal.whatsapp,
+                          tooltip: l.nextAction?.action == 'close' ? 'واتساب مرة أخرى' : 'واتساب',
+                          onTap: () => messageOnWhatsapp(context, l),
+                        ),
+                      if (onClose != null && l.nextAction?.action == 'close') ...[
+                        const SizedBox(height: 8),
+                        _RoundAction(icon: Icons.done_all_rounded, color: Pal.error, tooltip: 'أغلق الليد', onTap: onClose!),
+                      ],
                     ]),
                   ]),
               ),
@@ -437,6 +619,114 @@ class _RoundAction extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// «سجل الليدز»: a search over every lead the Call Center ever worked, closed ones too (three characters at least).
+/// Each result says where it is now: in the rep's list (opens it), with a colleague, or with nobody (tap to take it back).
+class LeadHistoryScreen extends StatefulWidget {
+  const LeadHistoryScreen({super.key});
+  @override
+  State<LeadHistoryScreen> createState() => _LeadHistoryScreenState();
+}
+
+class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
+  List<Lead> _rows = [];
+  String _q = '';
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _search(String q) async {
+    _q = q;
+    final t = q.trim();
+    if (t.length < 3) {
+      setState(() {
+        _rows = [];
+        _error = null;
+      });
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final r = await Api.get('/leads/history?scope=all&pageSize=100&q=${Uri.encodeQueryComponent(t)}');
+      if (_q == q && mounted) {
+        setState(() {
+          _rows = ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(e, 'تعذّر البحث، حاول مرة أخرى'));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _open(Lead l) async {
+    if (!l.mine) {
+      if (l.ownerName != null) {
+        toast(context, '${l.displayName} مع ${l.ownerName} الآن');
+        return;
+      }
+      if (!requireWork(context)) return;
+      final ok = await confirm(
+        context,
+        'إرجاع ${l.displayName} إلى عملك؟',
+        'يعود إلى قائمتك بكل تاريخه، ويمكنك تغيير حالته أو حجزه دون مكالمة جديدة.',
+        yes: 'أرجعه',
+      );
+      if (!ok) return;
+      try {
+        await Api.post('/leads/${l.id}/reopen');
+        if (mounted) toast(context, 'عاد إلى قائمتك ✓');
+      } catch (e) {
+        if (mounted) toast(context, errorText(e, 'تعذّر إرجاع الليد'));
+        return;
+      }
+    }
+    if (!mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: l.id)));
+    _search(_q);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final short = _q.trim().length < 3;
+    return Scaffold(
+      appBar: AppBar(title: Text('سجل ${Session.terms.leads}')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Text('كل ${Session.terms.lead} عملت عليه، حتى المغلق.', style: TextStyle(color: Pal.muted, fontSize: 12.5)),
+        const SizedBox(height: 10),
+        TextField(
+          autofocus: true,
+          onChanged: _search,
+          decoration: const InputDecoration(hintText: 'اكتب الاسم أو الرقم (3 أحرف على الأقل)', prefixIcon: Icon(Icons.search_rounded)),
+        ),
+        const SizedBox(height: 12),
+        if (_busy) const LinearProgressIndicator(),
+        if (_error != null) ErrorBox(_error!, () => _search(_q)),
+        if (!_busy && _error == null && !short && _rows.isEmpty) EmptyBox('لا يوجد ${Session.terms.lead} بهذا الاسم أو الرقم في سجلك'),
+        for (final l in _rows)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Card(
+              child: ListTile(
+                onTap: () => _open(l),
+                leading: Avatar(l.displayName),
+                title: Text(l.displayName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(l.phone, textDirection: TextDirection.ltr, style: mono.copyWith(color: Pal.muted, fontSize: 13)),
+                  const SizedBox(height: 4),
+                  Text(
+                    l.mine ? 'في قائمتك — افتحه' : (l.ownerName != null ? 'مع ${l.ownerName} الآن' : 'ليس مع أحد — اضغط لإرجاعه إلى عملك'),
+                    style: TextStyle(color: l.mine ? Pal.teal : (l.ownerName != null ? Pal.muted : Pal.primary), fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ]),
+                trailing: StatusChip(l.status, label: l.statusLabel),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
 }
 
 /// The drafts: leads the Call Center holds and has worked on but not finished (one that answered, a silent one waiting

@@ -160,10 +160,14 @@ export class MobileLeadsService {
    * The rep's record of today: every lead they called today, with its status; a query narrows it by name
    * (Arabic-folded) or by number digits.
    */
-  async history(companyId: string, userId: string, params: { q?: unknown; page?: unknown; pageSize?: unknown }) {
+  async history(companyId: string, userId: string, params: { q?: unknown; page?: unknown; pageSize?: unknown; scope?: unknown }) {
     const page = Math.max(1, Math.floor(Number(params.page) || 1));
     const pageSize = Math.min(HISTORY_PAGE_SIZE_MAX, Math.max(1, Math.floor(Number(params.pageSize) || 50)));
     const q = String(params.q ?? '').trim().slice(0, 60);
+    // «سجل الليدز»: a search over every lead the rep ever worked, closed ones too, as the original app had it. Only a
+    // search (three characters at least), never a list of everything.
+    const all = String(params.scope ?? '') === 'all';
+    if (all && q.length < 3) return { leads: [], page, pageSize, total: 0, hasMore: false, q: q || null };
 
     const qb = this.baseQuery()
       .leftJoinAndSelect('l.owner', 'm')
@@ -172,7 +176,11 @@ export class MobileLeadsService {
 
     // The rep's record is today's calls only (numbers + their status); nothing older stays reachable from the app.
     const todayStart = cairoDayRange(cairoDay(new Date())).start;
-    qb.andWhere('EXISTS (SELECT 1 FROM call_results cr WHERE cr.lead_id = l.id AND cr.company_id = l.company_id AND cr.user_id = :userId AND cr.created_at >= :todayStart)', { userId, todayStart });
+    if (all) {
+      qb.andWhere('(l.owner_user_id = :userId OR EXISTS (SELECT 1 FROM call_results cr WHERE cr.lead_id = l.id AND cr.company_id = l.company_id AND cr.user_id = :userId))', { userId });
+    } else {
+      qb.andWhere('EXISTS (SELECT 1 FROM call_results cr WHERE cr.lead_id = l.id AND cr.company_id = l.company_id AND cr.user_id = :userId AND cr.created_at >= :todayStart)', { userId, todayStart });
+    }
     if (q) {
       const digits = q.replace(/\D/g, '');
       const like = `%${escapeLike(foldText(q))}%`;
