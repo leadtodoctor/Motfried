@@ -229,6 +229,12 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
         });
         added = res.validCount;
       }
+      // what the read found, kept on the sheet: a sheet whose rows are all numbers the company already has reads as
+      // "nothing new", and the admin needs to see that this is why
+      const parts = [`في الشيت ${rows.length} صف`, `أُضيف ${added}`];
+      if (cleaned.duplicateCount) parts.push(`${cleaned.duplicateCount} رقم موجود في النظام من قبل فلم يُضف`);
+      if (cleaned.invalidCount) parts.push(`${cleaned.invalidCount} صف بلا رقم صالح`);
+      message = parts.join('، ');
     } catch (e: any) {
       status = 'error';
       message = String(e?.response?.message ?? e?.message ?? 'خطأ').slice(0, 500);

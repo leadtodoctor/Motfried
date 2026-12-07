@@ -914,7 +914,7 @@ function SheetRow({ sheet, onChange }: { sheet: CampaignSheet; onChange: () => v
     setNote(null);
     try {
       const r = await apiRequest<{ status: string; added: number; message: string | null }>(`/sheets/${sheet.id}/poll`, { method: 'POST', body: {} });
-      setNote(r.status === 'ok' ? { text: r.added ? `تم سحب ${r.added} ليد جديد` : 'لا توجد ليدز جديدة في الشيت' } : { text: r.message ?? 'تعذّر السحب', bad: true });
+      setNote(r.status === 'ok' ? { text: r.message ?? (r.added ? `تم سحب ${r.added} ليد جديد` : 'لا توجد ليدز جديدة في الشيت') } : { text: r.message ?? 'تعذّر السحب', bad: true });
       onChange();
     } catch (e) {
       setNote({ text: errText(e), bad: true });
@@ -941,7 +941,7 @@ function SheetRow({ sheet, onChange }: { sheet: CampaignSheet; onChange: () => v
           <b>{sheet.label}</b>
           <small>
             إجمالي ما سُحب: {sheet.totalAdded}
-            {sheet.lastStatus === 'error' && sheet.lastMessage ? ` · آخر خطأ: ${sheet.lastMessage}` : ''}
+            {sheet.lastMessage ? ` · ${sheet.lastStatus === 'error' ? 'آخر خطأ' : 'آخر قراءة'}: ${sheet.lastMessage}` : ''}
           </small>
         </div>
       </div>

@@ -195,7 +195,7 @@ export function SheetCard({ sheet, onChange }: { sheet: LinkedSheet; onChange: (
   const pull = () =>
     act('pull', async () => {
       const r = await apiRequest<{ status: string; added: number; message: string | null }>(`/sheets/${sheet.id}/poll`, { method: 'POST', body: {} });
-      return r.status === 'ok' ? { text: r.added ? `تم سحب ${r.added} ليد جديد` : 'لا توجد ليدز جديدة في الشيت' } : { text: r.message ?? 'تعذّر السحب', bad: true };
+      return r.status === 'ok' ? { text: r.message ?? (r.added ? `تم سحب ${r.added} ليد جديد` : 'لا توجد ليدز جديدة في الشيت') } : { text: r.message ?? 'تعذّر السحب', bad: true };
     });
   const changeInterval = (m: number) => {
     setIntervalMin(m);
@@ -223,6 +223,7 @@ export function SheetCard({ sheet, onChange }: { sheet: LinkedSheet; onChange: (
             {sheet.lastPolledAt ? ` · آخر سحب: ${formatDateTime(sheet.lastPolledAt)}` : ''}
           </small>
           {bad && sheet.lastMessage && <small className="cw-sheet-err">آخر خطأ: {sheet.lastMessage}</small>}
+          {!bad && sheet.lastMessage && <small>آخر قراءة: {sheet.lastMessage}</small>}
         </div>
         <a className="cw-sheet-open" href={sheet.sheetUrl} target="_blank" rel="noreferrer" title="فتح الشيت">فتح الشيت ↗</a>
       </div>
