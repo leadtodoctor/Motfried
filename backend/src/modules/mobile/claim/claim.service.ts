@@ -87,8 +87,11 @@ export class ClaimService {
       if (link.campaign_id) qb.andWhere('l.campaign_id = :camp', { camp: link.campaign_id });
       else if (link.doctor_id == null) continue;
       const available = await qb.getCount();
-      const campaignName = link.campaign_id ? (await em.getRepository(Campaign).findOne({ where: { company_id: companyId, id: link.campaign_id } as any }))?.name ?? null : null;
-      out.push({ tier: i + 1, doctorId: link.doctor_id == null ? null : Number(link.doctor_id), doctorName: link.doctor?.name ?? null, campaignId: link.campaign_id ? Number(link.campaign_id) : null, campaignName, available });
+      const campaign = link.campaign_id ? await em.getRepository(Campaign).findOne({ where: { company_id: companyId, id: link.campaign_id } as any, relations: { doctor: true } }) : null;
+      const campaignName = campaign?.name ?? null;
+      // a link to a one-doctor campaign names its doctor too, so the app can show both
+      const doctorName = link.doctor?.name ?? campaign?.doctor?.name ?? null;
+      out.push({ tier: i + 1, doctorId: link.doctor_id == null ? null : Number(link.doctor_id), doctorName, campaignId: link.campaign_id ? Number(link.campaign_id) : null, campaignName, available });
     }
     return out;
   }

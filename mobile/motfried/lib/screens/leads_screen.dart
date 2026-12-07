@@ -158,6 +158,11 @@ class LeadsScreenState extends State<LeadsScreen> {
           ),
           Text('${c.uncalledHeld}/${c.holdLimit}', style: mono.copyWith(fontWeight: FontWeight.w800, fontSize: 16, color: Pal.primary)),
         ]),
+        if (c.tiers.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          for (final t in c.tiers) _SourceRow(t),
+          const SizedBox(height: 4),
+        ],
         const SizedBox(height: 8),
         ClipRRect(borderRadius: BorderRadius.circular(99), child: LinearProgressIndicator(value: held, minHeight: 5)),
         const SizedBox(height: 4),
@@ -349,6 +354,44 @@ class _Where extends StatelessWidget {
           child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.text, fontSize: 12, fontWeight: FontWeight.w600)),
         ),
       ]);
+}
+
+/// One campaign or doctor the account pulls from, with how many leads wait there now.
+class _SourceRow extends StatelessWidget {
+  const _SourceRow(this.t);
+  final ClaimTier t;
+  @override
+  Widget build(BuildContext context) {
+    final title = t.campaignName ?? t.doctorName ?? Session.terms.campaign;
+    final sub = t.campaignName == null ? 'كل ${Terms.al(Session.terms['campaigns'])}' : (t.doctorName ?? 'أكثر من ${Session.terms.unit}');
+    final empty = t.available == 0;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(color: Pal.card.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(14)),
+      child: Row(children: [
+        Icon(t.campaignName != null ? Icons.campaign_rounded : Icons.medical_services_rounded, size: 18, color: Pal.accent),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Pal.heading)),
+            if (sub != null)
+              Row(children: [
+                if (t.campaignName != null) ...[Icon(Icons.medical_services_rounded, size: 12, color: Pal.muted), const SizedBox(width: 3)],
+                Flexible(child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11.5))),
+              ]),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(color: (empty ? Pal.muted : Pal.primary).withValues(alpha: 0.14), borderRadius: BorderRadius.circular(99)),
+          child: Text('${t.available} ${Session.terms.lead}',
+              style: mono.copyWith(fontWeight: FontWeight.w800, fontSize: 12, color: empty ? Pal.muted : Pal.primary)),
+        ),
+      ]),
+    );
+  }
 }
 
 class _RoundAction extends StatelessWidget {

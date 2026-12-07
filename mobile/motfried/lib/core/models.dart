@@ -163,7 +163,8 @@ class ClaimStatus {
         noWorkPresses = _i((j['noWork'] as Map?)?['pressesToday']),
         noWorkRequired = _i((j['noWork'] as Map?)?['required'], 5),
         noWorkGap = _i((j['noWork'] as Map?)?['gapMinutes'], 45),
-        uncalledIds = ((j['uncalledIds'] as List?) ?? const []).map((e) => _i(e)).toList();
+        uncalledIds = ((j['uncalledIds'] as List?) ?? const []).map((e) => _i(e)).toList(),
+        tiers = ((j['tiers'] as List?) ?? const []).whereType<Map>().map((e) => ClaimTier(Map<String, dynamic>.from(e))).toList();
 
   final bool canClaim;
   final bool windowOpen;
@@ -180,6 +181,19 @@ class ClaimStatus {
   final int noWorkRequired;
   final int noWorkGap;
   final List<int> uncalledIds;
+  /// The campaigns and doctors this Call Center account pulls from, in order, each with the leads still waiting there.
+  final List<ClaimTier> tiers;
+}
+
+class ClaimTier {
+  ClaimTier(Map<String, dynamic> j)
+      : campaignName = _s(j['campaignName']),
+        doctorName = _s(j['doctorName']),
+        available = _i(j['available']);
+
+  final String? campaignName;
+  final String? doctorName;
+  final int available;
 }
 
 class FollowUp {
