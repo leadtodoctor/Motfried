@@ -121,14 +121,34 @@ export class MobileLeadsService {
    */
   async list(companyId: string, userId: string) {
     const all = await this.held(companyId, userId);
-    const work = all.filter(isWorkNow);
-    return { leads: orderForCalling(work), draftCount: all.length - work.length, callWindow: await this.callWindow(companyId, userId) };
+    const back = await this.reopenedUntouched(companyId, userId);
+    // a lead brought back from the history («إعادة») waits at the top of the work list until the rep records something on it
+    const reopened = all.filter((l) => back.has(Number(l.id)));
+    const work = all.filter((l) => !back.has(Number(l.id)) && isWorkNow(l));
+    return { leads: [...reopened, ...orderForCalling(work)], draftCount: all.length - work.length - reopened.length, callWindow: await this.callWindow(companyId, userId) };
   }
 
   /** The drafts: leads the rep holds and has worked on but not finished, newest activity first (see list). */
   async drafts(companyId: string, userId: string) {
-    const drafts = (await this.held(companyId, userId)).filter((l) => !isWorkNow(l));
+    const back = await this.reopenedUntouched(companyId, userId);
+    const drafts = (await this.held(companyId, userId)).filter((l) => !back.has(Number(l.id)) && !isWorkNow(l));
     return { leads: drafts, callWindow: await this.callWindow(companyId, userId) };
+  }
+
+  /**
+   * Leads the rep brought back from the history (reopen stamps client_contact_via 'callback') with nothing recorded on
+   * them since: they belong in the work list whatever their status or calls left, so the rep calls again or sets a status.
+   */
+  private async reopenedUntouched(companyId: string, userId: string): Promise<Set<number>> {
+    const rows: { id: number }[] = await this.dataSource.query(
+      `SELECT l.id FROM leads l
+        WHERE l.company_id = ? AND l.owner_user_id = ? AND l.client_contact_via = 'callback' AND l.client_contact_at IS NOT NULL
+          AND l.status NOT IN (${[...TERMINAL_LEAD_STATUSES, 'booked'].map(() => '?').join(',')})
+          AND NOT EXISTS (SELECT 1 FROM call_results cr WHERE cr.company_id = l.company_id AND cr.lead_id = l.id
+                          AND cr.created_at > DATE_ADD(l.client_contact_at, INTERVAL 5 SECOND))`,
+      [companyId, userId, ...TERMINAL_LEAD_STATUSES, 'booked'],
+    );
+    return new Set(rows.map((r) => Number(r.id)));
   }
 
   /** Every lead the rep holds that is still open (not closed, not booked), decorated with its attempts and next action. */

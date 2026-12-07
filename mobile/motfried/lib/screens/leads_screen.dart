@@ -654,24 +654,31 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
   }
 
   Future<void> _open(Lead l) async {
-    if (!l.mine) {
-      if (l.ownerName != null) {
-        toast(context, '${l.displayName} مع ${l.ownerName} الآن');
-        return;
-      }
-      if (!requireWork(context)) return;
-      final ok = await confirm(
+    if (!l.mine && l.ownerName != null) {
+      toast(context, '${l.displayName} مع ${l.ownerName} الآن');
+      return;
+    }
+    // «إعادة»: the lead goes back to the top of the work list, whatever its status, until a call or a status is recorded
+    // on it. A lead of someone else's, or a closed one, must be brought back to be opened; one still in hand can just be looked at.
+    final closed = !l.mine || const ['not_interested', 'unreachable', 'examined', 'no_show', 'won', 'archived'].contains(l.status);
+    if (l.status != 'booked' && l.activeBookingId == null) {
+      if (closed && !requireWork(context)) return;
+      final back = await confirm(
         context,
-        'إرجاع ${l.displayName} إلى عملك؟',
-        'يعود إلى قائمتك بكل تاريخه، ويمكنك تغيير حالته أو حجزه دون مكالمة جديدة.',
+        'إرجاع ${l.displayName} إلى قائمة العمل؟',
+        'يعود في أعلى قائمة العمل بكل تاريخه، لتتصل به مرة أخرى أو تحدد حالته.',
         yes: 'أرجعه',
       );
-      if (!ok) return;
-      try {
-        await Api.post('/leads/${l.id}/reopen');
-        if (mounted) toast(context, 'عاد إلى قائمتك ✓');
-      } catch (e) {
-        if (mounted) toast(context, errorText(e, 'تعذّر إرجاع ${Terms.al(Session.terms.lead)}'));
+      if (!mounted) return;
+      if (back) {
+        try {
+          await Api.post('/leads/${l.id}/reopen');
+          if (mounted) toast(context, 'عاد إلى قائمة العمل ✓');
+        } catch (e) {
+          if (mounted) toast(context, errorText(e, 'تعذّر إرجاع ${Terms.al(Session.terms.lead)}'));
+          return;
+        }
+      } else if (closed) {
         return;
       }
     }
