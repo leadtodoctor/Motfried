@@ -30,7 +30,15 @@ const DATETIME_RE = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?/;
 
 /** 'YYYY-MM-DDTHH:MM' / 'YYYY-MM-DD HH:MM(:SS)' as a Cairo wall time, or null. */
 function parseWall(value: unknown): { wall: string; at: Date } | null {
-  const m = DATETIME_RE.exec(String(value ?? ''));
+  const raw = String(value ?? '').trim();
+  // A stamp that names its zone ("…Z", "+02:00") is an instant, not a Cairo wall time: the app sent the contact time
+  // that way, and reading it as wall time put it two hours early.
+  if (/(z|[+-]\d{2}:?\d{2})$/i.test(raw) && /\d{2}:\d{2}/.test(raw)) {
+    const instant = new Date(raw);
+    if (Number.isNaN(instant.getTime())) return null;
+    return { wall: wallTime(instant)!, at: instant };
+  }
+  const m = DATETIME_RE.exec(raw);
   if (!m) return null;
   const at = cairoDateTime(m[1], m[2]);
   return Number.isNaN(at.getTime()) ? null : { wall: `${m[1]} ${m[2]}`, at };

@@ -221,3 +221,97 @@ Future<bool> confirm(BuildContext context, String title, String text, {String ye
   );
   return r == true;
 }
+
+String _plain(String s) => s
+    .replaceAll(RegExp('[أإآ]'), 'ا')
+    .replaceAll('ة', 'ه')
+    .replaceAll('ى', 'ي')
+    .replaceAll(RegExp('[\u064B-\u0652]'), '')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+/// Words in a ready message's title that say which state of a lead it was written for.
+const _messageWords = <String, List<String>>{
+  'booked': ['تاكيد'],
+  'won': ['تاكيد', 'شكر'],
+  'no_answer': ['لم يرد', 'عدم الرد', 'ما ردش'],
+  'unreachable': ['لم يرد', 'عدم الرد', 'ما ردش'],
+  'very_interested': ['تذكير', 'متابعه', 'مهتم جدا'],
+  'interested': ['تذكير', 'متابعه'],
+  'follow_up': ['متابعه', 'تذكير'],
+  'no_show': ['لم يحضر', 'غياب'],
+  'examined': ['شكر', 'بعد الزياره', 'بعد الكشف'],
+  'not_interested': ['غير مهتم', 'اعتذار'],
+};
+
+/// The ready message that fits a lead's state: a message titled with the status itself (e.g. «مهتم»), else one whose
+/// title says what it is for (an interested client gets the reminder, an unanswered call the «لم يرد» message…).
+Map<String, dynamic>? messageForStatus(List<Map<String, dynamic>> messages, String? kind, {String? label}) {
+  if (messages.isEmpty) return null;
+  String title(Map<String, dynamic> m) => _plain('${m['title'] ?? ''}');
+  if (label != null && label.trim().isNotEmpty) {
+    final l = _plain(label);
+    for (final m in messages) {
+      if (title(m) == l) return m;
+    }
+  }
+  for (final w in _messageWords[kind] ?? const <String>[]) {
+    final k = _plain(w);
+    for (final m in messages) {
+      if (title(m).contains(k)) return m;
+    }
+  }
+  return null;
+}
+
+/// The lead's ready messages (its campaign's, else its doctor's), already filled with its data; empty when none.
+Future<List<Map<String, dynamic>>> readyMessages(int leadId) async {
+  try {
+    final r = await Api.get('/leads/$leadId/doctor-messages');
+    return ((r['messages'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// The WhatsApp button of a lead: opens the chat with the message that fits its status typed in, or an empty chat.
+Future<void> whatsappByStatus(BuildContext context, Lead l) async {
+  final m = messageForStatus(await readyMessages(l.id), l.status, label: l.statusLabel);
+  if (!context.mounted) return;
+  if (m == null) return messageOnWhatsapp(context, l);
+  return messageOnWhatsapp(context, l, url: '${m['whatsappUrl'] ?? ''}', text: '${m['text'] ?? ''}');
+}
+
+/// Closing a lead by hand, from the lead or from the list: the rep says why, and it leaves the working list. It claims
+/// no call, so it works whether or not the client was reached. True once closed.
+Future<bool> closeLeadFlow(BuildContext context, Lead l, {String? notes}) async {
+  if (!requireWork(context)) return false;
+  if (l.activeBookingId != null) {
+    toast(context, 'لهذا ${Terms.al(Session.terms.client)} ${Session.terms.booking} قائم؛ ألغِه أولًا من بطاقة ${Terms.al(Session.terms.booking)}');
+    return false;
+  }
+  final reason = await showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Pal.high,
+    builder: (c) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(
+          title: Text('إغلاق ${l.displayName}', style: const TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: Text('يخرج من قائمة العمل وتُلغى متابعاته. ما السبب؟', style: TextStyle(color: Pal.muted)),
+        ),
+        ListTile(leading: Icon(Icons.thumb_down_alt_outlined, color: Pal.error), title: Text(statusLabelOf('not_interested')), onTap: () => Navigator.pop(c, 'not_interested')),
+        ListTile(leading: Icon(Icons.phone_disabled_outlined, color: Pal.warn), title: const Text('لا يرد أو الرقم غير صحيح'), onTap: () => Navigator.pop(c, 'unreachable')),
+        ListTile(leading: const Icon(Icons.close), title: const Text('تراجع'), onTap: () => Navigator.pop(c)),
+      ]),
+    ),
+  );
+  if (reason == null || !context.mounted) return false;
+  try {
+    await Api.post('/leads/${l.id}/close', {'reason': reason, if (notes != null) 'notes': notes});
+    if (context.mounted) toast(context, 'أُغلق ${Terms.al(Session.terms.lead)} ✓');
+    return true;
+  } catch (e) {
+    if (context.mounted) toast(context, errorText(e, 'تعذّر إغلاق ${Terms.al(Session.terms.lead)}'));
+    return false;
+  }
+}

@@ -25,6 +25,11 @@ export class MobileCallResultsController {
     return this.service.createReminder(tenantScope(user) as string, user.id, dto);
   }
 
+  @Post('leads/:id/close')
+  close(@Param('id', ParseIntPipe) id: number, @Body() body: { reason?: unknown; notes?: unknown }, @Tenant() user: TenantPrincipal) {
+    return this.service.close(tenantScope(user) as string, user.id, id, body ?? {});
+  }
+
   @Delete('reminders/:id')
   deleteReminder(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {
     return this.service.deleteReminder(tenantScope(user) as string, user.id, id);

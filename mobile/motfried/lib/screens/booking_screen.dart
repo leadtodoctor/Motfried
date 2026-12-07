@@ -84,7 +84,8 @@ class _BookingScreenState extends State<BookingScreen> {
       'leadId': widget.lead.id,
       'serviceId': _service,
       'scheduledFor': wall(_when!),
-      'contactedAt': DateTime.now().toUtc().toIso8601String(),
+      // Cairo wall time, like the visit: the server reads both that way
+      'contactedAt': wall(DateTime.now()),
       'caseName': _case.text.trim(),
       'notes': _notes.text.trim(),
       if (_doctor != null) 'doctorId': _doctor,

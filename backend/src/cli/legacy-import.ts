@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'crypto';
 import { toCanonicalPhone } from '../common/phone/phone';
+import { cairoDateTime } from '../common/clock/cairo-clock';
 import { SYSTEM_ROLE_KEYS } from '../modules/rbac/permissions.catalogue';
 
 /** Minimal shape of a mysql2/promise connection, so tests and the CLI can both supply one. */
@@ -46,6 +47,12 @@ export function stamp(v: any): string | null {
   if (!m) return null;
   const t = m[2] ?? '00:00:00';
   return `${m[1]} ${t.length === 5 ? t + ':00' : t.slice(0, 12)}`;
+}
+/** The original kept a visit time as the Cairo wall time the rep typed; MySQL keeps instants (UTC). */
+export function wallStampToUtc(v: any): string | null {
+  const s = stamp(v);
+  if (!s) return null;
+  return cairoDateTime(s.slice(0, 10), s.slice(11, 19)).toISOString().slice(0, 23).replace('T', ' ');
 }
 const nz = (v: any) => (v === undefined || v === '' ? null : v);
 const num = (v: any, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -373,7 +380,7 @@ export async function importLegacy(c: Conn, dump: LegacyDump, o: ImportOptions):
         const lead = L(b.lead_id); const booker = U(b.booked_by_user_id);
         if (!lead || !booker) { bump(skipped, 'bookings'); continue; }
         let status = BOOKING_STATUS.has(b.status) ? b.status : 'cancelled';
-        const params = (st: string) => [o.companyId, lead, booker, b.service_id != null ? serviceOf.get(Number(b.service_id)) ?? null : null, stamp(b.contacted_at) ?? stamp(b.created_at), stamp(b.scheduled_for), U(b.reminder_owner_user_id) ?? booker, stamp(b.reminder_call_at), nz(b.reminder_outcome), st, nz(b.notes), stamp(b.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' '), nz(b.case_name), stamp(b.reminder_message_at), num(b.reminder_no_answer_count), stamp(b.reminder_first_no_answer_at)];
+        const params = (st: string) => [o.companyId, lead, booker, b.service_id != null ? serviceOf.get(Number(b.service_id)) ?? null : null, stamp(b.contacted_at) ?? stamp(b.created_at), wallStampToUtc(b.scheduled_for), U(b.reminder_owner_user_id) ?? booker, stamp(b.reminder_call_at), nz(b.reminder_outcome), st, nz(b.notes), stamp(b.created_at) ?? new Date().toISOString().slice(0, 19).replace('T', ' '), nz(b.case_name), stamp(b.reminder_message_at), num(b.reminder_no_answer_count), stamp(b.reminder_first_no_answer_at)];
         if (!stamp(b.scheduled_for)) { bump(skipped, 'bookings'); continue; }
         if (status === 'scheduled') {
           if (liveLeads.has(lead)) { status = 'cancelled'; bump(skipped, 'duplicate_live_bookings_cancelled'); } else liveLeads.add(lead);

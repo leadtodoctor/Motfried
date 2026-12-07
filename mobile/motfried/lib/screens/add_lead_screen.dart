@@ -65,7 +65,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     final phone = _phone.text.trim();
     if (name.isEmpty) { setState(() => _error = 'أدخل اسم ${Terms.al(t.client)}'); return; }
     if (phone.isEmpty) { setState(() => _error = 'أدخل رقم الهاتف'); return; }
-    if (_campaigns.length > 1 && _campaign == null) { setState(() => _error = 'اختر ${Terms.al(t.campaign)} التي يتبعها ${Terms.al(t.client)}'); return; }
+    if (_campaigns.isNotEmpty && _campaign == null) { setState(() => _error = 'اختر ${Terms.al(t.campaign)} التي يتبعها ${Terms.al(t.client)}'); return; }
     setState(() {
       _busy = true;
       _error = null;
@@ -102,22 +102,22 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Text('يُضاف ${Terms.al(t.lead)} إلى قائمتك مباشرة لتتصل به وتتابعه. لا يمكن إضافة رقم موجود من قبل في الشركة.', style: TextStyle(color: Pal.muted, height: 1.6)),
         const SizedBox(height: 16),
-        if (_campaigns.length > 1) ...[
+        // the campaign the client came from: always asked, first field of the form
+        if (_loading)
+          const Padding(padding: EdgeInsets.only(bottom: 12), child: LinearProgressIndicator(minHeight: 2))
+        else if (_campaigns.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text('لست مرتبطًا بأي ${t.campaign} بعد؛ اطلب من المسؤول ربطك بـ${Terms.al(t.campaign)} لتظهر هنا.', style: TextStyle(color: Pal.warn, height: 1.6)),
+          )
+        else ...[
           DropdownButtonFormField<int>(
             value: _campaign,
             isExpanded: true,
-            decoration: InputDecoration(labelText: t.campaign),
+            decoration: InputDecoration(labelText: '${t.campaign} *', prefixIcon: Icon(Icons.campaign_rounded, color: Pal.accent)),
+            hint: Text('اختر ${Terms.al(t.campaign)}'),
             items: [for (final c in _campaigns) DropdownMenuItem(value: (c['id'] as num).toInt(), child: Text(label(c), overflow: TextOverflow.ellipsis))],
             onChanged: readOnly ? null : (v) => setState(() => _campaign = v),
-          ),
-          const SizedBox(height: 12),
-        ] else if (_campaigns.length == 1) ...[
-          Card(
-            child: ListTile(
-              leading: Icon(Icons.campaign_rounded, color: Pal.teal),
-              title: Text(label(_campaigns.first)),
-              subtitle: Text('يُضاف ${Terms.al(t.lead)} إلى هذه ${Terms.al(t.campaign)}'),
-            ),
           ),
           const SizedBox(height: 12),
         ],

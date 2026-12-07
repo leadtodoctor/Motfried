@@ -295,9 +295,12 @@ export class MobileLeadsService {
    */
   async myCampaigns(companyId: string, userId: string): Promise<{ id: number; name: string; serviceId: number | null; serviceName: string | null }[]> {
     const rows: any[] = await this.dataSource.query(
+      // a link made in the campaign wizard names the campaign; an older link names only the doctor, and then every
+      // campaign of that doctor is the employee's too
       `SELECT DISTINCT c.id, c.name, c.service_id AS serviceId, s.name AS serviceName
          FROM user_doctors ud
-         JOIN campaigns c ON c.company_id = ud.company_id AND c.id = ud.campaign_id
+         JOIN campaigns c ON c.company_id = ud.company_id
+                         AND (c.id = ud.campaign_id OR (ud.campaign_id IS NULL AND ud.doctor_id IS NOT NULL AND c.doctor_id = ud.doctor_id))
          LEFT JOIN services s ON s.company_id = c.company_id AND s.id = c.service_id
         WHERE ud.company_id = ? AND ud.user_id = ?
         ORDER BY c.id DESC`,

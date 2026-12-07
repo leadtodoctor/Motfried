@@ -13,11 +13,13 @@ import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/recording_sheet.dart';
 import 'booking_screen.dart';
+import 'lead_messages_screen.dart';
 
 /// Working one lead: call, message, record the outcome (with call-log evidence), notes, follow-up, close, booking.
 ///
-/// In an auto-dial session ([autoDial]) the call is placed as soon as the lead loads, and the screen closes with
-/// `true` once a result is recorded, so the session moves on to the next lead.
+/// Recording a result opens the second screen, the ready WhatsApp messages ([LeadMessagesScreen]); its «تم» closes
+/// both with `true`. In an auto-dial session ([autoDial]) the call is placed as soon as the lead loads, and the session
+/// moves on to the next lead only after that second «تم».
 class LeadWorkScreen extends StatefulWidget {
   const LeadWorkScreen({super.key, required this.leadId, this.autoDial = false, this.position});
   final int leadId;
@@ -52,6 +54,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   }
   DateTime? _remindAt;
   bool _busy = false;
+  bool _closing = false;
   DateTime _openedAt = DateTime.now();
   final _notes = TextEditingController();
   /// The notes save themselves a moment after the rep stops typing, as in the original app.
@@ -288,11 +291,17 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     final outcome = picked.kind;
     if (outcome == 'booked') {
       final booked = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => BookingScreen(lead: l)));
-      if (booked == true && mounted) setState(() => _recorded = true);
+      if (!mounted) return;
+      if (booked != true) {
+        // backed out of the form: nothing was booked, the rep stays on the lead
+        await _load();
+        return;
+      }
+      setState(() => _recorded = true);
       // the call's recording, offered only when the phone's log shows an answered call to this lead
-      if (mounted) await RecordingSheet.maybeShow(context, leadId: l.id, phone: l.phone, openedAt: _openedAt, onlyConnected: true);
-      await _load();
-      if (mounted && _lead?.activeBookingId != null && !_recorded) setState(() => _recorded = true);
+      await RecordingSheet.maybeShow(context, leadId: l.id, phone: l.phone, openedAt: _openedAt, onlyConnected: true);
+      if (!mounted) return;
+      await _finish('booked', picked.label);
       return;
     }
     if (outcome == 'follow_up' && _remindAt == null) {
@@ -321,7 +330,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       // the result is recorded; attaching the call's recording is offered after it and can always be skipped
       await RecordingSheet.maybeShow(context, leadId: l.id, phone: l.phone, openedAt: _openedAt);
       if (!mounted) return;
-      Navigator.pop(context, true);
+      await _finish(outcome, picked.label);
     } on ApiException catch (e) {
       if (e.code == 'NEEDS_REAL_CALL' && mounted) {
         final w = await askWrittenContact(context, _lead?.displayName ?? Terms.al(Session.terms.client));
@@ -331,7 +340,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
             if (!mounted) return;
             setState(() => _recorded = true);
             toast(context, 'تم التسجيل ✓');
-            Navigator.pop(context, true);
+            await _finish(outcome, picked.label);
             return;
           } catch (e2) {
             if (mounted) toast(context, errorText(e2));
@@ -347,6 +356,27 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       if (mounted) toast(context, errorText(e));
     }
     if (mounted) setState(() => _busy = false);
+  }
+
+  /// The result is in: the second screen with the WhatsApp messages, the one that fits the result first. Its «تم»
+  /// (or its back) finishes the lead.
+  Future<void> _finish(String kind, String label) async {
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => LeadMessagesScreen(leadId: widget.leadId, kind: kind, label: label, position: widget.position)),
+    );
+    if (mounted) Navigator.pop(context, true);
+  }
+
+  /// The WhatsApp button: the chat opens with the ready message that fits the lead's status, or empty when none does.
+  void _whatsappNow() {
+    final l = _lead!;
+    final m = messageForStatus(_messages, l.status, label: l.statusLabel);
+    if (m == null) {
+      messageOnWhatsapp(context, l);
+      return;
+    }
+    _sendMessageAsk(m);
   }
 
   /// No internet: the result is kept on the phone and sent on its own once the server answers again.
@@ -387,18 +417,20 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   Future<void> _sendMessage(Map<String, dynamic> m) =>
       messageOnWhatsapp(context, _lead!, url: '${m['whatsappUrl'] ?? ''}', text: '${m['text'] ?? ''}');
 
+  /// Closing by hand: the rep gives the reason and the lead leaves the list. It claims no call, so it needs no call-log
+  /// check and no recording, and one tap at a time.
   Future<void> _closeLead() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
-    if (!await confirm(context, 'إغلاق ${Terms.al(Session.terms.lead)}', 'هل أنت متأكد من رغبتك في إغلاقه؟', yes: 'إغلاق')) return;
-    try {
-      await Api.post('/call-results', {'leadId': widget.leadId, 'outcome': 'not_interested', 'notes': _notes.text, ...await _evidence(_lead!)});
-      if (!mounted) return;
-      setState(() => _recorded = true);
-      await RecordingSheet.maybeShow(context, leadId: _lead!.id, phone: _lead!.phone, openedAt: _openedAt);
-      if (mounted) Navigator.pop(context, true);
-    } on ApiException catch (e) {
-      if (mounted) toast(context, e.message);
-    }
+    final l = _lead;
+    if (l == null || _closing) return;
+    _notesTimer?.cancel();
+    setState(() => _closing = true);
+    final closed = await closeLeadFlow(context, l, notes: _notes.text);
+    if (!mounted) return;
+    setState(() => _closing = false);
+    if (!closed) return;
+    _notesSaved = _notes.text;
+    setState(() => _recorded = true);
+    Navigator.pop(context, true);
   }
 
   Future<void> _edit() async {
@@ -510,12 +542,6 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
           : l == null
               ? const Center(child: CircularProgressIndicator())
               : ListView(padding: const EdgeInsets.all(16), children: [
-                  // a booking keeps the rep on this screen (the confirmation message comes next); the session waits for them
-                  if (widget.autoDial && _recorded)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: FilledButton.icon(onPressed: () => Navigator.pop(context, true), icon: const Icon(Icons.skip_next), label: Text('${Terms.al(Session.terms.client)} التالي')),
-                    ),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(14),
@@ -562,7 +588,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                     ),
                   // Being chased: calls only. Calls used up: the last try is WhatsApp. Answered: either.
                   if (l.lastStep)
-                    GreenButton('راسله عبر واتساب${l.whatsappCount > 0 ? ' ✓${l.whatsappCount}' : ''}', Icons.chat, () => messageOnWhatsapp(context, l),
+                    GreenButton('راسله عبر واتساب${l.whatsappCount > 0 ? ' ✓${l.whatsappCount}' : ''}', Icons.chat, _whatsappNow,
                         color: Pal.whatsapp, fg: Colors.black, onLongPress: () => chooseWhatsapp(context, force: true))
                   else if (l.chasing)
                     GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone))
@@ -571,7 +597,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                       Expanded(child: GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone))),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: GreenButton('${Session.terms['act_whatsapp']}${l.whatsappCount > 0 ? ' ✓${l.whatsappCount}' : ''}', Icons.chat, () => messageOnWhatsapp(context, l),
+                        child: GreenButton('${Session.terms['act_whatsapp']}${l.whatsappCount > 0 ? ' ✓${l.whatsappCount}' : ''}', Icons.chat, _whatsappNow,
                             color: Pal.whatsapp, fg: Colors.black, onLongPress: () => chooseWhatsapp(context, force: true)),
                       ),
                     ]),
@@ -580,12 +606,20 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                   else if (_lastCall != null && !_recorded)
                     _CallBanner(call: _lastCall!, onRedial: () => _call(_lastDialed ?? l.phone)),
                   if (_messages.isNotEmpty && (l.lastStep || !l.chasing)) ...[
-                    const SectionTitle('رسائل جاهزة'),
-                    for (final m in _messages)
+                    if (messageForStatus(_messages, l.status, label: l.statusLabel) case final fit?)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Card(child: ListTile(title: Text('${m['title'] ?? ''}'), trailing: const Icon(Icons.send, color: Pal.whatsapp), onTap: () => _sendMessageAsk(m))),
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text('زر واتساب يفتح رسالة «${fit['title'] ?? ''}» جاهزة', style: TextStyle(color: Pal.muted, fontSize: 12)),
                       ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => LeadMessagesScreen(leadId: l.id, kind: l.status, label: l.statusLabel, recorded: false)),
+                      ),
+                      icon: const Icon(Icons.forum_outlined, color: Pal.whatsapp),
+                      label: Text('الرسائل الجاهزة (${_messages.length})'),
+                    ),
                   ],
                   const SectionTitle('نتيجة المكالمة'),
                   GridView.count(
@@ -634,7 +668,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                   const SizedBox(height: 12),
                   FilledButton(onPressed: (_busy || _outcome == null) ? null : _submit, child: Text(_busy ? 'جارٍ التسجيل…' : (_picked?.kind == 'booked' ? Session.terms['act_book'] : 'تم'))),
                   const SizedBox(height: 8),
-                  TextButton(onPressed: _closeLead, child: Text(Session.terms['act_close'], style: TextStyle(color: Pal.error))),
+                  TextButton(onPressed: _closing ? null : _closeLead, child: Text(_closing ? 'جارٍ الإغلاق…' : Session.terms['act_close'], style: TextStyle(color: Pal.error))),
                   if (_events.isNotEmpty) ...[
                     const SectionTitle('السجل'),
                     for (final e in _events)

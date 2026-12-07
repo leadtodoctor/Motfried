@@ -176,16 +176,9 @@ class LeadsScreenState extends State<LeadsScreen> {
   bool get _filtered => _filter != 'all' || _statusFilter != null || _daysFilter != null || _q.trim().isNotEmpty;
 
   /// Closes a lead whose chase is over (calls and WhatsApp done) as unreachable, after asking.
+  /// Closing from the card, as from inside the lead: the rep gives the reason and it leaves the list.
   Future<void> _closeUnreachable(Lead l) async {
-    if (!requireWork(context)) return;
-    if (!await confirm(context, 'إغلاق ${Terms.al(Session.terms.lead)}؟', '${l.displayName} سيُغلق على «تعذّر الوصول» ويختفي من قائمة الاتصال. لا يمكن التراجع عن هذه الخطوة.', yes: 'إغلاق')) return;
-    try {
-      await Api.post('/call-results', {'leadId': l.id, 'outcome': 'unreachable', 'kind': 'manual'});
-      if (mounted) toast(context, 'أُغلق ${Terms.al(Session.terms.lead)} ✓');
-    } catch (e) {
-      if (mounted) toast(context, errorText(e));
-    }
-    _load();
+    if (await closeLeadFlow(context, l)) _load();
   }
 
   /// One line of work waiting elsewhere (when there is nothing new to pull); opens the follow-ups.
@@ -465,7 +458,7 @@ class _LeadCard extends StatelessWidget {
   const _LeadCard(this.l, {required this.onTap, this.onClose});
   final Lead l;
   final VoidCallback onTap;
-  /// Closing as unreachable from the card, offered once the chase is over.
+  /// Closing the lead from the card (its reason is asked), as from inside the lead.
   final VoidCallback? onClose;
   @override
   Widget build(BuildContext context) {
@@ -531,9 +524,9 @@ class _LeadCard extends StatelessWidget {
                           icon: Icons.chat_rounded,
                           color: Pal.whatsapp,
                           tooltip: l.nextAction?.action == 'close' ? 'واتساب مرة أخرى' : 'واتساب',
-                          onTap: () => messageOnWhatsapp(context, l),
+                          onTap: () => whatsappByStatus(context, l),
                         ),
-                      if (onClose != null && l.nextAction?.action == 'close') ...[
+                      if (onClose != null && l.activeBookingId == null) ...[
                         const SizedBox(height: 8),
                         _RoundAction(icon: Icons.done_all_rounded, color: Pal.error, tooltip: 'أغلق ${Terms.al(Session.terms.lead)}', onTap: onClose!),
                       ],

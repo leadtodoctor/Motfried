@@ -301,6 +301,45 @@ export class MobileCallResultsService {
     return { id: saved.id, leadId, remindAt: stamp(when), updated: saved.updated, contactedVia: written.via || null };
   }
 
+  // ───────────────────────────── POST /mobile/leads/:id/close ─────────────────────────────
+  /**
+   * The rep closes a lead on purpose, from the lead or from the list: wrong number, asked not to be called, not
+   * interested, or simply done. Unlike an outcome it claims no call, so it needs no call evidence, is not held to the
+   * one-result-per-call rule or the chase, and its row is 'manual' (no call is counted). Not while a booking stands
+   * or after an examined visit: those have their own cards. The lead's follow-ups go with it.
+   */
+  async close(companyId: string, userId: string, leadId: number, body: { reason?: unknown; notes?: unknown }) {
+    if (!Number.isInteger(leadId) || leadId <= 0) throw new NotFoundException('Lead not found for this user');
+    await this.reads.ownLead(companyId, userId, leadId);
+    const activeBooking = await this.dataSource.getRepository(Booking).count({ where: { company_id: companyId, lead_id: leadId, status: 'scheduled' } });
+    if (activeBooking) throw new BadRequestException('لدى الليد حجز نشط؛ ألغِه أولًا من بطاقة الحجز');
+    if (await this.examinedLastVisit(companyId, leadId)) {
+      throw new BadRequestException('تم الكشف على العميل؛ سجّل النتيجة من تبويب «تم الكشف» في المتابعات');
+    }
+    const outcome = body?.reason === 'not_interested' ? 'not_interested' : 'unreachable';
+    const statusId = (await this.statuses.active(companyId)).find((s) => s.kind === outcome)?.id ?? null;
+    const hasNotes = body?.notes !== undefined && body?.notes !== null;
+    const cleanNotes = hasNotes ? str(body.notes, MAX_LEAD_NOTES) : null;
+    let id = 0;
+    await this.dataSource.transaction(async (em) => {
+      const inserted = await em.getRepository(CallResult).insert({
+        company_id: companyId,
+        lead_id: leadId,
+        user_id: userId,
+        outcome,
+        status_id: statusId,
+        kind: 'manual',
+        direction: null,
+        duration_seconds: null,
+        client_request_id: null,
+      });
+      id = Number(inserted.identifiers[0].id);
+      await em.getRepository(Lead).update({ id: leadId, company_id: companyId }, { status: outcome as Lead['status'], status_id: statusId, ...(hasNotes ? { notes: cleanNotes } : {}) });
+      await em.getRepository(Reminder).delete({ company_id: companyId, lead_id: leadId });
+    });
+    return { ok: true, id, leadId, outcome, statusId };
+  }
+
   // ───────────────────────────── DELETE /mobile/reminders/:id ─────────────────────────────
   /** Scoped by user in the DELETE itself; someone else's reminder reads as missing, never as forbidden. */
   async deleteReminder(companyId: string, userId: string, id: number) {
