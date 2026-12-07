@@ -229,7 +229,30 @@ class FollowUp {
         reminderReasonLabel = _s(j['reminderReasonLabel']),
         visitPassed = _b(j['visitPassed']),
         resultOverdue = _b(j['resultOverdue']),
-        reminderLate = _b(j['reminderLate']);
+        reminderLate = _b(j['reminderLate']),
+        altName = _s(j['altName']),
+        altPhone = _s(j['altPhone']),
+        unreachedPending = _b(j['unreachedPending']),
+        noAnswerCount = _i(j['noAnswerCount']),
+        unreachedMessageSent = _b(j['unreachedMessageSent']),
+        bookedByName = _s(j['bookedByName']),
+        bookedAt = _s(j['bookedAt']),
+        reminderDueAt = _s(j['reminderDueAt']),
+        callsLeftToday = j['nextAction'] is Map ? _i((j['nextAction'] as Map)['callsLeftToday']) : null;
+
+  final String? altName;
+  final String? altPhone;
+  /// A booking whose reminder call went unanswered, waiting for a second ring and a WhatsApp («لم يرد»).
+  final bool unreachedPending;
+  final int noAnswerCount;
+  final bool unreachedMessageSent;
+  /// The rep who made a booking this one was handed («محوّل من»).
+  final String? bookedByName;
+  /// When the booking was made (UTC stamp).
+  final String? bookedAt;
+  /// When the reminder call is due (wall time).
+  final String? reminderDueAt;
+  final int? callsLeftToday;
 
   final int leadId;
   final String leadName;

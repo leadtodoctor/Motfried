@@ -193,7 +193,17 @@ export class MobileFollowupsService {
     const leads = [...new Map(rows.map((r) => [Number(r.lead.id), r.lead])).values()];
     const decorated = new Map((await this.reads.decorate(companyId, leads)).map((d) => [d.id, d]));
     const names = kind === 'scheduled' ? await this.caseNames(companyId, leads.map((l) => Number(l.id))) : new Map<number, string>();
-    const items = rows.map((row) => this.item(row, decorated.get(Number(row.lead.id))!, kind, opts.now, names));
+    const items: (ReturnType<MobileFollowupsService['item']> & { bookedByName?: string | null })[] = rows.map((row) => this.item(row, decorated.get(Number(row.lead.id))!, kind, opts.now, names));
+    // A booking another rep made and this one was handed: «محوّل من فلان» on its card.
+    const others = [...new Set(rows.map((r) => r.booking?.booked_by_user_id).filter((id): id is string => !!id && id !== userId))];
+    if (others.length) {
+      const users: { id: string; name: string }[] = await this.dataSource.query(`SELECT id, name FROM users WHERE id IN (${others.map(() => '?').join(',')})`, others);
+      const byId = new Map(users.map((u) => [String(u.id), u.name]));
+      rows.forEach((r, i) => {
+        const by = r.booking?.booked_by_user_id;
+        items[i].bookedByName = by && by !== userId ? byId.get(String(by)) ?? null : null;
+      });
+    }
     if (kind === 'examined' && items.length && (await this.plans.enabled(companyId))) {
       const plans = await this.plans.planByBooking(companyId, items.map((i) => i.bookingId).filter((id): id is number => id != null));
       for (const item of items) item.plan = ((item.bookingId != null ? plans.get(item.bookingId) : null) as PlanFollowupItem | null | undefined) ?? null;

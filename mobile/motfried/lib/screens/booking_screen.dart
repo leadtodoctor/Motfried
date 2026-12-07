@@ -80,26 +80,70 @@ class _BookingScreenState extends State<BookingScreen> {
       _busy = true;
       _error = null;
     });
+    final body = <String, dynamic>{
+      'leadId': widget.lead.id,
+      'serviceId': _service,
+      'scheduledFor': wall(_when!),
+      'contactedAt': DateTime.now().toUtc().toIso8601String(),
+      'caseName': _case.text.trim(),
+      'notes': _notes.text.trim(),
+      if (_doctor != null) 'doctorId': _doctor,
+    };
     try {
-      final r = await Api.post('/bookings', {
-        'leadId': widget.lead.id,
-        'serviceId': _service,
-        'scheduledFor': wall(_when!),
-        'contactedAt': DateTime.now().toUtc().toIso8601String(),
-        'caseName': _case.text.trim(),
-        'notes': _notes.text.trim(),
-        if (_doctor != null) 'doctorId': _doctor,
-      });
+      Map<String, dynamic> r;
+      try {
+        r = await Api.post('/bookings', body);
+      } on ApiException catch (e) {
+        // no connected call on record: the client may have booked over WhatsApp, as the original app allowed
+        if (e.code != 'NEEDS_REAL_CALL' || !mounted) rethrow;
+        final w = await askWrittenContact(context, widget.lead.displayName);
+        if (w == null) {
+          setState(() => _busy = false);
+          return;
+        }
+        r = await Api.post('/bookings', {...body, 'contactedVia': w.$1, 'contactNote': w.$2});
+      }
       final s = r['summary'];
+      if (!mounted) return;
       setState(() {
         _busy = false;
+        _bookingId = (r['id'] as num?)?.toInt();
         _summary = s is Map ? '${s['text'] ?? ''}' : (s?.toString() ?? '');
       });
+      // a visit booked after its time: whether the client came is asked right away
+      if (_when!.isBefore(DateTime.now()) && _bookingId != null) await _askAttendance();
     } catch (e) {
-      setState(() {
-        _busy = false;
-        _error = errorText(e);
-      });
+      if (mounted) setState(() {
+            _busy = false;
+            _error = errorText(e);
+          });
+    }
+  }
+
+  int? _bookingId;
+  String? _attendance;
+
+  Future<void> _askAttendance() async {
+    final name = _case.text.trim().isEmpty ? widget.lead.displayName : _case.text.trim();
+    final r = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: Pal.high,
+        title: Text('موعد ${Terms.al(Session.terms.visit)} فات'),
+        content: Text('هل حضر $name وتم الكشف عليه؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('لاحقًا')),
+          TextButton(onPressed: () => Navigator.pop(c, 'no'), child: Text('لم يحضر', style: TextStyle(color: Pal.warn))),
+          TextButton(onPressed: () => Navigator.pop(c, 'yes'), child: Text('حضر وتم الكشف', style: TextStyle(color: Pal.teal))),
+        ],
+      ),
+    );
+    if (r == null || !mounted) return;
+    try {
+      await Api.post('/bookings/$_bookingId/attendance', {'attended': r == 'yes'});
+      if (mounted) setState(() => _attendance = r == 'yes' ? 'سُجّل: حضر وتم الكشف ✓' : 'سُجّل: لم يحضر');
+    } catch (e) {
+      if (mounted) toast(context, errorText(e, 'تعذّر تسجيل الحضور — سجّله من ${Terms.al(Session.terms.bookings)}'));
     }
   }
 
@@ -118,6 +162,10 @@ class _BookingScreenState extends State<BookingScreen> {
           const SizedBox(height: 10),
           OutlinedButton.icon(onPressed: () => openWhatsapp(context, widget.lead.messagingPhone, text: _summary), icon: const Icon(Icons.chat), label: const Text('أرسله عبر واتساب')),
           const SizedBox(height: 10),
+          if (_attendance != null)
+            Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(_attendance!, textAlign: TextAlign.center, style: TextStyle(color: Pal.teal, fontWeight: FontWeight.w700)))
+          else if (_bookingId != null && _when != null && _when!.isBefore(DateTime.now()))
+            Padding(padding: const EdgeInsets.only(bottom: 10), child: OutlinedButton(onPressed: _askAttendance, child: const Text('سجّل: حضر وتم الكشف أم لم يحضر'))),
           OutlinedButton(onPressed: () => Navigator.pop(context, true), child: const Text('رجوع')),
         ]),
       );
@@ -156,6 +204,8 @@ class _BookingScreenState extends State<BookingScreen> {
         ),
         const SizedBox(height: 12),
         OutlinedButton.icon(onPressed: readOnly ? null : _pick, icon: const Icon(Icons.event), label: Text(_when == null ? 'موعد ${Terms.al(Session.terms.visit)}' : prettyDate(_when!))),
+        if (_when != null && _when!.isBefore(DateTime.now()))
+          Padding(padding: const EdgeInsets.only(top: 6), child: Text('هذا الموعد فات — بعد الحفظ ستسجّل هل حضر أم لا', style: TextStyle(color: Pal.warn, fontSize: 12))),
         const SizedBox(height: 12),
         TextField(controller: _case, decoration: InputDecoration(labelText: 'اسم ${Terms.al(Session.terms["case"])}'), readOnly: readOnly),
         const SizedBox(height: 12),
