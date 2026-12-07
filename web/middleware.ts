@@ -20,10 +20,10 @@ export function middleware(req: NextRequest) {
   if (host.startsWith('www.')) {
     return NextResponse.redirect(`https://${host.slice(4)}${pathname}${search}`, 308);
   }
-  // A visitor without a session sees the public homepage at the site's own address (what search engines index);
-  // a signed-in one gets the dashboard there as before.
+  // The public homepage lives at motafaredcrm.com (the landing service serves /welcome from here); the CRM's own address
+  // opens on the sign-in for a visitor without a session, and on the dashboard for a signed-in one as before.
   if (pathname === '/' && !req.cookies.has('access_token')) {
-    return NextResponse.rewrite(new URL(`/welcome${search}`, req.url));
+    return NextResponse.redirect(new URL(`/login${search}`, req.url));
   }
   const decision = gate({ pathname, search, hasSession: req.cookies.has('access_token') });
   if (decision) return NextResponse.redirect(new URL(decision.redirect, req.url));

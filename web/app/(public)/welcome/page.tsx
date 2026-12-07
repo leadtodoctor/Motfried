@@ -4,6 +4,9 @@ import '../../../components/landing/landing.css';
 import { BrandMark } from '../../../components/landing/BrandMark';
 import { NAME_VARIANTS, SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from '../../../lib/seo';
 
+/** The CRM's own address: the homepage is also served at motafaredcrm.com (the landing service), so its links go there. */
+const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://app.motafaredcrm.com').replace(/\/+$/, '');
+
 /** Served at the site's own address (/) to visitors without a session; middleware rewrites / here. */
 export const metadata: Metadata = {
   title: SITE_TITLE,
@@ -91,8 +94,8 @@ export default function WelcomePage() {
           <a href="#faq">الأسئلة الشائعة</a>
         </nav>
         <div className="landing-bar-actions">
-          <Link href="/login" className="landing-link">تسجيل الدخول</Link>
-          <Link href="/register" className="btn primary">ابدأ التجربة المجانية</Link>
+          <a href={`${APP_URL}/login`} className="landing-link">تسجيل الدخول</a>
+          <a href={`${APP_URL}/register`} className="btn primary">ابدأ التجربة المجانية</a>
         </div>
       </header>
 
@@ -105,8 +108,8 @@ export default function WelcomePage() {
             </h1>
             <p>منصة متكاملة لإدارة أعمالك وتنظيم عمليات التسويق والمبيعات بكفاءة. تابع حملاتك وعملاءك، نظّم فريقك، وأدر مهامك من مكان واحد — مع رؤية واضحة لأداء أعمالك تساعدك على اتخاذ قرارات أفضل وتحقيق نمو مستمر.</p>
             <div className="landing-cta">
-              <Link href="/register" className="btn primary">ابدأ تجربة مجانية لمدة 7 أيام</Link>
-              <Link href="/login" className="btn">لديّ حساب بالفعل</Link>
+              <a href={`${APP_URL}/register`} className="btn primary">ابدأ تجربة مجانية لمدة 7 أيام</a>
+              <a href={`${APP_URL}/login`} className="btn">لديّ حساب بالفعل</a>
             </div>
             <p className="landing-note">دون بطاقة دفع، ويعمل على الكمبيوتر وهواتف أندرويد.</p>
           </div>
@@ -163,16 +166,16 @@ export default function WelcomePage() {
         <section className="landing-final" aria-labelledby="final-title">
           <h2 id="final-title">جرّب متفرّد مع فريقك هذا الأسبوع</h2>
           <p>أنشئ حساب شركتك في دقيقتين، والتجربة مجانية لمدة 7 أيام.</p>
-          <Link href="/register" className="btn">سجّل شركتك الآن</Link>
+          <a href={`${APP_URL}/register`} className="btn">سجّل شركتك الآن</a>
         </section>
       </main>
 
       <footer className="landing-foot">
         <span>© {new Date().getFullYear()} متفرّد (Motafared) — نظام إدارة العملاء المحتملين ومراكز الاتصال</span>
         <nav aria-label="روابط">
-          <Link href="/privacy">سياسة الخصوصية</Link>
-          <Link href="/login">تسجيل الدخول</Link>
-          <Link href="/register">تسجيل شركة جديدة</Link>
+          <a href={`${APP_URL}/privacy`}>سياسة الخصوصية</a>
+          <a href={`${APP_URL}/login`}>تسجيل الدخول</a>
+          <a href={`${APP_URL}/register`}>تسجيل شركة جديدة</a>
         </nav>
       </footer>
     </div>
