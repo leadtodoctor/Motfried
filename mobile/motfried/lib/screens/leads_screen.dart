@@ -7,6 +7,7 @@ import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
+import 'add_lead_screen.dart';
 import 'auto_dialer_screen.dart';
 import 'lead_work_screen.dart';
 
@@ -194,15 +195,27 @@ class LeadsScreenState extends State<LeadsScreen> {
           ScreenHeader(
             'العمل',
             subtitle: _loading ? null : (_leads.isEmpty ? 'لا توجد ${Session.terms.leads} لديك' : 'لديك ${_leads.length} ${Session.terms.lead}'),
-            trailing: IconButton.filledTonal(
-              tooltip: '${Session.terms.leads} اليوم وإرجاع ${Session.terms.lead}',
-              style: IconButton.styleFrom(backgroundColor: Pal.card2, foregroundColor: Pal.text),
-              onPressed: () async {
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => const TodayLeadsScreen()));
-                _load();
-              },
-              icon: const Icon(Icons.restore_rounded),
-            ),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton.filledTonal(
+                tooltip: 'إضافة ${Session.terms.lead} جديد',
+                style: IconButton.styleFrom(backgroundColor: Pal.teal, foregroundColor: Pal.onTeal),
+                onPressed: () async {
+                  final added = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const AddLeadScreen()));
+                  if (added == true) _load();
+                },
+                icon: const Icon(Icons.person_add_alt_1_rounded),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: '${Session.terms.leads} اليوم وإرجاع ${Session.terms.lead}',
+                style: IconButton.styleFrom(backgroundColor: Pal.card2, foregroundColor: Pal.text),
+                onPressed: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const TodayLeadsScreen()));
+                  _load();
+                },
+                icon: const Icon(Icons.restore_rounded),
+              ),
+            ]),
           ),
           if (_claim != null) Reveal(child: _claimCard(_claim!)),
           if (queue.isNotEmpty) ...[
