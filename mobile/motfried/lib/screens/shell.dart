@@ -128,7 +128,7 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
       HomeScreen(onGoLeads: () => _onTab(workTab), onOpenProfile: () => _onTab(profileTab), onLeadCount: _setLeadCount),
       DailyReportScreen(key: _reportKey),
       LeadsScreen(key: _workKey, onLeadCount: _setLeadCount, followups: _badge, onOpenFollowups: () => _onTab(followTab)),
-      FollowUpsScreen(key: _followKey, onChanged: _loadBadge),
+      FollowUpsScreen(key: _followKey, onChanged: _loadBadge, onOpenRecent: () => _onTab(historyTab)),
     ];
     return PopScope(
       // back on any tab returns home first; back on home leaves the app

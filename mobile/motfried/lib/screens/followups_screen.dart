@@ -11,19 +11,41 @@ import '../widgets/motion.dart';
 import '../core/phone_setup.dart';
 import 'lead_work_screen.dart';
 import 'plan_panel.dart';
+import '../core/device_calls.dart';
 
-/// The tabs, in the company's own words.
+/// The tabs, in the company's own words. «الخطة العلاجية» is the app's own: a search and a switch, nothing to count.
 List<(String, String)> get _tabs => [
       ('scheduled', Session.terms.outcome('follow_up')),
       ('bookings', Session.terms.bookings),
       ('untouched', 'لم يتم التواصل معها'),
       ('examined', Session.terms.outcome('examined')),
+      ('plan', Session.terms['plan']),
     ];
+
+/// The lists the server keeps (the plan tab reads its own).
+const _serverKinds = ['scheduled', 'bookings', 'untouched', 'examined'];
+
+/// What each tab says when it has nothing.
+String _emptyText(String kind) => switch (kind) {
+      'scheduled' => 'لا توجد ${Session.terms.followups} في هذه المدة',
+      'bookings' => 'لا توجد ${Session.terms.bookings} في هذه المدة',
+      'untouched' => 'تمام — لا توجد ${Session.terms.leads} مسحوبة تنتظر أول مكالمة',
+      _ => 'لا يوجد شيء هنا',
+    };
+
+const _tabIcons = {
+  'scheduled': Icons.event_repeat_rounded,
+  'bookings': Icons.event_available_rounded,
+  'untouched': Icons.phone_disabled_rounded,
+  'examined': Icons.medical_services_rounded,
+};
 
 /// Everything the rep promised to do: reminders, booked visits to confirm, untouched leads, examined patients.
 class FollowUpsScreen extends StatefulWidget {
-  const FollowUpsScreen({super.key, this.onChanged});
+  const FollowUpsScreen({super.key, this.onChanged, this.onOpenRecent});
   final VoidCallback? onChanged;
+  /// «الأحدث»: the rep's own recent calls (the call history tab).
+  final VoidCallback? onOpenRecent;
   @override
   State<FollowUpsScreen> createState() => FollowUpsScreenState();
 }
@@ -36,7 +58,10 @@ class _Row {
 }
 
 class FollowUpsScreenState extends State<FollowUpsScreen> {
-  String _kind = 'scheduled';
+  /// The open list; null is the summary page («تذكيرات المكالمات») the tab opens on.
+  String? _kind;
+  /// Whether the phone lets the app read its call log: without it a result that needs a real call cannot be recorded.
+  bool _callLogOk = true;
   List<_Row> _rows = [];
   FollowUpCounts _counts = FollowUpCounts.empty();
   bool _loading = true;
@@ -52,7 +77,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
   DateTime? _onDay;
   String _booked = 'any';
   bool _dueOnly = false;
-  bool _unreached = false;
+  /// The bookings tab's three lists: the bookings, the ones whose reminder went unanswered, the visits gone past.
+  String _sub = 'all';
 
   void _resetFilters() {
     _weekday = null;
@@ -61,7 +87,43 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
     _onDay = null;
     _booked = 'any';
     _dueOnly = false;
-    _unreached = false;
+    _sub = 'all';
+  }
+
+  void _open(String? kind) {
+    setState(() {
+      _kind = kind;
+      _resetFilters();
+      _showPast = false;
+      _loading = kind != null && _serverKinds.contains(kind);
+      _rows = [];
+    });
+    reload();
+  }
+
+  Future<void> _checkCallLog() async {
+    final ok = await DeviceCalls.hasPermission();
+    if (mounted && ok != _callLogOk) setState(() => _callLogOk = ok);
+  }
+
+  Future<void> _grantCallLog() async {
+    final ok = await DeviceCalls.request();
+    if (mounted) setState(() => _callLogOk = ok);
+    if (!ok && mounted) toast(context, 'لم يُمنح الإذن — يمكنك منحه من إعدادات الهاتف ← التطبيقات ← الأذونات');
+  }
+
+  /// The subtitle under the title: the period in force on a dated tab, what the list is on the others.
+  String get _subtitle {
+    if (_kind == 'plan') return 'ابحث عن ${Terms.al(Session.terms['case'])} وسجّل هل بدأت أم لا';
+    if (_kind != 'scheduled' && _kind != 'bookings') return 'ما ينتظرك الآن';
+    if (_dueOnly) return 'ما حان وقته فقط';
+    return switch (_when) {
+      'today' => 'اليوم',
+      'tomorrow' => 'غدًا',
+      'week' => 'هذا الأسبوع',
+      'day' => _onDay == null ? 'يوم معيّن' : '${_weekdays[_onDay!.weekday - 1]} ${_onDay!.day}/${_onDay!.month}',
+      _ => 'الكل',
+    };
   }
 
   static DateTime _dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
@@ -96,7 +158,9 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
       if (_when == 'day' && _onDay != null && d != _dayOf(_onDay!)) return false;
     }
     if (_kind == 'bookings') {
-      if (_unreached != f.unreachedPending) return false;
+      if (_sub == 'unreached' && !f.unreachedPending) return false;
+      if (_sub == 'passed' && !f.visitPassed) return false;
+      if (_sub == 'all' && (f.unreachedPending || f.visitPassed)) return false;
       if (_booked != 'any') {
         final b = f.bookedAt == null ? null : DateTime.tryParse('${f.bookedAt!.replaceFirst(' ', 'T').replaceAll('Z', '')}Z')?.toLocal();
         if (b == null) return false;
@@ -124,7 +188,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
   /// The filter rows above the list, per tab.
   List<Widget> _filterBar() {
     final out = <Widget>[];
-    if (_kind != 'examined') {
+    if (_kind == 'scheduled' || _kind == 'bookings' || (_kind == 'untouched' && _rows.isNotEmpty)) {
       out.add(Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: TextField(
@@ -135,9 +199,12 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
     }
     if (_kind == 'bookings') {
       final unreached = _rows.where((r) => r.f.unreachedPending).length;
+      final passed = _rows.where((r) => r.f.visitPassed).length;
+      final plain = _rows.where((r) => !r.f.unreachedPending && !r.f.visitPassed).length;
       out.add(_row([
-        _fpill(Session.terms.bookings, !_unreached, () => setState(() => _unreached = false), count: _rows.length - unreached),
-        _fpill('لم يرد', _unreached, () => setState(() => _unreached = true), count: unreached),
+        _fpill(Session.terms.bookings, _sub == 'all', () => setState(() => _sub = 'all'), count: plain),
+        _fpill('لم يرد', _sub == 'unreached', () => setState(() => _sub = 'unreached'), count: unreached),
+        _fpill('فات موعدها', _sub == 'passed', () => setState(() => _sub = 'passed'), count: passed),
       ]));
     }
     if (_kind == 'scheduled' || _kind == 'bookings') {
@@ -206,16 +273,20 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
   @override
   void initState() {
     super.initState();
+    _checkCallLog();
     reload();
   }
 
   Future<void> reload() async {
+    _checkCallLog();
+    final kind = _kind;
+    final withRows = kind != null && _serverKinds.contains(kind);
     try {
-      final r = await Future.wait([Api.get('/my/followups?kind=$_kind'), Api.get('/my/followups/counts')]);
-      if (!mounted) return;
+      final r = await Future.wait([Api.get('/my/followups/counts'), if (withRows) Api.get('/my/followups?kind=$kind')]);
+      if (!mounted || kind != _kind) return;
       setState(() {
-        _rows = ((r[0]['items'] as List?) ?? const []).map((e) => _Row(Map<String, dynamic>.from(e as Map))).toList();
-        _counts = FollowUpCounts(r[1]);
+        if (withRows) _rows = ((r[1]['items'] as List?) ?? const []).map((e) => _Row(Map<String, dynamic>.from(e as Map))).toList();
+        _counts = FollowUpCounts(r[0]);
         _loading = false;
         _error = null;
       });
@@ -228,7 +299,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
     }
   }
 
-  int _count(String k) => switch (k) { 'scheduled' => _counts.scheduled, 'bookings' => _counts.bookings, 'untouched' => _counts.untouched, _ => _counts.examined };
+  int? _count(String k) => switch (k) { 'scheduled' => _counts.scheduled, 'bookings' => _counts.bookings, 'untouched' => _counts.untouched, 'examined' => _counts.examined, _ => null };
 
   Future<void> _run(Future<dynamic> Function() f, String ok) async {
     try {
@@ -522,7 +593,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
     final past = <(_Row, DateTime?)>[];
     final upcoming = <(_Row, DateTime?)>[];
     for (final x in dated) {
-      final passed = _kind == 'bookings' ? (x.$1.f.visitPassed || (x.$2 != null && x.$2!.isBefore(now))) : (x.$2 != null && x.$2!.isBefore(today));
+      final passed = _kind == 'bookings' ? (_sub != 'passed') && (x.$1.f.visitPassed || (x.$2 != null && x.$2!.isBefore(now))) : (x.$2 != null && x.$2!.isBefore(today));
       (passed ? past : upcoming).add(x);
     }
     int byTime((_Row, DateTime?) a, (_Row, DateTime?) b) => (a.$2 ?? DateTime(9999)).compareTo(b.$2 ?? DateTime(9999));
@@ -540,7 +611,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
       out.add(Reveal(delay: staggerDelay(i++), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))));
     }
     if (dated.isEmpty && _rows.isNotEmpty) {
-      out.add(EmptyBox(_kind == 'bookings' && _weekday != null && _q.trim().isEmpty ? 'لا توجد ${Session.terms.bookings} يوم ${_weekdays[_weekday! - 1]}' : (_unreached ? 'لا توجد ${Session.terms.bookings} لم يرد أصحابها' : 'لا توجد نتائج مطابقة')));
+      out.add(EmptyBox(_kind == 'bookings' && _weekday != null && _q.trim().isEmpty ? 'لا توجد ${Session.terms.bookings} يوم ${_weekdays[_weekday! - 1]}' : (_sub == 'unreached' ? 'لا توجد ${Session.terms.bookings} لم يرد أصحابها' : _sub == 'passed' ? 'لا توجد ${Session.terms.bookings} فات موعدها دون تسجيل ✓' : 'لا توجد نتائج مطابقة')));
       return out;
     }
     if (upcoming.isEmpty && past.isNotEmpty) out.add(EmptyBox(_kind == 'bookings' ? 'لا توجد ${Session.terms.bookings} قادمة' : 'لا توجد مهام قادمة'));
@@ -578,63 +649,204 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
     return out;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: RefreshIndicator(
-        onRefresh: () async {
-          // also pick up any word the company renamed in its dashboard
-          context.findAncestorStateOfType<ShellState>()?.refreshCompany();
-          await reload();
-        },
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
-          ScreenHeader(Session.terms.followups, subtitle: _counts.total == 0 ? 'لا توجد مهام بانتظارك' : '${_counts.total} بانتظار إجراء منك'),
-          SizedBox(
-            height: 44,
-            child: ListView(scrollDirection: Axis.horizontal, children: [
-              for (final t in _tabs)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: FilterPill(
-                    label: t.$2,
-                    count: _count(t.$1),
-                    selected: _kind == t.$1,
-                    onTap: () {
-                      if (_kind == t.$1) return;
-                      setState(() {
-                        _kind = t.$1;
-                        _resetFilters();
-                        _loading = true;
-                      });
-                      reload();
-                    },
-                  ),
-                ),
+  /// The summary the tab opens on: each list with how many are in it, and «الأحدث» beside it.
+  List<Widget> _hub() => [
+        ScreenHeader('تذكيرات المكالمات', subtitle: 'كل ما ينتظرك'),
+        _Segmented(left: 'تذكيرات', right: 'الأحدث', onRight: widget.onOpenRecent),
+        const SizedBox(height: 16),
+        for (final (i, t) in _tabs.where((t) => _serverKinds.contains(t.$1)).indexed)
+          Reveal(
+            delay: staggerDelay(i),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _HubRow(icon: _tabIcons[t.$1]!, label: t.$2, count: _count(t.$1) ?? 0, onTap: () => _open(t.$1)),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+          child: Text('كل رقم هو عدد ما ستجده عند فتح القائمة — ما فات وما هو قادم.', style: TextStyle(color: Pal.muted, fontSize: 12)),
+        ),
+      ];
+
+  /// The notice shown while the phone does not let the app read its call log.
+  Widget _callLogNotice() => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: Pal.warn.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(18), border: Border.all(color: Pal.warn.withValues(alpha: 0.35))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.phonelink_lock_rounded, color: Pal.warn, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'لتسجيل «مهتم» أو «غير مهتم» أو «متابعة» أو ${Session.terms.booking}، يتحقق النظام من أنك اتصلت ب${Terms.al(Session.terms.client)} فعلًا، وهذا يحتاج إذن قراءة سجل المكالمات.',
+                style: TextStyle(color: Pal.heading, height: 1.5),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          Align(alignment: AlignmentDirectional.centerStart, child: FilledButton(onPressed: _grantCallLog, child: const Text('إعطاء الإذن'))),
+        ]),
+      );
+
+  /// One open list: its title with a way back, the tabs, the filters and the rows.
+  List<Widget> _list() {
+    final kind = _kind!;
+    final dated = kind == 'scheduled' || kind == 'bookings';
+    return [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Row(children: [
+          IconButton.filledTonal(onPressed: () => _open(null), icon: const Icon(Icons.arrow_back_rounded), tooltip: 'رجوع'),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(Session.terms.followups, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Pal.heading, height: 1.15)),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: Text(_subtitle, key: ValueKey(_subtitle), style: TextStyle(color: Pal.muted, fontSize: 13)),
+              ),
             ]),
           ),
-          const SizedBox(height: 12),
-          if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-          if (_error != null) ErrorBox(_error!, reload),
-          if (!_loading && _error == null && _rows.isEmpty && _kind != 'examined') const EmptyBox('لا يوجد شيء هنا'),
-          if (!_loading && _error == null && _rows.isNotEmpty) ..._filterBar(),
-          if (!_loading && _error == null && _kind == 'bookings' && _rows.isNotEmpty) _weekdayFilter(),
-          if (_kind == 'bookings' || _kind == 'scheduled')
-            ..._byDay()
-          else if (_kind == 'examined' && !_loading && _error == null)
-            // the follow-up after the visit: has the client started the treatment plan? (the visits list when the
-            // company does not follow plans)
-            PlanPanel(
-              onChanged: reload,
-              fallback: [
-                if (_rows.isEmpty) const EmptyBox('لا يوجد شيء هنا'),
-                for (final (i, r) in _rows.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
-              ],
-            )
-          else
-            for (final (i, r) in _rows.where(_passes).indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
         ]),
+      ),
+      SizedBox(
+        height: 44,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          for (final t in _tabs)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: FilterPill(label: t.$2, count: _count(t.$1), selected: kind == t.$1, onTap: () {
+                  if (kind != t.$1) _open(t.$1);
+                }),
+            ),
+        ]),
+      ),
+      const SizedBox(height: 12),
+      if (!_callLogOk) _callLogNotice(),
+      if (kind == 'plan')
+        PlanPanel(key: const ValueKey('plan-start'), startOnly: true, onChanged: reload, fallback: const [])
+      else ...[
+        if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+        if (_error != null) ErrorBox(_error!, reload),
+        if (!_loading && _error == null) ..._filterBar(),
+        if (!_loading && _error == null && kind == 'bookings' && _rows.isNotEmpty && _sub == 'all') _weekdayFilter(),
+        if (!_loading && _error == null && _rows.isEmpty && kind != 'examined') EmptyBox(_emptyText(kind)),
+        if (dated)
+          ..._byDay()
+        else if (kind == 'examined' && !_loading && _error == null)
+          // the follow-up after the visit: has the client started the treatment plan? (the visits list when the
+          // company does not follow plans)
+          PlanPanel(
+            key: const ValueKey('plan-chase'),
+            onChanged: reload,
+            fallback: [
+              if (_rows.isEmpty) const EmptyBox('لا يوجد شيء هنا'),
+              for (final (i, r) in _rows.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
+            ],
+          )
+        else
+          for (final (i, r) in _rows.where(_passes).indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
+      ],
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      // the phone's back button closes an open list before it leaves the tab
+      canPop: _kind == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _kind != null) _open(null);
+      },
+      child: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: () async {
+            // also pick up any word the company renamed in its dashboard
+            context.findAncestorStateOfType<ShellState>()?.refreshCompany();
+            await reload();
+          },
+          child: AnimatedSwitcher(
+            duration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 220),
+            child: ListView(
+              key: ValueKey(_kind == null ? 'hub' : 'list'),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              children: _kind == null ? _hub() : _list(),
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
+/// A two-part switch; the right part leaves for another screen.
+class _Segmented extends StatelessWidget {
+  const _Segmented({required this.left, required this.right, this.onRight});
+  final String left, right;
+  final VoidCallback? onRight;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(color: Pal.primary.withValues(alpha: 0.07), borderRadius: BorderRadius.circular(18)),
+        child: Row(children: [
+          Expanded(
+            child: Container(
+              height: 46,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: Pal.card, borderRadius: BorderRadius.circular(14), boxShadow: [BoxShadow(color: Pal.primary.withValues(alpha: 0.08), blurRadius: 8, offset: const Offset(0, 2))]),
+              child: Text(left, style: TextStyle(color: Pal.primary, fontWeight: FontWeight.w800)),
+            ),
+          ),
+          Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: onRight,
+              child: SizedBox(height: 46, child: Center(child: Text(right, style: TextStyle(color: Pal.muted, fontWeight: FontWeight.w700)))),
+            ),
+          ),
+        ]),
+      );
+}
+
+/// One list on the summary page: its name and how many are in it.
+class _HubRow extends StatelessWidget {
+  const _HubRow({required this.icon, required this.label, required this.count, required this.onTap});
+  final IconData icon;
+  final String label;
+  final int count;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final busy = count > 0;
+    return Material(
+      color: Pal.card,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          child: Row(children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: (busy ? Pal.primary : Pal.muted).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+              child: Icon(icon, color: busy ? Pal.primary : Pal.muted, size: 21),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Text(label, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Pal.heading))),
+            Container(
+              constraints: const BoxConstraints(minWidth: 40),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(color: busy ? Pal.primary : Pal.muted.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(99)),
+              child: Text('$count', textAlign: TextAlign.center, style: TextStyle(color: busy ? Pal.onPrimary : Pal.muted, fontWeight: FontWeight.w800)),
+            ),
+            const SizedBox(width: 6),
+            Icon(Icons.chevron_left_rounded, color: Pal.muted),
+          ]),
+        ),
+      ),
+    );
+  }
+}

@@ -90,9 +90,12 @@ String _ymd(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toStr
 /// and the closed ones, with a search over all of them. Shown in the follow-ups' examined tab; when the company does
 /// not follow plans, [fallback] (the examined visits list) is shown instead.
 class PlanPanel extends StatefulWidget {
-  const PlanPanel({super.key, required this.fallback, this.onChanged});
+  const PlanPanel({super.key, required this.fallback, this.onChanged, this.startOnly = false});
   final List<Widget> fallback;
   final VoidCallback? onChanged;
+  /// The «الخطة العلاجية» tab: a search over every examined client and one switch on each (started / back to not
+  /// started). No outcomes, no dates, no state pills: the examined tab beside it is where the chasing happens.
+  final bool startOnly;
   @override
   State<PlanPanel> createState() => _PlanPanelState();
 }
@@ -100,6 +103,8 @@ class PlanPanel extends StatefulWidget {
 class _PlanPanelState extends State<PlanPanel> {
   String _tab = 'pending';
   String _q = '';
+  /// How long ago the visit was: any time, the last week, the last two weeks.
+  int? _since;
   List<PlanCase> _cases = [];
   Map<String, int> _counts = const {};
   bool _loading = true;
@@ -114,6 +119,14 @@ class _PlanPanelState extends State<PlanPanel> {
 
   Future<void> _load() async {
     final q = _q.trim();
+    if (widget.startOnly && q.length < 2) {
+      if (mounted) setState(() {
+            _cases = [];
+            _loading = false;
+            _error = null;
+          });
+      return;
+    }
     try {
       final r = await Api.get('/my/plan-followups?tab=$_tab${q.isEmpty ? '' : '&q=${Uri.encodeQueryComponent(q)}'}');
       if (!mounted || q != _q.trim()) return;
@@ -353,7 +366,9 @@ class _PlanPanelState extends State<PlanPanel> {
               ),
             ),
           const SizedBox(height: 6),
-          if (c.state == 'pending')
+          if (widget.startOnly && c.state == 'pending')
+            FilledButton.icon(onPressed: () => _flip(c, true), icon: const Icon(Icons.check_rounded, size: 18), label: Text('بدأ ${Session.terms['plan']}'))
+          else if (c.state == 'pending')
             Wrap(spacing: 8, runSpacing: 8, children: [
               OutlinedButton(onPressed: () => _dated(c, 'will_start'), child: const Text('سيبدأ')),
               OutlinedButton(onPressed: () => _dated(c, 'undecided'), child: const Text('متابعة لاحقًا')),
@@ -368,8 +383,41 @@ class _PlanPanelState extends State<PlanPanel> {
     );
   }
 
+  Widget _sincePill(int? days, String label) {
+    final n = days == null ? _cases.length : _cases.where((c) => c.daysSinceVisit != null && c.daysSinceVisit! <= days).length;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: FilterPill(label: label, count: n, selected: _since == days, onTap: () => setState(() => _since = days)),
+    );
+  }
+
+  /// The «الخطة العلاجية» tab: search, then one switch per result.
+  Widget _startOnly() {
+    final q = _q.trim();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      TextField(
+        onChanged: (v) {
+          _q = v;
+          _load();
+        },
+        decoration: InputDecoration(hintText: 'اسم ${Terms.al(Session.terms['case'])} أو اسم ${Terms.al(Session.terms.client)} أو الرقم', prefixIcon: Icon(Icons.search_rounded)),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
+        child: Text('كل ${Session.terms['case']} أجرت ${Terms.al(Session.terms.visit)} تبقى «لم تبدأ» حتى تسجّل هنا أنها بدأت ${Terms.al(Session.terms['plan'])}. لا مكالمة ولا موعد — ابحث وسجّل فقط.',
+            style: TextStyle(color: Pal.muted, fontSize: 12, height: 1.5)),
+      ),
+      if (_loading && q.length >= 2) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+      if (_error != null) ErrorBox(_error!, _load),
+      if (!_loading && _error == null && _cases.isEmpty)
+        EmptyBox(q.length < 2 ? 'اكتب حرفين على الأقل من الاسم، أو الرقم' : 'لا توجد ${Session.terms['case']} بهذا الاسم أو الرقم'),
+      for (final (i, c) in _cases.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(c))),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.startOnly) return _startOnly();
     if (!_loading && _error == null && !_enabled) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.fallback);
     final searching = _q.trim().isNotEmpty;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -389,6 +437,15 @@ class _PlanPanelState extends State<PlanPanel> {
         },
         decoration: InputDecoration(hintText: 'ابحث بالاسم أو الرقم أو ${Terms.al(Session.terms['place'])} — في كل ${Terms.al(Session.terms['cases'])}', prefixIcon: Icon(Icons.search_rounded)),
       ),
+      const SizedBox(height: 10),
+      SizedBox(
+        height: 40,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          _sincePill(null, 'أي وقت'),
+          _sincePill(7, 'آخر أسبوع'),
+          _sincePill(14, 'آخر أسبوعين'),
+        ]),
+      ),
       const SizedBox(height: 8),
       if (!searching && _tab == 'pending' && (_counts['due'] ?? 0) > 0)
         Padding(
@@ -398,11 +455,14 @@ class _PlanPanelState extends State<PlanPanel> {
       if (searching && !_loading) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('${_cases.length} نتيجة من كل ${Terms.al(Session.terms['cases'])}', style: TextStyle(color: Pal.muted, fontSize: 12))),
       if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
       if (_error != null) ErrorBox(_error!, _load),
-      if (!_loading && _error == null && _cases.isEmpty)
+      if (!_loading && _error == null && _shown.isEmpty)
         EmptyBox(searching
             ? 'لا توجد ${Session.terms['case']} بهذا الاسم أو الرقم'
             : switch (_tab) { 'pending' => 'لا توجد ${Session.terms['cases']} لم تبدأ بعد', 'started' => 'لا توجد ${Session.terms['cases']} بدأت ${Session.terms['plan']} بعد', _ => 'لا توجد ${Session.terms['cases']} مغلقة' }),
-      for (final (i, c) in _cases.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(c))),
+      for (final (i, c) in _shown.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(c))),
     ]);
   }
+
+  /// The cases under the visit-age filter.
+  List<PlanCase> get _shown => _since == null ? _cases : _cases.where((c) => c.daysSinceVisit != null && c.daysSinceVisit! <= _since!).toList();
 }
