@@ -27,6 +27,7 @@ class CallEndReceiver : BroadcastReceiver() {
         if (state == previous) return
         prefs.edit().putString("callState", state).apply()
         if (state != TelephonyManager.EXTRA_STATE_IDLE) return
+        if (previous == TelephonyManager.EXTRA_STATE_OFFHOOK) recordCallEnd(context)
         try {
             val request = OneTimeWorkRequest.Builder(SyncWorker::class.java)
                 .setInitialDelay(4, TimeUnit.SECONDS)
@@ -37,5 +38,19 @@ class CallEndReceiver : BroadcastReceiver() {
         } catch (e: Exception) {
             // WorkManager not ready: the periodic run uploads the call anyway
         }
+    }
+
+    /**
+     * When the phone went idle after a call: the call log has the start and the time connected but not the end, so
+     * the ring (dial to answer) is worked out from this. Kept in the Flutter preferences file, last two days only.
+     */
+    private fun recordCallEnd(context: Context) {
+        val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val kept = (prefs.getString("flutter.call_ends_csv", "") ?: "")
+            .split(',').mapNotNull { it.trim().toLongOrNull() }
+            .filter { it > now - 2 * 24 * 3600 * 1000L }
+            .takeLast(300)
+        prefs.edit().putString("flutter.call_ends_csv", (kept + now).joinToString(",")).apply()
     }
 }

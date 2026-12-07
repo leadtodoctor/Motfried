@@ -44,6 +44,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _leave() async {
+    // Ends the session on the server too, so the token stops working everywhere, not only on this phone.
+    try {
+      await Api.post('/logout').timeout(const Duration(seconds: 6));
+    } catch (_) {}
     await PhoneSetup.cancel();
     await Session.clear();
     if (!mounted) return;

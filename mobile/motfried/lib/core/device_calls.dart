@@ -1,5 +1,6 @@
 import 'package:call_log/call_log.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'call_privacy.dart';
 import 'session.dart';
@@ -16,7 +17,16 @@ class LastCall {
 class DayStats {
   int outgoing = 0, incoming = 0, missed = 0, answered = 0, noAnswer = 0;
   int talkSeconds = 0;
+  /// Talk on the calls the client placed and the rep picked up.
+  int incomingTalkSeconds = 0;
+  /// The first call of the day starting, and the last one ending.
+  DateTime? workStartAt, workEndAt;
+  /// Time actually spent working: runs of calls less than 15 minutes apart, so one stray call hours later adds nothing.
+  int activeWorkSeconds = 0;
+  /// How long answered outgoing calls rang before the client picked up, over the calls it could be measured on.
+  int ringSecondsTotal = 0, ringSamples = 0;
   int get total => outgoing + incoming + missed;
+  int? get ringAverage => ringSamples == 0 ? null : (ringSecondsTotal / ringSamples).round();
 }
 
 /// The phone's own call log: the source of the daily report and of the "real call" evidence the server asks for.
@@ -54,8 +64,45 @@ class DeviceCalls {
     return out;
   }
 
-  static DayStats statsFor(List<CallLogEntry> rows) {
+  static const _sessionGap = Duration(minutes: 15);
+
+  static DayStats statsFor(List<CallLogEntry> rows, {List<int> callEnds = const []}) {
     final s = DayStats();
+    final sorted = [...rows]..sort((a, b) => (a.timestamp ?? 0).compareTo(b.timestamp ?? 0));
+    if (sorted.isNotEmpty) {
+      s.workStartAt = DateTime.fromMillisecondsSinceEpoch(sorted.first.timestamp ?? 0);
+      var end = 0;
+      for (final e in sorted) {
+        final ends = (e.timestamp ?? 0) + (e.duration ?? 0) * 1000;
+        if (ends > end) end = ends;
+      }
+      s.workEndAt = DateTime.fromMillisecondsSinceEpoch(end);
+      var start = sorted.first.timestamp ?? 0, last = start;
+      for (final e in sorted.skip(1)) {
+        final t = e.timestamp ?? 0;
+        if (t - last > _sessionGap.inMilliseconds) {
+          s.activeWorkSeconds += (last - start) ~/ 1000;
+          start = t;
+        }
+        last = t;
+      }
+      s.activeWorkSeconds += (last - start) ~/ 1000;
+    }
+    for (final e in rows) {
+      // The ring: from the dial (the log's start) to the moment the call ended, less the time connected. The end comes
+      // from the phone going idle (CallEndReceiver), so a call the app did not see end is simply not counted.
+      if (direction(e.callType) == 'outbound' && (e.duration ?? 0) > 0 && callEnds.isNotEmpty) {
+        final t = e.timestamp ?? 0, connectedEnd = t + (e.duration ?? 0) * 1000;
+        final end = callEnds.where((x) => x >= connectedEnd - 3000 && x <= connectedEnd + 180000).fold<int?>(null, (m, x) => m == null || x < m ? x : m);
+        if (end != null) {
+          final ring = ((end - t) ~/ 1000) - (e.duration ?? 0);
+          if (ring > 0 && ring <= 120) {
+            s.ringSecondsTotal += ring;
+            s.ringSamples++;
+          }
+        }
+      }
+    }
     for (final e in rows) {
       final d = direction(e.callType);
       final dur = e.duration ?? 0;
@@ -70,6 +117,7 @@ class DeviceCalls {
       } else if (d == 'inbound') {
         s.incoming++;
         s.talkSeconds += dur;
+        s.incomingTalkSeconds += dur;
       } else {
         s.missed++;
       }
@@ -175,12 +223,20 @@ class DeviceCalls {
     return stored;
   }
 
+  /// When the phone went idle after each recent call, written by CallEndReceiver (Android) into the app's preferences.
+  static Future<List<int>> callEnds() async {
+    final p = await SharedPreferences.getInstance();
+    await p.reload();
+    return (p.getString('call_ends_csv') ?? '').split(',').map((x) => int.tryParse(x.trim())).whereType<int>().toList();
+  }
+
+  /// Today's figures from the work line, with the work hours and the ring.
+  static Future<DayStats> today() async => statsFor(await since(startOfToday()), callEnds: await callEnds());
+
   /// Sends today's own count so the daily target is judged on it.
   static Future<void> pushDailyStats() async {
     if (!await hasPermission()) return;
-    final rows = await since(startOfToday());
-    final s = statsFor(rows);
-    final now = DateTime.now().toUtc();
+    final s = await today();
     final d = DateTime.now();
     final date = '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     await Api.post('/daily-stats', {
@@ -188,12 +244,15 @@ class DeviceCalls {
       'answeredCount': s.answered,
       'noAnswerCount': s.noAnswer,
       'talkSeconds': s.talkSeconds,
-      'activeWorkSeconds': 0,
+      'activeWorkSeconds': s.activeWorkSeconds,
       'incomingCount': s.incoming,
       'outgoingCount': s.outgoing,
       'missedCount': s.missed,
-      'incomingTalkSeconds': 0,
-      'workEndAt': now.toIso8601String(),
+      'incomingTalkSeconds': s.incomingTalkSeconds,
+      if (s.ringSamples > 0) 'ringSecondsTotal': s.ringSecondsTotal,
+      if (s.ringSamples > 0) 'ringSampleCount': s.ringSamples,
+      if (s.workStartAt != null) 'workStartAt': s.workStartAt!.toUtc().toIso8601String(),
+      if (s.workEndAt != null) 'workEndAt': s.workEndAt!.toUtc().toIso8601String(),
     });
   }
 }

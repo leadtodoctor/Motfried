@@ -32,7 +32,7 @@ class DailyReportScreenState extends State<DailyReportScreen> {
   Future<void> _load() async {
     final perm = await DeviceCalls.hasPermission();
     var s = DayStats();
-    if (perm) s = DeviceCalls.statsFor(await DeviceCalls.since(DeviceCalls.startOfToday()));
+    if (perm) s = await DeviceCalls.today();
     var b = 0;
     try {
       b = ((await Api.get('/my/bookings-made'))['count'] as num?)?.toInt() ?? 0;
@@ -53,6 +53,10 @@ class DailyReportScreenState extends State<DailyReportScreen> {
         'واردة: ${_s.incoming}\n'
         'فائتة: ${_s.missed}\n'
         'مدة المكالمات: ${duration(_s.talkSeconds)}\n'
+        'بداية العمل: ${_clock(_s.workStartAt)}\n'
+        'آخر مكالمة: ${_clock(_s.workEndAt)}\n'
+        'ساعات العمل الفعلية: ${duration(_s.activeWorkSeconds)}\n'
+        '${_s.ringAverage == null ? '' : 'متوسط الرنين: ${_s.ringAverage} ث\n'}'
         'حجوزات: $_bookings';
   }
 
@@ -74,6 +78,12 @@ class DailyReportScreenState extends State<DailyReportScreen> {
   Future<void> _sendWhatsapp() async {
     final ok = await launchUrl(Uri.parse('https://wa.me/?text=${Uri.encodeComponent(_text)}'), mode: LaunchMode.externalApplication);
     if (!ok && mounted) toast(context, 'تعذّر فتح واتساب');
+  }
+
+  static String _clock(DateTime? t) {
+    if (t == null) return '—';
+    final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+    return '$h:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'ص' : 'م'}';
   }
 
   Widget _row(IconData icon, Color color, String label, String value) => Padding(
@@ -146,6 +156,23 @@ class DailyReportScreenState extends State<DailyReportScreen> {
               const Divider(indent: 16, endIndent: 16),
               _row(Icons.event_available_rounded, Pal.primary, Session.terms.bookings, '$_bookings'),
             ]),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Column(children: [
+              _row(Icons.play_circle_outline_rounded, Pal.teal, 'بداية العمل', _clock(_s.workStartAt)),
+              const Divider(indent: 16, endIndent: 16),
+              _row(Icons.stop_circle_outlined, Pal.muted, 'آخر مكالمة', _clock(_s.workEndAt)),
+              const Divider(indent: 16, endIndent: 16),
+              _row(Icons.schedule_rounded, Pal.primary, 'ساعات العمل الفعلية', duration(_s.activeWorkSeconds)),
+              const Divider(indent: 16, endIndent: 16),
+              _row(Icons.ring_volume_rounded, Pal.accent, _s.ringSamples > 0 ? 'متوسط الرنين (${_s.ringSamples} مكالمة)' : 'متوسط الرنين', _s.ringAverage == null ? '—' : '${_s.ringAverage} ث'),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+            child: Text('ساعات العمل الفعلية: فترات المكالمات المتقاربة (أقل من 15 دقيقة بين المكالمة والتالية). الرنين: من بدء الاتصال حتى الرد.',
+                style: TextStyle(color: Pal.muted, fontSize: 11.5, height: 1.5)),
           ),
           const SectionTitle('نص التقرير'),
           Container(
