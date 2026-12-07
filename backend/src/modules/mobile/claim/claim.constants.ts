@@ -12,6 +12,13 @@ export const UNRESTRICTED_HOLD_LIMIT = 1_000_000;
 /** Statuses a lead can have while it sits in (or can return to) a doctor's pool. */
 export const POOL_LEAD_STATUSES = ['new', 'no_answer'];
 
+/**
+ * What a pull hands out: only leads nobody has called yet. A lead already called (answered or not) never comes back
+ * through the pull buttons, so a Call Center account pulls new work, not numbers someone has already spoken to.
+ */
+export const FRESH_POOL_SQL =
+  "l.owner_user_id IS NULL AND l.status = 'new' AND NOT EXISTS (SELECT 1 FROM call_results cr WHERE cr.company_id = l.company_id AND cr.lead_id = l.id AND cr.kind = 'lead')";
+
 /** Company settings that move the claim window (Cairo hours); the defaults are the original's 10:00-22:00. */
 export const CLAIM_OPEN_KEY = 'claim_open_hour';
 export const CLAIM_CLOSE_KEY = 'claim_close_hour';
