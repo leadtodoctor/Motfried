@@ -14,7 +14,7 @@ import { MobileCallLogService } from '../call-log/mobile-call-log.service';
 import { AttemptHistory, decorateLeads } from '../lifecycle/lifecycle';
 import { loadCallPolicy } from '../lifecycle/call-policy';
 import {
-  HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LiveBooking, TERMINAL_LEAD_STATUSES,
+  HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LiveBooking,
   orderForCalling, stamp, toWireLead, toWirePhoneCall,
 } from './mobile-lead.wire';
 
@@ -115,13 +115,15 @@ export class MobileLeadsService {
   }
 
   /**
-   * The rep's work in hand: only the leads they drew that still need them. Anything finished (closed, booked) leaves
-   * the list; today's calls stay reachable from the history screen, and bookings from the follow-ups screen.
+   * The rep's work in hand: only the leads they drew that nobody has called yet. Once a lead is called it leaves the
+   * list, whatever the outcome: today's calls stay reachable from the history screen, follow-ups and bookings from the
+   * follow-ups screen.
    */
   async list(companyId: string, userId: string) {
     const rows = await this.baseQuery()
       .where('l.company_id = :companyId AND l.owner_user_id = :userId AND l.claimed_at IS NOT NULL', { companyId, userId })
-      .andWhere('l.status NOT IN (:...done)', { done: [...TERMINAL_LEAD_STATUSES, 'booked'] })
+      .andWhere("l.status = 'new'")
+      .andWhere("NOT EXISTS (SELECT 1 FROM call_results cr WHERE cr.company_id = l.company_id AND cr.lead_id = l.id AND cr.kind = 'lead')")
       .orderBy('l.created_at', 'DESC')
       .addOrderBy('l.id', 'DESC')
       .getMany();
