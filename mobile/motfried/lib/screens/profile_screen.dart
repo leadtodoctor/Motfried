@@ -55,65 +55,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await _leave();
   }
 
-  Future<void> _unbind() async {
-    final pw = TextEditingController();
-    String? error;
-    var busy = false;
-    final done = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (d) => StatefulBuilder(
-        builder: (d, set) => AlertDialog(
-          title: const Text('إلغاء ربط الجهاز'),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(
-              'حسابك مرتبط بهذا الهاتف. عند إلغاء الربط ستخرج من الحساب هنا، ويمكنك الدخول من هاتف آخر. أدخل كلمة المرور للتأكيد.',
-              style: TextStyle(color: Pal.muted, height: 1.5),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: pw,
-              obscureText: true,
-              autofocus: true,
-              decoration: InputDecoration(hintText: 'كلمة المرور', prefixIcon: const Icon(Icons.lock_outline), errorText: error),
-            ),
-          ]),
-          actions: [
-            TextButton(onPressed: busy ? null : () => Navigator.pop(d, false), child: Text('رجوع', style: TextStyle(color: Pal.muted))),
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () async {
-                      if (pw.text.isEmpty) {
-                        set(() => error = 'أدخل كلمة المرور');
-                        return;
-                      }
-                      set(() {
-                        busy = true;
-                        error = null;
-                      });
-                      try {
-                        await Api.post('/me/unbind-device', {'password': pw.text});
-                        if (d.mounted) Navigator.pop(d, true);
-                      } catch (e) {
-                        set(() {
-                          busy = false;
-                          error = errorText(e);
-                        });
-                      }
-                    },
-              child: Text(busy ? 'جارٍ الإلغاء…' : 'إلغاء الربط', style: TextStyle(color: Pal.error)),
-            ),
-          ],
-        ),
-      ),
-    );
-    pw.dispose();
-    if (done != true || !mounted) return;
-    toast(context, 'أُلغي ربط الهاتف ✓');
-    await _leave();
-  }
-
   Widget _group(String title, List<Widget> rows) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SectionTitle(title),
         Card(child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Column(children: rows))),
@@ -203,14 +144,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ]),
           _group('الحساب', [
-            ActionRow(
-              icon: Icons.phonelink_erase_rounded,
-              title: 'إلغاء ربط الجهاز',
-              subtitle: 'عند نقل حسابك إلى هاتف آخر',
-              color: Pal.warn,
-              onTap: _unbind,
-            ),
-            const Divider(indent: 66),
             ActionRow(icon: Icons.logout_rounded, title: 'تسجيل الخروج', color: Pal.error, onTap: _logout, trailing: const SizedBox.shrink()),
           ]),
           const SizedBox(height: 18),

@@ -109,41 +109,13 @@ describe('Mobile auth (/api/mobile)', () => {
       expect(owner.body.code).toBe('NOT_A_SETTER');
     });
 
-    it('ties a Setter account to one phone; another phone is refused until the company unties it', async () => {
+    it('does not tie a Call Center account to one phone: any phone, and an old build, may sign in', async () => {
       const phone = '+201001110010';
-      const id = (await h.mkUser('One Phone', 'one-phone@m.test', ids.A, 'sales', undefined, { phone })).id;
+      await h.mkUser('Any Phone', 'any-phone@m.test', ids.A, 'sales', undefined, { phone });
       const on = (deviceId?: string) => h.http().post('/api/mobile/login').send({ phone, password: PASSWORD, ...(deviceId ? { deviceId, deviceName: 'Samsung A15' } : {}) });
-      expect((await on()).status).toBe(200); // an old build, account tied to nothing: still allowed
-      const first = await on('phone-aaaaaaaaaaaaaaaa');
-      expect(first.status).toBe(200);
-      expect((await on('phone-aaaaaaaaaaaaaaaa')).status).toBe(200); // the same phone again
-      const other = await on('phone-bbbbbbbbbbbbbbbb');
-      expect(other.status).toBe(403);
-      expect(other.body.code).toBe('DEVICE_LOCKED');
-      expect(other.body.error).toContain('Samsung A15');
-      const old = await on();
-      expect(old.status).toBe(403);
-      expect(old.body.code).toBe('APP_UPDATE_REQUIRED');
-      // the owner unties it: the session on the first phone ends, and another phone may sign in
-      const reset = await h.post('owner', `/users/${id}/mobile-device/reset`);
-      expect(reset.status).toBe(201);
-      expect((await h.http().get('/api/auth/me').set(bearer(first.body.token))).status).toBe(401);
+      expect((await on('phone-aaaaaaaaaaaaaaaa')).status).toBe(200);
       expect((await on('phone-bbbbbbbbbbbbbbbb')).status).toBe(200);
-    });
-
-    it('lets the Setter untie the account from their own phone with the password, ending the session', async () => {
-      const phone = '+201001110011';
-      await h.mkUser('Self Unbind', 'self-unbind@m.test', ids.A, 'sales', undefined, { phone });
-      const on = (deviceId: string) => h.http().post('/api/mobile/login').send({ phone, password: PASSWORD, deviceId, deviceName: 'vivo Y36' });
-      const first = await on('phone-cccccccccccccccc');
-      expect(first.status).toBe(200);
-      expect((await on('phone-dddddddddddddddd')).body.code).toBe('DEVICE_LOCKED');
-      const wrong = await h.http().post('/api/mobile/me/unbind-device').set(bearer(first.body.token)).send({ password: 'not-it-1' });
-      expect(wrong.status).toBe(400); // not 401: the app must not read it as an expired session
-      const ok = await h.http().post('/api/mobile/me/unbind-device').set(bearer(first.body.token)).send({ password: PASSWORD });
-      expect(ok.status).toBe(200);
-      expect((await h.http().get('/api/auth/me').set(bearer(first.body.token))).status).toBe(401);
-      expect((await on('phone-dddddddddddddddd')).status).toBe(200);
+      expect((await on()).status).toBe(200);
     });
 
     it('lets users of a suspended or expired company sign in, so the app can explain why (D6)', async () => {

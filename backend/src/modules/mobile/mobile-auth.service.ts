@@ -33,7 +33,7 @@ export class MobileAuthService {
     private readonly statuses: LeadStatusesService,
   ) {}
 
-  async login(phone: string, password: string, deviceIdParam?: string, deviceNameParam?: string) {
+  async login(phone: string, password: string) {
     const key = toCanonicalPhone(phone);
     const user = key ? await this.users.findOne({ where: { phone_key: key, status: In(LIVE_STATUSES) } }) : null;
     this.dummyHash ??= argon2.hash('not-a-real-password');
@@ -51,36 +51,9 @@ export class MobileAuthService {
     if (membership.role !== 'sales') {
       throw new ForbiddenException({ message: 'هذا التطبيق لحسابات الـ Call Center التي يضيفها مسؤول الشركة من لوحة التحكم؛ ادخل من موقع متفرّد', code: 'NOT_A_SETTER' });
     }
-    await this.bindDevice(user, deviceIdParam, deviceNameParam);
+    // A Call Center account is not tied to one phone: it signs in from any phone (the phone id an app sends is ignored).
     // The app signs in with phone + password only (no emailed code): the Setter goes straight on to choosing the work line.
     return this.session(user, membership);
-  }
-
-  /**
-   * One phone per Setter account. The first sign-in ties the account to the phone; another phone is refused until the
-   * company unties it from the accounts page (which also ends the session). A build too old to send a phone id may
-   * still sign in an account that is tied to no phone, so nobody is locked out by the update itself.
-   */
-  private async bindDevice(user: User, deviceIdParam?: string, deviceNameParam?: string) {
-    const deviceId = typeof deviceIdParam === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(deviceIdParam) ? deviceIdParam : null;
-    const deviceName = typeof deviceNameParam === 'string' ? deviceNameParam.trim().slice(0, 120) || null : null;
-    if (!deviceId) {
-      if (user.mobile_device_id) {
-        throw new ForbiddenException({ message: 'حدّث التطبيق إلى آخر نسخة ثم سجّل الدخول', code: 'APP_UPDATE_REQUIRED' });
-      }
-      return;
-    }
-    if (user.mobile_device_id && user.mobile_device_id !== deviceId) {
-      throw new ForbiddenException({
-        message: `هذا الحساب مسجّل على هاتف آخر${user.mobile_device_name ? ` (${user.mobile_device_name})` : ''}. اطلب من مسؤول الشركة إلغاء ربط الهاتف من صفحة الحسابات.`,
-        code: 'DEVICE_LOCKED',
-      });
-    }
-    await this.users.update(user.id, {
-      mobile_device_id: deviceId,
-      mobile_device_name: deviceName ?? user.mobile_device_name,
-      ...(user.mobile_device_id ? {} : { mobile_device_bound_at: new Date() }),
-    });
   }
 
   private async session(user: User, membership: CompanyMembership) {
