@@ -282,17 +282,21 @@ class FollowUpCounts {
         bookings = _i(j['bookings']),
         untouched = _i(j['untouched']),
         examined = _i(j['examined']),
+        reminders = _i(j['reminders']),
         total = _i(j['total']);
   final int scheduled;
   final int bookings;
   final int untouched;
   final int examined;
+  /// The bookings whose visit is still ahead («التذكيرات»).
+  final int reminders;
   final int total;
   FollowUpCounts.empty()
       : scheduled = 0,
         bookings = 0,
         untouched = 0,
         examined = 0,
+        reminders = 0,
         total = 0;
 }
 

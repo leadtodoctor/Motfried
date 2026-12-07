@@ -17,18 +17,20 @@ import '../core/device_calls.dart';
 List<(String, String)> get _tabs => [
       ('scheduled', Session.terms.outcome('follow_up')),
       ('bookings', Session.terms.bookings),
+      ('reminders', 'التذكيرات'),
       ('untouched', 'لم يتم التواصل معها'),
       ('examined', Session.terms.outcome('examined')),
       ('plan', Session.terms['plan']),
     ];
 
 /// The lists the server keeps (the plan tab reads its own).
-const _serverKinds = ['scheduled', 'bookings', 'untouched', 'examined'];
+const _serverKinds = ['scheduled', 'bookings', 'reminders', 'untouched', 'examined'];
 
 /// What each tab says when it has nothing.
 String _emptyText(String kind) => switch (kind) {
       'scheduled' => 'لا توجد ${Session.terms.followups} في هذه المدة',
       'bookings' => 'لا توجد ${Session.terms.bookings} في هذه المدة',
+      'reminders' => 'لا توجد ${Session.terms.bookings} قادمة في هذه المدة',
       'untouched' => 'تمام — لا توجد ${Session.terms.leads} مسحوبة تنتظر أول مكالمة',
       _ => 'لا يوجد شيء هنا',
     };
@@ -36,6 +38,7 @@ String _emptyText(String kind) => switch (kind) {
 const _tabIcons = {
   'scheduled': Icons.event_repeat_rounded,
   'bookings': Icons.event_available_rounded,
+  'reminders': Icons.notifications_active_rounded,
   'untouched': Icons.phone_disabled_rounded,
   'examined': Icons.medical_services_rounded,
 };
@@ -77,6 +80,10 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
   DateTime? _onDay;
   String _booked = 'any';
   bool _dueOnly = false;
+  /// The bookings and the reminders tab read the same bookings: the reminders tab keeps the visits still ahead.
+  bool get _bk => _kind == 'bookings' || _kind == 'reminders';
+  /// The time filter's label: on the bookings tab it keeps the visits whose time has gone by.
+  String get _dueLabel => _kind == 'bookings' ? 'معاده فات' : 'ما حان وقته فقط';
   /// The bookings tab's three lists: the bookings, the ones whose reminder went unanswered, the visits gone past.
   String _sub = 'all';
 
@@ -115,8 +122,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
   /// The subtitle under the title: the period in force on a dated tab, what the list is on the others.
   String get _subtitle {
     if (_kind == 'plan') return 'ابحث عن ${Terms.al(Session.terms['case'])} وسجّل هل بدأت أم لا';
-    if (_kind != 'scheduled' && _kind != 'bookings') return 'ما ينتظرك الآن';
-    if (_dueOnly) return 'ما حان وقته فقط';
+    if (_kind != 'scheduled' && !_bk) return 'ما ينتظرك الآن';
+    if (_dueOnly) return _dueLabel;
     return switch (_when) {
       'today' => 'اليوم',
       'tomorrow' => 'غدًا',
@@ -131,10 +138,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
   bool _due(_Row r) {
     final f = r.f, now = DateTime.now();
     if (_kind == 'scheduled') return !(_atOf(r)?.isAfter(now) ?? false);
-    if (_kind == 'bookings') {
-      final dueAt = f.reminderDueAt == null ? null : parseWall(f.reminderDueAt!);
-      return f.visitPassed || f.unreachedPending || (f.reminderOutcome == null && dueAt != null && !dueAt.isAfter(now));
-    }
+    // «معاده فات»: the visit time has gone by
+    if (_bk) return f.visitPassed || !(_atOf(r)?.isAfter(now) ?? true);
     return true;
   }
 
@@ -146,7 +151,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
       final hay = [f.leadName, f.leadPhone, f.caseName ?? '', f.doctorName ?? '', f.altPhone ?? ''].join(' ').toLowerCase();
       if (!hay.contains(q)) return false;
     }
-    if (_kind != 'scheduled' && _kind != 'bookings') return true;
+    if (_kind != 'scheduled' && !_bk) return true;
     final at = _atOf(r);
     final today = _dayOf(DateTime.now());
     if (_when != 'all') {
@@ -157,10 +162,13 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
       if (_when == 'week' && (d.isBefore(today) || !d.isBefore(today.add(const Duration(days: 7))))) return false;
       if (_when == 'day' && _onDay != null && d != _dayOf(_onDay!)) return false;
     }
+    if (_kind == 'reminders' && !(at?.isAfter(DateTime.now()) ?? false)) return false;
     if (_kind == 'bookings') {
       if (_sub == 'unreached' && !f.unreachedPending) return false;
       if (_sub == 'passed' && !f.visitPassed) return false;
       if (_sub == 'all' && (f.unreachedPending || f.visitPassed)) return false;
+    }
+    if (_bk) {
       if (_booked != 'any') {
         final b = f.bookedAt == null ? null : DateTime.tryParse('${f.bookedAt!.replaceFirst(' ', 'T').replaceAll('Z', '')}Z')?.toLocal();
         if (b == null) return false;
@@ -188,7 +196,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
   /// The filter rows above the list, per tab.
   List<Widget> _filterBar() {
     final out = <Widget>[];
-    if (_kind == 'scheduled' || _kind == 'bookings' || (_kind == 'untouched' && _rows.isNotEmpty)) {
+    if (_kind == 'scheduled' || _bk || (_kind == 'untouched' && _rows.isNotEmpty)) {
       out.add(Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: TextField(
@@ -207,7 +215,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
         _fpill('فات موعدها', _sub == 'passed', () => setState(() => _sub = 'passed'), count: passed),
       ]));
     }
-    if (_kind == 'scheduled' || _kind == 'bookings') {
+    if (_kind == 'scheduled' || _bk) {
       final dayLabel = _onDay == null ? 'يوم معيّن' : '${_onDay!.day}/${_onDay!.month}';
       out.add(_row([
         _fpill('الكل', _when == 'all', () => setState(() => _when = 'all')),
@@ -222,10 +230,10 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
                 _when = 'day';
               });
         }),
-        _fpill('ما حان وقته فقط', _dueOnly, () => setState(() => _dueOnly = !_dueOnly)),
+        if (_kind != 'reminders') _fpill(_dueLabel, _dueOnly, () => setState(() => _dueOnly = !_dueOnly)),
       ]));
     }
-    if (_kind == 'bookings') {
+    if (_bk) {
       out.add(_row([
         _fpill('كل ${Session.terms.bookings}', _booked == 'any', () => setState(() => _booked = 'any')),
         _fpill('حُجز اليوم', _booked == 'today', () => setState(() => _booked = 'today')),
@@ -282,7 +290,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
     final kind = _kind;
     final withRows = kind != null && _serverKinds.contains(kind);
     try {
-      final r = await Future.wait([Api.get('/my/followups/counts'), if (withRows) Api.get('/my/followups?kind=$kind')]);
+      final r = await Future.wait([Api.get('/my/followups/counts'), if (withRows) Api.get('/my/followups?kind=${kind == 'reminders' ? 'bookings' : kind}')]);
       if (!mounted || kind != _kind) return;
       setState(() {
         if (withRows) _rows = ((r[1]['items'] as List?) ?? const []).map((e) => _Row(Map<String, dynamic>.from(e as Map))).toList();
@@ -299,7 +307,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
     }
   }
 
-  int? _count(String k) => switch (k) { 'scheduled' => _counts.scheduled, 'bookings' => _counts.bookings, 'untouched' => _counts.untouched, 'examined' => _counts.examined, _ => null };
+  int? _count(String k) => switch (k) { 'scheduled' => _counts.scheduled, 'bookings' => _counts.bookings, 'untouched' => _counts.untouched, 'reminders' => _counts.reminders, 'examined' => _counts.examined, _ => null };
 
   Future<void> _run(Future<dynamic> Function() f, String ok) async {
     try {
@@ -481,7 +489,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
               ),
               IconButton.filledTonal(
                 style: IconButton.styleFrom(backgroundColor: Pal.whatsapp.withValues(alpha: 0.15)),
-                onPressed: () => isBooking && _kind == 'bookings' && !f.visitPassed ? _whatsappReminder(f) : openWhatsapp(context, f.messagingPhone),
+                onPressed: () => isBooking && _bk && !f.visitPassed ? _whatsappReminder(f) : openWhatsapp(context, f.messagingPhone),
                 icon: const Icon(Icons.chat_rounded, color: Pal.whatsapp),
               ),
             ]),
@@ -504,7 +512,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
                 label: Text('اتصل بالرقم الآخر${f.altName == null ? '' : ' (${f.altName})'}'),
               ),
             ),
-          if (isBooking && _kind == 'bookings') ...[
+          if (isBooking && _bk) ...[
             const SizedBox(height: 6),
             if (f.visitPassed) ...[
               Text(f.resultOverdue ? 'فات الموعد ولم يُسجَّل الحضور' : 'اليوم — سجّله حين تعرف من ${Terms.al(Session.terms['place'])}', style: TextStyle(color: Pal.warn, fontSize: 12, fontWeight: FontWeight.w600)),
@@ -593,7 +601,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
     final past = <(_Row, DateTime?)>[];
     final upcoming = <(_Row, DateTime?)>[];
     for (final x in dated) {
-      final passed = _kind == 'bookings' ? (_sub != 'passed') && (x.$1.f.visitPassed || (x.$2 != null && x.$2!.isBefore(now))) : (x.$2 != null && x.$2!.isBefore(today));
+      final passed = _bk ? (_sub != 'passed' && !_dueOnly) && (x.$1.f.visitPassed || (x.$2 != null && x.$2!.isBefore(now))) : (x.$2 != null && x.$2!.isBefore(today));
       (passed ? past : upcoming).add(x);
     }
     int byTime((_Row, DateTime?) a, (_Row, DateTime?) b) => (a.$2 ?? DateTime(9999)).compareTo(b.$2 ?? DateTime(9999));
@@ -611,10 +619,10 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
       out.add(Reveal(delay: staggerDelay(i++), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))));
     }
     if (dated.isEmpty && _rows.isNotEmpty) {
-      out.add(EmptyBox(_kind == 'bookings' && _weekday != null && _q.trim().isEmpty ? 'لا توجد ${Session.terms.bookings} يوم ${_weekdays[_weekday! - 1]}' : (_sub == 'unreached' ? 'لا توجد ${Session.terms.bookings} لم يرد أصحابها' : _sub == 'passed' ? 'لا توجد ${Session.terms.bookings} فات موعدها دون تسجيل ✓' : 'لا توجد نتائج مطابقة')));
+      out.add(EmptyBox(_bk && _weekday != null && _q.trim().isEmpty ? 'لا توجد ${Session.terms.bookings} يوم ${_weekdays[_weekday! - 1]}' : (_sub == 'unreached' ? 'لا توجد ${Session.terms.bookings} لم يرد أصحابها' : _sub == 'passed' ? 'لا توجد ${Session.terms.bookings} فات موعدها دون تسجيل ✓' : 'لا توجد نتائج مطابقة')));
       return out;
     }
-    if (upcoming.isEmpty && past.isNotEmpty) out.add(EmptyBox(_kind == 'bookings' ? 'لا توجد ${Session.terms.bookings} قادمة' : 'لا توجد مهام قادمة'));
+    if (upcoming.isEmpty && past.isNotEmpty) out.add(EmptyBox(_bk ? 'لا توجد ${Session.terms.bookings} قادمة' : 'لا توجد مهام قادمة'));
     if (past.isNotEmpty) {
       out.add(Padding(
         padding: const EdgeInsets.only(top: 14),
@@ -631,7 +639,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    _kind == 'bookings' ? 'مواعيد فاتت وتحتاج تسجيل الحضور (${past.length})' : 'متأخرة عن موعدها (${past.length})',
+                    _bk ? 'مواعيد فاتت وتحتاج تسجيل الحضور (${past.length})' : 'متأخرة عن موعدها (${past.length})',
                     style: TextStyle(fontWeight: FontWeight.w700, color: Pal.heading),
                   ),
                 ),
@@ -692,7 +700,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
   /// One open list: its title with a way back, the tabs, the filters and the rows.
   List<Widget> _list() {
     final kind = _kind!;
-    final dated = kind == 'scheduled' || kind == 'bookings';
+    final dated = kind == 'scheduled' || kind == 'bookings' || kind == 'reminders';
     return [
       Padding(
         padding: const EdgeInsets.only(bottom: 14),
@@ -730,7 +738,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
         if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
         if (_error != null) ErrorBox(_error!, reload),
         if (!_loading && _error == null) ..._filterBar(),
-        if (!_loading && _error == null && kind == 'bookings' && _rows.isNotEmpty && _sub == 'all') _weekdayFilter(),
+        if (!_loading && _error == null && _rows.isNotEmpty && ((kind == 'bookings' && _sub == 'all') || kind == 'reminders')) _weekdayFilter(),
         if (!_loading && _error == null && _rows.isEmpty && kind != 'examined') EmptyBox(_emptyText(kind)),
         if (dated)
           ..._byDay()

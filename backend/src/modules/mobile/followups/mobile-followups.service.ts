@@ -306,11 +306,17 @@ export class MobileFollowupsService {
       .createQueryBuilder('b')
       .where("b.company_id = :companyId AND b.reminder_owner_user_id = :userId AND b.status = 'scheduled' AND b.scheduled_for < :dayStart", { companyId, userId, dayStart: cairoDayRange(today).start })
       .getCount();
+    // «التذكيرات» on the app: the bookings whose visit is still ahead.
+    const reminders = await this.dataSource
+      .getRepository(Booking)
+      .createQueryBuilder('b')
+      .where("b.company_id = :companyId AND b.reminder_owner_user_id = :userId AND b.status = 'scheduled' AND b.scheduled_for >= :now", { companyId, userId, now })
+      .getCount();
     const messagesPending = (await this.todo.counts(companyId, userId, now)).messages;
     const plan = (await this.plans.enabled(companyId)) ? await this.plans.countsForRep(companyId, userId, today) : { due: 0, pending: 0 };
     return {
       date: today,
-      scheduled, bookings, untouched, secondDay,
+      scheduled, bookings, untouched, secondDay, reminders,
       total: scheduled + bookings + untouched + secondDay,
       // Listed, not owed: the visits that happened are not work, so they stay out of total.
       examined,
