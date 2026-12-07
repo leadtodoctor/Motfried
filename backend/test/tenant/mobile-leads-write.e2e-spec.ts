@@ -152,7 +152,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
     });
 
     it('requires a linked doctor, and refuses one the rep is not linked to (including another company\'s)', async () => {
-      const msg = 'يجب ربطك بطبيب أولًا لإضافة ليد؛ اطلب ذلك من المسؤول';
+      const msg = 'يجب ربطك بحملة أولًا لإضافة ليد؛ اطلب ذلك من المسؤول';
       const noDoctors = await api.post('repA2', '/leads', { name: 'x', phone: newPhone() });
       expect(noDoctors.status).toBe(400);
       expect(noDoctors.body.error).toBe(msg);

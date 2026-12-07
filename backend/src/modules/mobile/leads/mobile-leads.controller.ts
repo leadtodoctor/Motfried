@@ -43,6 +43,12 @@ export class MobileLeadsController {
     return this.service.doctors(tenantScope(user) as string, user.id);
   }
 
+  /** The campaigns this employee works on: a lead added from the app goes into one of them. */
+  @Get('my/campaigns')
+  campaigns(@Tenant() user: TenantPrincipal) {
+    return this.service.campaigns(tenantScope(user) as string, user.id);
+  }
+
   @Get('services')
   services(@Tenant() user: TenantPrincipal) {
     return this.service.servicesList(tenantScope(user) as string);

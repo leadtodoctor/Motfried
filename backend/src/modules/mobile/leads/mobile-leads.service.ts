@@ -267,6 +267,27 @@ export class MobileLeadsService {
     return { doctors: (await this.linkedDoctors(companyId, userId)).map((d) => ({ id: Number(d.id), name: d.name })) };
   }
 
+  /**
+   * The campaigns this Call Center employee is linked to (distribution / the campaign wizard), newest first. A lead they
+   * add goes into one of them. An employee with only older doctor links has none here and adds under the doctor.
+   */
+  async myCampaigns(companyId: string, userId: string): Promise<{ id: number; name: string; serviceId: number | null; serviceName: string | null }[]> {
+    const rows: any[] = await this.dataSource.query(
+      `SELECT DISTINCT c.id, c.name, c.service_id AS serviceId, s.name AS serviceName
+         FROM user_doctors ud
+         JOIN campaigns c ON c.company_id = ud.company_id AND c.id = ud.campaign_id
+         LEFT JOIN services s ON s.company_id = c.company_id AND s.id = c.service_id
+        WHERE ud.company_id = ? AND ud.user_id = ?
+        ORDER BY c.id DESC`,
+      [companyId, userId],
+    );
+    return rows.map((r) => ({ id: Number(r.id), name: r.name, serviceId: r.serviceId == null ? null : Number(r.serviceId), serviceName: r.serviceName ?? null }));
+  }
+
+  async campaigns(companyId: string, userId: string) {
+    return { campaigns: await this.myCampaigns(companyId, userId) };
+  }
+
   async servicesList(companyId: string) {
     const rows = await this.dataSource.getRepository(Service).find({ where: { company_id: companyId, active: true }, order: { id: 'ASC' } });
     return { services: rows.map((s) => ({ id: Number(s.id), name: s.name })) };

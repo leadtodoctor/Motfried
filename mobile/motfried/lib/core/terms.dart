@@ -26,6 +26,7 @@ class Terms {
   String get units => this['units'];
   String get client => this['client'];
   String get clients => this['clients'];
+  String get campaign => this['campaign'];
   String get service => this['service'];
   String get booking => this['booking'];
   String get bookings => this['bookings'];

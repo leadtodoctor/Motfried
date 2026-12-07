@@ -95,17 +95,32 @@ export class MobileLeadWritesService {
     const existing = await this.findByNumber(companyId, phone);
     if (existing) throw this.duplicateError(existing, userId);
 
-    const linked = await this.reads.linkedDoctors(companyId, userId);
-    const chosen = dto.doctorId ? linked.find((d) => Number(d.id) === dto.doctorId) : linked[0];
-    if (!chosen) throw new BadRequestException('يجب ربطك بطبيب أولًا لإضافة ليد؛ اطلب ذلك من المسؤول');
+    // The lead goes into one of the campaigns this employee is linked to. An employee with only doctor links (or an older
+    // app version that sends a doctor) adds under the doctor's latest campaign, as before.
+    let target: { campaignId: number; serviceId: number | null } | null = null;
+    let legacyDoctorId: number | null = null;
+    const mine = dto.doctorId && !dto.campaignId ? [] : await this.reads.myCampaigns(companyId, userId);
+    if (mine.length || dto.campaignId) {
+      const picked = dto.campaignId ? mine.find((c) => c.id === dto.campaignId) : mine.length === 1 ? mine[0] : null;
+      if (dto.campaignId && !picked) throw new BadRequestException('اختر حملة من الحملات المرتبطة بك');
+      if (!picked && mine.length > 1) throw new BadRequestException('اختر الحملة التي يتبعها العميل');
+      if (picked) target = { campaignId: picked.id, serviceId: picked.serviceId };
+    }
+    if (!target) {
+      const linked = await this.reads.linkedDoctors(companyId, userId);
+      const chosen = dto.doctorId ? linked.find((d) => Number(d.id) === dto.doctorId) : linked[0];
+      if (!chosen) throw new BadRequestException('يجب ربطك بحملة أولًا لإضافة ليد؛ اطلب ذلك من المسؤول');
+      legacyDoctorId = Number(chosen.id);
+    }
 
     let leadId: number;
     try {
       leadId = await this.dataSource.transaction(async (em) => {
         const campaigns = em.getRepository(Campaign);
-        const campaign =
-          (await campaigns.findOne({ where: { company_id: companyId, doctor_id: chosen.id }, order: { id: 'DESC' } })) ??
-          (await campaigns.save(campaigns.create({ company_id: companyId, doctor_id: chosen.id, name: 'إدخال يدوي' })));
+        const campaign = target
+          ? { id: target.campaignId, service_id: target.serviceId }
+          : (await campaigns.findOne({ where: { company_id: companyId, doctor_id: legacyDoctorId as number }, order: { id: 'DESC' } })) ??
+            (await campaigns.save(campaigns.create({ company_id: companyId, doctor_id: legacyDoctorId as number, name: 'إدخال يدوي' })));
         const now = new Date();
         const saved = await em.getRepository(Lead).save(
           em.getRepository(Lead).create({
@@ -120,6 +135,7 @@ export class MobileLeadWritesService {
             first_claimed_at: now,
             status: 'new',
             source: 'manual_rep',
+            ...(campaign.service_id != null ? { service_id: Number(campaign.service_id) } : {}),
           }),
         );
         await writeLeadPhones(em, companyId, Number(saved.id), { phone, whatsapp });
