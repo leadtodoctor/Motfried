@@ -43,8 +43,8 @@ export function OverviewTiles({
   const tiles: { key: Key; label: string; value: string; hint?: string; tone: string }[] = [
     { key: 'leads', label: `إجمالي ${words.clients}`, value: num(totalLeads), hint: `كل ما دخل النظام · ${num(totalContacts)} رقم`, tone: 'var(--brand)' },
     { key: 'new', label: `${words.clients} جدد اليوم`, value: num(newLeadsToday), hint: newLeadsToday ? 'دخلوا النظام اليوم' : 'لم يدخل أحد اليوم بعد', tone: 'var(--accent, #7c3aed)' },
-    { key: 'calls', label: 'المكالمات', value: num(totalCalls), hint: `${num(answeredCalls)} تم الرد عليها`, tone: 'var(--teal)' },
-    { key: 'rate', label: 'نسبة الرد', value: `${rate}%`, hint: 'من إجمالي المكالمات', tone: 'var(--good)' },
+    { key: 'calls', label: 'مكالمات اليوم', value: num(totalCalls), hint: `${num(answeredCalls)} تم الرد عليها`, tone: 'var(--teal)' },
+    { key: 'rate', label: 'نسبة الرد اليوم', value: `${rate}%`, hint: 'من مكالمات اليوم', tone: 'var(--good)' },
     { key: 'bookings', label: `${words.bookings} اليوم`, value: num(bookings.length), hint: bookings.length ? 'اضغط لعرض القائمة' : 'لا توجد حجوزات اليوم', tone: 'var(--violet)' },
     { key: 'late', label: 'متابعات متأخرة', value: num(late.length), hint: late.length ? 'تحتاج إلى اتصال الآن' : 'لا يوجد تأخير', tone: late.length ? 'var(--critical)' : 'var(--good)' },
   ];
@@ -79,7 +79,7 @@ export function OverviewTiles({
       <>
         {open === 'rate' && <Ring value={rate} />}
         <div className="ov-split">
-          <Fact label="إجمالي المكالمات" value={num(totalCalls)} />
+          <Fact label="مكالمات اليوم" value={num(totalCalls)} />
           <Fact label="تم الرد عليها" value={num(answeredCalls)} tone="good" />
           <Fact label="لم يُرد عليها" value={num(missed)} tone="bad" />
         </div>
@@ -88,7 +88,7 @@ export function OverviewTiles({
             <motion.span className="good" initial={reduce ? false : { width: 0 }} animate={{ width: `${rate}%` }} transition={{ duration: 0.7, ease: EASE }} />
           </div>
         )}
-        <p className="ov-note">{totalCalls ? `تم الرد على ${rate}% من المكالمات.` : 'لم تُسجَّل مكالمات بعد.'}</p>
+        <p className="ov-note">{totalCalls ? `تم الرد على ${rate}% من مكالمات اليوم الصادرة، حسب سجل هواتف الموظفين.` : 'لم تُسجَّل مكالمات اليوم بعد.'}</p>
       </>
     );
     action = { href: '/calls', label: 'سجل المكالمات' };

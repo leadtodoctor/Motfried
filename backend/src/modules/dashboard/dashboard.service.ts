@@ -50,16 +50,17 @@ export class DashboardService {
   async getCompanyStats(companyId: string) {
     const today = cairoDayRange(cairoDay());
     const one = async (sql: string, params: unknown[]) => Number((await this.ds.query(sql, params))[0]?.n ?? 0);
-    const [totalLeads, newLeadsToday, totalContacts, totalCalls, answeredCalls, callsToday, totalTasks] = await Promise.all([
+    const [totalLeads, newLeadsToday, totalContacts, totalCalls, answeredCalls, callsToday, answeredToday, totalTasks] = await Promise.all([
       one('SELECT COUNT(*) AS n FROM leads WHERE company_id = ?', [companyId]),
       one('SELECT COUNT(*) AS n FROM leads WHERE company_id = ? AND created_at >= ? AND created_at < ?', [companyId, today.start, today.end]),
       one('SELECT COUNT(*) AS n FROM lead_phones WHERE company_id = ?', [companyId]),
       one("SELECT COUNT(*) AS n FROM call_log_entries WHERE company_id = ? AND direction = 'outbound'", [companyId]),
       one("SELECT COUNT(*) AS n FROM call_log_entries WHERE company_id = ? AND direction = 'outbound' AND duration_seconds > 0", [companyId]),
       one("SELECT COUNT(*) AS n FROM call_log_entries WHERE company_id = ? AND direction = 'outbound' AND occurred_at >= ? AND occurred_at < ?", [companyId, today.start.getTime(), today.end.getTime()]),
+      one("SELECT COUNT(*) AS n FROM call_log_entries WHERE company_id = ? AND direction = 'outbound' AND duration_seconds > 0 AND occurred_at >= ? AND occurred_at < ?", [companyId, today.start.getTime(), today.end.getTime()]),
       this.planSalesRepo.count({ where: { company_id: companyId } }),
     ]);
-    return { totalLeads, newLeadsToday, totalContacts, totalCalls, answeredCalls, callsToday, totalTasks };
+    return { totalLeads, newLeadsToday, totalContacts, totalCalls, answeredCalls, callsToday, answeredToday, totalTasks };
   }
 
   /** A Call Center member's own outgoing calls, from their phone's call log. */

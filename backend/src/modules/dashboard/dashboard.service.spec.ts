@@ -89,12 +89,13 @@ describe('DashboardService', () => {
         .mockResolvedValueOnce([{ n: 100 }])
         .mockResolvedValueOnce([{ n: 200 }])
         .mockResolvedValueOnce([{ n: 150 }])
-        .mockResolvedValueOnce([{ n: 12 }]);
+        .mockResolvedValueOnce([{ n: 12 }])
+        .mockResolvedValueOnce([{ n: 7 }]);
       (repos.tasks.count as jest.Mock).mockResolvedValue(5);
 
       const stats = await service.getCompanyStats('test-company-id');
 
-      expect(stats).toEqual({ totalLeads: 20, newLeadsToday: 3, totalContacts: 100, totalCalls: 200, answeredCalls: 150, callsToday: 12, totalTasks: 5 });
+      expect(stats).toEqual({ totalLeads: 20, newLeadsToday: 3, totalContacts: 100, totalCalls: 200, answeredCalls: 150, callsToday: 12, answeredToday: 7, totalTasks: 5 });
     });
   });
 });

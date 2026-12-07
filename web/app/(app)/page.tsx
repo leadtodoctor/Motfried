@@ -20,6 +20,8 @@ interface Stats {
   totalContacts?: number;
   totalCalls?: number;
   answeredCalls?: number;
+  callsToday?: number;
+  answeredToday?: number;
   totalTasks?: number;
 }
 
@@ -82,8 +84,8 @@ export default async function OverviewPage() {
         totalLeads={s.totalLeads ?? 0}
         newLeadsToday={s.newLeadsToday ?? 0}
         totalContacts={s.totalContacts ?? 0}
-        totalCalls={s.totalCalls ?? 0}
-        answeredCalls={s.answeredCalls ?? 0}
+        totalCalls={s.callsToday ?? 0}
+        answeredCalls={s.answeredToday ?? 0}
         bookings={todays.map((b) => ({ id: b.id, leadId: b.lead_id, name: b.case_name || b.lead_name, doctor: b.doctor_name, service: b.service_name, time: splitWall(b.scheduled_for).time }))}
         late={overdue.map((i) => ({ key: `${i.id}-${i.lead_id}`, leadId: i.lead_id, name: i.lead_name, phone: i.lead_phone, rep: i.rep_name, doctor: i.doctor_name }))}
       />
