@@ -54,7 +54,7 @@ class AppUpdate {
           actions: [
             if (!mandatory) TextButton(onPressed: () => Navigator.pop(c), child: Text('لاحقًا', style: TextStyle(color: Pal.muted))),
             FilledButton(
-              onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+              onPressed: () => _download(c, url),
               style: FilledButton.styleFrom(minimumSize: const Size(120, 46)),
               child: Text(mandatory ? 'تنزيل $name' : 'تحديث'),
             ),
@@ -63,5 +63,23 @@ class AppUpdate {
       ),
     );
     _open = false;
+  }
+
+  /// Opens the download in the browser. A link without its scheme (as an older server sent it) gets https, and when
+  /// nothing can open it the person is told so instead of the button doing nothing.
+  static Future<void> _download(BuildContext c, String raw) async {
+    final v = raw.trim();
+    final uri = Uri.tryParse(RegExp(r'^https?://', caseSensitive: false).hasMatch(v) ? v : 'https://${v.replaceFirst(RegExp(r'^/+'), '')}');
+    var ok = false;
+    if (uri != null && uri.host.isNotEmpty) {
+      try {
+        ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        ok = false;
+      }
+    }
+    if (!ok && c.mounted) {
+      ScaffoldMessenger.maybeOf(c)?.showSnackBar(const SnackBar(content: Text('تعذّر فتح رابط التنزيل. تأكد من وجود متصفح على الجهاز ثم أعد المحاولة.')));
+    }
   }
 }

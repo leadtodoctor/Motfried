@@ -10,8 +10,17 @@ export const APP_PACKAGE_NAME = 'com.motfried.sales';
 export const ACCEPTED_PACKAGE_NAMES = [APP_PACKAGE_NAME, 'com.leadtodoctor.sales'];
 
 /** The address phones download from: API_BASE_URL (the API's own public address) when the deployment names one, else the address the request came in on. */
-export const baseUrlOf = (req: any): string =>
-  String(process.env.API_BASE_URL || '').replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`;
+export const baseUrlOf = (req: any): string => publicOrigin(process.env.API_BASE_URL) || `${req.protocol}://${req.get('host')}`;
+
+/**
+ * An address from the environment as a full origin: «api.example.com» (as Railway's domain variables give it) becomes
+ * «https://api.example.com». Without the scheme the phone's update button opened nothing and the update never came.
+ */
+export function publicOrigin(raw: string | undefined): string {
+  const v = String(raw ?? '').trim().replace(/\/+$/, '');
+  if (!v) return '';
+  return /^https?:\/\//i.test(v) ? v : `https://${v.replace(/^\/+/, '')}`;
+}
 
 /** `mandatory`: every phone on an older build is stopped at the update dialog until it installs this one. */
 export interface ReleaseManifest { versionCode: number; versionName: string; url: string; notes: string | null; mandatory: boolean }

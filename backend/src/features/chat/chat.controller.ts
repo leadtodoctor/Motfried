@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
 import { CHAT_TOKEN_PURPOSE } from './chat.gateway';
 import { ChatService } from './chat.service';
+import { publicOrigin } from '../app-release/app-release.service';
 
 /**
  * The chat over HTTP: lists, history, sending. Signed-in only; who may see which thread is decided per thread in the
@@ -20,7 +21,7 @@ export class ChatController {
   @Get('socket')
   async socket(@Tenant() user: TenantPrincipal) {
     const token = await this.jwt.signAsync({ sub: user.id, cid: user.company_id, purpose: CHAT_TOKEN_PURPOSE }, { expiresIn: '10m' });
-    return { url: String(process.env.API_BASE_URL || '').replace(/\/+$/, '') || null, path: '/socket.io', namespace: '/chat', token };
+    return { url: publicOrigin(process.env.API_BASE_URL) || null, path: '/socket.io', namespace: '/chat', token };
   }
 
   @Get('threads')
