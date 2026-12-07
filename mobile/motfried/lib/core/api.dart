@@ -8,9 +8,9 @@ const apiBase = String.fromEnvironment(
   'API_BASE',
   defaultValue: 'https://backend-production-2bac.up.railway.app/api/mobile',
 );
-const appVersionCode = int.fromEnvironment('APP_BUILD', defaultValue: 50);
+const appVersionCode = int.fromEnvironment('APP_BUILD', defaultValue: 51);
 /// The version shown in the app; the CI build passes the real one (--dart-define=APP_VERSION).
-const appVersionName = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.50');
+const appVersionName = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.51');
 
 class ApiException implements Exception {
   ApiException(this.status, this.message, this.body);

@@ -57,6 +57,9 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   bool _closing = false;
   DateTime _openedAt = DateTime.now();
   final _notes = TextEditingController();
+  /// The client's name, editable right on the lead: whatever the rep types goes to the system with the result.
+  final _name = TextEditingController();
+  String _nameSaved = '';
   /// The notes save themselves a moment after the rep stops typing, as in the original app.
   Timer? _notesTimer;
   String _notesSaved = '';
@@ -87,7 +90,9 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       _notesTimer!.cancel();
       if (Session.canWork && _notes.text != _notesSaved) Api.patch('/leads/${widget.leadId}', {'notes': _notes.text}).catchError((_) => <String, dynamic>{});
     }
+    if (Session.canWork && _nameDirty) Api.patch('/leads/${widget.leadId}', {'name': _name.text.trim()}).catchError((_) => <String, dynamic>{});
     _notes.dispose();
+    _name.dispose();
     super.dispose();
   }
 
@@ -130,6 +135,11 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
         if (_notes.text.isEmpty) {
           _notes.text = lead.notes ?? '';
           _notesSaved = _notes.text;
+        }
+        // the name on record, unless the rep has typed a new one that is not saved yet
+        if (!_nameDirty) {
+          _name.text = lead.unnamed ? '' : lead.name;
+          _nameSaved = _name.text;
         }
       });
       if (widget.autoDial && !_autoDialed && lead.callBlock == null) {
@@ -185,6 +195,23 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     if (!Session.canWork) return;
     setState(() => _notesState = _notes.text == _notesSaved ? 'الملاحظات محفوظة ✓' : 'تُحفظ تلقائيًا');
     _notesTimer = Timer(const Duration(milliseconds: 1500), _saveNotes);
+  }
+
+  bool get _nameDirty => _name.text.trim().isNotEmpty && _name.text.trim() != _nameSaved.trim();
+
+  /// Sends the new name before the result, the booking or the close, so the system has it with them. A name that
+  /// cannot be saved now (no internet) does not hold the result back; it is tried again on the way out.
+  Future<void> _saveName() async {
+    if (!Session.canWork || !_nameDirty) return;
+    final name = _name.text.trim();
+    try {
+      await Api.patch('/leads/${widget.leadId}', {'name': name});
+      _nameSaved = name;
+      // read back, so the title, the booking form and the messages use the new name
+      if (mounted) await _load();
+    } catch (e) {
+      if (mounted) toast(context, errorText(e, 'تعذّر حفظ الاسم الجديد'));
+    }
   }
 
   Future<void> _saveNotes() async {
@@ -289,8 +316,11 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     final picked = _picked;
     if (l == null || picked == null) return;
     final outcome = picked.kind;
+    await _saveName();
+    if (!mounted) return;
     if (outcome == 'booked') {
-      final booked = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => BookingScreen(lead: l)));
+      final forBooking = _lead ?? l;
+      final booked = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => BookingScreen(lead: forBooking)));
       if (!mounted) return;
       if (booked != true) {
         // backed out of the form: nothing was booked, the rep stays on the lead
@@ -423,6 +453,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     final l = _lead;
     if (l == null || _closing) return;
     _notesTimer?.cancel();
+    await _saveName();
+    if (!mounted) return;
     setState(() => _closing = true);
     final closed = await closeLeadFlow(context, l, notes: _notes.text);
     if (!mounted) return;
@@ -547,6 +579,21 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                       padding: const EdgeInsets.all(14),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [Avatar(l.displayName), const SizedBox(width: 12), Expanded(child: Text(l.phone, style: mono.copyWith(fontSize: 17))), StatusChip(l.status, label: l.statusLabel)]),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _name,
+                          readOnly: !Session.canWork,
+                          textInputAction: TextInputAction.done,
+                          onChanged: (_) => setState(() {}),
+                          onSubmitted: (_) => _saveName(),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            labelText: 'اسم ${Terms.al(Session.terms.client)}',
+                            hintText: 'اكتب الاسم الذي تريده',
+                            prefixIcon: const Icon(Icons.badge_outlined, size: 20),
+                            helperText: _nameDirty ? 'يُحفظ الاسم الجديد مع النتيجة' : null,
+                          ),
+                        ),
                         if (l.doctorName != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${Terms.al(Session.terms.unit)}: ${l.doctorName}', style: TextStyle(color: Pal.muted))),
                         if (l.chasing || l.nextAction != null)
                           Padding(
