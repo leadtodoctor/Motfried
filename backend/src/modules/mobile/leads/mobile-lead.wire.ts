@@ -54,6 +54,8 @@ export function toWireLead(l: Lead, outcomeCount: number, booking: LiveBooking |
     doctorId: leadDoctor(l)?.id == null ? null : Number(leadDoctor(l)!.id),
     doctorName: leadDoctor(l)?.name ?? null,
     campaignId: l.campaign_id == null ? null : Number(l.campaign_id),
+    // the campaign the lead came from, shown on its card beside the doctor (when the campaign is loaded with the lead)
+    campaignName: l.campaign?.name ?? null,
     // a lead of a several-doctor campaign gets its doctor at booking: the booking form must then ask for one
     needsDoctor: l.campaign != null && l.campaign.doctor_id == null && l.doctor_id == null,
     serviceName: l.service?.name ?? null,

@@ -4,6 +4,7 @@ import '../core/api.dart';
 import '../core/helpers.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/terms.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
@@ -293,6 +294,17 @@ class _LeadCard extends StatelessWidget {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(l.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Pal.heading)),
                         Text(l.phone, textDirection: TextDirection.ltr, style: mono.copyWith(color: Pal.muted, fontSize: 13)),
+                        // where the lead belongs: its campaign and its doctor (or that the doctor is chosen at booking)
+                        if (l.campaignName != null || l.doctorName != null || l.needsDoctor) ...[
+                          const SizedBox(height: 4),
+                          Wrap(spacing: 10, runSpacing: 2, children: [
+                            if (l.campaignName != null) _Where(Icons.campaign_rounded, l.campaignName!),
+                            if (l.doctorName != null)
+                              _Where(Icons.medical_services_rounded, l.doctorName!)
+                            else if (l.needsDoctor)
+                              _Where(Icons.medical_services_rounded, '${Terms.al(Session.terms.unit)} يُحدَّد عند ${Terms.al(Session.terms.booking)}'),
+                          ]),
+                        ],
                         const SizedBox(height: 6),
                         Wrap(spacing: 6, runSpacing: 4, children: [
                           StatusChip(l.status, label: l.statusLabel),
@@ -321,6 +333,22 @@ class _LeadCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One line of where a lead belongs (its campaign, its doctor): a small icon and the name.
+class _Where extends StatelessWidget {
+  const _Where(this.icon, this.text);
+  final IconData icon;
+  final String text;
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 14, color: Pal.accent),
+        const SizedBox(width: 4),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 190),
+          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.text, fontSize: 12, fontWeight: FontWeight.w600)),
+        ),
+      ]);
 }
 
 class _RoundAction extends StatelessWidget {
