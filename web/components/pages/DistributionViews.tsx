@@ -12,7 +12,7 @@ import { DateField } from '../ui/DatePicker';
 import { askConfirm } from '../ui/ConfirmHost';
 
 interface WorkRep { id: string; name: string; active: boolean; primaryDoctorName: string | null; primaryCampaignName?: string | null; activeCount: number; todayCount: number; totalCount: number }
-interface PoolCampaign { id: number; name: string; doctorName: string | null; unowned: number; oldestCreatedAt: string | null; linkedReps: { id: string; name: string; rank: string }[] }
+interface PoolCampaign { id: number; name: string; doctorName: string | null; unowned: number; returned?: number; oldestCreatedAt: string | null; linkedReps: { id: string; name: string; rank: string }[] }
 interface CountRep { id: string; name: string; teamId: number | null; scheduled: number; bookings: number; untouched: number; secondDay: number; attendance?: number; examined?: number; total: number }
 interface Counts { date: string; reps: CountRep[]; totals: Omit<CountRep, 'id' | 'name' | 'teamId'> }
 interface LinkRep {
@@ -328,18 +328,20 @@ function PoolTable({ version }: { version: number }) {
   return (
     <section className="card ops-card">
       <h3>{t.pool} لكل {t.campaign}</h3>
+      <p className="hint">«جديدة تُسحب» هو نفس العدد الذي يظهر للموظف في التطبيق: ليدز لم يتصل بها أحد. «اتُّصل بها وعادت» ليدز انتهت محاولاتها ورجعت بلا مسؤول، والتطبيق لا يسحبها مرة أخرى.</p>
       {error && <p className="hint" role="alert">{error}</p>}
       {data && (
         <div className="table-wrap">
           <table className="ops-table">
-            <thead><tr><th>{withAl(t.campaign)}</th><th>{withAl(t.unit)}</th><th>مستني توزيع</th><th>أقدم واحد</th><th>الموظفين المربوطين</th></tr></thead>
+            <thead><tr><th>{withAl(t.campaign)}</th><th>{withAl(t.unit)}</th><th title="ما يظهر في التطبيق ويُسحب: لم يتصل بهم أحد">جديدة تُسحب</th><th title="اتُّصل بها من قبل ثم عادت بلا مسؤول؛ لا يسحبها التطبيق">اتُّصل بها وعادت</th><th>أقدم واحد</th><th>الموظفين المربوطين</th></tr></thead>
             <tbody>
-              {data.campaigns.length === 0 && <tr><td colSpan={5} className="hint">لا يوجد {t.campaigns}.</td></tr>}
+              {data.campaigns.length === 0 && <tr><td colSpan={6} className="hint">لا يوجد {t.campaigns}.</td></tr>}
               {data.campaigns.map((d) => (
                 <tr key={d.id}>
                   <td>{d.name}</td>
                   <td className="hint">{d.doctorName ?? `عدة ${withoutAl(t.units)}`}</td>
                   <td><b style={{ color: d.unowned && d.linkedReps.length === 0 ? 'var(--critical)' : undefined }}>{d.unowned}</b></td>
+                  <td className="hint">{d.returned ? d.returned : 0}</td>
                   <td className="hint">{d.unowned ? formatDate(d.oldestCreatedAt) : '—'}</td>
                   <td>{d.linkedReps.length ? d.linkedReps.map((r) => r.name).join('، ') : <span style={{ color: d.unowned ? 'var(--critical)' : 'var(--text-muted)' }}>لا أحد مرتبط، اربط موظفًا من الجدول أعلاه</span>}</td>
                 </tr>
