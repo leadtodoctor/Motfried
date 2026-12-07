@@ -38,6 +38,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
   FollowUpCounts _counts = FollowUpCounts.empty();
   bool _loading = true;
   String? _error;
+  /// The passed visits / overdue follow-ups at the bottom: folded until opened, so today's work comes first.
+  bool _showPast = false;
 
   @override
   void initState() {
@@ -188,6 +190,78 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
     );
   }
 
+  static const _weekdays = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
+  static const _monthNames = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+  String _dayLabel(DateTime d, DateTime today) {
+    final diff = DateTime(d.year, d.month, d.day).difference(today).inDays;
+    final date = '${_weekdays[d.weekday - 1]} ${d.day} ${_monthNames[d.month - 1]}';
+    if (diff == 0) return 'اليوم — $date';
+    if (diff == 1) return 'غدًا — $date';
+    return date;
+  }
+
+  /// Bookings and follow-ups in order: upcoming ones by day (today, tomorrow, then each date), earliest first; the ones
+  /// whose time has passed in their own folded section at the end (visits waiting for attendance, late follow-ups).
+  List<Widget> _byDay() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final dated = [for (final r in _rows) (r, parseWall(r.f.at.replaceAll('Z', '')))];
+    final past = <(_Row, DateTime?)>[];
+    final upcoming = <(_Row, DateTime?)>[];
+    for (final x in dated) {
+      final passed = _kind == 'bookings' ? (x.$1.f.visitPassed || (x.$2 != null && x.$2!.isBefore(now))) : (x.$2 != null && x.$2!.isBefore(today));
+      (passed ? past : upcoming).add(x);
+    }
+    int byTime((_Row, DateTime?) a, (_Row, DateTime?) b) => (a.$2 ?? DateTime(9999)).compareTo(b.$2 ?? DateTime(9999));
+    upcoming.sort(byTime);
+    past.sort((a, b) => byTime(b, a)); // the most recent first
+    final out = <Widget>[];
+    var i = 0;
+    String? day;
+    for (final (r, at) in upcoming) {
+      final label = at == null ? 'بدون موعد' : _dayLabel(at, today);
+      if (label != day) {
+        day = label;
+        out.add(SectionTitle(label));
+      }
+      out.add(Reveal(delay: staggerDelay(i++), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))));
+    }
+    if (upcoming.isEmpty && past.isNotEmpty) out.add(EmptyBox(_kind == 'bookings' ? 'لا توجد ${Session.terms.bookings} قادمة' : 'لا توجد مهام قادمة'));
+    if (past.isNotEmpty) {
+      out.add(Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Material(
+          color: Pal.card,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => setState(() => _showPast = !_showPast),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(children: [
+                Icon(Icons.history_rounded, color: Pal.warn, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _kind == 'bookings' ? 'مواعيد فاتت وتحتاج تسجيل الحضور (${past.length})' : 'متأخرة عن موعدها (${past.length})',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: Pal.heading),
+                  ),
+                ),
+                Icon(_showPast ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: Pal.muted),
+              ]),
+            ),
+          ),
+        ),
+      ));
+      if (_showPast) {
+        out.add(const SizedBox(height: 10));
+        for (final (r, _) in past) out.add(Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r)));
+      }
+    }
+    return out;
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -225,7 +299,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
           if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
           if (_error != null) ErrorBox(_error!, reload),
           if (!_loading && _error == null && _rows.isEmpty) const EmptyBox('لا يوجد شيء هنا'),
-          for (final (i, r) in _rows.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
+          if (_kind == 'bookings' || _kind == 'scheduled') ..._byDay() else
+            for (final (i, r) in _rows.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
         ]),
       ),
     );
