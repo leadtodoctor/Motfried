@@ -40,6 +40,36 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
   String? _error;
   /// The passed visits / overdue follow-ups at the bottom: folded until opened, so today's work comes first.
   bool _showPast = false;
+  /// The bookings tab narrowed to one day of the week (DateTime.monday..sunday); null shows every day.
+  int? _weekday;
+
+  /// The week as the clinic counts it, Saturday first.
+  static const _weekOrder = [DateTime.saturday, DateTime.sunday, DateTime.monday, DateTime.tuesday, DateTime.wednesday, DateTime.thursday, DateTime.friday];
+
+  DateTime? _atOf(_Row r) => parseWall(r.f.at.replaceAll('Z', ''));
+
+  /// One pill per day of the week with the bookings on it, above the list of the bookings tab.
+  Widget _weekdayFilter() {
+    final counts = <int, int>{};
+    for (final r in _rows) {
+      final at = _atOf(r);
+      if (at != null) counts[at.weekday] = (counts[at.weekday] ?? 0) + 1;
+    }
+    Widget pill(String label, int? day, int count) => Padding(
+          padding: const EdgeInsetsDirectional.only(end: 8),
+          child: FilterPill(label: label, count: count, selected: _weekday == day, onTap: () => setState(() => _weekday = day)),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SizedBox(
+        height: 40,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          pill('كل الأيام', null, _rows.length),
+          for (final d in _weekOrder) pill(_weekdays[d - 1], d, counts[d] ?? 0),
+        ]),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -206,7 +236,10 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
   List<Widget> _byDay() {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final dated = [for (final r in _rows) (r, parseWall(r.f.at.replaceAll('Z', '')))];
+    final dated = [
+      for (final r in _rows)
+        if (_kind != 'bookings' || _weekday == null || _atOf(r)?.weekday == _weekday) (r, _atOf(r)),
+    ];
     final past = <(_Row, DateTime?)>[];
     final upcoming = <(_Row, DateTime?)>[];
     for (final x in dated) {
@@ -227,6 +260,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
       }
       out.add(Reveal(delay: staggerDelay(i++), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))));
     }
+    if (_kind == 'bookings' && _weekday != null && dated.isEmpty) out.add(EmptyBox('لا توجد ${Session.terms.bookings} يوم ${_weekdays[_weekday! - 1]}'));
     if (upcoming.isEmpty && past.isNotEmpty) out.add(EmptyBox(_kind == 'bookings' ? 'لا توجد ${Session.terms.bookings} قادمة' : 'لا توجد مهام قادمة'));
     if (past.isNotEmpty) {
       out.add(Padding(
@@ -287,6 +321,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
                       if (_kind == t.$1) return;
                       setState(() {
                         _kind = t.$1;
+                        _weekday = null;
                         _loading = true;
                       });
                       reload();
@@ -299,6 +334,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
           if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
           if (_error != null) ErrorBox(_error!, reload),
           if (!_loading && _error == null && _rows.isEmpty) const EmptyBox('لا يوجد شيء هنا'),
+          if (!_loading && _error == null && _kind == 'bookings' && _rows.isNotEmpty) _weekdayFilter(),
           if (_kind == 'bookings' || _kind == 'scheduled') ..._byDay() else
             for (final (i, r) in _rows.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
         ]),
