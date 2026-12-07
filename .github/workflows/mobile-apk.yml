@@ -42,7 +42,7 @@ jobs:
             echo "::warning::MOTFRIED_KEYSTORE_BASE64 is not set: this APK is signed with a throwaway debug key"
           fi
       # every build gets a higher version than the one before it (the run number), so the platform's release page
-      # accepts it as an update and replaces the published build with it; pubspec's 1.0.0+1 is only the local default
+      # accepts it as an update and replaces the published build with it; pubspec's version is only the default of a local build (keep it above the published one)
       # Phones only (ARM 32 and 64 bit; no x86_64, which is for emulators), and one APK per CPU (--split-per-abi): each
       # carries only its own engine, about half the size of a combined one. Not obfuscated, so the crash reports the
       # app sends (CrashReport / MotfriedApplication) name the code that failed. motfried.apk is the 64-bit build every current phone runs; motfried-arm32.apk is for old
