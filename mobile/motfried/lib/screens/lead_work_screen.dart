@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../core/terms.dart';
 import '../core/api.dart';
@@ -52,6 +54,10 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   bool _busy = false;
   DateTime _openedAt = DateTime.now();
   final _notes = TextEditingController();
+  /// The notes save themselves a moment after the rep stops typing, as in the original app.
+  Timer? _notesTimer;
+  String _notesSaved = '';
+  String _notesState = '';
   /// A call was placed from this screen and no result has been recorded for it yet.
   bool _callPlaced = false;
   bool _recorded = false;
@@ -73,6 +79,11 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    // typed and not saved yet: saved on the way out
+    if (_notesTimer?.isActive ?? false) {
+      _notesTimer!.cancel();
+      if (Session.canWork && _notes.text != _notesSaved) Api.patch('/leads/${widget.leadId}', {'notes': _notes.text}).catchError((_) => <String, dynamic>{});
+    }
     _notes.dispose();
     super.dispose();
   }
@@ -113,7 +124,10 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       setState(() {
         _lead = lead;
         _error = null;
-        if (_notes.text.isEmpty) _notes.text = lead.notes ?? '';
+        if (_notes.text.isEmpty) {
+          _notes.text = lead.notes ?? '';
+          _notesSaved = _notes.text;
+        }
       });
       if (widget.autoDial && !_autoDialed && lead.callBlock == null) {
         _autoDialed = true;
@@ -163,13 +177,83 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     _notes.text = now.isEmpty ? said.trim() : '$now\n${said.trim()}';
   }
 
+  void _notesChanged(String _) {
+    _notesTimer?.cancel();
+    if (!Session.canWork) return;
+    setState(() => _notesState = _notes.text == _notesSaved ? 'الملاحظات محفوظة ✓' : 'تُحفظ تلقائيًا');
+    _notesTimer = Timer(const Duration(milliseconds: 1500), _saveNotes);
+  }
+
   Future<void> _saveNotes() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
+    _notesTimer?.cancel();
+    if (!Session.canWork) return;
+    final text = _notes.text;
+    if (text == _notesSaved) return;
+    if (mounted) setState(() => _notesState = 'جارٍ الحفظ…');
     try {
-      await Api.patch('/leads/${widget.leadId}', {'notes': _notes.text});
-      if (mounted) toast(context, 'تم حفظ الملاحظات ✓');
+      await Api.patch('/leads/${widget.leadId}', {'notes': text});
+      _notesSaved = text;
+      if (mounted) setState(() => _notesState = _notes.text == text ? 'الملاحظات محفوظة ✓' : 'تُحفظ تلقائيًا');
+    } catch (e) {
+      if (mounted) setState(() => _notesState = 'تعذّر حفظ الملاحظات — تُرسل مع النتيجة');
+    }
+  }
+
+  /// A ready message: to the main number, or (when the lead has one) the other number, as the rep picks.
+  Future<void> _sendMessageAsk(Map<String, dynamic> m) async {
+    final l = _lead!;
+    if (l.altPhone == null) return _sendMessage(m);
+    final to = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Pal.high,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(title: Text('${m['title'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: const Text('تُفتح على واتساب مكتوبة وجاهزة، إلى أي رقم؟')),
+          ListTile(leading: const Icon(Icons.phone_android_rounded), title: const Text('الرقم الأساسي'), subtitle: Text(l.messagingPhone, textDirection: TextDirection.ltr), onTap: () => Navigator.pop(c, 'main')),
+          ListTile(leading: const Icon(Icons.phone_rounded), title: Text(l.altName == null ? 'الرقم الآخر' : 'الرقم الآخر (${l.altName})'), subtitle: Text(l.altPhone!, textDirection: TextDirection.ltr), onTap: () => Navigator.pop(c, 'alt')),
+        ]),
+      ),
+    );
+    if (to == null || !mounted) return;
+    if (to == 'main') return _sendMessage(m);
+    await openWhatsapp(context, l.altPhone!, text: '${m['text'] ?? ''}');
+    Api.post('/leads/${l.id}/whatsapp-sent').catchError((_) => <String, dynamic>{});
+  }
+
+  /// The visit has passed: did the client come? Recorded from the lead itself, as on the follow-ups' booking card.
+  Future<void> _attendance(bool attended) async {
+    final l = _lead!;
+    if (!requireWork(context) || l.activeBookingId == null) return;
+    final ok = await confirm(
+      context,
+      attended ? 'تم الكشف؟' : 'لم يحضر؟',
+      attended
+          ? 'يعني أن ${l.displayName} حضر وتم الكشف عليه. يُسجّل باسمك ويظهر للعيادة.'
+          : 'يعني أن ${l.displayName} لم يحضر في موعده. يُسجّل باسمك ويظهر للعيادة.',
+      yes: attended ? 'نعم، تم الكشف' : 'نعم، لم يحضر',
+    );
+    if (!ok) return;
+    try {
+      await Api.post('/bookings/${l.activeBookingId}/attendance', {'attended': attended});
+      if (mounted) toast(context, attended ? 'سُجّل الكشف ✓' : 'سُجّل أنه لم يحضر');
+      _load();
     } catch (e) {
       if (mounted) toast(context, errorText(e));
+    }
+  }
+
+  Future<void> _deleteOwn() async {
+    final l = _lead!;
+    if (!requireWork(context)) return;
+    if (!await confirm(context, 'حذف هذا الليد؟', 'هذا ليد أضفته بنفسك. سيُحذف هو ونتائجه، ولا يمكن التراجع.', yes: 'حذف')) return;
+    try {
+      await Api.delete('/leads/${l.id}');
+      if (!mounted) return;
+      toast(context, 'حُذف الليد');
+      setState(() => _recorded = true);
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) toast(context, errorText(e, 'تعذّر حذف الليد'));
     }
   }
 
@@ -323,7 +407,10 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     final name = TextEditingController(text: l.unnamed ? '' : l.name);
     final alt = TextEditingController(text: l.altName ?? '');
     final altPhone = TextEditingController(text: l.altPhone ?? '');
-    final ok = await showDialog<bool>(
+    final own = l.source == 'rep'; // a lead the rep added: its numbers can be fixed and it can be deleted
+    final phone = TextEditingController(text: l.phone);
+    final whatsapp = TextEditingController(text: l.whatsappPhone ?? '');
+    final ok = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
         backgroundColor: Pal.high,
@@ -334,19 +421,75 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
             const SizedBox(height: 8),
             TextField(controller: alt, decoration: const InputDecoration(labelText: 'اسم آخر')),
             const SizedBox(height: 8),
-            TextField(controller: altPhone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'رقم آخر')),
+            TextField(controller: altPhone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'رقم آخر للتواصل (اختياري)', hintText: '01xxxxxxxxx أو +966…')),
+            if (own) ...[
+              const SizedBox(height: 8),
+              TextField(controller: phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم الهاتف')),
+              const SizedBox(height: 8),
+              TextField(controller: whatsapp, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم الواتساب (إن كان مختلفًا)')),
+            ],
+            const SizedBox(height: 8),
+            Text(own ? 'هذا ليد أضفته بنفسك، فيمكنك تصحيح رقمه أو حذفه.' : 'الرقم الأساسي يُعدَّل من لوحة التحكم فقط.', style: TextStyle(color: Pal.muted, fontSize: 12)),
           ]),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')), TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('حفظ'))],
+        actions: [
+          if (own) TextButton(onPressed: () => Navigator.pop(c, 'delete'), child: Text('حذف الليد', style: TextStyle(color: Pal.error))),
+          TextButton(onPressed: () => Navigator.pop(c, 'cancel'), child: const Text('إلغاء')),
+          TextButton(onPressed: () => Navigator.pop(c, 'save'), child: const Text('حفظ')),
+        ],
       ),
     );
-    if (ok != true) return;
+    if (ok == 'delete' && own) {
+      await _deleteOwn();
+      return;
+    }
+    if (ok != 'save') return;
     try {
-      await Api.patch('/leads/${l.id}', {'name': name.text.trim(), 'altName': alt.text.trim(), 'altPhone': altPhone.text.trim()});
+      await Api.patch('/leads/${l.id}', {
+        'name': name.text.trim(),
+        'altName': alt.text.trim(),
+        'altPhone': altPhone.text.trim(),
+        if (own && phone.text.trim() != l.phone) 'phone': phone.text.trim(),
+        if (own && whatsapp.text.trim() != (l.whatsappPhone ?? '')) 'whatsappPhone': whatsapp.text.trim(),
+      });
+      if (mounted) toast(context, 'حُدّثت البيانات ✓');
       _load();
     } catch (e) {
       if (mounted) toast(context, errorText(e));
     }
+  }
+
+  /// The lead has a live booking: the visit's time, and once it has passed, whether the client came.
+  Widget _bookedBanner(Lead l) {
+    final at = l.activeBookingAt == null ? null : parseWall(l.activeBookingAt!);
+    final passed = at != null && at.isBefore(DateTime.now());
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: Pal.teal.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(14), border: Border.all(color: Pal.teal.withValues(alpha: 0.35))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.event_available_rounded, color: Pal.teal),
+          const SizedBox(width: 10),
+          Expanded(child: Text('لهذا العميل ${Session.terms.booking}${at == null ? '' : ' — ${prettyDate(at)}'}', style: TextStyle(color: Pal.teal, fontWeight: FontWeight.w700))),
+        ]),
+        const SizedBox(height: 6),
+        Text(
+          passed
+              ? 'فات الموعد: سجّل هل حضر أم لا. التأكيد والتأجيل والإلغاء من بطاقة ${Terms.al(Session.terms.booking)} في ${Terms.al(Session.terms.followups)}.'
+              : 'لا تُسجّل النتائج العادية على عميل محجوز. التأكيد والتأجيل والإلغاء من بطاقة ${Terms.al(Session.terms.booking)} في ${Terms.al(Session.terms.followups)}.',
+          style: TextStyle(color: Pal.muted, fontSize: 12, height: 1.5),
+        ),
+        if (passed) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: OutlinedButton(onPressed: () => _attendance(true), child: Text('تم الكشف', style: TextStyle(color: Pal.teal)))),
+            const SizedBox(width: 8),
+            Expanded(child: OutlinedButton(onPressed: () => _attendance(false), child: Text('لم يحضر', style: TextStyle(color: Pal.warn)))),
+          ]),
+        ],
+      ]),
+    );
   }
 
   @override
@@ -404,6 +547,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                     ),
                   ),
                   const SizedBox(height: 12),
+                  if (l.activeBookingId != null) _bookedBanner(l),
                   // Outside the working hours, or today's calls used up: the call button is locked and says why.
                   if (l.callBlock != null && !l.lastStep)
                     Container(
@@ -418,14 +562,18 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                     ),
                   // Being chased: calls only. Calls used up: the last try is WhatsApp. Answered: either.
                   if (l.lastStep)
-                    GreenButton('راسله عبر واتساب', Icons.chat, () => messageOnWhatsapp(context, l), color: Pal.whatsapp, fg: Colors.black)
+                    GreenButton('راسله عبر واتساب${l.whatsappCount > 0 ? ' ✓${l.whatsappCount}' : ''}', Icons.chat, () => messageOnWhatsapp(context, l),
+                        color: Pal.whatsapp, fg: Colors.black, onLongPress: () => chooseWhatsapp(context, force: true))
                   else if (l.chasing)
                     GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone))
                   else
                     Row(children: [
                       Expanded(child: GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone))),
                       const SizedBox(width: 10),
-                      Expanded(child: GreenButton(Session.terms['act_whatsapp'], Icons.chat, () => messageOnWhatsapp(context, l), color: Pal.whatsapp, fg: Colors.black)),
+                      Expanded(
+                        child: GreenButton('${Session.terms['act_whatsapp']}${l.whatsappCount > 0 ? ' ✓${l.whatsappCount}' : ''}', Icons.chat, () => messageOnWhatsapp(context, l),
+                            color: Pal.whatsapp, fg: Colors.black, onLongPress: () => chooseWhatsapp(context, force: true)),
+                      ),
                     ]),
                   if (_checkingCall)
                     const Padding(padding: EdgeInsets.only(top: 10), child: LinearProgressIndicator(minHeight: 2))
@@ -436,7 +584,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                     for (final m in _messages)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: Card(child: ListTile(title: Text('${m['title'] ?? ''}'), trailing: const Icon(Icons.send, color: Pal.whatsapp), onTap: () => _sendMessage(m))),
+                        child: Card(child: ListTile(title: Text('${m['title'] ?? ''}'), trailing: const Icon(Icons.send, color: Pal.whatsapp), onTap: () => _sendMessageAsk(m))),
                       ),
                   ],
                   const SectionTitle('نتيجة المكالمة'),
@@ -474,9 +622,12 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                   TextField(
                     controller: _notes,
                     maxLines: 3,
+                    onChanged: _notesChanged,
                     onEditingComplete: _saveNotes,
                     decoration: InputDecoration(
-                      labelText: 'ملاحظات',
+                      labelText: 'ملاحظات على العميل',
+                      hintText: 'اتصل بعد 6 — يسأل عن السعر — رقم والدته…',
+                      helperText: _notesState.isEmpty ? null : _notesState,
                       suffixIcon: IconButton(tooltip: 'إملاء بالصوت', icon: const Icon(Icons.mic_none), onPressed: _dictate),
                     ),
                   ),

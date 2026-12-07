@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'device_calls.dart';
@@ -39,10 +40,70 @@ String waNumber(String phone) {
   return d;
 }
 
+const _whatsappKey = 'whatsappPackage';
+const _whatsappNames = {'com.whatsapp': 'واتساب', 'com.whatsapp.w4b': 'واتساب للأعمال'};
+
+/// The WhatsApp apps on the phone (WhatsApp, WhatsApp Business).
+Future<List<String>> whatsappApps() async {
+  if (!Platform.isAndroid) return const [];
+  try {
+    return ((await _calls.invokeMethod<List<dynamic>>('whatsappApps')) ?? const []).map((e) => '$e').toList();
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// Asks which WhatsApp the chats open in and remembers it (asked once, when the phone has both; changed from the
+/// account page or by a long press on a WhatsApp button). Returns the package, or null when the rep backs out.
+Future<String?> chooseWhatsapp(BuildContext context, {bool force = false}) async {
+  final apps = await whatsappApps();
+  final p = await SharedPreferences.getInstance();
+  final saved = p.getString(_whatsappKey);
+  if (apps.isEmpty) return null;
+  if (apps.length == 1) return apps.first;
+  if (!force && saved != null && apps.contains(saved)) return saved;
+  if (!context.mounted) return null;
+  final picked = await showDialog<String>(
+    context: context,
+    builder: (c) => AlertDialog(
+      backgroundColor: Pal.high,
+      title: const Text('تفتح المحادثات على أي واتساب؟'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        for (final a in apps)
+          ListTile(
+            leading: const Icon(Icons.chat_rounded, color: Pal.whatsapp),
+            title: Text(_whatsappNames[a] ?? a),
+            trailing: a == saved ? const Icon(Icons.check_rounded) : null,
+            onTap: () => Navigator.pop(c, a),
+          ),
+        const SizedBox(height: 6),
+        Text('سنتذكر اختيارك. لتغييره لاحقًا اضغط مطولًا على زر واتساب أو من صفحة حسابي.', style: TextStyle(color: Pal.muted, fontSize: 12)),
+      ]),
+    ),
+  );
+  if (picked != null) await p.setString(_whatsappKey, picked);
+  return picked;
+}
+
+/// The chosen WhatsApp's name, for the account page.
+Future<String?> chosenWhatsappName() async {
+  final apps = await whatsappApps();
+  if (apps.length < 2) return null;
+  final saved = (await SharedPreferences.getInstance()).getString(_whatsappKey);
+  return saved == null ? 'لم يُحدَّد' : (_whatsappNames[saved] ?? saved);
+}
+
 Future<void> openWhatsapp(BuildContext context, String phone, {String? text, String? url}) async {
   final uri = (url != null && url.isNotEmpty)
       ? Uri.parse(url)
       : Uri.parse('https://wa.me/${waNumber(phone)}${text == null ? '' : '?text=${Uri.encodeComponent(text)}'}');
+  // in the WhatsApp the rep chose, when the phone has both
+  final pkg = await chooseWhatsapp(context);
+  if (pkg != null) {
+    try {
+      if (await _calls.invokeMethod<bool>('openWhatsapp', {'url': uri.toString(), 'package': pkg}) == true) return;
+    } catch (_) {}
+  }
   final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
   if (!ok && context.mounted) toast(context, 'تعذّر فتح واتساب');
 }

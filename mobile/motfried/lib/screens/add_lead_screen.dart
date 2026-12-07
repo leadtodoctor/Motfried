@@ -5,6 +5,7 @@ import '../core/session.dart';
 import '../core/terms.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import 'lead_work_screen.dart';
 
 /// «إضافة عميل»: the Call Center employee adds a lead they found themselves (a walk-in call, a referral). It lands with
 /// them, in one of the campaigns they are linked to (POST /mobile/leads; source manual_rep). A number the company
@@ -26,6 +27,8 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
   bool _loading = true;
   bool _busy = false;
   String? _error;
+  /// The number is already a lead in the rep's own list: offered to open it instead.
+  int? _existingId;
 
   @override
   void initState() {
@@ -66,6 +69,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     setState(() {
       _busy = true;
       _error = null;
+      _existingId = null;
     });
     try {
       await Api.post('/leads', {
@@ -79,9 +83,11 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       toast(context, 'تمت إضافة ${Terms.al(t.lead)} إلى قائمتك');
       Navigator.pop(context, true);
     } catch (e) {
+      final existing = e is ApiException && e.body['mine'] == true ? (e.body['leadId'] as num?)?.toInt() : null;
       if (mounted) setState(() {
             _busy = false;
             _error = errorText(e);
+            _existingId = existing;
           });
     }
   }
@@ -123,6 +129,15 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
         const SizedBox(height: 12),
         TextField(controller: _notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'), readOnly: readOnly),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: TextStyle(color: Pal.error, height: 1.5))),
+        if (_existingId != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: _existingId!))),
+              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              label: Text('افتح ${Terms.al(Session.terms.lead)} الموجود'),
+            ),
+          ),
         const SizedBox(height: 16),
         GreenButton(_busy ? 'جارٍ الإضافة…' : 'إضافة ${t.lead}', Icons.person_add_alt_1_rounded, (_busy || readOnly || _loading) ? null : _save),
       ]),

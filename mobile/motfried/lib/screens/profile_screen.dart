@@ -138,6 +138,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onTap: () => AutoRecordHelp.show(context),
             ),
             const Divider(indent: 66),
+            // shown only on a phone with both WhatsApp and WhatsApp Business
+            FutureBuilder<String?>(
+              future: chosenWhatsappName(),
+              builder: (context, snap) => snap.data == null
+                  ? const SizedBox.shrink()
+                  : Column(children: [
+                      ActionRow(
+                        icon: Icons.chat_rounded,
+                        title: 'تطبيق واتساب',
+                        subtitle: 'المحادثات تُفتح على: ${snap.data}',
+                        onTap: () async {
+                          await chooseWhatsapp(context, force: true);
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                      const Divider(indent: 66),
+                    ]),
+            ),
             ActionRow(
               icon: Icons.sim_card_outlined,
               title: 'خط العمل',

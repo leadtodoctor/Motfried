@@ -123,6 +123,30 @@ class MainActivity : FlutterActivity() {
                     if (phone.isNullOrBlank()) result.success("failed")
                     else result.success(PhoneCaller.place(this, phone, call.argument<String>("workLine")))
                 }
+                // which of WhatsApp / WhatsApp Business the phone has (the rep picks one when both are there)
+                "whatsappApps" -> result.success(
+                    listOf("com.whatsapp", "com.whatsapp.w4b").filter {
+                        try {
+                            packageManager.getPackageInfo(it, 0)
+                            true
+                        } catch (e: Exception) {
+                            false
+                        }
+                    },
+                )
+                // opens a chat link in the chosen WhatsApp, not whichever one Android prefers
+                "openWhatsapp" -> {
+                    val url = call.argument<String>("url")
+                    val pkg = call.argument<String>("package")
+                    result.success(
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            true
+                        } catch (e: Exception) {
+                            false
+                        },
+                    )
+                }
                 else -> result.notImplemented()
             }
         }

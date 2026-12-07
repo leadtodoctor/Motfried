@@ -98,10 +98,11 @@ class ErrorBox extends StatelessWidget {
 }
 
 class GreenButton extends StatelessWidget {
-  const GreenButton(this.label, this.icon, this.onTap, {super.key, this.color, this.fg});
+  const GreenButton(this.label, this.icon, this.onTap, {super.key, this.color, this.fg, this.onLongPress});
   final String label;
   final IconData icon;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final Color? color;
   final Color? fg;
   @override
@@ -111,6 +112,7 @@ class GreenButton extends StatelessWidget {
     return PressScale(
         child: FilledButton.icon(
           onPressed: onTap,
+          onLongPress: onLongPress,
           icon: Icon(icon, size: 20),
           label: Text(label),
           style: FilledButton.styleFrom(backgroundColor: color, foregroundColor: fg, minimumSize: const Size.fromHeight(52)),
