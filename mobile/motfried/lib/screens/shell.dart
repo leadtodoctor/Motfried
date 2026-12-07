@@ -44,6 +44,7 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     _loadBadge();
     // the call-log upload and follow-up reminders keep running with the app closed (SyncWorker.kt)
     PhoneSetup.schedule();
+    PhoneSetup.refreshAlarms();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _openNotifiedLead();
       if (mounted) AppUpdate.check(context);

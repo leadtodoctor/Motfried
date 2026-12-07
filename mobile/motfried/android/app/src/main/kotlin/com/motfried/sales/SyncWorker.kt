@@ -13,6 +13,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.CallLog
 import androidx.work.Constraints
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequest
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
@@ -54,6 +57,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             return Result.success() // the session ended; the app asks the rep to sign in again
         } catch (e: Exception) {
             // no network or a server hiccup: the next run tries again
+        }
+        if (inputData.getString(MODE) == MODE_ALARMS) {
+            try {
+                refreshAlarms(base, token)
+            } catch (e: Exception) {
+            }
+            return Result.success()
         }
         if (inputData.getString(MODE) == MODE_AFTER_CALL) {
             try {
@@ -231,8 +241,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         val now = System.currentTimeMillis()
 
         // follow-ups whose time has come (the rep set them; "at" is UTC "yyyy-MM-dd HH:mm:ss")
-        val list = JSONObject(request("GET", "$base/my/followups?kind=scheduled&from=$today&limit=50", token, null))
+        val list = JSONObject(request("GET", "$base/my/followups?kind=scheduled&from=$today&limit=200", token, null))
         val items = list.optJSONArray("items") ?: JSONArray()
+        // an alarm at the exact minute of each one still ahead (FollowUpAlarms); this check is the fallback
+        try {
+            FollowUpAlarms.replace(ctx, items)
+        } catch (e: Exception) {
+        }
         val notified = HashSet(own.getStringSet("notified", emptySet()) ?: emptySet())
         val clock = DateTimeFormatter.ofPattern("h:mm a")
         for (k in 0 until items.length()) {
@@ -260,10 +275,24 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         val hour = LocalDateTime.now(cairo).hour
         if (hour in 9..13 && own.getString("digestDay", null) != today) {
             val counts = JSONObject(request("GET", "$base/my/followups/counts", token, null))
-            val total = counts.optInt("total", 0)
-            if (total > 0) post(ctx, DIGEST_ID, "متابعات اليوم", "لديك $total متابعة اليوم، افتح التطبيق لتبدأ.", null)
+            // everything waiting today, named one by one as the original app did
+            val parts = ArrayList<String>()
+            counts.optInt("messagesPending", 0).takeIf { it > 0 }?.let { parts.add("$it رسالة واتساب لعملاء أكدوا وموعدهم اليوم") }
+            counts.optInt("attendanceOwed", 0).takeIf { it > 0 }?.let { parts.add("$it حجز فات موعده ولم يُسجَّل حضوره") }
+            counts.optInt("reminderCallsDue", 0).takeIf { it > 0 }?.let { parts.add("$it مكالمة تذكير لحجوزات اليوم وغدًا") }
+            counts.optInt("scheduled", 0).takeIf { it > 0 }?.let { parts.add("$it متابعة") }
+            counts.optInt("untouched", 0).takeIf { it > 0 }?.let { parts.add("$it ليد لم يتصل بها أحد") }
+            counts.optInt("planFollowupsDue", 0).takeIf { it > 0 }?.let { parts.add("$it حالة كشفت ولم تبدأ الخطة وحان موعد متابعتها") }
+            if (parts.isNotEmpty()) post(ctx, DIGEST_ID, "لديك عمل ينتظرك اليوم", parts.joinToString("، و"), null)
             own.edit().putString("digestDay", today).apply()
         }
+    }
+
+    /** Rebuilds the follow-up alarms right away (asked by the app after a follow-up is set, and when it opens). */
+    private fun refreshAlarms(base: String, token: String) {
+        val today = LocalDate.now(ZoneId.of("Africa/Cairo")).toString()
+        val list = JSONObject(request("GET", "$base/my/followups?kind=scheduled&from=$today&limit=200", token, null))
+        FollowUpAlarms.replace(applicationContext, list.optJSONArray("items") ?: JSONArray())
     }
 
     /** A notification that opens the app, and the lead's screen when [leadId] is given. */
@@ -330,6 +359,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
     companion object {
         const val MODE = "mode"
         const val MODE_AFTER_CALL = "after_call"
+        const val MODE_ALARMS = "alarms"
         private const val FLUTTER_PREFS = "FlutterSharedPreferences"
         private const val NATIVE_PREFS = "motfried_native"
         private const val CHANNEL_ID = "followups"
@@ -356,6 +386,16 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
 
         fun cancel(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE)
+            FollowUpAlarms.clear(context)
+        }
+
+        /** One quick run that only rebuilds the follow-up alarms. */
+        fun refreshAlarms(context: Context) {
+            val request = OneTimeWorkRequest.Builder(SyncWorker::class.java)
+                .setInputData(Data.Builder().putString(MODE, MODE_ALARMS).build())
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork("motfried-alarms", ExistingWorkPolicy.REPLACE, request)
         }
     }
 }

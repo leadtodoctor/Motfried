@@ -7,6 +7,7 @@ import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
+import '../core/phone_setup.dart';
 import 'lead_work_screen.dart';
 import 'plan_panel.dart';
 
@@ -214,7 +215,11 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
           if (_kind == 'scheduled' && row.reminderId != null)
             Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: TextButton(onPressed: Session.canWork ? () => _run(() => Api.delete('/reminders/${row.reminderId}'), 'تم الإلغاء') : null, child: Text('إلغاء التذكير', style: TextStyle(color: Pal.error))),
+              child: TextButton(onPressed: Session.canWork ? () => _run(() async {
+                        final r = await Api.delete('/reminders/${row.reminderId}');
+                        PhoneSetup.refreshAlarms();
+                        return r;
+                      }, 'تم الإلغاء') : null, child: Text('إلغاء التذكير', style: TextStyle(color: Pal.error))),
             ),
         ]),
       ),

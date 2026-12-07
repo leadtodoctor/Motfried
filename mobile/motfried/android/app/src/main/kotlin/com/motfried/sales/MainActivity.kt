@@ -167,6 +167,13 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "refreshAlarms" -> {
+                    try {
+                        SyncWorker.refreshAlarms(applicationContext)
+                    } catch (e: Exception) {
+                    }
+                    result.success(true)
+                }
                 "takeLaunchLead" -> {
                     result.success(pendingLead)
                     pendingLead = null

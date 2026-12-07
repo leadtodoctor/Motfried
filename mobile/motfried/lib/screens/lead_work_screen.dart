@@ -229,6 +229,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     };
     try {
       await _post(body);
+      // a follow-up gets its alarm at the exact minute right away
+      if (outcome == 'follow_up') PhoneSetup.refreshAlarms();
       if (!mounted) return;
       setState(() => _recorded = true);
       toast(context, 'تم التسجيل ✓');

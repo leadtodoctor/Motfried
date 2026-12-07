@@ -61,6 +61,14 @@ class PhoneSetup {
     } catch (_) {}
   }
 
+  /// Rebuilds the alarms at the exact minute of each follow-up from the server's list (after one is set or removed).
+  static Future<void> refreshAlarms() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _ch.invokeMethod('refreshAlarms');
+    } catch (_) {}
+  }
+
   /// The lead a tapped notification asked to open (once), or null.
   static Future<int?> takeLaunchLead() async {
     if (!Platform.isAndroid) return null;
