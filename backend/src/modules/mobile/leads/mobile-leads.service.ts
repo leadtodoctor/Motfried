@@ -118,9 +118,9 @@ export class MobileLeadsService {
   }
 
   /**
-   * The rep's work in hand: the leads that need something from them right now under the company's call policy (a new
-   * lead, a silent one with calls left today, one owed its WhatsApp or its close). Everything else they hold and have
-   * not finished (a lead that answered, a silent one waiting for tomorrow) is in the drafts, with its status.
+   * The rep's work list, as the old app had it: every lead they hold and have not finished, each with its status and
+   * its next step under the call policy. There is no separate drafts list: a lead that answered or is waiting for
+   * tomorrow stays in the list with its status, and the ones owed a call now come first.
    */
   async list(companyId: string, userId: string) {
     const all = await this.held(companyId, userId);
@@ -130,16 +130,16 @@ export class MobileLeadsService {
     const uncalled = await this.uncalledHeld(companyId, userId);
     // a lead brought back from the history («إعادة») waits at the top of the work list until the rep records something on it
     const reopened = all.filter((l) => back.has(Number(l.id)));
-    const work = all.filter((l) => !back.has(Number(l.id)) && (isWorkNow(l) || uncalled.has(Number(l.id))));
-    return { leads: [...reopened, ...orderForCalling(work)], draftCount: all.length - work.length - reopened.length, callWindow: await this.callWindow(companyId, userId) };
+    const rest = all.filter((l) => !back.has(Number(l.id)));
+    // owed something now (a call, the WhatsApp, the close, or not called yet) first, then the rest with their status
+    const now = rest.filter((l) => isWorkNow(l) || uncalled.has(Number(l.id)));
+    const later = rest.filter((l) => !(isWorkNow(l) || uncalled.has(Number(l.id))));
+    return { leads: [...reopened, ...orderForCalling(now), ...later], draftCount: 0, callWindow: await this.callWindow(companyId, userId) };
   }
 
-  /** The drafts: leads the rep holds and has worked on but not finished, newest activity first (see list). */
+  /** Kept for app versions before 1.0.55: the drafts list is gone (everything is in the work list), so it is empty. */
   async drafts(companyId: string, userId: string) {
-    const back = await this.reopenedUntouched(companyId, userId);
-    const uncalled = await this.uncalledHeld(companyId, userId);
-    const drafts = (await this.held(companyId, userId)).filter((l) => !back.has(Number(l.id)) && !uncalled.has(Number(l.id)) && !isWorkNow(l));
-    return { leads: drafts, callWindow: await this.callWindow(companyId, userId) };
+    return { leads: [], callWindow: await this.callWindow(companyId, userId) };
   }
 
   /**
