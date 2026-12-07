@@ -59,9 +59,16 @@ export class PublicFormService {
     const clean = (s: string) => { try { return decodeURIComponent(String(s || '')).trim(); } catch { return ''; } };
     const co = clean(companyPart), ca = clean(campaignPart);
     const ok = (s: string) => s.length > 0 && s.length <= 80;
-    const [row] = ok(co) && ok(ca)
+    let [row] = ok(co) && ok(ca)
       ? await this.ds.query('SELECT c.form_slug AS slug FROM campaigns c JOIN companies co ON co.id = c.company_id WHERE co.path_slug = ? AND c.path_slug = ? LIMIT 1', [co, ca])
       : [];
+    // a link shared before the campaign was renamed
+    if (!row && ok(co) && ok(ca) && !ca.includes('|')) {
+      [row] = await this.ds.query(
+        "SELECT c.form_slug AS slug FROM campaigns c JOIN companies co ON co.id = c.company_id WHERE co.path_slug = ? AND CONCAT('|', c.prev_path_slugs, '|') LIKE CONCAT('%|', ?, '|%') ORDER BY c.id DESC LIMIT 1",
+        [co, ca.replace(/[%_\\]/g, (m) => `\\${m}`)],
+      ).catch(() => []); // before migration 1797800000000
+    }
     if (!row?.slug) throw new NotFoundException({ message: NOT_FOUND });
     return this.byFormSlug(row.slug);
   }

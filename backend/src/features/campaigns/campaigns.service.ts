@@ -284,7 +284,9 @@ export class CampaignsService {
 
   /**
    * The readable registration link, motafaredcrm.com/<company>/<campaign>: both parts come from the names and are filled
-   * the first time the link is shown, then kept (renaming the company or the campaign does not break a shared link).
+   * the first time the link is shown. The campaign part follows the campaign's name: renamed, the link takes the new
+   * name, and the old part keeps working (prev_path_slugs) so a link already shared does not break. Shown in Arabic as
+   * typed, not percent-encoded.
    */
   private async formUrl(companyId: string, campaignId: number): Promise<string> {
     const [co] = await this.ds.query('SELECT name, path_slug AS slug FROM companies WHERE id = ?', [companyId]);
@@ -294,14 +296,30 @@ export class CampaignsService {
       await this.ds.query('UPDATE companies SET path_slug = ? WHERE id = ? AND path_slug IS NULL', [company, companyId]);
       [{ slug: company }] = await this.ds.query('SELECT path_slug AS slug FROM companies WHERE id = ?', [companyId]);
     }
-    const [ca] = await this.ds.query('SELECT name, path_slug AS slug FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId]);
+    // prev_path_slugs comes with migration 1797800000000; until it has run the link simply keeps its first name
+    let renamable = true;
+    const [ca] = await this.ds
+      .query('SELECT name, path_slug AS slug, prev_path_slugs AS prev FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId])
+      .catch(() => {
+        renamable = false;
+        return this.ds.query('SELECT name, path_slug AS slug FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId]);
+      });
     let campaign: string = ca?.slug;
     if (!campaign) {
       campaign = await freeSlug(pathSlug(ca?.name ?? ''), async (x) => (await this.ds.query('SELECT 1 FROM campaigns WHERE company_id = ? AND path_slug = ? LIMIT 1', [companyId, x])).length > 0);
       await this.ds.query('UPDATE campaigns SET path_slug = ? WHERE company_id = ? AND id = ? AND path_slug IS NULL', [campaign, companyId, campaignId]);
       [{ slug: campaign }] = await this.ds.query('SELECT path_slug AS slug FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId]);
+    } else {
+      // renamed since: the link takes the new name (a «رابط جديد» tail, <name>-xxxx, is still the same name)
+      const base = pathSlug(ca?.name ?? '');
+      if (renamable && base && campaign !== base && !campaign.startsWith(`${base}-`)) {
+        const next = await freeSlug(base, async (x) => (await this.ds.query('SELECT 1 FROM campaigns WHERE company_id = ? AND path_slug = ? AND id <> ? LIMIT 1', [companyId, x, campaignId])).length > 0);
+        const prev = [campaign, ...String(ca?.prev ?? '').split('|').filter((x) => x && x !== next)].join('|').slice(0, 1000);
+        await this.ds.query('UPDATE campaigns SET path_slug = ?, prev_path_slugs = ? WHERE company_id = ? AND id = ?', [next, prev, companyId, campaignId]);
+        campaign = next;
+      }
     }
-    return `${this.webBase()}/${encodeURIComponent(company)}/${encodeURIComponent(campaign)}`;
+    return `${this.webBase()}/${company}/${campaign}`;
   }
 
   /** Makes the campaign's registration link on first call; later switches it on or off. */
@@ -323,6 +341,7 @@ export class CampaignsService {
     const [cur] = await this.ds.query('SELECT name FROM campaigns WHERE company_id = ? AND id = ?', [companyId, id]);
     const fresh = await freeSlug(`${pathSlug(cur?.name ?? '')}-${newSlug().slice(0, 4).toLowerCase()}`, async (x) => (await this.ds.query('SELECT 1 FROM campaigns WHERE company_id = ? AND path_slug = ? LIMIT 1', [companyId, x])).length > 0);
     await this.ds.query('UPDATE campaigns SET form_slug = ?, path_slug = ? WHERE company_id = ? AND id = ?', [newSlug(), fresh, companyId, id]);
+    await this.ds.query('UPDATE campaigns SET prev_path_slugs = NULL WHERE company_id = ? AND id = ?', [companyId, id]).catch(() => undefined);
     return { form: await this.formView(await this.campaignOf(companyId, id)) };
   }
 
