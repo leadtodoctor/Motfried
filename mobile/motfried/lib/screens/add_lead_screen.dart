@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 import '../core/api.dart';
 import '../core/helpers.dart';
+import '../core/models.dart';
 import '../core/session.dart';
 import '../core/terms.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import 'booking_screen.dart';
 import 'lead_work_screen.dart';
 
-/// «إضافة عميل»: the Call Center employee adds a lead they found themselves (a walk-in call, a referral). It lands with
-/// them, in one of the campaigns they are linked to (POST /mobile/leads; source manual_rep). A number the company
-/// already has is refused with who holds it.
+/// «إضافة عميل»: the Call Center employee adds a client to book: a walk-in, a client who called the clinic. It goes
+/// straight to the booking form, with no call needed first. A number the company already has is not refused: that lead
+/// comes to this employee and is booked, so nobody else calls it again (POST /mobile/leads with forBooking).
 class AddLeadScreen extends StatefulWidget {
   const AddLeadScreen({super.key});
   @override
@@ -24,6 +26,8 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
   /// The campaigns this employee is linked to; the lead goes into the one picked (the only one, when there is one).
   List<Map<String, dynamic>> _campaigns = [];
   int? _campaign;
+  List<Service> _services = [];
+  int? _service;
   bool _loading = true;
   bool _busy = false;
   String? _error;
@@ -33,6 +37,13 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
   @override
   void initState() {
     super.initState();
+    Api.get('/services').then((r) {
+      final s = ((r['services'] as List?) ?? const []).map((e) => Service(Map<String, dynamic>.from(e as Map))).toList();
+      if (mounted) setState(() {
+            _services = s;
+            if (s.length == 1) _service = s.first.id;
+          });
+    }).catchError((_) => null);
     Api.get('/my/campaigns').then((r) {
       final c = ((r['campaigns'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
       if (mounted) setState(() {
@@ -66,22 +77,27 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     if (name.isEmpty) { setState(() => _error = 'أدخل اسم ${Terms.al(t.client)}'); return; }
     if (phone.isEmpty) { setState(() => _error = 'أدخل رقم الهاتف'); return; }
     if (_campaigns.isNotEmpty && _campaign == null) { setState(() => _error = 'اختر ${Terms.al(t.campaign)} التي يتبعها ${Terms.al(t.client)}'); return; }
+    if (_services.isNotEmpty && _service == null) { setState(() => _error = 'اختر ${Terms.al(t.service)}'); return; }
     setState(() {
       _busy = true;
       _error = null;
       _existingId = null;
     });
     try {
-      await Api.post('/leads', {
+      final r = await Api.post('/leads', {
         'name': name,
         'phone': phone,
         if (_whatsapp.text.trim().isNotEmpty) 'whatsappPhone': _whatsapp.text.trim(),
         if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
         if (_campaign != null) 'campaignId': _campaign,
+        if (_service != null) 'serviceId': _service,
+        'forBooking': true,
       });
       if (!mounted) return;
-      toast(context, 'تمت إضافة ${Terms.al(t.lead)} إلى قائمتك');
-      Navigator.pop(context, true);
+      final lead = Lead(Map<String, dynamic>.from(r['lead'] as Map));
+      toast(context, r['existed'] == true ? '${lead.displayName} موجود في النظام، وصار معك الآن لتسجيل ${Terms.al(t.booking)}' : 'أُضيف ${lead.displayName}، سجّل ${Terms.al(t.booking)}');
+      // straight to the booking: a client added here is one to book, not one to call
+      await Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => BookingScreen(lead: lead, serviceId: _service)));
     } catch (e) {
       final existing = e is ApiException && e.body['mine'] == true ? (e.body['leadId'] as num?)?.toInt() : null;
       if (mounted) setState(() {
@@ -100,7 +116,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('إضافة ${t.lead} جديد')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text('يُضاف ${Terms.al(t.lead)} إلى قائمتك مباشرة لتتصل به وتتابعه. لا يمكن إضافة رقم موجود من قبل في الشركة.', style: TextStyle(color: Pal.muted, height: 1.6)),
+        Text('أضف ${Terms.al(t.client)} لتسجيل ${Terms.al(t.booking)} مباشرة، دون مكالمة. إن كان رقمه موجودًا في النظام يصير معك ويُسجَّل ${Terms.al(t.booking)} عليه، فلا يتصل به أحد غيرك.', style: TextStyle(color: Pal.muted, height: 1.6)),
         const SizedBox(height: 16),
         // the campaign the client came from: always asked, first field of the form
         if (_loading)
@@ -118,6 +134,17 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
             hint: Text('اختر ${Terms.al(t.campaign)}'),
             items: [for (final c in _campaigns) DropdownMenuItem(value: (c['id'] as num).toInt(), child: Text(label(c), overflow: TextOverflow.ellipsis))],
             onChanged: readOnly ? null : (v) => setState(() => _campaign = v),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (_services.isNotEmpty) ...[
+          DropdownButtonFormField<int>(
+            value: _service,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: 'نوع ${Terms.al(t.service)} *', prefixIcon: Icon(Icons.local_offer_rounded, color: Pal.accent)),
+            hint: Text('اختر ${Terms.al(t.service)}'),
+            items: [for (final s in _services) DropdownMenuItem(value: s.id, child: Text(s.name, overflow: TextOverflow.ellipsis))],
+            onChanged: readOnly ? null : (v) => setState(() => _service = v),
           ),
           const SizedBox(height: 12),
         ],
@@ -139,7 +166,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
             ),
           ),
         const SizedBox(height: 16),
-        GreenButton(_busy ? 'جارٍ الإضافة…' : 'إضافة ${t.lead}', Icons.person_add_alt_1_rounded, (_busy || readOnly || _loading) ? null : _save),
+        GreenButton(_busy ? 'جارٍ الإضافة…' : 'إضافة وتسجيل ${Terms.al(t.booking)}', Icons.person_add_alt_1_rounded, (_busy || readOnly || _loading) ? null : _save),
       ]),
     );
   }

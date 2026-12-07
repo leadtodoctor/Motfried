@@ -1,4 +1,4 @@
-import { IsInt, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString } from 'class-validator';
 
 /**
  * Bodies the Android app sends. Every string is validated by the service with the legacy messages
@@ -14,6 +14,13 @@ export class CreateMobileLeadDto {
   @IsOptional() @IsInt() doctorId?: number;
   /** The campaign the lead goes into (one this employee works on); older app versions send doctorId instead. */
   @IsOptional() @IsInt() campaignId?: number;
+  /** The service the client asked about (one of the company's). */
+  @IsOptional() @IsInt() serviceId?: number;
+  /**
+   * Added to be booked right away (a walk-in, a client who called the clinic): no call is needed before the booking, and a
+   * number the company already has is taken over by this employee instead of refused.
+   */
+  @IsOptional() @IsBoolean() forBooking?: boolean;
 }
 
 export class UpdateMobileLeadDto {

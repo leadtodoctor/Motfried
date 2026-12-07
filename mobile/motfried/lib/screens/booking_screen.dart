@@ -9,8 +9,10 @@ import '../widgets/common.dart';
 
 /// Recording a booking: service, visit time, case name, notes. The server returns the summary to copy.
 class BookingScreen extends StatefulWidget {
-  const BookingScreen({super.key, required this.lead});
+  const BookingScreen({super.key, required this.lead, this.serviceId});
   final Lead lead;
+  /// The service already picked (when the lead was just added with one).
+  final int? serviceId;
   @override
   State<BookingScreen> createState() => _BookingScreenState();
 }
@@ -36,7 +38,11 @@ class _BookingScreenState extends State<BookingScreen> {
       final s = ((r['services'] as List?) ?? const []).map((e) => Service(Map<String, dynamic>.from(e as Map))).toList();
       if (mounted) setState(() {
             _services = s;
-            if (s.length == 1) _service = s.first.id;
+            if (widget.serviceId != null && s.any((x) => x.id == widget.serviceId)) {
+              _service = widget.serviceId;
+            } else if (s.length == 1) {
+              _service = s.first.id;
+            }
           });
     }).catchError((e) {
       if (mounted) setState(() => _error = errorText(e));

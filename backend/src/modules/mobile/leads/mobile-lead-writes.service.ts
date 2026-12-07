@@ -92,8 +92,15 @@ export class MobileLeadWritesService {
     const whatsapp = waRaw ? extractPhone(waRaw) : null;
     if (waRaw && !whatsapp) throw new BadRequestException('رقم الواتساب غير صحيح');
 
+    let serviceId: number | null = null;
+    if (dto.serviceId) {
+      const [svc] = await this.dataSource.query('SELECT id FROM services WHERE company_id = ? AND id = ? AND active = 1', [companyId, Number(dto.serviceId)]);
+      if (!svc) throw new BadRequestException('الخدمة غير موجودة');
+      serviceId = Number(svc.id);
+    }
+
     const existing = await this.findByNumber(companyId, phone);
-    if (existing) throw this.duplicateError(existing, userId);
+    if (existing && !dto.forBooking) throw this.duplicateError(existing, userId);
 
     // The lead goes into one of the campaigns this employee is linked to. An employee with only doctor links (or an older
     // app version that sends a doctor) adds under the doctor's latest campaign, as before.
@@ -112,6 +119,8 @@ export class MobileLeadWritesService {
       if (!chosen) throw new BadRequestException('يجب ربطك بحملة أولًا لإضافة ليد؛ اطلب ذلك من المسؤول');
       legacyDoctorId = Number(chosen.id);
     }
+
+    if (existing) return this.takeForBooking(companyId, userId, existing, { name, serviceId, campaign: target });
 
     let leadId: number;
     try {
@@ -135,7 +144,9 @@ export class MobileLeadWritesService {
             first_claimed_at: now,
             status: 'new',
             source: 'manual_rep',
-            ...(campaign.service_id != null ? { service_id: Number(campaign.service_id) } : {}),
+            // added to be booked: the client is in front of the clinic or on the line with it, which is the contact
+            ...(dto.forBooking ? { client_contact_at: now, client_contact_via: 'added_for_booking' } : {}),
+            ...(serviceId != null ? { service_id: serviceId } : campaign.service_id != null ? { service_id: Number(campaign.service_id) } : {}),
           }),
         );
         await writeLeadPhones(em, companyId, Number(saved.id), { phone, whatsapp });
@@ -151,6 +162,50 @@ export class MobileLeadWritesService {
     }
     await this.callLog.attachCallsToLead(companyId, leadId); // calls made to this number before the lead existed
     return { ok: true, lead: await this.leadView(companyId, userId, leadId) };
+  }
+
+  /**
+   * A number the company already has, added again to be booked: no «already in the system» refusal. The lead comes to
+   * this employee (into the campaign picked, with the service given) ready for its booking, so nobody else calls it.
+   * Only a lead with a live booking is refused: it is booked already.
+   */
+  private async takeForBooking(
+    companyId: string,
+    userId: string,
+    existing: Lead,
+    o: { name: string; serviceId: number | null; campaign: { campaignId: number; serviceId: number | null } | null },
+  ) {
+    const leadId = Number(existing.id);
+    const live = await this.dataSource.getRepository(Booking).findOne({ where: { company_id: companyId, lead_id: leadId, status: 'scheduled' } });
+    if (live) {
+      throw new ConflictException({ message: `هذا العميل محجوز بالفعل (${wallTime(live.scheduled_for)})؛ يُدار الحجز من المتابعات`, leadId, booked: true });
+    }
+    const now = new Date();
+    const fromUser = existing.owner_user_id && existing.owner_user_id !== userId ? existing.owner_user_id : null;
+    await this.dataSource.transaction(async (em) => {
+      const [camp] = o.campaign ? await em.query('SELECT doctor_id AS doctorId FROM campaigns WHERE company_id = ? AND id = ?', [companyId, o.campaign.campaignId]) : [];
+      const serviceId = o.serviceId ?? (o.campaign?.serviceId ?? null);
+      await em.getRepository(Lead).update(
+        { company_id: companyId, id: leadId },
+        {
+          owner_user_id: userId,
+          claimed_at: now,
+          first_claimed_at: existing.first_claimed_at ?? existing.claimed_at ?? now,
+          client_contact_at: now,
+          client_contact_via: 'added_for_booking',
+          client_contact_note: null,
+          // closed or finished: open again, so the booking can be taken
+          ...(TERMINAL_LEAD_STATUSES.includes(existing.status) ? { status: 'follow_up' as Lead['status'] } : {}),
+          ...(o.name && (existing.name || '').trim() !== o.name ? { name: o.name } : {}),
+          ...(o.campaign ? { campaign_id: o.campaign.campaignId, ...(camp?.doctorId != null ? { doctor_id: null } : {}) } : {}),
+          ...(serviceId != null ? { service_id: serviceId } : {}),
+        },
+      );
+      if (existing.owner_user_id !== userId) {
+        await em.getRepository(LeadHandover).insert({ company_id: companyId, lead_id: leadId, from_user_id: fromUser, to_user_id: userId, reason: 'added_for_booking', attempts: 0, created_at: now });
+      }
+    });
+    return { ok: true, existed: true, lead: await this.leadView(companyId, userId, leadId) };
   }
 
   // ───────────────────────────── update ─────────────────────────────
