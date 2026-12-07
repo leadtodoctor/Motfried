@@ -364,3 +364,11 @@
 .cw-saved-note { margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: var(--good-soft); color: var(--good); font-size: 13px; }
 /* The registration link sits above the results link in the last step. */
 .cw-form-link { margin-bottom: 26px; padding-bottom: 22px; border-bottom: 1px solid var(--gridline); }
+
+/* moving a campaign's leads and sheets (الحملات ← نقل) */
+.cw-move { flex-basis: 100%; overflow: hidden; }
+.cw-move-inner { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; padding: 14px; border-radius: 14px; background: var(--surface-2); }
+.cw-move-to { display: grid; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
+.cw-move-to .mf-select { min-width: 240px; }
+.cw-move-check { display: inline-flex; align-items: center; gap: 8px; height: 40px; font-size: 13.5px; color: var(--text-primary); }
+.cw-move-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--brand); }

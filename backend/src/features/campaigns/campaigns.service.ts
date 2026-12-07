@@ -652,4 +652,71 @@ export class CampaignsService {
       generatedAt: new Date().toISOString(),
     };
   }
+
+  // ───────────────────────────── moving and deleting ─────────────────────────────
+
+  private isGeneral(c: Campaign) {
+    return c.doctor_id == null && GENERAL_NAMES.includes(c.name);
+  }
+
+  /**
+   * Moves a campaign's leads (with the uploads they came in) and/or its linked sheets to another campaign of the company.
+   * A lead keeps everything else: its rep, its calls, its bookings. Moving into a one-doctor campaign drops the doctor a
+   * several-doctor campaign had picked for the lead, so the lead belongs to the new campaign's doctor.
+   */
+  async move(user: TenantPrincipal, id: number, body: { toCampaignId?: unknown; leads?: unknown; sheets?: unknown }) {
+    const companyId = tenantScope(user) as string;
+    const toId = Number(body?.toCampaignId);
+    if (!Number.isInteger(toId) || toId <= 0) throw new BadRequestException('اختر الحملة التي تُنقل إليها');
+    if (toId === id) throw new BadRequestException('اختر حملة غير هذه الحملة');
+    const moveLeads = body?.leads !== false;
+    const moveSheets = body?.sheets !== false;
+    if (!moveLeads && !moveSheets) throw new BadRequestException('اختر ما يُنقل: الليدز أو الشيتات');
+    return this.ds.transaction(async (em) => {
+      const from = await this.campaignOf(companyId, id, em);
+      const to = await this.campaignOf(companyId, toId, em);
+      let leads = 0;
+      let sheets = 0;
+      if (moveLeads) {
+        const r: any = await em.query(
+          `UPDATE leads SET campaign_id = ?${to.doctor_id != null ? ', doctor_id = NULL' : ''} WHERE company_id = ? AND campaign_id = ?`,
+          [toId, companyId, id],
+        );
+        leads = Number(r?.affectedRows ?? 0);
+        await em.query('UPDATE uploads SET campaign_id = ? WHERE company_id = ? AND campaign_id = ?', [toId, companyId, id]);
+      }
+      if (moveSheets) {
+        const r: any = await em.query('UPDATE doctor_sheets SET campaign_id = ?, doctor_id = ? WHERE company_id = ? AND campaign_id = ?', [toId, to.doctor_id ?? null, companyId, id]);
+        sheets = Number(r?.affectedRows ?? 0);
+      }
+      return { ok: true, from: { id, name: from.name }, to: { id: toId, name: to.name }, leads, sheets };
+    });
+  }
+
+  /**
+   * Deletes a campaign, only once nothing hangs on it: no leads and no linked sheets (move them first). Its doctors,
+   * messages, results link and the Call Center links to it go with it; uploads that are left with no leads are cleared.
+   */
+  async remove(user: TenantPrincipal, id: number) {
+    const companyId = tenantScope(user) as string;
+    return this.ds.transaction(async (em) => {
+      const c = await this.campaignOf(companyId, id, em);
+      if (this.isGeneral(c)) throw new BadRequestException('لا يمكن حذف حملة الليدز العامة');
+      const [{ n: leads }] = await em.query('SELECT COUNT(*) AS n FROM leads WHERE company_id = ? AND campaign_id = ?', [companyId, id]);
+      const [{ n: sheets }] = await em.query('SELECT COUNT(*) AS n FROM doctor_sheets WHERE company_id = ? AND campaign_id = ?', [companyId, id]);
+      if (Number(leads) > 0 || Number(sheets) > 0) {
+        throw new ConflictException({
+          message: `لا يمكن حذف «${c.name}»: فيها ${Number(leads)} ليد و${Number(sheets)} شيت. انقلها إلى حملة أخرى أولًا ثم احذفها.`,
+          leads: Number(leads), sheets: Number(sheets),
+        });
+      }
+      // uploads whose leads were moved away (or never kept) hold nothing any more
+      await em.query('DELETE FROM uploads WHERE company_id = ? AND campaign_id = ? AND NOT EXISTS (SELECT 1 FROM leads l WHERE l.company_id = uploads.company_id AND l.upload_id = uploads.id)', [companyId, id]);
+      const [{ n: uploads }] = await em.query('SELECT COUNT(*) AS n FROM uploads WHERE company_id = ? AND campaign_id = ?', [companyId, id]);
+      if (Number(uploads) > 0) throw new ConflictException('ما زالت ملفات مرفوعة مرتبطة بهذه الحملة؛ انقل الليدز أولًا');
+      await em.query('DELETE FROM user_doctors WHERE company_id = ? AND campaign_id = ?', [companyId, id]);
+      await em.getRepository(Campaign).delete({ company_id: companyId, id } as any);
+      return { ok: true, id, name: c.name };
+    });
+  }
 }

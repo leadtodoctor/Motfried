@@ -49,6 +49,11 @@ export class DoctorSheetsController {
     return this.service.remove(user, id);
   }
 
+  @Post('sheets/:id/move') @HttpCode(200)
+  move(@Param('id', ParseIntPipe) id: number, @Body() body: Record<string, unknown>, @Tenant() user: TenantPrincipal) {
+    return this.service.move(user, id, body?.campaignId);
+  }
+
   @Post('sheets/:id/poll')
   @HttpCode(200)
   poll(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {

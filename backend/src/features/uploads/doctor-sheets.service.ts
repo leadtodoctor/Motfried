@@ -176,6 +176,18 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     return { ok: true };
   }
 
+  /** Moves one sheet to another campaign of the company: its next reads feed that campaign (leads already in stay put). */
+  async move(user: TenantPrincipal, id: number, campaignId: unknown) {
+    const sheet = await this.sheetFor(user, id);
+    const toId = Number(campaignId);
+    if (!Number.isInteger(toId) || toId <= 0) throw new BadRequestException('اختر الحملة التي يُنقل إليها الشيت');
+    const to = await this.ds.getRepository(Campaign).findOne({ where: { id: toId, company_id: sheet.company_id } });
+    if (!to) throw new NotFoundException('الحملة غير موجودة');
+    if (to.doctor_id != null) await this.doctorFor(user, Number(to.doctor_id));
+    await this.ds.getRepository(DoctorSheet).update({ company_id: sheet.company_id, id }, { campaign_id: toId, doctor_id: to.doctor_id == null ? null : Number(to.doctor_id) } as any);
+    return { ...view(await this.ds.getRepository(DoctorSheet).findOneByOrFail({ id })), campaignName: to.name };
+  }
+
   /** "Check now". */
   async pollNow(user: TenantPrincipal, id: number) {
     const sheet = await this.sheetFor(user, id);

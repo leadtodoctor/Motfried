@@ -729,7 +729,7 @@ function LeadsStep({ t, campaign, onDone, onBack }: { t: Terms; campaign: Campai
         <div className="cw-sheets">
           <h4>الشيتات المرتبطة</h4>
           {sheets.map((s) => (
-            <SheetRow key={s.id} sheet={s} onChange={reload} />
+            <SheetRow key={s.id} sheet={s} onChange={reload} campaignId={campaign.id} />
           ))}
         </div>
       )}
@@ -904,8 +904,34 @@ const PullIcon = () => (
   </svg>
 );
 
-function SheetRow({ sheet, onChange }: { sheet: CampaignSheet; onChange: () => void }) {
+function SheetRow({ sheet, onChange, campaignId }: { sheet: CampaignSheet; onChange: () => void; campaignId?: number }) {
   const [busy, setBusy] = useState(false);
+  const [targets, setTargets] = useState<{ id: number; name: string }[] | null>(null);
+  const [moveTo, setMoveTo] = useState('');
+
+  async function openMove() {
+    if (targets) { setTargets(null); return; }
+    try {
+      const rows = await apiRequest<{ id: number; name: string }[]>('/campaigns');
+      setTargets(rows.filter((c) => c.id !== campaignId));
+    } catch (e) {
+      setNote({ text: errText(e), bad: true });
+    }
+  }
+  async function move() {
+    const to = targets?.find((c) => String(c.id) === moveTo);
+    if (!to) return;
+    if (!(await askConfirm(`نقل الشيت «${sheet.label}» إلى «${to.name}»؟`, { sub: 'تدخل ليداته الجديدة تلك الحملة من الآن. الليدز التي دخلت منه من قبل تبقى مكانها.', confirmLabel: 'نقل', danger: false }))) return;
+    setBusy(true);
+    try {
+      await apiRequest(`/sheets/${sheet.id}/move`, { method: 'POST', body: { campaignId: to.id } });
+      onChange();
+    } catch (e) {
+      setNote({ text: errText(e), bad: true });
+    } finally {
+      setBusy(false);
+    }
+  }
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   const [interval, setIntervalMin] = useState(sheet.intervalMinutes);
 
@@ -951,7 +977,20 @@ function SheetRow({ sheet, onChange }: { sheet: CampaignSheet; onChange: () => v
           {busy ? <span className="cw-spin" aria-hidden="true" /> : <PullIcon />}
           {busy ? 'جارٍ السحب…' : 'سحب الليدز الآن'}
         </motion.button>
+        <button type="button" onClick={openMove} disabled={busy} aria-expanded={!!targets}>نقل إلى حملة أخرى</button>
       </div>
+      {targets && (
+        <div className="cw-move-inner">
+          <label className="cw-move-to">
+            <span>انقل الشيت إلى</span>
+            <Select value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+              <option value="">اختر الحملة</option>
+              {targets.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+          </label>
+          <button type="button" className="primary" disabled={busy || !moveTo} onClick={move}>نقل</button>
+        </div>
+      )}
       <AnimatePresence>{note && <motion.p className={note.bad ? 'cw-error' : 'cw-ok'} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>{note.text}</motion.p>}</AnimatePresence>
     </motion.div>
   );

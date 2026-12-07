@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, ParseIntPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseIntPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AllowFields } from '../../common/decorators/allow-fields.decorator';
 import { Tenant } from '../../common/decorators/current-user.decorator';
@@ -32,6 +32,14 @@ export class CampaignsController {
 
   @Get(':id') @RequirePermission('dashboard.view')
   detail(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.detail(u, id); }
+
+  /** Moves the campaign's leads and/or sheets to another campaign: { toCampaignId, leads?: false, sheets?: false }. */
+  @Post(':id/move') @HttpCode(200) @RequirePermission('doctors.manage')
+  move(@Param('id', ParseIntPipe) id: number, @Body() body: Record<string, unknown>, @Tenant() u: TenantPrincipal) { return this.service.move(u, id, body); }
+
+  /** Deletes a campaign with no leads and no sheets left. */
+  @Delete(':id') @RequirePermission('doctors.manage')
+  remove(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.remove(u, id); }
 
   @Patch(':id/info') @RequirePermission('doctors.manage')
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateCampaignDto, @Tenant() u: TenantPrincipal) { return this.service.update(u, id, dto); }
