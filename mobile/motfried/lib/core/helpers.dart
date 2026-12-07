@@ -109,6 +109,41 @@ bool requireWork(BuildContext context) {
   return false;
 }
 
+/// No connected call is on record: asks whether the client answered in writing (WhatsApp) and what they said. Returns
+/// the channel and the note for the server's contactedVia / contactNote, or null when the rep backs out.
+Future<(String, String)?> askWrittenContact(BuildContext context, String clientName) {
+  final note = TextEditingController();
+  return showDialog<(String, String)>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => AlertDialog(
+        backgroundColor: Pal.high,
+        title: const Text('ردّ عليك كتابةً؟'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('لا توجد مكالمة متصلة مسجّلة مع $clientName. إذا ردّ عليك عبر واتساب فسجّل ذلك هنا واكتب ما قاله.'),
+          const SizedBox(height: 10),
+          TextField(
+            controller: note,
+            maxLines: 3,
+            onChanged: (_) => set(() {}),
+            decoration: const InputDecoration(labelText: 'ماذا قال العميل؟', hintText: 'أرسل على واتساب أنه سيلغي بسبب السفر…'),
+          ),
+          const SizedBox(height: 8),
+          Text('يُسجّل باسمك على الليد أنه لم تحدث مكالمة وأن العميل ردّ كتابةً، وتراه الإدارة. لا تكتب إلا ما حدث فعلًا.',
+              style: TextStyle(color: Pal.muted, fontSize: 12, height: 1.5)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('رجوع')),
+          TextButton(
+            onPressed: note.text.trim().isEmpty ? null : () => Navigator.pop(c, ('whatsapp', note.text.trim())),
+            child: Text(note.text.trim().isEmpty ? 'اكتب ما قاله أولًا' : 'سجّل أنه ردّ كتابةً'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 Future<bool> confirm(BuildContext context, String title, String text, {String yes = 'موافق'}) async {
   final r = await showDialog<bool>(
     context: context,

@@ -238,7 +238,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       Navigator.pop(context, true);
     } on ApiException catch (e) {
       if (e.code == 'NEEDS_REAL_CALL' && mounted) {
-        final w = await _askWritten();
+        final w = await askWrittenContact(context, _lead?.displayName ?? Terms.al(Session.terms.client));
         if (w != null) {
           try {
             await Api.post('/call-results', {...body, 'contactedVia': w.$1, 'contactNote': w.$2});
@@ -296,26 +296,6 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
         } catch (_) {}
       }
     }
-  }
-
-  Future<(String, String)?> _askWritten() async {
-    final note = TextEditingController();
-    return showDialog<(String, String)>(
-      context: context,
-      builder: (c) => AlertDialog(
-        backgroundColor: Pal.high,
-        title: const Text('لا توجد مكالمة مسجلة'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('إذا ردّ العميل كتابةً عبر واتساب فاكتب ما قاله.'),
-          const SizedBox(height: 10),
-          TextField(controller: note, maxLines: 3, decoration: const InputDecoration(hintText: 'ما قاله العميل…')),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('إلغاء')),
-          TextButton(onPressed: () => note.text.trim().isEmpty ? null : Navigator.pop(c, ('whatsapp', note.text.trim())), child: const Text('تم التواصل كتابةً')),
-        ],
-      ),
-    );
   }
 
   Future<void> _sendMessage(Map<String, dynamic> m) =>

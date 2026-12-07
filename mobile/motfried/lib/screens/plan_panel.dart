@@ -1,0 +1,407 @@
+import 'package:flutter/material.dart';
+import '../core/api.dart';
+import '../core/helpers.dart';
+import '../core/session.dart';
+import '../core/theme.dart';
+import '../widgets/common.dart';
+import '../widgets/motion.dart';
+import 'lead_work_screen.dart';
+
+/// One examined client the Call Center follows up until the treatment plan starts (or will not).
+class PlanCase {
+  PlanCase(Map<String, dynamic> j)
+      : id = (j['caseId'] as num?)?.toInt() ?? 0,
+        caseName = j['caseName'] as String?,
+        phones = ((j['phones'] as List?) ?? const []).map((e) => '$e').where((e) => e.isNotEmpty).toList(),
+        phone = j['phone'] as String?,
+        clinicName = j['clinicName'] as String?,
+        visitDay = '${j['visitDay'] ?? ''}',
+        daysSinceVisit = (j['daysSinceVisit'] as num?)?.toInt(),
+        state = '${j['state'] ?? 'pending'}',
+        nextOn = j['nextOn'] as String?,
+        due = j['due'] == true,
+        tries = (j['tries'] as num?)?.toInt() ?? 0,
+        maxTries = (j['maxTries'] as num?)?.toInt() ?? 0,
+        lastOutcomeLabel = j['lastOutcomeLabel'] as String?,
+        lastNote = j['lastNote'] as String?,
+        leadId = (j['leadId'] as num?)?.toInt(),
+        planStartedOn = j['planStartedOn'] as String?,
+        closedReasonLabel = j['closedReasonLabel'] as String?;
+
+  final int id;
+  final String? caseName;
+  final List<String> phones;
+  final String? phone;
+  final String? clinicName;
+  final String visitDay;
+  final int? daysSinceVisit;
+  final String state;
+  final String? nextOn;
+  final bool due;
+  final int tries;
+  final int maxTries;
+  final String? lastOutcomeLabel;
+  final String? lastNote;
+  final int? leadId;
+  final String? planStartedOn;
+  final String? closedReasonLabel;
+
+  String get title => (caseName ?? '').trim().isEmpty ? 'حالة بدون اسم' : caseName!.trim();
+  String? get mainPhone => phone ?? (phones.isEmpty ? null : phones.first);
+  String? get altPhone {
+    final main = mainPhone;
+    for (final p in phones) {
+      if (p != main) return p;
+    }
+    return null;
+  }
+}
+
+const _closeReasons = [
+  ('price', 'السعر'),
+  ('other_clinic', 'ذهب إلى عيادة أخرى'),
+  ('not_needed', 'لا يحتاج الآن'),
+  ('other', 'سبب آخر (اكتبه)'),
+];
+
+const _doneText = {
+  'will_start': 'سُجّل: سيبدأ — ستظهر لك في موعدها ✓',
+  'undecided': 'سُجّل: لم يقرر بعد — ستظهر لك في موعد المتابعة ✓',
+  'no_answer': 'سُجّل: لم يرد — تعود إليك بعد يومين ✓',
+  'started': 'سُجّل: بدأ الخطة ✓',
+  'not_continuing': 'سُجّل: لن يستمر — أُغلقت الحالة ✓',
+};
+
+String _day(String? ymd) {
+  final d = ymd == null ? null : DateTime.tryParse(ymd);
+  if (d == null) return ymd ?? '';
+  final now = DateTime.now();
+  final diff = DateTime(d.year, d.month, d.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+  if (diff == 0) return 'اليوم';
+  if (diff == 1) return 'غدًا';
+  if (diff == -1) return 'أمس';
+  return '${d.day}/${d.month}/${d.year}';
+}
+
+String _ymd(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// The follow-up after the visit: examined clients who have not started their treatment plan yet, the ones who did,
+/// and the closed ones, with a search over all of them. Shown in the follow-ups' examined tab; when the company does
+/// not follow plans, [fallback] (the examined visits list) is shown instead.
+class PlanPanel extends StatefulWidget {
+  const PlanPanel({super.key, required this.fallback, this.onChanged});
+  final List<Widget> fallback;
+  final VoidCallback? onChanged;
+  @override
+  State<PlanPanel> createState() => _PlanPanelState();
+}
+
+class _PlanPanelState extends State<PlanPanel> {
+  String _tab = 'pending';
+  String _q = '';
+  List<PlanCase> _cases = [];
+  Map<String, int> _counts = const {};
+  bool _loading = true;
+  bool _enabled = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final q = _q.trim();
+    try {
+      final r = await Api.get('/my/plan-followups?tab=$_tab${q.isEmpty ? '' : '&q=${Uri.encodeQueryComponent(q)}'}');
+      if (!mounted || q != _q.trim()) return;
+      final counts = <String, int>{};
+      (r['counts'] as Map?)?.forEach((k, v) => counts['$k'] = (v as num?)?.toInt() ?? 0);
+      final cases = ((r['cases'] as List?) ?? const []).map((e) => PlanCase(Map<String, dynamic>.from(e as Map))).toList();
+      setState(() {
+        _cases = cases;
+        _counts = counts;
+        // A company that does not follow treatment plans answers with nothing at all.
+        _enabled = q.isNotEmpty || cases.isNotEmpty || counts.values.any((v) => v > 0);
+        _loading = false;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() {
+            _loading = false;
+            _error = errorText(e);
+          });
+    }
+  }
+
+  /// Sends one outcome; when the server asks for a real call first, offers to record that the client wrote instead.
+  Future<void> _send(PlanCase c, Map<String, dynamic> body) async {
+    if (!requireWork(context)) return;
+    try {
+      await Api.post('/my/plan-followups/${c.id}/outcome', body);
+      if (mounted) toast(context, _doneText[body['outcome']] ?? 'تم التسجيل ✓');
+    } on ApiException catch (e) {
+      if (e.code == 'NEEDS_REAL_CALL' && mounted) {
+        final w = await askWrittenContact(context, c.title);
+        if (w == null) return;
+        try {
+          await Api.post('/my/plan-followups/${c.id}/outcome', {...body, 'contactedVia': w.$1, 'contactNote': w.$2});
+          if (mounted) toast(context, _doneText[body['outcome']] ?? 'تم التسجيل ✓');
+        } catch (e2) {
+          if (mounted) toast(context, errorText(e2));
+        }
+      } else if (mounted) {
+        toast(context, e.message);
+      }
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+    widget.onChanged?.call();
+    _load();
+  }
+
+  /// «سيبدأ» or «متابعة لاحقًا»: when to ring again (a week by default) and what the client said.
+  Future<void> _dated(PlanCase c, String outcome) async {
+    var on = DateTime.now().add(const Duration(days: 7));
+    final note = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) => AlertDialog(
+          backgroundColor: Pal.high,
+          title: Text(outcome == 'will_start' ? 'سيبدأ — متى تتصل به مرة أخرى؟' : 'لم يقرر بعد — متى تتصل به مرة أخرى؟'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('المتابعة القادمة: ${_day(_ymd(on))}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text('هذا تذكير فقط، ويمكنك الاتصال به قبله في أي وقت.', style: TextStyle(color: Pal.muted, fontSize: 12)),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.event),
+              label: const Text('اختر يومًا آخر'),
+              onPressed: () async {
+                final now = DateTime.now();
+                final p = await showDatePicker(context: d, initialDate: on, firstDate: now, lastDate: now.add(const Duration(days: 120)));
+                if (p != null) set(() => on = p);
+              },
+            ),
+            const SizedBox(height: 8),
+            TextField(controller: note, maxLines: 2, decoration: const InputDecoration(labelText: 'ماذا قال؟ (اختياري)')),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('رجوع')),
+            TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('تسجيل')),
+          ],
+        ),
+      ),
+    );
+    final text = note.text.trim();
+    note.dispose();
+    if (ok != true) return;
+    await _send(c, {'outcome': outcome, 'nextOn': _ymd(on), if (text.isNotEmpty) 'note': text});
+  }
+
+  Future<void> _started(PlanCase c) async {
+    if (!await confirm(context, '${c.title} بدأ الخطة؟', 'يُسجّل باسمك ويُحتسب في حساب العيادة وفي مكافأتك. إذا سُجّل بالخطأ فالتراجع من لوحة التحكم فقط.', yes: 'نعم، بدأ الخطة')) return;
+    await _send(c, {'outcome': 'started'});
+  }
+
+  Future<void> _notContinuing(PlanCase c) async {
+    String? reason;
+    final note = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) {
+          final ready = reason != null && (reason != 'other' || note.text.trim().isNotEmpty);
+          return AlertDialog(
+            backgroundColor: Pal.high,
+            title: const Text('لن يستمر — ما السبب؟'),
+            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final r in _closeReasons)
+                RadioListTile<String>(
+                  value: r.$1,
+                  groupValue: reason,
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(r.$2),
+                  onChanged: (v) => set(() => reason = v),
+                ),
+              TextField(
+                controller: note,
+                maxLines: 2,
+                onChanged: (_) => set(() {}),
+                decoration: InputDecoration(labelText: reason == 'other' ? 'اكتب السبب' : 'ملاحظة (اختياري)'),
+              ),
+              const SizedBox(height: 6),
+              Text('تُغلق الحالة ولن تظهر لك في المتابعة مرة أخرى.', style: TextStyle(color: Pal.muted, fontSize: 12)),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('رجوع')),
+              TextButton(onPressed: ready ? () => Navigator.pop(d, true) : null, child: Text('أغلق الحالة', style: TextStyle(color: ready ? Pal.error : Pal.muted))),
+            ],
+          );
+        },
+      ),
+    );
+    final text = note.text.trim();
+    note.dispose();
+    if (ok != true || reason == null) return;
+    await _send(c, {'outcome': 'not_continuing', 'reason': reason, if (text.isNotEmpty) 'note': text});
+  }
+
+  /// Puts a case back to «لم يبدأ» (or marks it started) without a call: the plan tab's switch.
+  Future<void> _flip(PlanCase c, bool started) async {
+    if (!requireWork(context)) return;
+    final ok = await confirm(
+      context,
+      started ? 'بدأت الخطة العلاجية؟' : 'إرجاعها إلى «لم يبدأ»؟',
+      started
+          ? '${c.title}${c.clinicName == null ? '' : ' — ${c.clinicName}'}\nتُحتسب حالةً بدأت الخطة من اليوم، وتُحتسب مكافأتها.'
+          : '${c.title} تعود إلى «لم يبدأ» وتُلغى مكافأتها، وتعود للمتابعة.',
+      yes: started ? 'نعم، بدأت' : 'نعم، أرجعها',
+    );
+    if (!ok) return;
+    try {
+      await Api.post('/my/plan-cases/${c.id}/started', {'started': started});
+      if (mounted) toast(context, started ? 'سُجّل أن ${c.title} بدأت الخطة ✓' : 'أُرجعت ${c.title} إلى «لم يبدأ»');
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+    widget.onChanged?.call();
+    _load();
+  }
+
+  Widget _pill(String key, String label) => Padding(
+        padding: const EdgeInsetsDirectional.only(end: 8),
+        child: FilterPill(
+          label: label,
+          count: _counts[key],
+          selected: _tab == key && _q.trim().isEmpty,
+          onTap: () {
+            setState(() {
+              _tab = key;
+              _loading = true;
+            });
+            _load();
+          },
+        ),
+      );
+
+  Widget _card(PlanCase c) {
+    final alt = c.altPhone;
+    final main = c.mainPhone;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          InkWell(
+            onTap: c.leadId == null
+                ? null
+                : () async {
+                    await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: c.leadId!)));
+                    _load();
+                  },
+            child: Row(children: [
+              Avatar(c.title),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(c.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  if (main != null) Text(main, textDirection: TextDirection.ltr, style: mono.copyWith(color: Pal.muted, fontSize: 13)),
+                  Text(
+                    [if (c.clinicName != null) c.clinicName!, 'كشف ${_day(c.visitDay)}${c.daysSinceVisit == null ? '' : ' (منذ ${c.daysSinceVisit} يوم)'}'].join(' — '),
+                    style: TextStyle(color: Pal.muted, fontSize: 12),
+                  ),
+                ]),
+              ),
+              if (main != null)
+                IconButton.filledTonal(
+                  style: IconButton.styleFrom(backgroundColor: (Session.callOpen ? Pal.teal : Pal.muted).withValues(alpha: 0.15)),
+                  onPressed: () => Session.callOpen ? dial(context, main) : toast(context, Session.closedHoursText),
+                  icon: Icon(Icons.call_rounded, color: Session.callOpen ? Pal.teal : Pal.muted),
+                ),
+              if (main != null)
+                IconButton.filledTonal(
+                  style: IconButton.styleFrom(backgroundColor: Pal.whatsapp.withValues(alpha: 0.15)),
+                  onPressed: () => openWhatsapp(context, main),
+                  icon: const Icon(Icons.chat_rounded, color: Pal.whatsapp),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            if (c.state == 'started') Chip2('بدأ ${_day(c.planStartedOn)}', color: Pal.teal),
+            if (c.state == 'closed') Chip2(c.closedReasonLabel ?? 'أُغلقت', color: Pal.error),
+            if (c.state == 'pending') Chip2(c.due ? 'حان موعد الاتصال' : 'المتابعة ${_day(c.nextOn)}', color: c.due ? Pal.warn : Pal.muted),
+            if (c.state == 'pending' && c.maxTries > 0) Chip2('المحاولة ${c.tries + 1} من ${c.maxTries}', color: Pal.muted),
+          ]),
+          if (c.lastOutcomeLabel != null || c.lastNote != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('آخر متابعة: ${[if (c.lastOutcomeLabel != null) c.lastOutcomeLabel!, if (c.lastNote != null) c.lastNote!].join(' — ')}',
+                  style: TextStyle(color: Pal.muted, fontSize: 13)),
+            ),
+          if (alt != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () => Session.callOpen ? dial(context, alt) : toast(context, Session.closedHoursText),
+                icon: const Icon(Icons.call_outlined, size: 18),
+                label: Text('اتصل بالرقم الآخر ($alt)'),
+              ),
+            ),
+          const SizedBox(height: 6),
+          if (c.state == 'pending')
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              OutlinedButton(onPressed: () => _dated(c, 'will_start'), child: const Text('سيبدأ')),
+              OutlinedButton(onPressed: () => _dated(c, 'undecided'), child: const Text('متابعة لاحقًا')),
+              OutlinedButton(onPressed: () => _send(c, {'outcome': 'no_answer'}), child: const Text('لم يرد')),
+              FilledButton(onPressed: () => _started(c), child: const Text('بدأ الخطة ✓')),
+              TextButton(onPressed: () => _notContinuing(c), child: Text('لن يستمر', style: TextStyle(color: Pal.error))),
+            ]),
+          if (c.state == 'started')
+            OutlinedButton(onPressed: () => _flip(c, false), child: Text('أرجعها إلى «لم يبدأ»', style: TextStyle(color: Pal.error))),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_loading && _error == null && !_enabled) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.fallback);
+    final searching = _q.trim().isNotEmpty;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SizedBox(
+        height: 40,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          _pill('pending', 'لم يبدأ'),
+          _pill('started', 'بدأ الخطة'),
+          _pill('closed', 'أُغلقت'),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        onChanged: (v) {
+          _q = v;
+          if (v.trim().isEmpty || v.trim().length >= 2) _load();
+        },
+        decoration: const InputDecoration(hintText: 'ابحث بالاسم أو الرقم أو العيادة — في كل الحالات', prefixIcon: Icon(Icons.search_rounded)),
+      ),
+      const SizedBox(height: 8),
+      if (!searching && _tab == 'pending' && (_counts['due'] ?? 0) > 0)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text('${_counts['due']} منهم حان موعد متابعتهم — اتصل بهم واعرف متى سيبدؤون', style: TextStyle(color: Pal.warn, fontWeight: FontWeight.w700, fontSize: 13)),
+        ),
+      if (searching && !_loading) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('${_cases.length} نتيجة من كل الحالات', style: TextStyle(color: Pal.muted, fontSize: 12))),
+      if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+      if (_error != null) ErrorBox(_error!, _load),
+      if (!_loading && _error == null && _cases.isEmpty)
+        EmptyBox(searching
+            ? 'لا توجد حالة بهذا الاسم أو الرقم'
+            : switch (_tab) { 'pending' => 'لا توجد حالات كشفت ولم تبدأ', 'started' => 'لا توجد حالات بدأت الخطة بعد', _ => 'لا توجد حالات مغلقة' }),
+      for (final (i, c) in _cases.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(c))),
+    ]);
+  }
+}

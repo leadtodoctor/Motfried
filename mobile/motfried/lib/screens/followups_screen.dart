@@ -8,6 +8,7 @@ import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
 import 'lead_work_screen.dart';
+import 'plan_panel.dart';
 
 /// The tabs, in the company's own words.
 List<(String, String)> get _tabs => [
@@ -333,9 +334,21 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
           const SizedBox(height: 12),
           if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
           if (_error != null) ErrorBox(_error!, reload),
-          if (!_loading && _error == null && _rows.isEmpty) const EmptyBox('لا يوجد شيء هنا'),
+          if (!_loading && _error == null && _rows.isEmpty && _kind != 'examined') const EmptyBox('لا يوجد شيء هنا'),
           if (!_loading && _error == null && _kind == 'bookings' && _rows.isNotEmpty) _weekdayFilter(),
-          if (_kind == 'bookings' || _kind == 'scheduled') ..._byDay() else
+          if (_kind == 'bookings' || _kind == 'scheduled')
+            ..._byDay()
+          else if (_kind == 'examined' && !_loading && _error == null)
+            // the follow-up after the visit: has the client started the treatment plan? (the visits list when the
+            // company does not follow plans)
+            PlanPanel(
+              onChanged: reload,
+              fallback: [
+                if (_rows.isEmpty) const EmptyBox('لا يوجد شيء هنا'),
+                for (final (i, r) in _rows.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
+              ],
+            )
+          else
             for (final (i, r) in _rows.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
         ]),
       ),
