@@ -36,3 +36,23 @@ export async function freeSlug(base: string, taken: (candidate: string) => Promi
   }
   return `${root.slice(0, PATH_SLUG_MAX - 9)}-${Date.now().toString(36)}`;
 }
+
+/**
+ * A free readable alias for a password page, unique in its address space: the campaign pages (/campaign/…, the
+ * campaign's link and each doctor's) or the clinic pages (/clinic/…). `fresh` adds a short random tail, for a link
+ * re-issued so the old address stops working.
+ */
+export async function portalAlias(
+  query: (sql: string, params: unknown[]) => Promise<any[]>,
+  space: 'campaign' | 'clinic',
+  name: string,
+  fresh = false,
+): Promise<string> {
+  const tables = space === 'campaign' ? ['campaign_portals', 'campaign_doctor_portals'] : ['clinic_portals'];
+  const tail = fresh ? `-${Math.random().toString(36).slice(2, 6)}` : '';
+  const base = `${pathSlug(name).slice(0, PATH_SLUG_MAX - tail.length) || 'link'}${tail}`;
+  return freeSlug(base, async (x) => {
+    for (const t of tables) if ((await query(`SELECT 1 FROM ${t} WHERE alias = ? OR slug = ? LIMIT 1`, [x, x])).length) return true;
+    return false;
+  });
+}

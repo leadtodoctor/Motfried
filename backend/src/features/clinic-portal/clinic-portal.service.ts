@@ -6,6 +6,7 @@ import { randomBytes } from 'crypto';
 import { DataSource } from 'typeorm';
 import { addDays, cairoDay, cairoDayOfStamp, cairoDayRange, cairoWallStamp, sqlStamp } from '../../common/clock/cairo-clock';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
+import { portalAlias } from '../../common/slug/path-slug';
 import { effectiveProfile } from '../../modules/companies/industry/industries';
 import { doctorCampaignBreakdown } from '../campaigns/doctor-campaigns';
 
@@ -16,6 +17,8 @@ const CHANGED = 'تغيّر الرابط أو أُوقف؛ اطلب الرابط
 
 const parseJson = (v: unknown) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return null; } };
 const newSlug = () => randomBytes(8).toString('hex');
+/** An address part as typed or as sent percent-encoded (an Arabic name). */
+const plainSlug = (v: unknown) => { const s = String(v || ''); try { return decodeURIComponent(s).slice(0, 100); } catch { return s.slice(0, 100); } };
 const wall = (v: unknown) => (v ? cairoWallStamp(new Date(v as any)).slice(0, 16) : null);
 /** The period the campaign results cover (the days the leads arrived); missing ends are open. */
 export interface CampaignRange { from?: string; to?: string }
@@ -67,13 +70,23 @@ export class ClinicPortalService {
 
   // ───────────────────────────── the dashboard's side ─────────────────────────────
 
+  /** The readable address of a clinic page (/clinic/<doctor name>), made the first time it is shown. */
+  private async clinicAlias(companyId: string, doctorId: number, fresh = false): Promise<string> {
+    const [d] = await this.ds.query('SELECT name FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId]);
+    const alias = await portalAlias((sql, params) => this.ds.query(sql, params), 'clinic', d?.name ?? '', fresh);
+    await this.ds.query('UPDATE clinic_portals SET alias = ? WHERE company_id = ? AND doctor_id = ?', [alias, companyId, doctorId]);
+    return alias;
+  }
+
   private view(p: any) {
     // the clinic page is a page of the web app: FRONTEND_URL names it; PUBLIC_BASE_URL is only a fallback
     const base = String(process.env.FRONTEND_URL || process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
-    return { slug: p.slug, url: `${base}/clinic/${p.slug}`, enabled: Boolean(Number(p.enabled)), lastSeenAt: iso(p.last_seen_at), createdAt: iso(p.created_at), updatedAt: iso(p.updated_at) };
+    const name = p.alias ?? p.slug;
+    return { slug: name, url: `${base}/clinic/${name}`, enabled: Boolean(Number(p.enabled)), lastSeenAt: iso(p.last_seen_at), createdAt: iso(p.created_at), updatedAt: iso(p.updated_at) };
   }
   private async portalOf(companyId: string, doctorId: number) {
     const [p] = await this.ds.query('SELECT * FROM clinic_portals WHERE company_id = ? AND doctor_id = ?', [companyId, doctorId]);
+    if (p && !p.alias) p.alias = await this.clinicAlias(companyId, doctorId);
     return p ?? null;
   }
   private async doctorOf(companyId: string, doctorId: number) {
@@ -125,6 +138,8 @@ export class ClinicPortalService {
     await this.assertFeature(companyId);
     if (!(await this.portalOf(companyId, doctorId))) throw new NotFoundException('لا يوجد رابط لهذا الطبيب بعد');
     await this.ds.query('UPDATE clinic_portals SET slug = ?, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP(3), updated_by = ? WHERE company_id = ? AND doctor_id = ?', [newSlug(), user.id, companyId, doctorId]);
+    // the readable address changes too, so the old link stops working
+    await this.clinicAlias(companyId, doctorId, true);
     return { portal: this.view(await this.portalOf(companyId, doctorId)) };
   }
 
@@ -132,16 +147,16 @@ export class ClinicPortalService {
 
   /** The portal an address names, by either of its two names: the random one issued with the link, or the doctor's readable slug. */
   private async bySlug(slug: string) {
-    const clean = String(slug || '');
+    const clean = plainSlug(slug);
     const select = `SELECT p.*, d.name AS doctorName, d.city, d.active AS doctorActive, d.slug AS doctorSlug FROM clinic_portals p JOIN doctors d ON d.company_id = p.company_id AND d.id = p.doctor_id`;
-    const [byPortal] = await this.ds.query(`${select} WHERE p.slug = ?`, [clean]);
+    const [byPortal] = await this.ds.query(`${select} WHERE p.slug = ? OR p.alias = ?`, [clean, clean]);
     if (byPortal) return byPortal;
     const [byDoctor] = await this.ds.query(`${select} WHERE d.slug = ?`, [clean.toLowerCase()]);
     return byDoctor ?? null;
   }
   private addresses(slug: string, p: any) {
-    const clean = String(slug || '');
-    return p.slug === clean || (p.doctorSlug && p.doctorSlug === clean.toLowerCase());
+    const clean = plainSlug(slug);
+    return p.slug === clean || (p.alias && p.alias === clean) || (p.doctorSlug && p.doctorSlug === clean.toLowerCase());
   }
   private async usable(p: any) {
     return Boolean(p && Number(p.enabled) && Number(p.doctorActive) && (await this.featureOn(p.company_id)));

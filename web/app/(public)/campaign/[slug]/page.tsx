@@ -6,5 +6,10 @@ import { CampaignResultsView } from '../../../../components/pages/CampaignResult
 export const metadata: Metadata = { title: 'نتائج الحملة — متفرّد', robots: { index: false, follow: false } };
 
 export default function CampaignResultsPage({ params }: { params: { slug: string } }) {
-  return <CampaignResultsView slug={params.slug} />;
+  return <CampaignResultsView slug={plain(params.slug)} />;
+}
+
+/** The address part as the visitor typed it: an Arabic name arrives percent-encoded. */
+function plain(v: string) {
+  try { return decodeURIComponent(v); } catch { return v; }
 }

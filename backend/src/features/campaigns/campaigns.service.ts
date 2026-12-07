@@ -12,7 +12,7 @@ import { DoctorMessage } from '../../domain/core/doctor-message.entity';
 import { Service } from '../../domain/core/service.entity';
 import { UserDoctor } from '../../domain/core/user-doctor.entity';
 import { PLACEHOLDER_KEYS, unknownPlaceholders } from '../../modules/mobile/messages/templates';
-import { RESERVED_TOP, freeSlug, pathSlug } from '../../common/slug/path-slug';
+import { RESERVED_TOP, freeSlug, pathSlug, portalAlias } from '../../common/slug/path-slug';
 import { CampaignDoctorsDto, CampaignFormDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto } from './campaigns.dto';
 
 const RANKS = ['primary', 'secondary', 'tertiary'] as const;
@@ -397,10 +397,30 @@ export class CampaignsService {
 
   // ───────────────────────────── step 6: results page ─────────────────────────────
 
+  /** The readable address of the campaign's results link (/campaign/<campaign name>), made the first time it is shown. */
+  private async campaignAlias(companyId: string, campaignId: number, fresh = false): Promise<string> {
+    const [c] = await this.ds.query('SELECT name FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId]);
+    const alias = await portalAlias((sql, params) => this.ds.query(sql, params), 'campaign', c?.name ?? '', fresh);
+    await this.ds.query('UPDATE campaign_portals SET alias = ? WHERE company_id = ? AND campaign_id = ?', [alias, companyId, campaignId]);
+    return alias;
+  }
+
+  /** The readable address of one doctor's link in a campaign (/campaign/<campaign>-<doctor>). */
+  private async doctorAlias(companyId: string, campaignId: number, doctorId: number, fresh = false): Promise<string> {
+    const [r] = await this.ds.query(
+      'SELECT c.name AS campaign, d.name AS doctor FROM campaigns c JOIN doctors d ON d.company_id = c.company_id AND d.id = ? WHERE c.company_id = ? AND c.id = ?',
+      [doctorId, companyId, campaignId],
+    );
+    const alias = await portalAlias((sql, params) => this.ds.query(sql, params), 'campaign', `${r?.campaign ?? ''} ${r?.doctor ?? ''}`, fresh);
+    await this.ds.query('UPDATE campaign_doctor_portals SET alias = ? WHERE company_id = ? AND campaign_id = ? AND doctor_id = ?', [alias, companyId, campaignId, doctorId]);
+    return alias;
+  }
+
   private async portalView(companyId: string, campaignId: number) {
     const [p] = await this.ds.query('SELECT * FROM campaign_portals WHERE company_id = ? AND campaign_id = ?', [companyId, campaignId]);
     if (!p) return null;
-    return { slug: p.slug, url: `${this.webBase()}/campaign/${p.slug}`, enabled: !!Number(p.enabled), lastSeenAt: iso(p.last_seen_at), updatedAt: iso(p.updated_at) };
+    const alias = p.alias ?? (await this.campaignAlias(companyId, campaignId));
+    return { slug: alias, url: `${this.webBase()}/campaign/${alias}`, enabled: !!Number(p.enabled), lastSeenAt: iso(p.last_seen_at), updatedAt: iso(p.updated_at) };
   }
 
   /** Creates the results link on first call (a password is required then); later changes the password or switches it. */
@@ -433,6 +453,8 @@ export class CampaignsService {
       [newSlug(), user.id, companyId, id],
     );
     if (!n(res?.affectedRows)) throw new NotFoundException('لا يوجد رابط نتائج لهذه الحملة بعد');
+    // the readable address changes too, so the old link stops working
+    await this.campaignAlias(companyId, id, true);
     return { portal: await this.portalView(companyId, id) };
   }
 
@@ -454,12 +476,13 @@ export class CampaignsService {
   async doctorLinks(user: TenantPrincipal, id: number) {
     const companyId = tenantScope(user) as string;
     const c = await this.campaignOf(companyId, id);
-    const links: any[] = await this.ds.query('SELECT doctor_id, slug, enabled, last_seen_at FROM campaign_doctor_portals WHERE company_id = ? AND campaign_id = ?', [companyId, id]);
+    const links: any[] = await this.ds.query('SELECT doctor_id, slug, alias, enabled, last_seen_at FROM campaign_doctor_portals WHERE company_id = ? AND campaign_id = ?', [companyId, id]);
+    for (const l of links) if (!l.alias) l.alias = await this.doctorAlias(companyId, id, Number(l.doctor_id));
     const byDoctor = new Map(links.map((l) => [Number(l.doctor_id), l]));
     return {
       doctors: (await this.doctorsOf(companyId, c)).map((d) => {
         const l = byDoctor.get(d.id);
-        return { doctorId: d.id, name: d.name, link: l ? { url: `${this.webBase()}/campaign/${l.slug}`, enabled: !!Number(l.enabled), lastSeenAt: iso(l.last_seen_at) } : null };
+        return { doctorId: d.id, name: d.name, link: l ? { url: `${this.webBase()}/campaign/${l.alias ?? l.slug}`, enabled: !!Number(l.enabled), lastSeenAt: iso(l.last_seen_at) } : null };
       }),
     };
   }
@@ -493,6 +516,7 @@ export class CampaignsService {
       [newSlug(), user.id, companyId, id, doctorId],
     );
     if (!n(res?.affectedRows)) throw new NotFoundException('لا يوجد رابط لهذا الطبيب بعد');
+    await this.doctorAlias(companyId, id, doctorId, true);
     return this.doctorLinks(user, id);
   }
 
@@ -500,18 +524,20 @@ export class CampaignsService {
 
   /** The link an address names: the campaign's own, or one doctor's (doctorId set). */
   private async bySlug(slug: string) {
-    const s = String(slug || '').slice(0, 64);
+    let s = String(slug || '');
+    try { s = decodeURIComponent(s); } catch { /* already plain */ }
+    s = s.slice(0, 80);
     const [p] = await this.ds.query(
-      'SELECT p.*, NULL AS doctor_id, NULL AS doctorName, c.name AS campaignName FROM campaign_portals p JOIN campaigns c ON c.company_id = p.company_id AND c.id = p.campaign_id WHERE p.slug = ?',
-      [s],
+      'SELECT p.*, NULL AS doctor_id, NULL AS doctorName, c.name AS campaignName FROM campaign_portals p JOIN campaigns c ON c.company_id = p.company_id AND c.id = p.campaign_id WHERE p.slug = ? OR p.alias = ?',
+      [s, s],
     );
     if (p) return p;
     const [d] = await this.ds.query(
       `SELECT p.*, d.name AS doctorName, d.active AS doctorActive, c.name AS campaignName FROM campaign_doctor_portals p
          JOIN campaigns c ON c.company_id = p.company_id AND c.id = p.campaign_id
          JOIN doctors d ON d.company_id = p.company_id AND d.id = p.doctor_id
-        WHERE p.slug = ?`,
-      [s],
+        WHERE p.slug = ? OR p.alias = ?`,
+      [s, s],
     );
     return d && Number(d.doctorActive) ? d : null;
   }
