@@ -273,12 +273,22 @@ export function GuidedSetup({
   const canBack = index > 0;
   const canPress = !!(step.go || step.wait?.click) && !!pressable(step);
   const press = () => pressable(step)?.click();
-  // a wizard step is done when the wizard's next screen appears: «التالي» presses the wizard's own button, so the
-  // screen and this window never part (a form that is not filled in yet stays where it is, with its message)
+  // Passing over a step (no sheet yet…) goes to where it leads, past the steps that only follow from it; it never
+  // presses anything on the page.
+  const skip = () => {
+    const to = step.skipTo ? steps.findIndex((s) => s.id === step.skipTo) : -1;
+    if (to > index) goTo(to);
+    else advance();
+  };
+  // A step that is done when the wizard's next screen appears ([data-cw-step="…"] itself): «التالي» presses the wizard's
+  // own button, so the screen and this window never part (a form not filled in yet stays, with its message). A step
+  // inside the same screen (a sheet's columns, its review) just moves the window on.
   const next = () => {
-    const own = step.wait?.appear ? document.querySelector<HTMLElement>('[data-guide="cw-next"]') : null;
-    if (own && !(own as HTMLButtonElement).disabled) own.click();
-    else if (!own) advance();
+    if (step.skippable) return skip();
+    const nextScreen = /^\[data-cw-step="[^"]+"\]$/.test(step.wait?.appear ?? '');
+    const own = nextScreen ? document.querySelector<HTMLButtonElement>('[data-cw-step] [data-guide="cw-next"]') : null;
+    if (own) { if (!own.disabled) own.click(); return; }
+    advance();
   };
   const startDrag = (e: ReactPointerEvent) => {
     if ((e.target as HTMLElement).closest('button, a')) return;

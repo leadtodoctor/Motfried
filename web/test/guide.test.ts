@@ -72,4 +72,15 @@ describe('the guided setup', () => {
     expect(goStepFor(wizard, '/campaigns', () => null)!.target).toEqual(['[data-guide="new-campaign"]']);
     expect(goStepFor(wizard, '/leads', () => 'الحملات')!.target).toEqual(['#nav [data-tour="campaigns"]']);
   });
+  it('passing over the sheet skips its columns, review and pull, and lands on the move to the links', () => {
+    for (const list of [steps, briefSteps(steps)]) {
+      const ids = list.map((x) => x.id);
+      for (const id of ['cw-sheet-link', 'cw-pull']) {
+        const step = list.find((x) => x.id === id);
+        if (!step) continue;
+        expect(step.skippable).toBe(true);
+        expect(ids.indexOf(step.skipTo!)).toBeGreaterThan(ids.indexOf(id));
+      }
+    }
+  });
 });

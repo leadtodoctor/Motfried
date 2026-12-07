@@ -34,6 +34,8 @@ export interface GuideStep {
   wait?: { click?: boolean; signal?: GuideSignal; appear?: string; path?: string };
   /** An action step the person may pass over (no e-mail service, no sheet yet…). */
   skippable?: boolean;
+  /** Where passing over it leads: the steps that only follow from it are passed over too (no sheet: no columns to map). */
+  skipTo?: string;
   /** Set on the «go to this page» window shown when the person is not yet where the next step happens. */
   go?: boolean;
 }
@@ -310,6 +312,7 @@ export function guideStepsFor(t: Terms, who: { name?: string; navIds: readonly s
         brief: 'شارك الشيت «لأي شخص لديه الرابط»، والصق الرابط، ثم «قراءة الأعمدة».',
         wait: { appear: '[data-cw-step="leads"] .cw-map' },
         skippable: true,
+        skipTo: 'cw-to-link', // no sheet now: nothing to map, review or pull
       },
       {
         id: 'cw-columns',
@@ -342,6 +345,7 @@ export function guideStepsFor(t: Terms, who: { name?: string; navIds: readonly s
         brief: `اختر مدة السحب، ثم «ربط الشيت وسحب ${t.leads} الآن».`,
         wait: { signal: 'sheet-linked' },
         skippable: true,
+        skipTo: 'cw-to-link',
       },
       {
         id: 'cw-to-link',
