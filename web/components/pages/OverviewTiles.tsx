@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 export interface OverviewBooking { id: number; leadId: number; name: string; doctor: string | null; service: string | null; time: string }
 export interface OverviewLate { key: string; leadId: number; name: string; phone: string | null; rep: string | null; doctor: string | null }
 
-type Key = 'leads' | 'calls' | 'rate' | 'bookings' | 'late';
+type Key = 'leads' | 'new' | 'calls' | 'rate' | 'bookings' | 'late';
 const EASE = [0.23, 1, 0.32, 1] as const;
 const num = (n: number) => n.toLocaleString('en-US');
 
@@ -18,6 +18,7 @@ const num = (n: number) => n.toLocaleString('en-US');
 export function OverviewTiles({
   words,
   totalLeads,
+  newLeadsToday,
   totalContacts,
   totalCalls,
   answeredCalls,
@@ -26,6 +27,8 @@ export function OverviewTiles({
 }: {
   words: { clients: string; client: string; bookings: string };
   totalLeads: number;
+  /** Leads that entered the system today (Cairo day). */
+  newLeadsToday: number;
   totalContacts: number;
   totalCalls: number;
   answeredCalls: number;
@@ -38,7 +41,8 @@ export function OverviewTiles({
   const missed = Math.max(0, totalCalls - answeredCalls);
 
   const tiles: { key: Key; label: string; value: string; hint?: string; tone: string }[] = [
-    { key: 'leads', label: `إجمالي ${words.clients}`, value: num(totalLeads), hint: `${num(totalContacts)} جهة اتصال`, tone: 'var(--brand)' },
+    { key: 'leads', label: `إجمالي ${words.clients}`, value: num(totalLeads), hint: `كل ما دخل النظام · ${num(totalContacts)} رقم`, tone: 'var(--brand)' },
+    { key: 'new', label: `${words.clients} جدد اليوم`, value: num(newLeadsToday), hint: newLeadsToday ? 'دخلوا النظام اليوم' : 'لم يدخل أحد اليوم بعد', tone: 'var(--accent, #7c3aed)' },
     { key: 'calls', label: 'المكالمات', value: num(totalCalls), hint: `${num(answeredCalls)} تم الرد عليها`, tone: 'var(--teal)' },
     { key: 'rate', label: 'نسبة الرد', value: `${rate}%`, hint: 'من إجمالي المكالمات', tone: 'var(--good)' },
     { key: 'bookings', label: `${words.bookings} اليوم`, value: num(bookings.length), hint: bookings.length ? 'اضغط لعرض القائمة' : 'لا توجد حجوزات اليوم', tone: 'var(--violet)' },
@@ -56,6 +60,17 @@ export function OverviewTiles({
           <Fact label="جهات الاتصال" value={num(totalContacts)} />
         </div>
         <p className="ov-note">جهات الاتصال هي الأرقام المسجلة لـ{words.clients}، وقد يكون لـ{words.client} الواحد أكثر من رقم.</p>
+      </>
+    );
+    action = { href: '/leads', label: `عرض ${words.clients}` };
+  } else if (open === 'new') {
+    body = (
+      <>
+        <div className="ov-split">
+          <Fact label="دخلوا اليوم" value={num(newLeadsToday)} tone={newLeadsToday ? 'good' : undefined} />
+          <Fact label={`إجمالي ${words.clients}`} value={num(totalLeads)} />
+        </div>
+        <p className="ov-note">كل {words.client} دخل النظام اليوم بتوقيت القاهرة، من الشيتات أو الرفع أو النماذج أو الإضافة اليدوية.</p>
       </>
     );
     action = { href: '/leads', label: `عرض ${words.clients}` };
@@ -116,7 +131,7 @@ export function OverviewTiles({
 
   return (
     <>
-      <div className="tiles" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
+      <div className="tiles" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
         {tiles.map((t) => (
           <button key={t.key} type="button" className="tile clickable ov-tile" onClick={() => setOpen(t.key)} aria-haspopup="dialog">
             <span className="bar" style={{ background: t.tone }} />

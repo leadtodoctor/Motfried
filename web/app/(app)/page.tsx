@@ -16,6 +16,7 @@ interface Onboarding { doctors: { doctorId: number; doctorName: string; steps: S
 
 interface Stats {
   totalLeads?: number;
+  newLeadsToday?: number;
   totalContacts?: number;
   totalCalls?: number;
   answeredCalls?: number;
@@ -79,6 +80,7 @@ export default async function OverviewPage() {
       <OverviewTiles
         words={{ clients: t?.clients ?? 'العملاء', client: t?.client ?? 'العميل', bookings: t?.bookings ?? 'الحجوزات' }}
         totalLeads={s.totalLeads ?? 0}
+        newLeadsToday={s.newLeadsToday ?? 0}
         totalContacts={s.totalContacts ?? 0}
         totalCalls={s.totalCalls ?? 0}
         answeredCalls={s.answeredCalls ?? 0}

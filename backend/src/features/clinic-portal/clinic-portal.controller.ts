@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseIntPipe, Post, Put, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AllowFields } from '../../common/decorators/allow-fields.decorator';
 import { Tenant } from '../../common/decorators/current-user.decorator';
@@ -28,7 +28,9 @@ export class ClinicPortalAdminController {
 
   /** صفحات العيادات: the clinic page as the clinic sees it, for the dashboard. Reading only, so a manager with the dashboard may look. */
   @Get('bookings') @RequirePermission('dashboard.view')
-  preview(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.preview(u, id); }
+  preview(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal, @Query('from') from?: string, @Query('to') to?: string) {
+    return this.service.preview(u, id, { from, to });
+  }
 }
 
 /** The clinic's own page API (/clinic/:slug): a password, then a read-only list of its bookings. */
@@ -41,5 +43,7 @@ export class ClinicPortalPublicController {
   login(@Param('slug') slug: string, @Body() body: Record<string, any>) { return this.service.login(slug, body?.password); }
 
   @Get('bookings')
-  bookings(@Param('slug') slug: string, @Headers('authorization') authorization?: string) { return this.service.bookings(slug, authorization); }
+  bookings(@Param('slug') slug: string, @Headers('authorization') authorization?: string, @Query('from') from?: string, @Query('to') to?: string) {
+    return this.service.bookings(slug, authorization, { from, to });
+  }
 }

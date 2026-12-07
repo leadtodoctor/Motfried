@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
+import { cairoDay, cairoDayRange } from '../../common/clock/cairo-clock';
 import { Company } from '../companies/entities/company.entity';
 import { User } from '../users/entities/user.entity';
 import { Lead } from '../leads/entities/lead.entity';
 import { LeadContact } from '../lead-contacts/entities/lead-contact.entity';
-import { Call, CallOutcome } from '../calls/entities/call.entity';
+import { Call } from '../calls/entities/call.entity';
 import { Subscription } from '../subscriptions/entities/subscription.entity';
 import { Payment, PaymentStatus } from '../payments/entities/payment.entity';
 import { PlanSales } from '../plan-sales/entities/plan-sales.entity';
@@ -21,6 +22,7 @@ export class DashboardService {
     @InjectRepository(Subscription) private subRepo: Repository<Subscription>,
     @InjectRepository(Payment) private payRepo: Repository<Payment>,
     @InjectRepository(PlanSales) private planSalesRepo: Repository<PlanSales>,
+    private readonly ds: DataSource,
   ) {}
 
   async getAdminStats() {
@@ -41,39 +43,31 @@ export class DashboardService {
     };
   }
 
+  /**
+   * The overview's numbers, read from the live tables (leads, lead_phones, the phones' call log): every lead the company
+   * has, the ones that came in today (Cairo day), the numbers on record, and the outgoing calls with how many connected.
+   */
   async getCompanyStats(companyId: string) {
-    const totalLeads = await this.leadRepo.count({ where: { company_id: companyId } });
-    const totalContacts = await this.contactRepo.count({ where: { company_id: companyId } });
-    const totalCalls = await this.callRepo.count({ where: { company_id: companyId } });
-    const answeredCalls = await this.callRepo.count({
-      where: { company_id: companyId, outcome: CallOutcome.ANSWERED },
-    });
-    const totalTasks = await this.planSalesRepo.count({ where: { company_id: companyId } });
-
-    return {
-      totalLeads,
-      totalContacts,
-      totalCalls,
-      answeredCalls,
-      totalTasks,
-    };
+    const today = cairoDayRange(cairoDay());
+    const one = async (sql: string, params: unknown[]) => Number((await this.ds.query(sql, params))[0]?.n ?? 0);
+    const [totalLeads, newLeadsToday, totalContacts, totalCalls, answeredCalls, callsToday, totalTasks] = await Promise.all([
+      one('SELECT COUNT(*) AS n FROM leads WHERE company_id = ?', [companyId]),
+      one('SELECT COUNT(*) AS n FROM leads WHERE company_id = ? AND created_at >= ? AND created_at < ?', [companyId, today.start, today.end]),
+      one('SELECT COUNT(*) AS n FROM lead_phones WHERE company_id = ?', [companyId]),
+      one("SELECT COUNT(*) AS n FROM call_log_entries WHERE company_id = ? AND direction = 'outbound'", [companyId]),
+      one("SELECT COUNT(*) AS n FROM call_log_entries WHERE company_id = ? AND direction = 'outbound' AND duration_seconds > 0", [companyId]),
+      one("SELECT COUNT(*) AS n FROM call_log_entries WHERE company_id = ? AND direction = 'outbound' AND occurred_at >= ? AND occurred_at < ?", [companyId, today.start.getTime(), today.end.getTime()]),
+      this.planSalesRepo.count({ where: { company_id: companyId } }),
+    ]);
+    return { totalLeads, newLeadsToday, totalContacts, totalCalls, answeredCalls, callsToday, totalTasks };
   }
 
+  /** A Call Center member's own outgoing calls, from their phone's call log. */
   async getCallCenterStats(companyId: string, userId: string) {
-    const totalCalls = await this.callRepo.count({
-      where: { company_id: companyId, call_center_user_id: userId },
-    });
-    const answeredCalls = await this.callRepo.count({
-      where: {
-        company_id: companyId,
-        call_center_user_id: userId,
-        outcome: CallOutcome.ANSWERED,
-      },
-    });
-
-    return {
-      totalCalls,
-      answeredCalls,
-    };
+    const [row] = await this.ds.query(
+      "SELECT COUNT(*) AS total, SUM(duration_seconds > 0) AS answered FROM call_log_entries WHERE company_id = ? AND user_id = ? AND direction = 'outbound'",
+      [companyId, userId],
+    );
+    return { totalCalls: Number(row?.total ?? 0), answeredCalls: Number(row?.answered ?? 0) };
   }
 }

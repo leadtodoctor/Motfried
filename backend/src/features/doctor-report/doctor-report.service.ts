@@ -144,6 +144,8 @@ export class DoctorReportService {
         total, allTime: Number(all.n),
         byStatus: REPORT_STATUS_ORDER.map((s) => ({ status: s, label: statusLabels[s] ?? REPORT_STATUS_LABELS[s], n: byStatus[s] || 0, pct: pct(byStatus[s] || 0, total) })),
         interested: (byStatus.interested || 0) + (byStatus.very_interested || 0),
+        veryInterested: byStatus.very_interested || 0,
+        interestedOnly: byStatus.interested || 0,
         notInterested: byStatus.not_interested || 0,
         bySource,
       },

@@ -8,7 +8,7 @@ import { apiRequest } from '../../lib/http';
 import type { Doctor } from '../../lib/types';
 import { useTerms } from '../shell/TermsProvider';
 import { withAl } from '../../lib/terms';
-import { ClinicBoard, type ClinicData } from './ClinicBoard';
+import { ClinicBoard, type CampaignWindow, type ClinicData } from './ClinicBoard';
 import { Select } from '../ui/Select';
 
 interface Preview extends ClinicData { portal: { slug: string; url: string; enabled: boolean; lastSeenAt: string | null } | null }
@@ -24,15 +24,18 @@ export function ClinicPagesView({ doctors, canManage }: { doctors: Doctor[]; can
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [win, setWin] = useState<CampaignWindow | null>(null);
 
   const load = useCallback(async () => {
     if (!doctorId) return;
     setBusy(true);
-    try { setData(await apiRequest<Preview>(`/doctors/${doctorId}/portal/bookings`)); setError(null); }
+    const qs = win ? `?from=${win.from ?? ''}&to=${win.to ?? ''}` : '';
+    try { setData(await apiRequest<Preview>(`/doctors/${doctorId}/portal/bookings${qs}`)); setError(null); }
     catch (e) { setData(null); setError(e instanceof Error ? e.message : 'حدثت مشكلة، حاول مرة أخرى'); }
     finally { setBusy(false); }
-  }, [doctorId]);
-  useEffect(() => { setData(null); load(); }, [load]);
+  }, [doctorId, win]);
+  useEffect(() => { setData(null); }, [doctorId]);
+  useEffect(() => { load(); }, [load]);
   useEffect(() => { const t = setInterval(load, 60_000); return () => clearInterval(t); }, [load]);
 
   const url = data?.portal ? clinicLink(data.portal.slug) : '';
@@ -75,7 +78,7 @@ export function ClinicPagesView({ doctors, canManage }: { doctors: Doctor[]; can
         {error && <Callout tone="bad" title="تعذّر تحميل الصفحة" text={error} />}
       </section>
       {!data && !error && doctorId && <p className="cr-empty">جارٍ التحميل…</p>}
-      {data && <ClinicBoard data={data} onRefresh={load} busy={busy} />}
+      {data && <ClinicBoard key={doctorId} data={data} onRefresh={load} busy={busy} onWindow={(w) => setWin((p) => (p && p.from === w.from && p.to === w.to ? p : w))} />}
     </div>
   );
 }

@@ -4,7 +4,7 @@
 
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { DashboardService } from './dashboard.service';
 import { Company } from '../companies/entities/company.entity';
 import { User } from '../users/entities/user.entity';
@@ -42,6 +42,7 @@ describe('DashboardService', () => {
         { provide: getRepositoryToken(PlanSales), useValue: { count: jest.fn() } },
         { provide: getRepositoryToken(Subscription), useValue: { count: jest.fn() } },
         { provide: getRepositoryToken(Payment), useValue: { count: jest.fn() } },
+        { provide: DataSource, useValue: { query: jest.fn() } },
       ],
     }).compile();
 
@@ -80,19 +81,20 @@ describe('DashboardService', () => {
   });
 
   describe('getCompanyStats', () => {
-    it('should return company-specific stats', async () => {
-      const companyId = 'test-company-id';
-      repos.leads.count.mockResolvedValue(20);
-      repos.contacts.count.mockResolvedValue(100);
-      repos.calls.count.mockResolvedValue(200);
-      repos.tasks.count.mockResolvedValue(5);
+    it('reads the live tables: all leads, today's, numbers, outgoing calls and connected ones', async () => {
+      const ds = module.get(DataSource) as unknown as { query: jest.Mock };
+      ds.query
+        .mockResolvedValueOnce([{ n: 20 }])
+        .mockResolvedValueOnce([{ n: 3 }])
+        .mockResolvedValueOnce([{ n: 100 }])
+        .mockResolvedValueOnce([{ n: 200 }])
+        .mockResolvedValueOnce([{ n: 150 }])
+        .mockResolvedValueOnce([{ n: 12 }]);
+      (repos.tasks.count as jest.Mock).mockResolvedValue(5);
 
-      const stats = await service.getCompanyStats(companyId);
+      const stats = await service.getCompanyStats('test-company-id');
 
-      expect(stats.totalLeads).toBe(20);
-      expect(stats.totalContacts).toBe(100);
-      expect(stats.totalCalls).toBe(200);
-      expect(stats.totalTasks).toBe(5);
+      expect(stats).toEqual({ totalLeads: 20, newLeadsToday: 3, totalContacts: 100, totalCalls: 200, answeredCalls: 150, callsToday: 12, totalTasks: 5 });
     });
   });
 });

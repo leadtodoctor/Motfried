@@ -17,6 +17,8 @@ const CHANGED = 'تغيّر الرابط أو أُوقف؛ اطلب الرابط
 const parseJson = (v: unknown) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return null; } };
 const newSlug = () => randomBytes(8).toString('hex');
 const wall = (v: unknown) => (v ? cairoWallStamp(new Date(v as any)).slice(0, 16) : null);
+/** The period the campaign results cover (the days the leads arrived); missing ends are open. */
+export interface CampaignRange { from?: string; to?: string }
 const iso = (v: unknown) => (v ? new Date(v as any).toISOString() : null);
 /** How far back the clinic page lists leads (by the day they arrived). */
 const LEAD_DAYS = 180;
@@ -172,28 +174,28 @@ export class ClinicPortalService {
     return { companyId: p.company_id as string, doctorId: Number(p.doctor_id), name: p.doctorName as string, city: (p.city ?? null) as string | null };
   }
 
-  async bookings(slug: string, authorization: string | undefined) {
+  async bookings(slug: string, authorization: string | undefined, range: CampaignRange = {}) {
     const clinic = await this.session(slug, authorization);
     await this.ds.query('UPDATE clinic_portals SET last_seen_at = CURRENT_TIMESTAMP(3) WHERE company_id = ? AND doctor_id = ?', [clinic.companyId, clinic.doctorId]);
-    return this.board(clinic.companyId, clinic.doctorId, { name: clinic.name, city: clinic.city });
+    return this.board(clinic.companyId, clinic.doctorId, { name: clinic.name, city: clinic.city }, range);
   }
 
   /**
    * The dashboard's preview of a doctor's clinic page ("صفحات العيادات"): exactly what the clinic sees, without its password,
    * and without counting as the clinic having looked. Works whether or not the clinic link was created yet.
    */
-  async preview(user: TenantPrincipal, doctorId: number) {
+  async preview(user: TenantPrincipal, doctorId: number, range: CampaignRange = {}) {
     const companyId = tenantScope(user) as string;
     await this.assertFeature(companyId);
     const [d] = await this.ds.query('SELECT id, name, city, team_id AS teamId FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId]);
     if (!d) throw new NotFoundException('الطبيب غير موجود');
     if (!hasPermission(user, 'scope.all_teams') && (d.teamId == null || Number(d.teamId) !== Number(user.team_id))) throw new ForbiddenException('الطبيب ليس من فريقك');
     const portal = await this.portalOf(companyId, doctorId);
-    return { ...(await this.board(companyId, doctorId, { name: d.name, city: d.city ?? null })), portal: portal ? this.view(portal) : null };
+    return { ...(await this.board(companyId, doctorId, { name: d.name, city: d.city ?? null }, range)), portal: portal ? this.view(portal) : null };
   }
 
   /** Every booking of one doctor with its state and its story, plus the examinations the accounts hold with no booking. */
-  private async board(companyId: string, doctorId: number, clinic: { name: string; city: string | null }) {
+  private async board(companyId: string, doctorId: number, clinic: { name: string; city: string | null }, range: CampaignRange = {}) {
     const today = cairoDay();
     const rows: any[] = await this.ds.query(
       `SELECT b.id, b.lead_id AS leadId, b.status, b.scheduled_for AS scheduledFor, b.contacted_at AS contactedAt, b.created_at AS bookedAt,
@@ -274,8 +276,17 @@ export class ClinicPortalService {
         result, booking: b ? { id: b.id, scheduledFor: b.scheduledFor, state: b.state } : null,
       };
     });
-    // the same window as the leads list: each campaign's leads for this doctor and what became of them
-    const campaigns = await doctorCampaignBreakdown(this.ds, companyId, doctorId, since, sqlStamp(cairoDayRange(today).end));
-    return { clinic: { name: clinic.name, city: clinic.city }, today, generatedAt: new Date().toISOString(), leadDays: LEAD_DAYS, leads, bookings: [...own, ...fromCases], campaigns };
+    // Each campaign's leads for this doctor and what became of them, over the period the page has picked (the days the
+    // leads arrived, Cairo time): ?from=&to= (YYYY-MM-DD, either may be left out). Nothing picked: the last 30 days.
+    const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+    const asked = range.from !== undefined || range.to !== undefined;
+    const fromDay = asked ? day(range.from) : addDays(today, -29);
+    const toDay = day(range.to) ?? today;
+    const cStart = fromDay ? sqlStamp(cairoDayRange(fromDay).start) : '2000-01-01 00:00:00';
+    const campaigns = await doctorCampaignBreakdown(this.ds, companyId, doctorId, cStart, sqlStamp(cairoDayRange(toDay).end));
+    return {
+      clinic: { name: clinic.name, city: clinic.city }, today, generatedAt: new Date().toISOString(), leadDays: LEAD_DAYS, leads, bookings: [...own, ...fromCases],
+      campaigns, campaignRange: { from: fromDay, to: toDay },
+    };
   }
 }

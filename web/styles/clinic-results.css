@@ -259,3 +259,9 @@
   .cb-when b { font-size: 16px; }
   .cb-top { flex-direction: column; gap: 6px; }
 }
+.cb-range { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; font-size: 13px; color: var(--cr-muted); }
+.cb-range label { display: inline-flex; align-items: center; gap: 8px; }
+.cr .cb-range input { height: 40px; border-radius: 12px; border: 1px solid var(--cr-line); background: #fff; padding: 0 10px; font: inherit; color: var(--cr-ink); box-shadow: none; width: auto; }
+.cr .cb-quick { height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--cr-soft); color: var(--cr-brand); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; box-shadow: none; }
+.cr .cb-quick:hover { background: #ece6fd; }
+.cb .dc { margin: 0; }

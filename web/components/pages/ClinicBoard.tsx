@@ -1,8 +1,8 @@
 'use client';
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useMemo, useState } from 'react';
-import type { DoctorCampaignRow } from './DoctorCampaigns';
+import { useEffect, useMemo, useState } from 'react';
+import { DoctorCampaigns, type DoctorCampaignRow } from './DoctorCampaigns';
 
 export interface ClinicEvent { kind: string; detail: any; at: string | null; byName: string | null }
 export interface ClinicBooking {
@@ -21,7 +21,11 @@ export interface ClinicData {
   leads?: ClinicLead[];
   bookings: ClinicBooking[];
   campaigns?: DoctorCampaignRow[];
+  /** The days (lead arrival) the campaign results cover; null ends are open. */
+  campaignRange?: { from: string | null; to: string | null };
 }
+/** The period the page asks the server's campaign results for; both null = everything. */
+export interface CampaignWindow { from: string | null; to: string | null }
 
 /** A booking's state as the clinic reads it, and what it means. */
 export const STATES: Record<string, { label: string; hint: string }> = {
@@ -49,14 +53,15 @@ const EVENTS: Record<string, string> = {
   no_show: 'لم يحضر',
   attendance_cleared: 'أُلغي تسجيل الحضور',
 };
-type Range = 'today' | 'week' | 'upcoming' | 'past' | 'all';
-const RANGES: [Range, string][] = [['today', 'اليوم'], ['week', 'الأسبوع'], ['upcoming', 'القادم كله'], ['past', 'السابقة'], ['all', 'الكل']];
+type Range = 'today' | 'week' | 'month' | 'upcoming' | 'past' | 'all' | 'custom';
+const RANGES: [Range, string][] = [['today', 'اليوم'], ['week', 'الأسبوع'], ['month', 'الشهر'], ['upcoming', 'القادم كله'], ['past', 'السابقة'], ['all', 'الكل'], ['custom', 'من … إلى']];
 
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const EASE = [0.23, 1, 0.32, 1] as const;
 const dayOf = (s: string) => String(s).slice(0, 10);
 function addDays(day: string, n: number) { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+const nextMonth = (day: string) => { const [y, m] = day.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; };
 const weekday = (day: string) => DAYS[new Date(`${day}T12:00:00Z`).getUTCDay()];
 const dayTitle = (day: string, today: string) => {
   const d = new Date(`${day}T12:00:00Z`);
@@ -88,14 +93,30 @@ function eventText(e: ClinicEvent) {
  * each day's bookings with the time, the client, the service, the number and the booking's story. The same page in the
  * dashboard (صفحات العيادات) and behind the clinic's password.
  */
-export function ClinicBoard({ data, onRefresh, busy }: { data: ClinicData; onRefresh?: () => void; busy?: boolean }) {
+export function ClinicBoard({ data, onRefresh, busy, onWindow }: { data: ClinicData; onRefresh?: () => void; busy?: boolean; onWindow?: (w: CampaignWindow) => void }) {
   const reduce = useReducedMotion();
   const [range, setRange] = useState<Range>('week');
+  const [from, setFrom] = useState(() => addDays(data.today, -1));
+  const [to, setTo] = useState(() => data.today);
   const [state, setState] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<Set<number>>(() => new Set());
   const today = data.today;
   const all = data.bookings;
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const monthEnd = addDays(`${nextMonth(today)}-01`, -1);
+  const lo = from <= to ? from : to;
+  const hi = from <= to ? to : from;
+
+  // The campaign results follow the period: the days the leads arrived (the past side of it), fetched from the server.
+  const win: CampaignWindow =
+    range === 'today' ? { from: today, to: today }
+      : range === 'week' ? { from: addDays(today, -6), to: today }
+        : range === 'month' ? { from: monthStart, to: today }
+          : range === 'custom' ? { from: lo, to: hi }
+            : { from: null, to: null };
+  useEffect(() => { onWindow?.(win); }, [win.from, win.to]); // eslint-disable-line react-hooks/exhaustive-deps
+  const winLabel = !win.from ? 'منذ البداية' : win.from === win.to ? (win.from === today ? 'اليوم' : dayTitle(win.from, today)) : `من ${dayTitle(win.from, today)} إلى ${dayTitle(win.to ?? today, today)}`;
 
   const tiles = useMemo(() => {
     const live = all.filter((b) => b.state !== 'cancelled');
@@ -122,6 +143,8 @@ export function ClinicBoard({ data, onRefresh, busy }: { data: ClinicData; onRef
       const d = dayOf(b.scheduledFor);
       if (range === 'today') return d === today;
       if (range === 'week') return d >= today && d < addDays(today, 7);
+      if (range === 'month') return d >= monthStart && d <= monthEnd;
+      if (range === 'custom') return d >= lo && d <= hi;
       if (range === 'upcoming') return d >= today;
       if (range === 'past') return d < today;
       return true;
@@ -133,13 +156,13 @@ export function ClinicBoard({ data, onRefresh, busy }: { data: ClinicData; onRef
       [b.caseName, b.leadName, b.serviceName, b.notes].filter(Boolean).join(' ').includes(term) ||
       (qd.length >= 3 && (digits(b.leadPhone).includes(qd) || digits(b.whatsappPhone).includes(qd)));
     return all.filter((b) => inRange(b) && matches(b));
-  }, [all, range, q, today]);
+  }, [all, range, q, today, monthStart, monthEnd, lo, hi]);
 
   const counts: Record<string, number> = {};
   for (const b of visible) counts[b.state] = (counts[b.state] ?? 0) + 1;
   const shown = visible.filter((b) => !state || b.state === state);
   // the coming days read forwards (the next visit first); the past reads backwards
-  const forwards = range !== 'past' && range !== 'all';
+  const forwards = range !== 'past' && range !== 'all' && range !== 'custom';
   const ordered = [...shown].sort((a, b) => (forwards ? 1 : -1) * a.scheduledFor.localeCompare(b.scheduledFor) || a.id - b.id);
   const days: { day: string; list: ClinicBooking[] }[] = [];
   for (const b of ordered) {
@@ -192,6 +215,14 @@ export function ClinicBoard({ data, onRefresh, busy }: { data: ClinicData; onRef
         <input className="cb-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث بالاسم أو الرقم" aria-label="بحث في الحجوزات" />
       </div>
 
+      {range === 'custom' && (
+        <div className="cb-range">
+          <label>من <input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
+          <label>إلى <input type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
+          <button type="button" className="cb-quick" onClick={() => { setFrom(addDays(today, -1)); setTo(today); }}>من أمس إلى اليوم</button>
+        </div>
+      )}
+
       {Object.keys(STATES).some((k) => counts[k] || state === k) && (
         <div className="cb-chips">
           {Object.entries(STATES).map(([k, s]) =>
@@ -202,6 +233,10 @@ export function ClinicBoard({ data, onRefresh, busy }: { data: ClinicData; onRef
             ) : null,
           )}
         </div>
+      )}
+
+      {data.campaigns && (
+        <DoctorCampaigns rows={data.campaigns} title={`نتائج الحملات · ${winLabel}`} />
       )}
 
       {days.length === 0 ? (

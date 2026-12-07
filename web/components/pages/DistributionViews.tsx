@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { PlanFollowupView } from './PlanFollowupView';
 import { cairoToday } from '../../lib/bookings';
 import { formatDate } from '../../lib/billing';
 import { apiRequest } from '../../lib/http';
@@ -84,25 +85,97 @@ function BacklogTable() {
   );
 }
 
-/** حمل الشغل: the backlog per rep on a day, then each rep's open leads, today's claims and total (GET /api/distribution/workload). */
-export function WorkloadView() {
+type WorkTab = 'backlog' | 'plan' | 'pool' | 'manual';
+
+/**
+ * حمل العمل والتوزيع اليدوي, in the original's four tabs: what each rep still owes, the examined clients who have not
+ * started the plan, what waits in each campaign's stock, and who holds how much (with handing a rep's leads on, or back
+ * to the stock, for the day someone is away). The open tab is kept in the address (#plan, #pool…).
+ */
+export function WorkloadView({ planWord = 'الخطة' }: { planWord?: string }) {
   const t = useTerms();
-  const { data, error } = useLoad<{ reps: WorkRep[] }>('/distribution/workload');
-  const max = Math.max(1, ...(data?.reps ?? []).map((r) => r.activeCount));
+  const [tab, setTab] = useState<WorkTab>('backlog');
+  const work = useLoad<{ reps: WorkRep[] }>('/distribution/workload');
+  const pool = useLoad<{ campaigns: PoolCampaign[] }>('/distribution/pool');
+  useEffect(() => {
+    const h = window.location.hash.slice(1) as WorkTab;
+    if (['backlog', 'plan', 'pool', 'manual'].includes(h)) setTab(h);
+  }, []);
+  const pick = (k: WorkTab) => { setTab(k); window.history.replaceState(null, '', `#${k}`); };
+  const stock = (pool.data?.campaigns ?? []).reduce((n, c) => n + c.unowned, 0);
+  const holding = (work.data?.reps ?? []).reduce((n, r) => n + r.activeCount, 0);
+  const tabs: [WorkTab, string, number | null][] = [
+    ['backlog', 'العمل المنتظر', null],
+    ['plan', `كشف ولم يبدأ ${withAl(planWord)}`, null],
+    ['pool', `مخزون ${withAl(t.units)}`, pool.data ? stock : null],
+    ['manual', 'حمل العمل والتوزيع اليدوي', work.data ? holding : null],
+  ];
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      <BacklogTable />
-      <section className="card ops-card">
-        <h3>حمل العمل الحالي</h3>
-        {error && <p className="hint" role="alert">{error}</p>}
-        {data && (
-          <div className="table-wrap">
-            <table className="ops-table">
-              <thead><tr><th>الموظف</th><th>{withAl(t.campaign)} الأساسية</th><th>يعمل الآن</th><th>سُحب اليوم</th><th>الإجمالي</th></tr></thead>
-              <tbody>
-                {data.reps.length === 0 && <tr><td colSpan={5} className="hint">لا يوجد موظفو Call Center.</td></tr>}
-                {data.reps.map((r) => (
-                  <tr key={r.id} style={r.active ? undefined : { opacity: 0.55 }}>
+      <div className="ca-tabs wl-tabs" role="tablist" aria-label="أقسام حمل العمل">
+        {tabs.map(([k, label, n]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : undefined} onClick={() => pick(k)}>
+            {tab === k && <span className="ca-tab-pill" />}
+            <span>{label}{n != null ? ` (${n})` : ''}</span>
+          </button>
+        ))}
+      </div>
+      {tab === 'backlog' && <BacklogTable />}
+      {tab === 'plan' && <PlanFollowupView planWord={planWord} />}
+      {tab === 'pool' && <PoolTable version={0} />}
+      {tab === 'manual' && <ManualTable data={work.data} error={work.error} onChanged={() => { work.reload(); pool.reload(); }} />}
+    </div>
+  );
+}
+
+/** Who holds how much, and handing a rep's open leads to colleagues or back to the stock (POST /distribution/redistribute, /return-to-pool). */
+function ManualTable({ data, error, onChanged }: { data: { reps: WorkRep[] } | null; error: string | null; onChanged: () => void }) {
+  const t = useTerms();
+  const [handing, setHanding] = useState<string | null>(null);
+  const [targets, setTargets] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null);
+  const reps = data?.reps ?? [];
+  const max = Math.max(1, ...reps.map((r) => r.activeCount));
+
+  async function back(r: WorkRep) {
+    if (!(await askConfirm(`إرجاع ليدات ${r.name} إلى المخزون؟`, { sub: 'تعود الليدز الجديدة و«لم يرد» إلى مخزون حملاتها ليسحبها غيره. تبقى الليدز المهتمة والمحجوزة معه.', confirmLabel: 'إرجاع' }))) return;
+    setBusy(true); setNote(null);
+    try {
+      const out = await apiRequest<{ returnedCount: number; keptCount: number }>('/distribution/return-to-pool', { method: 'POST', body: { fromUserId: r.id } });
+      setNote({ tone: 'good', text: `عاد ${out.returnedCount} ${t.lead} إلى المخزون${out.keptCount ? `، وبقي ${out.keptCount} مهتم أو محجوز مع ${r.name}` : ''}.` });
+      onChanged();
+    } catch (e) { setNote({ tone: 'bad', text: errText(e) }); } finally { setBusy(false); }
+  }
+
+  async function hand(r: WorkRep) {
+    if (!targets.length) return;
+    const names = reps.filter((x) => targets.includes(x.id)).map((x) => x.name).join('، ');
+    if (!(await askConfirm(`توزيع ليدات ${r.name} على ${names}؟`, { sub: 'تُقسَّم ليداته المفتوحة بالتساوي على الموظفين المختارين.', confirmLabel: 'توزيع', danger: false }))) return;
+    setBusy(true); setNote(null);
+    try {
+      const out = await apiRequest<{ movedCount?: number; moved?: number }>('/distribution/redistribute', { method: 'POST', body: { fromUserId: r.id, toUserIds: targets } });
+      setNote({ tone: 'good', text: `وُزّع ${out.movedCount ?? out.moved ?? ''} ${t.lead} من ${r.name}.` });
+      setHanding(null); setTargets([]);
+      onChanged();
+    } catch (e) { setNote({ tone: 'bad', text: errText(e) }); } finally { setBusy(false); }
+  }
+
+  return (
+    <section className="card ops-card">
+      <h3>حمل العمل الحالي</h3>
+      <p className="hint">لليوم الذي يغيب فيه موظف: وزّع ليداته المفتوحة على زملائه، أو أرجعها إلى المخزون ليسحبها غيره.</p>
+      {error && <p className="hint" role="alert">{error}</p>}
+      {note && <p className="hint" role="status" style={{ color: note.tone === 'good' ? 'var(--good)' : 'var(--critical)' }}>{note.text}</p>}
+      {data && (
+        <div className="table-wrap">
+          <table className="ops-table">
+            <thead><tr><th>الموظف</th><th>{withAl(t.campaign)} الأساسية</th><th>يعمل الآن</th><th>سُحب اليوم</th><th>الإجمالي</th><th /></tr></thead>
+            <tbody>
+              {reps.length === 0 && <tr><td colSpan={6} className="hint">لا يوجد موظفو Call Center.</td></tr>}
+              {reps.map((r) => (
+                <Fragment key={r.id}>
+                  <tr style={r.active ? undefined : { opacity: 0.55 }}>
                     <td>{r.name}{!r.active && <span className="hint"> (متوقف)</span>}</td>
                     <td className="hint">{r.primaryCampaignName ?? (r.primaryDoctorName ? `كل حملات ${r.primaryDoctorName}` : '—')}</td>
                     <td style={{ minWidth: 160 }}>
@@ -113,14 +186,38 @@ export function WorkloadView() {
                     </td>
                     <td>{r.todayCount}</td>
                     <td>{r.totalCount}</td>
+                    <td className="nowrap">
+                      {r.activeCount > 0 && (
+                        <span style={{ display: 'inline-flex', gap: 6 }}>
+                          <button type="button" className="btn" disabled={busy} onClick={() => { setHanding(handing === r.id ? null : r.id); setTargets([]); }}>وزّع ليداته</button>
+                          <button type="button" className="btn" disabled={busy} onClick={() => back(r)}>أرجعها للمخزون</button>
+                        </span>
+                      )}
+                    </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    </div>
+                  {handing === r.id && (
+                    <tr>
+                      <td colSpan={6} style={{ background: 'var(--surface-2)' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+                          <span className="hint">وزّع على:</span>
+                          {reps.filter((x) => x.id !== r.id && x.active).map((x) => (
+                            <label key={x.id} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                              <input type="checkbox" checked={targets.includes(x.id)} onChange={(e) => setTargets((v) => (e.target.checked ? [...v, x.id] : v.filter((id) => id !== x.id)))} />
+                              {x.name}
+                            </label>
+                          ))}
+                          <button type="button" className="btn primary" disabled={busy || !targets.length} onClick={() => hand(r)}>توزيع</button>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

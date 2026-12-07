@@ -12,8 +12,8 @@ import { DateField } from '../ui/DatePicker';
 interface Report {
   period: { from: string; to: string };
   doctor: { name: string; city: string | null };
-  leads: { total: number; allTime: number; byStatus: { status: string; label: string; n: number; pct: number }[]; interested: number; notInterested: number; bySource: { source?: string; label?: string; n: number }[] };
-  bookings: { made: number; madeCancelled: number; visits: { total: number; examined: number; no_show?: number } };
+  leads: { total: number; allTime: number; byStatus: { status: string; label: string; n: number; pct: number }[]; interested: number; veryInterested?: number; interestedOnly?: number; notInterested: number; bySource: { source?: string; label?: string; n: number }[] };
+  bookings: { made: number; madeCancelled: number; visits: { total: number; examined: number; noShow?: number; cancelled?: number } };
   cases: { examined: number; started: number };
   funnel: { bookedPct: number; examinedPct: number; startedPct: number };
   services: { name: string; leads: number; booked: number; examined: number; byStatus?: Record<string, number> }[];
@@ -23,6 +23,7 @@ interface Report {
 
 /** The name the API gives leads uploaded with no service picked. */
 const NO_SERVICE = 'غير محدد';
+const pctOf = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
 
 /** تقرير الدكتور on GET /api/doctors/:id/report: leads by status, bookings, visits and plans started for a period. */
 export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms: { unit: string } }) {
@@ -72,9 +73,13 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
           </header>
           <div className="tiles">
             <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">{t.clients} في المدة</div><div className="value">{r.leads.total}</div><div className="pct">من {r.leads.allTime} إجمالي</div></div>
-            <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">{t.status_interested}</div><div className="value">{r.leads.interested}</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">{t.status_very_interested ?? 'مهتم جدًا'}</div><div className="value">{r.leads.veryInterested ?? 0}</div><div className="pct">{pctOf(r.leads.veryInterested ?? 0, r.leads.total)}% من {t.clients}</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">{t.status_interested}</div><div className="value">{r.leads.interestedOnly ?? r.leads.interested}</div><div className="pct">{pctOf(r.leads.interestedOnly ?? r.leads.interested, r.leads.total)}% من {t.clients}</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--text-muted)' }} /><div className="label">{t.status_not_interested ?? 'غير مهتم'}</div><div className="value">{r.leads.notInterested}</div><div className="pct">{pctOf(r.leads.notInterested, r.leads.total)}% من {t.clients}</div></div>
             <div className="tile"><span className="bar" style={{ background: 'var(--teal)' }} /><div className="label">{t.bookings}</div><div className="value">{r.bookings.made}</div><div className="pct">{r.funnel.bookedPct}% من العملاء</div></div>
             <div className="tile"><span className="bar" style={{ background: 'var(--violet)' }} /><div className="label">{t.status_examined}</div><div className="value">{r.bookings.visits.examined}</div><div className="pct">{r.funnel.examinedPct}% من {t.visits}</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">{t.status_no_show}</div><div className="value">{r.bookings.visits.noShow ?? 0}</div><div className="pct">{pctOf(r.bookings.visits.noShow ?? 0, r.bookings.visits.total)}% من {t.visits}</div></div>
+            <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">{t.bookings} أُلغيت</div><div className="value">{r.bookings.madeCancelled}</div><div className="pct">{pctOf(r.bookings.madeCancelled, r.bookings.made)}% من {t.bookings}</div></div>
             <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">بدأ خطة</div><div className="value">{r.cases.started}</div><div className="pct">{r.funnel.startedPct}% من {t.status_examined}</div></div>
           </div>
           <section className="card" style={{ padding: 16 }}>
