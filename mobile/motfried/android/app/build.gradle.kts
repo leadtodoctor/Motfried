@@ -100,4 +100,6 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // The background call-log upload and follow-up notifications (SyncWorker): runs with the app closed, survives reboots.
     implementation("androidx.work:work-runtime:2.9.1")
+    // FileProvider: hands a downloaded update to Android's installer (AppUpdater.kt)
+    implementation("androidx.core:core:1.13.1")
 }

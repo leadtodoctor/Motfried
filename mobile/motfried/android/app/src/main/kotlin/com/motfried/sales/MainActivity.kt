@@ -41,6 +41,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         registerCalls(flutterEngine)
         registerSetup(flutterEngine)
+        registerUpdate(flutterEngine)
         takeLeadFrom(intent)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -122,6 +123,23 @@ class MainActivity : FlutterActivity() {
                     if (phone.isNullOrBlank()) result.success("failed")
                     else result.success(PhoneCaller.place(this, phone, call.argument<String>("workLine")))
                 }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    /** Downloading and installing the app's own update ("motfried/update", AppUpdater.kt). */
+    private fun registerUpdate(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATE_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> {
+                    AppUpdater.start(applicationContext, call.argument<String>("url") ?: "", call.argument<String>("apiBase") ?: "")
+                    result.success(true)
+                }
+                "progress" -> result.success(AppUpdater.progress())
+                "canInstall" -> result.success(AppUpdater.canInstall(this))
+                "openInstallSettings" -> result.success(AppUpdater.openInstallSettings(this))
+                "install" -> result.success(AppUpdater.install(this))
                 else -> result.notImplemented()
             }
         }
@@ -213,6 +231,7 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL = "motfried/recordings"
         private const val CALLS_CHANNEL = "motfried/calls"
         private const val SETUP_CHANNEL = "motfried/setup"
+        private const val UPDATE_CHANNEL = "motfried/update"
         private const val PICK_REQUEST = 7311
         private const val DICTATE_REQUEST = 7312
         const val EXTRA_LEAD = "motfried.leadId"

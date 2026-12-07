@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/api.dart';
+import '../core/app_update.dart';
 import '../core/helpers.dart';
 import '../core/phone_setup.dart';
 import '../core/session.dart';
@@ -152,6 +153,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ]),
           const SizedBox(height: 18),
           Center(child: Text('متفرّد $appVersionName', style: TextStyle(color: Pal.muted, fontSize: 12))),
+          // for a rep who chose «لاحقًا» on an update and wants it now
+          Center(child: TextButton.icon(onPressed: () => AppUpdate.checkNow(context), icon: const Icon(Icons.system_update_rounded, size: 18), label: const Text('تحقق من التحديث'))),
         ])),
       ),
     );
