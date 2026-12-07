@@ -8,6 +8,7 @@ import { useTerms } from '../shell/TermsProvider';
 import { withAl, withoutAl } from '../../lib/terms';
 import { Select } from '../ui/Select';
 import { DateField } from '../ui/DatePicker';
+import { askConfirm } from '../ui/ConfirmHost';
 
 interface WorkRep { id: string; name: string; active: boolean; primaryDoctorName: string | null; primaryCampaignName?: string | null; activeCount: number; todayCount: number; totalCount: number }
 interface PoolCampaign { id: number; name: string; doctorName: string | null; unowned: number; oldestCreatedAt: string | null; linkedReps: { id: string; name: string; rank: string }[] }
@@ -159,7 +160,7 @@ function LinksTable({ canEdit, onChanged }: { canEdit: boolean; onChanged: () =>
     try {
       const changed = (await apiRequest<{ changes: { changed: boolean }[] }>('/distribution/links/suggest')).changes.filter((c) => c.changed).length;
       if (!changed) { setMsg({ text: 'الربط الحالي يطابق الاقتراح، لا تغيير' }); return; }
-      if (!window.confirm(`سيغيّر الاقتراح الحملات الاحتياطية لـ${changed} موظف (دون تغيير الحملة الأساسية). هل تطبّقه؟`)) return;
+      if (!(await askConfirm('تطبيق الاقتراح؟', { sub: `سيغيّر الحملات الاحتياطية لـ${changed} موظف، دون تغيير الحملة الأساسية.`, confirmLabel: 'تطبيق', danger: false }))) return;
       await apiRequest('/distribution/links/apply', { method: 'POST', body: {} });
       setMsg({ text: `طُبّق الاقتراح على ${changed} موظف` });
       await reload(); onChanged();

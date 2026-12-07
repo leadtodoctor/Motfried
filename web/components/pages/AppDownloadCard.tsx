@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { showToCopy } from '../ui/ConfirmHost';
 
 interface Release { versionCode: number; versionName: string; notes: string | null }
 
@@ -35,7 +36,7 @@ export function AppDownloadCard({ rep = 'Call Center', companyId = '' }: { rep?:
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt('انسخ الرابط', link);
+      await showToCopy('رابط تحميل التطبيق', link);
     }
   }
 

@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { ApiError, apiRequest, errorMessage } from '../../lib/http';
 import { FileDrop } from '../ui/FileDrop';
+import { askConfirm } from '../ui/ConfirmHost';
 
 interface Current { versionCode: number; versionName: string; notes: string | null; mandatory: boolean }
 
@@ -19,7 +20,7 @@ export function AppReleaseView({ initial }: { initial: Current | null }) {
   async function toggleMandatory() {
     if (!current) return;
     const next = !current.mandatory;
-    if (next && !window.confirm('كل التلفونات اللي على نسخة أقدم هتتوقف عند نافذة التحديث لحد ما تنزّل النسخة دي. تكمل؟')) return;
+    if (next && !(await askConfirm('فرض التحديث على كل الهواتف؟', { sub: 'ستتوقف كل الهواتف التي تعمل بنسخة أقدم عند نافذة التحديث حتى تُثبَّت هذه النسخة.', confirmLabel: 'فرض التحديث' }))) return;
     setBusy(true); setMsg(null);
     try {
       await apiRequest('/app-release/mandatory', { method: 'POST', body: { mandatory: next } });

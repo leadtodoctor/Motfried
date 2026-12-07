@@ -7,6 +7,7 @@ import { ApiError, apiRequest } from '../../lib/http';
 import { DEFAULT_SYNC, formatDateTime, syncLabel } from '../../lib/sheet-sync';
 import { Select } from '../ui/Select';
 import { SyncInterval } from '../ui/SyncInterval';
+import { askConfirm } from '../ui/ConfirmHost';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'حدث خطأ، يُرجى المحاولة مرة أخرى');
@@ -205,8 +206,8 @@ export function SheetCard({ sheet, onChange }: { sheet: LinkedSheet; onChange: (
     });
   };
   const toggle = () => act('toggle', async () => { await apiRequest(`/sheets/${sheet.id}`, { method: 'PATCH', body: { enabled: !sheet.enabled } }); });
-  const unlink = () => {
-    if (!window.confirm(`فصل الشيت «${sheet.label}»؟ الليدز التي دخلت منه تبقى كما هي.`)) return;
+  const unlink = async () => {
+    if (!(await askConfirm(`فصل الشيت «${sheet.label}»؟`, { sub: 'الليدز التي دخلت منه تبقى كما هي.', confirmLabel: 'فصل الشيت' }))) return;
     void act('unlink', async () => { await apiRequest(`/sheets/${sheet.id}`, { method: 'DELETE' }); });
   };
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/http';
 import { Select } from '../ui/Select';
+import { askConfirm } from '../ui/ConfirmHost';
 
 interface TargetRow { id: string; name: string; callsTarget: number | null; minutesTarget: number | null; todayCalls: number; todayMinutes: number }
 interface Badge { status: string; reason: string | null; source?: string; callsTarget: number | null; minutesTarget: number | null; calls: number; minutes: number }
@@ -105,7 +106,7 @@ export function TargetsPanel({ date, canEdit }: { date: string; canEdit: boolean
 
   async function applyAll() {
     if (!valid(allCalls, 1000) || !valid(allMinutes, 1440) || (allCalls.trim() === '' && allMinutes.trim() === '')) { setMsg({ ok: false, text: 'أدخل عدد المكالمات أو الدقائق' }); return; }
-    if (!window.confirm('سيُطبَّق هذا الهدف على كل الموظفين ويحل محل أهدافهم الحالية. متابعة؟')) return;
+    if (!(await askConfirm('تطبيق الهدف على كل الموظفين؟', { sub: 'سيحل محل أهدافهم الحالية.', confirmLabel: 'تطبيق', danger: false }))) return;
     setBusy(true); setMsg(null);
     try {
       await apiRequest('/performance/targets', { method: 'PUT', body: { callsTarget: num(allCalls), minutesTarget: num(allMinutes) } });
@@ -113,7 +114,7 @@ export function TargetsPanel({ date, canEdit }: { date: string; canEdit: boolean
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'تعذّر الحفظ' }); } finally { setBusy(false); }
   }
   async function clear(row: BadgeRow) {
-    if (!window.confirm(`تلغي تعديل شارة ${row.name} ليوم ${date} وتعود للشارة المحسوبة؟`)) return;
+    if (!(await askConfirm(`إلغاء تعديل شارة ${row.name} ليوم ${date}؟`, { sub: 'ستعود الشارة المحسوبة تلقائيًا.', confirmLabel: 'إلغاء التعديل' }))) return;
     try { await apiRequest(`/performance/badges/${row.id}/override?date=${date}`, { method: 'DELETE' }); await load(); } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'تعذّر الإلغاء' }); }
   }
 

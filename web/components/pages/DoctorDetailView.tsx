@@ -8,6 +8,7 @@ import { ApiError, apiRequest } from '../../lib/http';
 import { withAl } from '../../lib/terms';
 import { linkPasswordError } from '../../lib/validate';
 import { useTerms } from '../shell/TermsProvider';
+import { askConfirm } from '../ui/ConfirmHost';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'حدث خطأ، يُرجى المحاولة مرة أخرى');
@@ -195,7 +196,7 @@ function Messages({ doctorId, messages, placeholders, onChange }: { doctorId: nu
     }
   }
   async function remove(m: Message) {
-    if (!window.confirm(`حذف رسالة «${m.title}»؟`)) return;
+    if (!(await askConfirm(`حذف رسالة «${m.title}»؟`, { confirmLabel: 'حذف' }))) return;
     try { await apiRequest(`/doctor-messages/${m.id}`, { method: 'DELETE' }); onChange(); } catch (e) { setError(errText(e)); }
   }
 
@@ -316,7 +317,7 @@ function PortalBox({ doctorId, portal, place, onChange }: { doctorId: number; po
             {busy === 'save' ? 'جارٍ الحفظ…' : portal ? 'حفظ كلمة المرور' : 'إنشاء الصفحة'}
           </motion.button>
           {portal && (
-            <button type="button" className="cw-btn-ghost" disabled={busy !== null} onClick={() => window.confirm('سيتوقف الرابط الحالي فورًا ويُنشأ رابط جديد. هل تريد المتابعة؟') && run('rotate', () => apiRequest(`/doctors/${doctorId}/portal/rotate`, { method: 'POST', body: {} }))}>
+            <button type="button" className="cw-btn-ghost" disabled={busy !== null} onClick={async () => { if (await askConfirm('إنشاء رابط جديد؟', { sub: 'سيتوقف الرابط الحالي فورًا، ولن يعمل لمن أُرسل إليه.', confirmLabel: 'إنشاء رابط جديد' })) void run('rotate', () => apiRequest(`/doctors/${doctorId}/portal/rotate`, { method: 'POST', body: {} })); }}>
               رابط جديد
             </button>
           )}

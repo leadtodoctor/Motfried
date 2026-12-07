@@ -25,6 +25,7 @@ import { linkPasswordError, nameError, textError, urlError } from '../../lib/val
 import { SyncInterval } from '../ui/SyncInterval';
 import { useToasts } from '../ui/useToasts';
 import { guideSignal } from '../../lib/guide-signal';
+import { askConfirm } from '../ui/ConfirmHost';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 const OTHER = '__other__';
@@ -452,7 +453,7 @@ function MessagesEditor({ t, campaign, doctorId, doctorName, initial, onSaved, o
 
   async function copy() {
     if (!source) return;
-    if (list.length && !window.confirm('سيتم استبدال الرسائل الحالية بالرسائل المنسوخة. هل تريد المتابعة؟')) return;
+    if (list.length && !(await askConfirm('استبدال الرسائل الحالية؟', { sub: 'ستحل الرسائل المنسوخة محل الرسائل الموجودة الآن في هذه الشاشة.', confirmLabel: 'استبدال', danger: false }))) return;
     setCopying(true);
     setError(null);
     try {
@@ -1070,7 +1071,7 @@ function LinkStep({ t, campaign, onSaved, onBack, onFinish }: { t: Terms; campai
     }
   }
   async function rotate() {
-    if (!window.confirm('سيتوقف الرابط الحالي فورًا ويُنشأ رابط جديد. هل تريد المتابعة؟')) return;
+    if (!(await askConfirm('إنشاء رابط جديد؟', { sub: 'سيتوقف الرابط الحالي فورًا، ولن يعمل لمن أُرسل إليه.', confirmLabel: 'إنشاء رابط جديد' }))) return;
     setBusy('rotate');
     try {
       apply((await apiRequest<{ portal: CampaignDetail['portal'] }>(`/campaigns/${campaign.id}/portal/rotate`, { method: 'POST', body: {} })).portal);
@@ -1199,7 +1200,7 @@ function FormLink({ t, campaign, onSaved }: { t: Terms; campaign: CampaignDetail
           </label>
           <div className="cw-url">
             <button type="button" className="cw-btn-ghost" disabled={busy !== null}
-              onClick={() => { if (window.confirm('سيتوقف الرابط الحالي فورًا ويُنشأ رابط جديد. هل تريد المتابعة؟')) void run('rotate', 'form/rotate', 'POST', {}); }}>
+              onClick={async () => { if (await askConfirm('إنشاء رابط تسجيل جديد؟', { sub: 'سيتوقف الرابط الحالي فورًا، ولن يعمل لمن أُرسل إليه.', confirmLabel: 'إنشاء رابط جديد' })) void run('rotate', 'form/rotate', 'POST', {}); }}>
               رابط جديد
             </button>
             {form.enabled && <a className="cw-open" href={form.url} target="_blank" rel="noreferrer">فتح صفحة التسجيل ↗</a>}

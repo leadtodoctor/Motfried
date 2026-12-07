@@ -6,6 +6,7 @@ import { apiRequest } from '../../lib/http';
 import { Select } from '../ui/Select';
 import { DateField } from '../ui/DatePicker';
 import { TargetsPanel } from './TargetsPanel';
+import { askConfirm } from '../ui/ConfirmHost';
 
 interface Rec { kind: string; fromTime: string | null; toTime: string | null; approved: boolean; note: string | null }
 interface Rep {
@@ -99,7 +100,7 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
   useEffect(() => { load(); }, [load]);
 
   async function remove(rep: Rep) {
-    if (!window.confirm(`تمسح تسجيل ${rep.name} ليوم ${date}؟`)) return;
+    if (!(await askConfirm(`حذف تسجيل ${rep.name} ليوم ${date}؟`, { confirmLabel: 'حذف' }))) return;
     try { await apiRequest(`/performance/attendance?userId=${rep.id}&date=${date}`, { method: 'DELETE' }); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'حدث خطأ'); }
   }
 

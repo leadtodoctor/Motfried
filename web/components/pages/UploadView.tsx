@@ -12,6 +12,7 @@ import { FileDrop } from '../ui/FileDrop';
 import { SyncInterval } from '../ui/SyncInterval';
 import { Select } from '../ui/Select';
 import { ColumnMapTable, guessUploadMap, PreviewTiles, type RawSheet, type SheetPreview } from './ColumnMapper';
+import { askConfirm } from '../ui/ConfirmHost';
 
 type Raw = RawSheet;
 type Preview = SheetPreview;
@@ -162,7 +163,7 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
   }
 
   async function undo(id: number) {
-    if (!window.confirm('حذف عملية الرفع هذه؟ سيُحذف العملاء الذين لم يُتعامل معهم.')) return;
+    if (!(await askConfirm('حذف عملية الرفع هذه؟', { sub: 'سيُحذف العملاء الذين لم يُتعامل معهم بعد.', confirmLabel: 'حذف' }))) return;
     try { await apiRequest(`/campaigns/${campaignId}/uploads/${id}`, { method: 'DELETE' }); await loadHistory(); } catch (e) { fail(e); }
   }
 

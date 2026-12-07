@@ -19,6 +19,7 @@ import '../styles/motion.css';
 import '../styles/loader.css';
 import '../styles/print.css';
 import { LoadingScreen } from '../components/shell/LoadingScreen';
+import { ConfirmHost } from '../components/ui/ConfirmHost';
 import { LOADER_STORAGE_KEY } from '../lib/loader';
 import { TOP_LEVEL } from '../lib/form-path';
 import { KEYWORDS, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '../lib/seo';
@@ -71,6 +72,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <LoadingScreen />
         {children}
+        <ConfirmHost />
       </body>
     </html>
   );
