@@ -117,8 +117,33 @@ class _PlanPanelState extends State<PlanPanel> {
     _load();
   }
 
+  final _debounce = Debouncer();
+  /// Only the answer to the last query is shown: an older, slower one is dropped.
+  int _seq = 0;
+
+  @override
+  void dispose() {
+    _debounce.cancel();
+    super.dispose();
+  }
+
+  /// A key typed in a search box: the list waits until the rep stops typing.
+  void _typed(String v) {
+    _q = v;
+    final q = v.trim();
+    if (widget.startOnly && q.length < 2) {
+      _debounce.cancel();
+      _load();
+      return;
+    }
+    if (!widget.startOnly && q.length == 1) return; // one letter finds everything; wait for the second
+    setState(() => _loading = true);
+    _debounce(_load);
+  }
+
   Future<void> _load() async {
-    final q = _q.trim();
+    final q = asciiDigits(_q.trim());
+    final seq = ++_seq;
     if (widget.startOnly && q.length < 2) {
       if (mounted) setState(() {
             _cases = [];
@@ -129,7 +154,7 @@ class _PlanPanelState extends State<PlanPanel> {
     }
     try {
       final r = await Api.get('/my/plan-followups?tab=$_tab${q.isEmpty ? '' : '&q=${Uri.encodeQueryComponent(q)}'}');
-      if (!mounted || q != _q.trim()) return;
+      if (!mounted || seq != _seq) return;
       final counts = <String, int>{};
       (r['counts'] as Map?)?.forEach((k, v) => counts['$k'] = (v as num?)?.toInt() ?? 0);
       final cases = ((r['cases'] as List?) ?? const []).map((e) => PlanCase(Map<String, dynamic>.from(e as Map))).toList();
@@ -142,7 +167,7 @@ class _PlanPanelState extends State<PlanPanel> {
         _error = null;
       });
     } catch (e) {
-      if (mounted) setState(() {
+      if (mounted && seq == _seq) setState(() {
             _loading = false;
             _error = errorText(e);
           });
@@ -396,10 +421,7 @@ class _PlanPanelState extends State<PlanPanel> {
     final q = _q.trim();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       TextField(
-        onChanged: (v) {
-          _q = v;
-          _load();
-        },
+        onChanged: _typed,
         decoration: InputDecoration(hintText: 'اسم ${Terms.al(Session.terms['case'])} أو اسم ${Terms.al(Session.terms.client)} أو الرقم', prefixIcon: Icon(Icons.search_rounded)),
       ),
       Padding(
@@ -431,10 +453,7 @@ class _PlanPanelState extends State<PlanPanel> {
       ),
       const SizedBox(height: 10),
       TextField(
-        onChanged: (v) {
-          _q = v;
-          if (v.trim().isEmpty || v.trim().length >= 2) _load();
-        },
+        onChanged: _typed,
         decoration: InputDecoration(hintText: 'ابحث بالاسم أو الرقم أو ${Terms.al(Session.terms['place'])} — في كل ${Terms.al(Session.terms['cases'])}', prefixIcon: Icon(Icons.search_rounded)),
       ),
       const SizedBox(height: 10),

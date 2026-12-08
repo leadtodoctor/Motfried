@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,59 @@ import 'session.dart';
 import 'terms.dart';
 
 String digits(String s) => s.replaceAll(RegExp(r'[^0-9+]'), '');
+
+/// Arabic (٠-٩) and Persian (۰-۹) digits as ASCII: an Arabic keyboard types the former.
+String asciiDigits(String s) => s.replaceAllMapped(RegExp('[٠-٩۰-۹]'), (m) {
+      final c = m[0]!.codeUnitAt(0);
+      return '${c >= 0x06F0 ? c - 0x06F0 : c - 0x0660}';
+    });
+
+/// Arabic the way people type it (the same folding the server does): spaces, tatweel and diacritics dropped, the alef
+/// forms, the ya forms and ة/ه made one letter, Latin lower-cased, digits made ASCII. "عبد الله" finds "عبدالله".
+const _fold = {
+  ' ': '', '\t': '', 'ـ': '',
+  'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا', 'ء': '',
+  'ى': 'ي', 'ی': 'ي', 'ئ': 'ي', 'ؤ': 'و', 'ة': 'ه',
+  'ً': '', 'ٌ': '', 'ٍ': '', 'َ': '', 'ُ': '', 'ِ': '', 'ّ': '', 'ْ': '', 'ٰ': '',
+};
+String foldSearch(String s) {
+  final b = StringBuffer();
+  for (final ch in asciiDigits(s.toLowerCase()).split('')) {
+    b.write(_fold[ch] ?? ch);
+  }
+  return b.toString();
+}
+
+/// A phone number's national digits: "+2010…", "002010…", "2010…" and "010…" all give "10…".
+String phoneKey(String s) => asciiDigits(s).replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^(00)?20(?=1\d{6,})'), '').replaceFirst(RegExp(r'^0+'), '');
+
+/// Whether what the rep typed finds a row: one of its names (Arabic-folded), or, when the query is a number, one of
+/// its numbers whatever form either was written in.
+bool searchMatches(String query, Iterable<String?> texts, Iterable<String?> phones) {
+  final q = foldSearch(query.trim());
+  if (q.isEmpty) return true;
+  if (texts.any((t) => t != null && foldSearch(t).contains(q))) return true;
+  final typed = asciiDigits(query.trim());
+  if (!RegExp(r'^[\d\s+\-()]+$').hasMatch(typed)) return false;
+  final raw = typed.replaceAll(RegExp(r'\D'), '');
+  final key = phoneKey(typed);
+  final needle = key.length >= 3 ? key : raw;
+  if (needle.isEmpty) return false;
+  return phones.any((p) => p != null && p.isNotEmpty && (asciiDigits(p).replaceAll(RegExp(r'\D'), '').contains(raw) || phoneKey(p).contains(needle)));
+}
+
+/// Waits until the rep stops typing before a search goes to the server.
+class Debouncer {
+  Debouncer([this.delay = const Duration(milliseconds: 350)]);
+  final Duration delay;
+  Timer? _t;
+  void call(void Function() f) {
+    _t?.cancel();
+    _t = Timer(delay, f);
+  }
+
+  void cancel() => _t?.cancel();
+}
 
 const _calls = MethodChannel('motfried/calls');
 

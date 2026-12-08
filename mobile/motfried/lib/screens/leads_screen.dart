@@ -112,7 +112,7 @@ class LeadsScreenState extends State<LeadsScreen> {
   }
 
   List<Lead> get _visible {
-    final q = _q.trim().toLowerCase();
+    final q = _q;
     final c = _claim;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -129,8 +129,7 @@ class LeadsScreenState extends State<LeadsScreen> {
         if (_daysFilter == 1 && ago != 1) return false;
         if (_daysFilter! > 1 && ago > _daysFilter!) return false;
       }
-      if (q.isEmpty) return true;
-      return l.name.toLowerCase().contains(q) || l.phone.contains(q) || (l.caseName ?? '').toLowerCase().contains(q) || (l.altPhone ?? '').contains(q);
+      return searchMatches(q, [l.name, l.altName, l.caseName], [l.phone, l.altPhone, l.whatsappPhone]);
     }).toList();
   }
 
@@ -590,7 +589,7 @@ class _RoundAction extends StatelessWidget {
       );
 }
 
-/// «سجل الليدز»: a search over every lead the Call Center ever worked, closed ones too (three characters at least).
+/// «سجل الليدز»: a search over every lead the Call Center ever worked, closed ones too (two characters at least).
 /// Each result says where it is now: in the rep's list (opens it), with a colleague, or with nobody (tap to take it back).
 class LeadHistoryScreen extends StatefulWidget {
   const LeadHistoryScreen({super.key});
@@ -603,30 +602,55 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
   String _q = '';
   bool _busy = false;
   String? _error;
+  final _debounce = Debouncer();
+  /// Only the answer to the last query typed is shown: an older, slower one is dropped.
+  int _seq = 0;
 
-  Future<void> _search(String q) async {
+  @override
+  void dispose() {
+    _debounce.cancel();
+    super.dispose();
+  }
+
+  void _typed(String q) {
     _q = q;
-    final t = q.trim();
-    if (t.length < 3) {
+    if (q.trim().length < 2) {
+      _debounce.cancel();
+      _seq++;
       setState(() {
         _rows = [];
         _error = null;
+        _busy = false;
       });
       return;
     }
     setState(() => _busy = true);
+    _debounce(() => _search(q));
+  }
+
+  Future<void> _search(String q) async {
+    _q = q;
+    final t = asciiDigits(q.trim());
+    if (t.length < 2) return;
+    final seq = ++_seq;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       final r = await Api.get('/leads/history?scope=all&pageSize=100&q=${Uri.encodeQueryComponent(t)}');
-      if (_q == q && mounted) {
-        setState(() {
-          _rows = ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
-          _error = null;
-        });
-      }
+      if (seq != _seq || !mounted) return;
+      setState(() {
+        _rows = ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
+        _busy = false;
+      });
     } catch (e) {
-      if (mounted) setState(() => _error = errorText(e, 'تعذّر البحث، حاول مرة أخرى'));
+      if (seq != _seq || !mounted) return;
+      setState(() {
+        _busy = false;
+        _error = errorText(e, 'تعذّر البحث، حاول مرة أخرى');
+      });
     }
-    if (mounted) setState(() => _busy = false);
   }
 
   Future<void> _open(Lead l) async {
@@ -665,7 +689,7 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final short = _q.trim().length < 3;
+    final short = _q.trim().length < 2;
     return Scaffold(
       appBar: AppBar(title: Text('سجل ${Session.terms.leads}')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
@@ -673,8 +697,8 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
         const SizedBox(height: 10),
         TextField(
           autofocus: true,
-          onChanged: _search,
-          decoration: const InputDecoration(hintText: 'اكتب الاسم أو الرقم (3 أحرف على الأقل)', prefixIcon: Icon(Icons.search_rounded)),
+          onChanged: _typed,
+          decoration: const InputDecoration(hintText: 'اكتب الاسم أو الرقم (حرفان على الأقل)', prefixIcon: Icon(Icons.search_rounded)),
         ),
         const SizedBox(height: 12),
         if (_busy) const LinearProgressIndicator(),
@@ -715,6 +739,8 @@ class _TodayLeadsScreenState extends State<TodayLeadsScreen> {
   List<Lead> _rows = [];
   String _q = '';
   bool _busy = false;
+  final _debounce = Debouncer();
+  int _seq = 0;
 
   @override
   void initState() {
@@ -722,17 +748,32 @@ class _TodayLeadsScreenState extends State<TodayLeadsScreen> {
     _search(''); // today's calls, loaded when the screen opens
   }
 
+  @override
+  void dispose() {
+    _debounce.cancel();
+    super.dispose();
+  }
+
+  void _typed(String q) {
+    _q = q;
+    setState(() => _busy = true);
+    _debounce(() => _search(q));
+  }
+
   /// The record is today's calls only (number + status); nothing older is kept on the server side for the rep.
   Future<void> _search(String q) async {
     _q = q;
+    final t = asciiDigits(q.trim());
+    final seq = ++_seq;
     setState(() => _busy = true);
     try {
-      final r = await Api.get(q.trim().isEmpty ? '/leads/history' : '/leads/history?q=${Uri.encodeQueryComponent(q.trim())}');
-      if (_q == q && mounted) setState(() => _rows = ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList());
+      final r = await Api.get(t.isEmpty ? '/leads/history' : '/leads/history?q=${Uri.encodeQueryComponent(t)}');
+      if (seq != _seq || !mounted) return;
+      setState(() => _rows = ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList());
     } catch (e) {
-      if (mounted) toast(context, errorText(e));
+      if (seq == _seq && mounted) toast(context, errorText(e));
     }
-    if (mounted) setState(() => _busy = false);
+    if (seq == _seq && mounted) setState(() => _busy = false);
   }
 
   Future<void> _reopen(Lead l) async {
@@ -753,10 +794,10 @@ class _TodayLeadsScreenState extends State<TodayLeadsScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('${Session.terms.leads} اليوم')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        TextField(onChanged: _search, decoration: const InputDecoration(hintText: 'ابحث في مكالمات اليوم (اسم أو رقم)', prefixIcon: Icon(Icons.search))),
+        TextField(onChanged: _typed, decoration: const InputDecoration(hintText: 'ابحث في مكالمات اليوم (اسم أو رقم)', prefixIcon: Icon(Icons.search))),
         const SizedBox(height: 12),
         if (_busy) const LinearProgressIndicator(),
-        if (!_busy && _rows.isEmpty) const Padding(padding: EdgeInsets.only(top: 24), child: Center(child: Text('لا توجد مكالمات اليوم بعد'))),
+        if (!_busy && _rows.isEmpty) Padding(padding: const EdgeInsets.only(top: 24), child: Center(child: Text(_q.trim().isEmpty ? 'لا توجد مكالمات اليوم بعد' : 'لا يوجد في مكالمات اليوم بهذا الاسم أو الرقم'))),
         for (final l in _rows)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),

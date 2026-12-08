@@ -203,9 +203,9 @@ export class MobileLeadsService {
     const pageSize = Math.min(HISTORY_PAGE_SIZE_MAX, Math.max(1, Math.floor(Number(params.pageSize) || 50)));
     const q = String(params.q ?? '').trim().slice(0, 60);
     // «سجل الليدز»: a search over every lead the rep ever worked, closed ones too, as the original app had it. Only a
-    // search (three characters at least), never a list of everything.
+    // search (two characters at least), never a list of everything.
     const all = String(params.scope ?? '') === 'all';
-    if (all && q.length < 3) return { leads: [], page, pageSize, total: 0, hasMore: false, q: q || null };
+    if (all && q.length < 2) return { leads: [], page, pageSize, total: 0, hasMore: false, q: q || null };
 
     const qb = this.baseQuery()
       .leftJoinAndSelect('l.owner', 'm')

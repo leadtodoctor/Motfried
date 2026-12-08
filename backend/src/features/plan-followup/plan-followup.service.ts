@@ -6,6 +6,7 @@ import { TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { effectiveProfile } from '../../modules/companies/industry/industries';
 import { FinanceService } from '../finance/finance.service';
 import { DAY_RE, phonesOfCase, str } from '../finance/finance.logic';
+import { escapeLike, foldSql, foldText } from '../../common/text/arabic-fold';
 import {
   CLOSE_REASON_LABELS, daysBetween, DATED_OUTCOMES, DOUBLE_TAP_MS, EVERY_DAYS, FIRST_AFTER_DAYS, GUARDED_OUTCOMES, MAX_AHEAD_DAYS, MAX_NOTE,
   MAX_TRIES, NO_ANSWER_AFTER_DAYS, OUTCOME_LABELS, OUTCOMES, REP_CLOSE_REASONS, REP_TABS, searchDigits, TRY_OUTCOMES,
@@ -138,16 +139,18 @@ export class PlanFollowupService {
   async searchForRep(companyId: string, userId: string, query: unknown, today = cairoDay(), limit = 100) {
     const text = str(query, 60);
     if (!text) return [];
-    const like = `%${text}%`;
+    // names are matched Arabic-folded ("هبه" finds "هبة", "عبد الله" finds "عبدالله"), numbers on their national digits
+    const like = `%${escapeLike(foldText(text))}%`;
     const digits = searchDigits(text);
-    const byNumber = digits.length >= 4 ? `%${digits}%` : null;
+    const byNumber = digits.length >= 3 ? `%${digits}%` : null;
+    const f = (col: string) => `${foldSql(col)} LIKE ? ESCAPE '\\\\'`;
     const rows = await this.ds.query(
       `${CASE_SELECT}
        WHERE c.company_id = ? AND c.arrived = 1 AND (u.id = ? OR e.user_id = ?)
-         AND (c.case_name LIKE ? OR ld.name LIKE ? OR c.clinic_name LIKE ? OR d.name LIKE ?
+         AND (${f('c.case_name')} OR ${f('ld.name')} OR ${f('ld.alt_name')} OR ${f('c.clinic_name')} OR ${f('d.name')}
               OR (? IS NOT NULL AND (c.phone LIKE ? OR ld.phone LIKE ? OR ld.whatsapp_phone LIKE ? OR ld.alt_phone LIKE ?)))
        ORDER BY c.day DESC, c.id DESC LIMIT ?`,
-      [companyId, userId, userId, like, like, like, like, byNumber, byNumber, byNumber, byNumber, byNumber, limit],
+      [companyId, userId, userId, like, like, like, like, like, byNumber, byNumber, byNumber, byNumber, byNumber, limit],
     );
     return this.shape(companyId, rows, today);
   }

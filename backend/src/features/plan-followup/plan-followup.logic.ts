@@ -49,5 +49,12 @@ export function daysBetween(from: string, to: string) {
 
 /** Digits of a typed search, Arabic-Indic folded, leading zeros dropped (stored numbers may carry the country code). */
 export function searchDigits(text: string) {
-  return text.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '').replace(/^0+/, '');
+  // Arabic and Persian digits count as digits, and a number is matched on its national part: "010…", "+2010…",
+  // "002010…" and "2010…" all find the same client, however the number was stored.
+  return text
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\D/g, '')
+    .replace(/^(00)?20(?=1\d{6,})/, '')
+    .replace(/^0+/, '');
 }

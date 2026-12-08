@@ -146,11 +146,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
   /// Whether a row passes the search and the filters set above the list.
   bool _passes(_Row r) {
     final f = r.f;
-    final q = _q.trim().toLowerCase();
-    if (q.isNotEmpty) {
-      final hay = [f.leadName, f.leadPhone, f.caseName ?? '', f.doctorName ?? '', f.altPhone ?? ''].join(' ').toLowerCase();
-      if (!hay.contains(q)) return false;
-    }
+    if (!searchMatches(_q, [f.leadName, f.altName, f.caseName, f.doctorName, f.bookedByName], [f.leadPhone, f.altPhone, f.whatsappPhone])) return false;
     if (_kind != 'scheduled' && !_bk) return true;
     final at = _atOf(r);
     final today = _dayOf(DateTime.now());
