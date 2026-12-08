@@ -101,7 +101,8 @@ describe('Mobile lead reads (/api/mobile)', () => {
       const res = await get('repA1', '/leads');
       expect(res.status).toBe(200);
       const leads: any[] = res.body.leads;
-      expect(leads.map((l) => l.id).sort()).toEqual([mob.c1, mob.c2].sort());
+      // c2's calls today are used up: it is off the app until the next day's pull brings it back
+      expect(leads.map((l) => l.id)).toEqual([mob.c1]);
       const c1 = leads.find((l) => l.id === mob.c1);
       expect(c1).toMatchObject({
         id: mob.c1, name: 'c1', status: 'new', whatsappPhone: '01098765432', whatsappCount: 1, notes: 'ملاحظة',
@@ -118,7 +119,7 @@ describe('Mobile lead reads (/api/mobile)', () => {
     });
 
     it('derives attempts and the next action from call history', async () => {
-      const c2 = (await get('repA1', '/leads')).body.leads.find((l: any) => l.id === mob.c2);
+      const c2 = (await get('repA1', `/leads/${mob.c2}`)).body.lead;
       expect(c2).toMatchObject({ attemptsToday: 2, attemptsTotal: 2, attemptDays: 1, callCount: 2, outcomeCount: 2 });
       expect(c2.nextAction.action).toBe('wait_tomorrow');
       const c1 = (await get('repA1', '/leads')).body.leads.find((l: any) => l.id === mob.c1);
@@ -133,9 +134,9 @@ describe('Mobile lead reads (/api/mobile)', () => {
     });
 
     it('lists yesterday\'s silent numbers first', async () => {
-      // c2 already has its two calls today, so it does not jump the queue; ordering stays newest first
+      // c2 already has its two calls today, so it is not in the list at all (back in the pool tonight)
       const order = (await get('repA1', '/leads')).body.leads.map((l: any) => l.id);
-      expect(order).toEqual([mob.c1, mob.c2]);
+      expect(order).toEqual([mob.c1]);
     });
 
     it('a lead of another company is never listed or reachable, whatever id the app sends', async () => {

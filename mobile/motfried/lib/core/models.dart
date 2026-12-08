@@ -136,11 +136,16 @@ class Lead {
   final String? _statusName;
   String get statusLabel => _statusName ?? statusLabelOf(status);
 
-  /// Why the call button is locked for this lead now, or null when it may be rung: outside the company's working hours,
-  /// or (still being chased) today's calls are used up. The WhatsApp step has its own button (lastStep).
+  /// Every call of the policy is made and the client never answered (the WhatsApp step, or the close after it): the lead
+  /// stays in the list, greyed, with its call button locked and the reason said.
+  bool get callsDone => chasing && const ['whatsapp', 'close', 'release'].contains(nextAction?.action);
+
+  /// Why the call button is locked for this lead now, or null when it may be rung: every call already made, outside the
+  /// company's working hours, or (still being chased) today's calls are used up. The button itself is always shown.
   String? get callBlock {
+    if (callsDone) return lastStep ? 'انتهت كل محاولات الاتصال ولم يرد؛ أرسل له واتساب ثم اقفله' : 'انتهت كل محاولات الاتصال بهذا العميل';
     if (!Session.callOpen) return Session.closedHoursText;
-    if (chasing && !lastStep && nextAction != null && nextAction!.action != 'call') {
+    if (chasing && nextAction != null && nextAction!.action != 'call') {
       return nextAction!.action == 'wait_tomorrow' ? 'استنفدت محاولات اليوم لهذا العميل؛ اتصل به غدًا' : 'انتهت محاولات الاتصال بهذا العميل';
     }
     return null;

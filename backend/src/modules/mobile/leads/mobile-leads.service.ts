@@ -16,7 +16,7 @@ import { AttemptHistory, decorateLeads } from '../lifecycle/lifecycle';
 import { loadCallPolicy } from '../lifecycle/call-policy';
 import {
   HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LiveBooking, TERMINAL_LEAD_STATUSES, isWorkNow,
-  orderForCalling, stamp, toWireLead, toWirePhoneCall,
+  isDoneForToday, orderForCalling, stamp, toWireLead, toWirePhoneCall,
 } from './mobile-lead.wire';
 
 const DOCTOR_SLOT_ORDER = ['primary', 'secondary', 'tertiary'];
@@ -119,8 +119,11 @@ export class MobileLeadsService {
 
   /**
    * The rep's work list, as the old app had it: every lead they hold and have not finished, each with its status and
-   * its next step under the call policy. There is no separate drafts list: a lead that answered or is waiting for
-   * tomorrow stays in the list with its status, and the ones owed a call now come first.
+   * its next step under the call policy. There is no separate drafts list: a lead that answered stays in the list with
+   * its status, and the ones owed a call now come first. A silent lead whose calls today are used up (wait_tomorrow)
+   * leaves the app at once (the person's rule): the end-of-day sweep (PoolReturnService) puts it back in the pool, and it
+   * is pulled again the next day with the new leads, its history kept. Once its last day's calls are used up it stays,
+   * locked, for the WhatsApp step and the close.
    */
   async list(companyId: string, userId: string) {
     const all = await this.held(companyId, userId);
@@ -130,7 +133,7 @@ export class MobileLeadsService {
     const uncalled = await this.uncalledHeld(companyId, userId);
     // a lead brought back from the history («إعادة») waits at the top of the work list until the rep records something on it
     const reopened = all.filter((l) => back.has(Number(l.id)));
-    const rest = all.filter((l) => !back.has(Number(l.id)));
+    const rest = all.filter((l) => !back.has(Number(l.id)) && !(isDoneForToday(l) && !uncalled.has(Number(l.id))));
     // owed something now (a call, the WhatsApp, the close, or not called yet) first, then the rest with their status
     const now = rest.filter((l) => isWorkNow(l) || uncalled.has(Number(l.id)));
     const later = rest.filter((l) => !(isWorkNow(l) || uncalled.has(Number(l.id))));

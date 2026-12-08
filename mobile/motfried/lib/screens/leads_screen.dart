@@ -438,7 +438,8 @@ class _LeadCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final stripe = statusColor(l.status);
     return Material(
-      color: Pal.card,
+      // every call made and no answer: the card goes grey
+      color: l.callsDone ? Color.alphaBlend(Pal.muted.withValues(alpha: 0.18), Pal.card) : Pal.card,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -449,7 +450,7 @@ class _LeadCard extends StatelessWidget {
             border: Border.all(color: Pal.border),
           ),
           child: Stack(children: [
-              PositionedDirectional(start: 0, top: 0, bottom: 0, child: Container(width: 5, color: stripe)),
+              PositionedDirectional(start: 0, top: 0, bottom: 0, child: Container(width: 5, color: l.callsDone ? Pal.muted : stripe)),
               Padding(
                   padding: const EdgeInsetsDirectional.fromSTEB(17, 12, 10, 12),
                   child: Row(children: [
@@ -482,6 +483,16 @@ class _LeadCard extends StatelessWidget {
                           if (l.chasing) Chip2(l.attemptsLabel, color: Pal.muted),
                           if (l.nextAction != null && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: l.lastStep ? Pal.whatsapp : Pal.warn),
                         ]),
+                        // every call made and no answer: the lead is locked for calls, and says why
+                        if (l.callsDone)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Row(children: [
+                              Icon(Icons.lock_rounded, size: 14, color: Pal.muted),
+                              const SizedBox(width: 4),
+                              Expanded(child: Text(l.callBlock!, style: TextStyle(color: Pal.muted, fontSize: 12, fontWeight: FontWeight.w700))),
+                            ]),
+                          ),
                       ]),
                     ),
                     // The call button is always here, whatever the lead's status (the person's rule): when calling is locked now

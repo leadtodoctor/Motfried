@@ -81,6 +81,11 @@ export function isWorkNow(l: { nextAction: { action: string } | null }): boolean
   return !!l.nextAction && WORK_NOW_ACTIONS.includes(l.nextAction.action);
 }
 
+/** A silent lead whose calls today are used up: off the app's list until the next day's pull brings it back. */
+export function isDoneForToday(l: { nextAction: { action: string } | null }): boolean {
+  return l.nextAction?.action === 'wait_tomorrow';
+}
+
 export function orderForCalling<T extends { status: string; attemptsToday: number; nextAction: { action: string } | null }>(leads: T[]): T[] {
   const owedFirst = (l: T) => (l.status === 'no_answer' && l.attemptsToday === 0 && l.nextAction?.action === 'call' ? 0 : 1);
   return leads
