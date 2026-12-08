@@ -661,22 +661,23 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                     const Padding(padding: EdgeInsets.only(top: 10), child: LinearProgressIndicator(minHeight: 2))
                   else if (_lastCall != null && !_recorded)
                     _CallBanner(call: _lastCall!, onRedial: () => _call(_lastDialed ?? l.phone)),
-                  if (_messages.isNotEmpty && (l.lastStep || !l.chasing)) ...[
+                  // The ready WhatsApp messages open any time, even mid-chase: to send one, copy it or forward it, or
+                  // to open an empty chat with the client.
+                  if (l.lastStep || !l.chasing)
                     if (messageForStatus(_messages, l.status, label: l.statusLabel) case final fit?)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text('زر واتساب يفتح رسالة «${fit['title'] ?? ''}» جاهزة', style: TextStyle(color: Pal.muted, fontSize: 12)),
                       ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => LeadMessagesScreen(leadId: l.id, kind: l.status, label: l.statusLabel, recorded: false)),
-                      ),
-                      icon: const Icon(Icons.forum_outlined, color: Pal.whatsapp),
-                      label: Text('الرسائل الجاهزة (${_messages.length})'),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => LeadMessagesScreen(leadId: l.id, kind: l.status, label: l.statusLabel, recorded: false)),
                     ),
-                  ],
+                    icon: const Icon(Icons.forum_outlined, color: Pal.whatsapp),
+                    label: Text(_messages.isEmpty ? 'رسائل الواتساب' : 'رسائل الواتساب (${_messages.length})'),
+                  ),
                   const SectionTitle('نتيجة المكالمة'),
                   GridView.count(
                     crossAxisCount: 2,

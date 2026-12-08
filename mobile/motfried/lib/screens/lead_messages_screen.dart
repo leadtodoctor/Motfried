@@ -9,7 +9,8 @@ import '../widgets/common.dart';
 
 /// The second screen of working a lead. Once the result is recorded the rep lands here: the ready WhatsApp messages,
 /// the one that fits the result first. Its own «تم» finishes the lead, which is also when an auto-dial session moves on.
-/// Opened without a result (from the lead screen's «الرسائل الجاهزة») it is just the list of messages.
+/// Opened without a result (from the lead screen's «رسائل الواتساب», any time) it is just the list of messages.
+/// Each message can be sent to the client, copied, or forwarded to any chat; under them an empty chat with the client.
 class LeadMessagesScreen extends StatefulWidget {
   const LeadMessagesScreen({super.key, required this.leadId, this.kind, this.label, this.recorded = true, this.position});
   final int leadId;
@@ -66,6 +67,29 @@ class _LeadMessagesScreenState extends State<LeadMessagesScreen> {
 
   String _keyOf(Map<String, dynamic> m) => '${m['id'] ?? m['title']}';
 
+  /// A message sent while the lead is still being chased by calls is not recorded as the chase's WhatsApp step: the
+  /// server counts any recorded message as that last step, and a message on day one must not stand in for it.
+  bool get _records {
+    final l = _lead;
+    return l != null && (widget.recorded || l.lastStep || !l.chasing);
+  }
+
+  Future<void> _toClient(Lead l, {String? text, String? url}) async {
+    if (_records) return messageOnWhatsapp(context, l, text: text, url: url);
+    return openWhatsapp(context, l.messagingPhone, text: text, url: url);
+  }
+
+  /// Forward: WhatsApp opens with the text written and asks which chat it goes to.
+  Future<void> _forward(Map<String, dynamic> m) =>
+      openWhatsapp(context, '', url: 'https://wa.me/?text=${Uri.encodeComponent('${m['text'] ?? ''}')}');
+
+  /// An empty chat with the client, to talk to them.
+  Future<void> _emptyChat() async {
+    final l = _lead;
+    if (l == null) return;
+    await _toClient(l);
+  }
+
   /// A ready message: to the main number, or (when the lead has one) the other number, as the rep picks.
   Future<void> _send(Map<String, dynamic> m) async {
     final l = _lead;
@@ -88,9 +112,9 @@ class _LeadMessagesScreenState extends State<LeadMessagesScreen> {
     }
     if (to == 'alt') {
       await openWhatsapp(context, l.altPhone!, text: '${m['text'] ?? ''}');
-      Api.post('/leads/${l.id}/whatsapp-sent').catchError((_) => <String, dynamic>{});
+      if (_records) Api.post('/leads/${l.id}/whatsapp-sent').catchError((_) => <String, dynamic>{});
     } else {
-      await messageOnWhatsapp(context, l, url: '${m['whatsappUrl'] ?? ''}', text: '${m['text'] ?? ''}');
+      await _toClient(l, url: '${m['whatsappUrl'] ?? ''}', text: '${m['text'] ?? ''}');
     }
     if (mounted) setState(() => _sent.add(_keyOf(m)));
   }
@@ -113,9 +137,14 @@ class _LeadMessagesScreenState extends State<LeadMessagesScreen> {
               if (sent) const Padding(padding: EdgeInsetsDirectional.only(end: 6), child: Chip2('أُرسلت ✓', color: Pal.whatsapp)),
               const Icon(Icons.send_rounded, color: Pal.whatsapp),
             ]),
-            if (featured && text.isNotEmpty) ...[
+            if (text.isNotEmpty) ...[
               const SizedBox(height: 8),
-              Text(text, maxLines: 5, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 13, height: 1.6)),
+              Text(text, maxLines: featured ? 5 : 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 13, height: 1.6)),
+              const SizedBox(height: 4),
+              Row(children: [
+                TextButton.icon(onPressed: () => copy(context, text), icon: const Icon(Icons.copy_rounded, size: 18), label: const Text('نسخ')),
+                TextButton.icon(onPressed: () => _forward(m), icon: const Icon(Icons.forward_rounded, size: 18), label: const Text('تحويل (Forward)')),
+              ]),
             ],
           ]),
         ),
@@ -158,10 +187,6 @@ class _LeadMessagesScreenState extends State<LeadMessagesScreen> {
                   if (fits != null) ...[
                     SectionTitle(label == null || label.isEmpty ? 'الرسالة المناسبة' : 'الرسالة المناسبة لـ«$label»'),
                     _messageCard(fits, featured: true),
-                  ] else ...[
-                    const SizedBox(height: 14),
-                    GreenButton('افتح محادثة واتساب', Icons.chat, () => messageOnWhatsapp(context, l),
-                        color: Pal.whatsapp, fg: Colors.black, onLongPress: () => chooseWhatsapp(context, force: true)),
                   ],
                   SectionTitle('كل الرسائل الجاهزة'),
                   if (_messages.isEmpty)
@@ -169,6 +194,13 @@ class _LeadMessagesScreenState extends State<LeadMessagesScreen> {
                   else
                     for (final m in _messages)
                       if (!identical(m, fits)) Padding(padding: const EdgeInsets.only(bottom: 8), child: _messageCard(m)),
+                  const SizedBox(height: 10),
+                  GreenButton('افتح شات واتساب فاضي مع الرقم', Icons.chat, _emptyChat,
+                      color: Pal.whatsapp, fg: Colors.black, onLongPress: () => chooseWhatsapp(context, force: true)),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text('يفتح محادثة مع ${l.messagingPhone} بدون رسالة، عشان تكلّمه بنفسك', style: TextStyle(color: Pal.muted, fontSize: 12)),
+                  ),
                 ]),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
