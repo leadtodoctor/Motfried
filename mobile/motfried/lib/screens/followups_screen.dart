@@ -470,7 +470,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(f.caseName ?? (f.leadName.isEmpty ? 'بدون اسم' : f.leadName), style: const TextStyle(fontWeight: FontWeight.w700)),
-                  Text(f.leadPhone, textDirection: TextDirection.ltr, style: mono.copyWith(color: Pal.muted, fontSize: 13)),
+                  CopyPhone(f.leadPhone),
                   if (at != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),

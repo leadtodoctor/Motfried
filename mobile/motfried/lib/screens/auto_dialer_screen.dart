@@ -6,6 +6,7 @@ import '../core/api.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
+import '../widgets/common.dart';
 import 'lead_work_screen.dart';
 
 /// The auto-dialer: rings the rep's leads one after another. Each lead opens on the usual lead screen, which places
@@ -190,7 +191,7 @@ class _AutoDialerScreenState extends State<AutoDialerScreen> {
                 child: ListTile(
                   leading: const Icon(Icons.person_outline),
                   title: Text(next.displayName, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text(next.phone, style: mono.copyWith(color: Pal.muted)),
+                  subtitle: Align(alignment: AlignmentDirectional.centerStart, child: CopyPhone(next.phone)),
                 ),
               ),
           ],

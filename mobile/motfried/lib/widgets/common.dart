@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
+import '../core/helpers.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import 'motion.dart';
@@ -300,6 +301,36 @@ class FilterPill extends StatelessWidget {
             ),
           ],
         ]),
+      ),
+    );
+  }
+}
+
+
+/// A phone number that copies itself: a tap on the number or its copy icon puts it on the clipboard
+/// and says so, without opening the card it sits in.
+class CopyPhone extends StatelessWidget {
+  const CopyPhone(this.phone, {super.key, this.style});
+  final String phone;
+  final TextStyle? style;
+  @override
+  Widget build(BuildContext context) {
+    final st = style ?? mono.copyWith(color: Pal.muted, fontSize: 13);
+    final size = (st.fontSize ?? 13) + 3;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => copy(context, phone.trim()),
+        onLongPress: () => copy(context, phone.trim()),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 2),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(child: Text(phone, textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis, style: st)),
+            const SizedBox(width: 6),
+            Icon(Icons.copy_rounded, size: size, color: Pal.primary),
+          ]),
+        ),
       ),
     );
   }

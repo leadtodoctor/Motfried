@@ -21,6 +21,7 @@ import { useToasts } from '../ui/useToasts';
 import { runLeadBulk, type LeadBulkKind } from './lead-bulk';
 import type { Rep } from './LeadForm';
 import { Select } from '../ui/Select';
+import { CopyPhone } from '../ui/CopyPhone';
 
 const PAGE_SIZE = 50;
 
@@ -350,8 +351,8 @@ export function WorksheetView({
                     </label>
                     {r.rep && <div className="cell-sub">مع {r.rep}</div>}
                   </td>
-                  <td dir="ltr">{r.whatsappPhone}</td>
-                  <td dir="ltr">{r.phone}</td>
+                  <td><CopyPhone phone={r.whatsappPhone} /></td>
+                  <td><CopyPhone phone={r.phone} /></td>
                   <td>{dash(r.source)}</td>
                   <td>{dash(r.service)}</td>
                   <td>{r.called}</td>

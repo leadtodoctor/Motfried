@@ -501,7 +501,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       size: 20,
                     ),
                     title: Text(l.displayName, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(l.phone, textDirection: TextDirection.ltr, style: mono.copyWith(color: Pal.muted, fontSize: 12)),
+                    subtitle: Align(alignment: AlignmentDirectional.centerStart, child: CopyPhone(l.phone, style: mono.copyWith(color: Pal.muted, fontSize: 12))),
                     trailing: Text(l.statusLabel, style: TextStyle(color: statusColor(l.status), fontSize: 12, fontWeight: FontWeight.w700)),
                   ),
                 ],

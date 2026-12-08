@@ -459,7 +459,7 @@ class _LeadCard extends StatelessWidget {
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(l.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Pal.heading)),
-                        Text(l.phone, textDirection: TextDirection.ltr, style: mono.copyWith(color: Pal.muted, fontSize: 13)),
+                        CopyPhone(l.phone),
                         // where the lead belongs: its campaign and its doctor (or that the doctor is chosen at booking)
                         if (l.campaignName != null || l.doctorName != null || l.needsDoctor || l.serviceName != null) ...[
                           const SizedBox(height: 4),
@@ -689,7 +689,7 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
                 leading: Avatar(l.displayName),
                 title: Text(l.displayName, style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(l.phone, textDirection: TextDirection.ltr, style: mono.copyWith(color: Pal.muted, fontSize: 13)),
+                  CopyPhone(l.phone),
                   const SizedBox(height: 4),
                   Text(
                     l.mine ? 'في قائمتك — افتحه' : (l.ownerName != null ? 'مع ${l.ownerName} الآن' : 'ليس مع أحد — اضغط لإرجاعه إلى عملك'),
@@ -764,7 +764,7 @@ class _TodayLeadsScreenState extends State<TodayLeadsScreen> {
               child: ListTile(
                 leading: Avatar(l.displayName),
                 title: Text(l.displayName),
-                subtitle: Text('${l.phone} • ${l.statusLabel}'),
+                subtitle: Row(children: [Flexible(child: CopyPhone(l.phone)), Text(' • ${l.statusLabel}')]),
                 trailing: TextButton(onPressed: () => _reopen(l), child: const Text('إعادته')),
               ),
             ),

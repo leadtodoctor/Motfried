@@ -578,7 +578,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [Avatar(l.displayName), const SizedBox(width: 12), Expanded(child: Text(l.phone, style: mono.copyWith(fontSize: 17))), StatusChip(l.status, label: l.statusLabel)]),
+                        Row(children: [Avatar(l.displayName), const SizedBox(width: 12), Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: CopyPhone(l.phone, style: mono.copyWith(fontSize: 17)))), StatusChip(l.status, label: l.statusLabel)]),
                         const SizedBox(height: 10),
                         TextField(
                           controller: _name,

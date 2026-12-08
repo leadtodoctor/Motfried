@@ -29,6 +29,7 @@ import { useToasts } from '../ui/useToasts';
 import { runLeadBulk, type LeadBulkKind } from './lead-bulk';
 import { LeadForm, type Rep } from './LeadForm';
 import { Select } from '../ui/Select';
+import { CopyPhone } from '../ui/CopyPhone';
 
 /**
  * قائمة العملاء (the original's #/leads) on /api/leads: search by name or number, filters, status counts, a page of
@@ -359,14 +360,14 @@ export function LeadsView({
                     )}
                   </td>
                   <td>
-                    <span dir="ltr">{lead.phone}</span>
+                    <CopyPhone phone={lead.phone} />
                     {lead.alt_phone && (
                       <div className="cell-sub">
-                        {lead.alt_name || 'رقم آخر'}: <span dir="ltr">{lead.alt_phone}</span>
+                        {lead.alt_name || 'رقم آخر'}: <CopyPhone phone={lead.alt_phone} />
                       </div>
                     )}
                   </td>
-                  <td>{lead.whatsapp_phone ? <span dir="ltr">{lead.whatsapp_phone}</span> : <span style={{ color: 'var(--text-muted)' }}>نفس الرقم</span>}</td>
+                  <td>{lead.whatsapp_phone ? <CopyPhone phone={lead.whatsapp_phone} /> : <span style={{ color: 'var(--text-muted)' }}>نفس الرقم</span>}</td>
                   <td>
                     <span className="lead-status" style={{ color: STATUS_COLOR[lead.status] }}>
                       {lead.status_label && !['booked', 'examined', 'no_show', 'new'].includes(lead.status) ? lead.status_label : statusLabel(lead.status, t)}

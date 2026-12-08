@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { LeadRecordings } from '../../../../components/pages/LeadRecordings';
 import type { RecordingRow } from '../../../../components/pages/RecordingsView';
+import { CopyPhone } from '../../../../components/ui/CopyPhone';
 import { LeadStatusEditor } from '../../../../components/pages/LeadStatusEditor';
 import { formatDate } from '../../../../lib/billing';
 import { SOURCE_LABEL, STATUS_COLOR, statusLabel, type LeadRow } from '../../../../lib/leads';
@@ -73,7 +74,7 @@ export default async function LeadProfilePage({ params }: { params: { id: string
         <section className="card" style={{ padding: 16 }}>
           <h3>البيانات</h3>
           <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 16px', margin: 0 }}>
-            <dt className="hint">الجوال</dt><dd dir="ltr" style={{ margin: 0, textAlign: 'end' }}>{l.phone}</dd>
+            <dt className="hint">الجوال</dt><dd style={{ margin: 0, textAlign: 'end' }}><CopyPhone phone={l.phone} /></dd>
             {l.alt_phone && (<><dt className="hint">{l.alt_name || 'رقم آخر'}</dt><dd dir="ltr" style={{ margin: 0, textAlign: 'end' }}>{l.alt_phone}</dd></>)}
             <dt className="hint">{terms.unit}</dt><dd style={{ margin: 0 }}>{l.doctor_name}</dd>
             <dt className="hint">الحملة</dt><dd style={{ margin: 0 }}>{l.campaign_name}</dd>
