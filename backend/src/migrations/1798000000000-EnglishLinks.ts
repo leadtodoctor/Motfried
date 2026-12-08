@@ -1,13 +1,11 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
- * Every generated link is English (common/slug/english-slug.ts). What this adds so the Arabic links already shared keep
- * working, and turn into English ones the first time the app touches them:
+ * Links made from now on are English (common/slug/english-slug.ts); links made before stay exactly as they are. What
+ * this adds so an admin's own edit of a link keeps the earlier address working:
  *  - companies.prev_path_slugs: the company's earlier parts of /<company>/<campaign>;
- *  - campaigns.path_name: the name the campaign's link part was made from ('=' when an admin typed it), so a rename is
- *    seen without re-translating the name on every view;
+ *  - campaigns.path_name: the name the campaign's link part was made from ('=' when an admin typed it);
  *  - prev_aliases on the three password-page tables: their earlier readable addresses.
- * Links already in English keep their current address: path_name is filled with today's name for them.
  */
 export class EnglishLinks1798000000000 implements MigrationInterface {
   name = 'EnglishLinks1798000000000';

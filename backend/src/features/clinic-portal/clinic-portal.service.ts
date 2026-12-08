@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectDataSource } from '@nestjs/typeorm';
 import * as argon2 from 'argon2';
@@ -6,7 +6,7 @@ import { randomBytes } from 'crypto';
 import { DataSource } from 'typeorm';
 import { addDays, cairoDay, cairoDayOfStamp, cairoDayRange, cairoWallStamp, sqlStamp } from '../../common/clock/cairo-clock';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
-import { inList, isEnglishSlug, likeArg, renewAlias } from '../../common/slug/path-slug';
+import { inList, likeArg, renewAlias } from '../../common/slug/path-slug';
 import { effectiveProfile } from '../../modules/companies/industry/industries';
 import { doctorCampaignBreakdown } from '../campaigns/doctor-campaigns';
 
@@ -56,22 +56,9 @@ export function clinicStateOf(b: { status: string; scheduledFor: string; reminde
  * can never open the page.
  */
 @Injectable()
-export class ClinicPortalService implements OnApplicationBootstrap {
+export class ClinicPortalService {
   private dummyHash: Promise<string> | null = null;
   constructor(@InjectDataSource() private readonly ds: DataSource, private readonly jwt: JwtService) {}
-
-  /** Once the server is up, every clinic page address still in Arabic from before turns English (the old one keeps working). */
-  onApplicationBootstrap() {
-    if (process.env.NODE_ENV === 'test' || process.env.ENGLISH_LINKS_FIX === 'off') return;
-    setTimeout(() => void this.englishLinks().catch((e) => new Logger('EnglishLinks').error(e?.message ?? e)), 25_000).unref?.();
-  }
-
-  async englishLinks() {
-    const rows: any[] = await this.ds.query(`SELECT company_id AS companyId, doctor_id AS doctorId FROM clinic_portals WHERE alias IS NULL OR NOT REGEXP_LIKE(alias, '^[a-z0-9-]+$', 'c')`);
-    for (const r of rows) await this.clinicAlias(r.companyId, Number(r.doctorId));
-    new Logger('EnglishLinks').log(`clinic page addresses turned English: ${rows.length}`);
-    return { clinicPortals: rows.length };
-  }
 
   private async featureOn(companyId: string) {
     const [c] = await this.ds.query('SELECT industry, terms, features FROM companies WHERE id = ?', [companyId]);
@@ -97,7 +84,7 @@ export class ClinicPortalService implements OnApplicationBootstrap {
   }
   private async portalOf(companyId: string, doctorId: number) {
     const [p] = await this.ds.query('SELECT * FROM clinic_portals WHERE company_id = ? AND doctor_id = ?', [companyId, doctorId]);
-    if (p && !isEnglishSlug(p.alias)) p.alias = await this.clinicAlias(companyId, doctorId);
+    if (p && !p.alias) p.alias = await this.clinicAlias(companyId, doctorId);
     return p ?? null;
   }
   private async doctorOf(companyId: string, doctorId: number) {
