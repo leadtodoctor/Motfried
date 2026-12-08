@@ -25,6 +25,16 @@ class QueuedResult {
 class ResultOutbox {
   static const _key = 'resultOutbox';
   static bool _flushing = false;
+  /// Every change to the stored list runs one after another, so a result added while [flush] runs is never written over.
+  static Future<void> _tail = Future.value();
+  static Future<T> _locked<T>(Future<T> Function() f) {
+    final run = _tail.then((_) => f());
+    _tail = run.then((_) {}, onError: (_) {});
+    return run;
+  }
+
+  /// A refusal worth trying again later rather than showing the rep: the server busy, restarting or briefly down.
+  static bool passing(int status) => status == 0 || status == 408 || status == 425 || status == 429 || status >= 500;
 
   /// A fresh id for one submission (letters and digits, as the server expects).
   static String newRequestId() {
@@ -52,23 +62,31 @@ class ResultOutbox {
   static Future<int> failedCount() async => (await all()).where((i) => i.error != null).length;
 
   /// Keeps a result to send later. [body] already carries its `clientRequestId`.
-  static Future<void> add(Map<String, dynamic> body, {required String leadName}) async {
-    final items = await all();
-    items.removeWhere((i) => i.id == '${body['clientRequestId']}');
-    items.add(QueuedResult({'id': body['clientRequestId'], 'body': body, 'leadName': leadName, 'savedAt': DateTime.now().millisecondsSinceEpoch}));
-    await _save(items);
-  }
+  static Future<void> add(Map<String, dynamic> body, {required String leadName}) => _locked(() async {
+        final items = await all();
+        items.removeWhere((i) => i.id == '${body['clientRequestId']}');
+        items.add(QueuedResult({'id': body['clientRequestId'], 'body': body, 'leadName': leadName, 'savedAt': DateTime.now().millisecondsSinceEpoch}));
+        await _save(items);
+      });
 
-  static Future<void> dismiss(String id) async {
-    final items = await all();
-    items.removeWhere((i) => i.id == id);
-    await _save(items);
-  }
+  static Future<void> dismiss(String id) => _locked(() async {
+        final items = await all();
+        items.removeWhere((i) => i.id == id);
+        await _save(items);
+      });
+
+  static Future<void> _markRefused(String id, String reason) => _locked(() async {
+        final items = await all();
+        for (final r in items) {
+          if (r.id == id) r.raw['error'] = reason;
+        }
+        await _save(items);
+      });
 
   /// Sends what is waiting. Stops at the first network failure (the rest wait for the next try).
   /// Returns how many were stored on the server.
   static Future<int> flush() async {
-    if (_flushing) return 0;
+    if (_flushing || Api.token == null) return 0;
     _flushing = true;
     var sent = 0;
     try {
@@ -84,14 +102,11 @@ class ResultOutbox {
           sent++;
           await dismiss(item.id);
         } on ApiException catch (e) {
-          if (e.status == 0) break; // still offline
-          final rest = await all();
-          for (final r in rest) {
-            if (r.id == item.id) r.raw['error'] = e.message;
-          }
-          await _save(rest);
+          // offline, or the server busy or restarting: everything waits for the next try
+          if (passing(e.status)) break;
+          await _markRefused(item.id, e.message);
         } catch (_) {
-          break;
+          break; // the session ended or the subscription stopped: the results wait
         }
       }
     } finally {

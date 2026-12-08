@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/api.dart';
+import 'core/call_privacy.dart';
+import 'core/recording_queue.dart';
 import 'core/crash_report.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
 import 'screens/login_screen.dart';
 import 'screens/shell.dart';
 import 'screens/work_line_screen.dart';
+import 'core/sign_out.dart';
 import 'widgets/loading_curtain.dart';
 
 final navKey = GlobalKey<NavigatorState>();
@@ -26,11 +29,15 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   CrashReport.install();
 
+  await loadAppVersion();
   await Session.init();
+  // a change of account on this phone empties the caches of what the previous one left
+  Session.onAccountChange.addAll([RecordingQueue.reset, CallPrivacy.reset]);
   await AppLook.load();
   _systemBars();
   Api.onExpired = () async {
-    await Session.clear();
+    // the server already refused the token: no need to tell it
+    await signOut(tellServer: false);
     navKey.currentState?.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen(expired: true)), (_) => false);
   };
   runApp(const MotfriedApp());

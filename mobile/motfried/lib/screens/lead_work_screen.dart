@@ -406,8 +406,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
             if (mounted) toast(context, errorText(e2));
           }
         }
-      } else if (e.status == 0 && mounted) {
-        await _queueOffline(body, l);
+      } else if (ResultOutbox.passing(e.status) && mounted) {
+        await _queueOffline(body, l, offline: e.status == 0);
         return;
       } else if (mounted) {
         toast(context, e.message);
@@ -439,9 +439,10 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     _sendMessageAsk(m);
   }
 
-  /// No internet: the result is kept on the phone and sent on its own once the server answers again.
-  Future<void> _queueOffline(Map<String, dynamic> body, Lead l) async {
-    final keep = await confirm(context, 'لا يوجد اتصال بالإنترنت', 'احفظ النتيجة الآن، وستُرسل تلقائيًا عند عودة الاتصال.', yes: 'احفظها');
+  /// No internet, or the server busy for a moment: the result is kept on the phone and sent on its own once the server
+  /// answers again.
+  Future<void> _queueOffline(Map<String, dynamic> body, Lead l, {bool offline = true}) async {
+    final keep = await confirm(context, offline ? 'لا يوجد اتصال بالإنترنت' : 'الخادم لا يستجيب الآن', 'احفظ النتيجة الآن، وستُرسل تلقائيًا عند عودة الاتصال.', yes: 'احفظها');
     if (!mounted) return;
     if (!keep) {
       setState(() => _busy = false);

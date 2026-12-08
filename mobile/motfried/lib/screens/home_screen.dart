@@ -168,6 +168,8 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         });
       }
       if (!mounted) return;
+      // the work tab may not be built yet: the background check still learns which leads the rep has seen
+      Session.saveKnownLeads(_ids((results[2]['leads'] as List?) ?? const []));
       setState(() {
         _perm = perm;
         _stats = stats;
@@ -192,22 +194,33 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// Only the lead numbers (in hand, today's bookings, the last worked), not the whole home: after a pull on the work tab,
   /// or when the server says the leads changed (a status set in the dashboard, a lead taken back to the pool).
-  Future<void> refreshLeads() async {
+  /// [withLeads] false: the work tab is fetching the list already and hands the count over ([showLeadCount]).
+  Future<void> refreshLeads({bool withLeads = true}) async {
     try {
       final r = await Future.wait([
-        Api.get('/leads'),
         Api.get('/my/bookings-made'),
         Api.get('/leads/history?pageSize=3').catchError((_) => <String, dynamic>{}),
+        if (withLeads) Api.get('/leads'),
       ]);
       if (!mounted) return;
+      final leads = withLeads ? (r[2]['leads'] as List?) ?? const [] : null;
+      if (leads != null) Session.saveKnownLeads(_ids(leads));
       setState(() {
-        _leads = ((r[0]['leads'] as List?) ?? const []).length;
-        _bookings = (r[1]['count'] as num?)?.toInt() ?? _bookings;
-        _recent = ((r[2]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
+        if (leads != null) _leads = leads.length;
+        _bookings = (r[0]['count'] as num?)?.toInt() ?? _bookings;
+        _recent = ((r[1]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
       });
-      widget.onLeadCount?.call(_leads);
+      if (leads != null) widget.onLeadCount?.call(_leads);
     } catch (_) {}
   }
+
+  /// The number of leads in hand, as the work tab just fetched it.
+  void showLeadCount(int n) {
+    if (mounted && n != _leads) setState(() => _leads = n);
+  }
+
+  /// The ids of a /leads list, for the background check's «new leads» notice (Session.saveKnownLeads).
+  static Iterable<int> _ids(List<dynamic> leads) => leads.whereType<Map>().map((l) => (l['id'] as num?)?.toInt()).whereType<int>();
 
   Future<void> _askPermission() async {
     final ok = await DeviceCalls.request();

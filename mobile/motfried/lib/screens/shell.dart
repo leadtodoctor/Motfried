@@ -49,7 +49,13 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
   /// While the live line is down (no network for the socket, an old server), the lists are fetched again this often.
   static const _pollEvery = Duration(seconds: 60);
 
-  void goTo(int i) => setState(() => _tab = i);
+  /// The tabs built so far: a tab is built (and loads its data) the first time it is opened, not all six at launch.
+  final Set<int> _built = {homeTab};
+
+  void goTo(int i) => setState(() {
+        _tab = i;
+        _built.add(i);
+      });
 
   @override
   void initState() {
@@ -95,8 +101,10 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
 
   void _refreshLists() {
     if (!mounted) return;
-    _workKey.currentState?.reload();
-    _homeKey.currentState?.refreshLeads();
+    // one /leads per change: the work tab (when built) fetches the list and hands its count to home
+    final work = _workKey.currentState;
+    work?.reload();
+    _homeKey.currentState?.refreshLeads(withLeads: work == null);
     _loadBadge();
     if (_tab == followTab) _followKey.currentState?.reload();
   }
@@ -152,6 +160,7 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
   }
 
   void _setLeadCount(int n) {
+    _homeKey.currentState?.showLeadCount(n);
     if (mounted && n != _leadCount) setState(() => _leadCount = n);
   }
 
@@ -195,7 +204,7 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
           const SubscriptionBanner(),
           Expanded(
             child: IndexedStack(index: _tab, children: [
-              for (var i = 0; i < pages.length; i++) TabFade(active: i == _tab, child: pages[i]),
+              for (var i = 0; i < pages.length; i++) TabFade(active: i == _tab, child: _built.contains(i) ? pages[i] : const SizedBox.shrink()),
             ]),
           ),
         ]),

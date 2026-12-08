@@ -23,10 +23,10 @@ class RecordingChannel {
   }
 
   /// Audio files MediaStore lists between the two times. Empty when it cannot be read.
-  static Future<List<RecordingFile>> find(DateTime from, DateTime to) async {
+  static Future<List<RecordingFile>> find(DateTime from, DateTime to, {int limit = 60}) async {
     if (!Platform.isAndroid) return [];
     try {
-      final rows = await _ch.invokeMethod<List>('find', {'from': from.millisecondsSinceEpoch, 'to': to.millisecondsSinceEpoch}) ?? const [];
+      final rows = await _ch.invokeMethod<List>('find', {'from': from.millisecondsSinceEpoch, 'to': to.millisecondsSinceEpoch, 'limit': limit}) ?? const [];
       return rows.whereType<Map>().map(RecordingFile.fromMap).toList();
     } catch (_) {
       return [];
@@ -169,6 +169,16 @@ class RecordingQueue {
   static const maxRetries = 10;
   static bool _processing = false;
   static List<RecordingTask>? _tasks;
+  /// Tasks being sent right now (by [process], the auto-upload or the sheet): a task is never sent twice at once.
+  static final Set<String> _inFlight = {};
+  /// Set by [send] when the session ended mid-way: [process] stops, the tasks wait for the rep to sign in again.
+  static bool _sessionEnded = false;
+
+  /// Another account signed in on this phone (Session.claimFor): the list is read again from storage.
+  static void reset() {
+    _tasks = null;
+    _inFlight.clear();
+  }
 
   static Future<List<RecordingTask>> tasks() async {
     if (_tasks != null) return _tasks!;
@@ -212,6 +222,15 @@ class RecordingQueue {
   /// Sends one task now. True only once the server confirmed the file.
   static Future<bool> send(RecordingTask t) async {
     if (t.status == UploadStatus.uploaded) return true;
+    if (!_inFlight.add(t.localId)) return false;
+    try {
+      return await _send(t);
+    } finally {
+      _inFlight.remove(t.localId);
+    }
+  }
+
+  static Future<bool> _send(RecordingTask t) async {
     t.status = UploadStatus.uploading;
     t.error = null;
     await _save();
@@ -249,6 +268,7 @@ class RecordingQueue {
       return true;
     } on SessionExpired catch (e) {
       // not the file's fault: it waits for the rep to sign in again
+      _sessionEnded = true;
       t.status = UploadStatus.pendingUpload;
       t.error = e.toString();
       await _save();
@@ -265,20 +285,21 @@ class RecordingQueue {
 
   /// Retries what is due (app opened, brought back, a result recorded). An expired session stops the run; the tasks wait.
   static Future<int> process() async {
-    if (_processing || !Platform.isAndroid) return 0;
+    if (_processing || !Platform.isAndroid || Api.token == null) return 0;
     _processing = true;
+    _sessionEnded = false;
     var sent = 0;
     try {
       final now = DateTime.now().millisecondsSinceEpoch;
       for (final t in List.of(await tasks())) {
         final due = t.status == UploadStatus.pendingUpload ||
             (t.status == UploadStatus.failed && t.nextAttemptAt <= now) ||
-            // an upload cut by the app being closed
-            (t.status == UploadStatus.uploading && now - t.discoveredAt > 60000);
+            // an upload cut by the app being closed (one still going is in [_inFlight])
+            (t.status == UploadStatus.uploading && !_inFlight.contains(t.localId));
         if (!due) continue;
         if (await send(t)) {
           sent++;
-        } else if (t.error != null && t.error!.contains('الجلسة')) {
+        } else if (_sessionEnded) {
           break;
         }
       }

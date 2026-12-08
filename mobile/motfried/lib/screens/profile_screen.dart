@@ -12,6 +12,7 @@ import 'chat_screen.dart';
 import 'feedback_screen.dart';
 import 'login_screen.dart';
 import 'phone_setup_screen.dart';
+import '../core/sign_out.dart';
 import 'work_line_screen.dart';
 
 /// The Setter's account: who they are, talking to the company, the phone's permissions, and leaving (sign out, or
@@ -46,11 +47,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _leave() async {
     // Ends the session on the server too, so the token stops working everywhere, not only on this phone.
-    try {
-      await Api.post('/logout').timeout(const Duration(seconds: 6));
-    } catch (_) {}
-    await PhoneSetup.cancel();
-    await Session.clear();
+    await signOut();
     if (!mounted) return;
     Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen()), (_) => false);
   }

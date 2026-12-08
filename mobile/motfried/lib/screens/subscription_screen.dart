@@ -3,8 +3,8 @@ import '../core/api.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../core/helpers.dart';
-import '../widgets/common.dart';
 import 'shell.dart';
+import '../core/sign_out.dart';
 import 'login_screen.dart';
 
 /// Shows when the company's subscription doesn't allow write access.
@@ -67,7 +67,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isReadOnly = widget.entitlement['read_only'] == true;
     final canWork = widget.entitlement['allowed']?['work'] == true;
 
     return Scaffold(
@@ -127,8 +126,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 const SizedBox(height: 16),
                 TextButton(
                   onPressed: () async {
-                    await Session.clear();
-                    if (!mounted) return;
+                    await signOut();
+                    if (!context.mounted) return;
                     Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => LoginScreen()), (_) => false);
                   },
                   child: Text('تسجيل الخروج', style: TextStyle(color: Pal.muted)),
@@ -204,27 +203,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         return 'تم تعليق الحساب. تواصل مع الإدارة لمعرفة السبب.';
       default:
         return 'هذا الحساب غير مرتبط باشتراك نشط. تواصل مع مدير الشركة لتفعيل الخدمة.';
-    }
-  }
-
-  String _ctaForState(EntitlementState s) {
-    switch (s) {
-      case EntitlementState.trialing:
-        return 'الاشتراك الآن';
-      case EntitlementState.pastDue:
-        return 'تحديث طريقة الدفع';
-      case EntitlementState.paymentPending:
-        return 'مراجعة الدفع';
-      case EntitlementState.paymentFailed:
-        return 'إصلاح الدفع';
-      case EntitlementState.canceled:
-        return 'إعادة تفعيل الاشتراك';
-      case EntitlementState.expired:
-        return 'تجديد الاشتراك';
-      case EntitlementState.suspended:
-        return 'تواصل مع الدعم';
-      default:
-        return 'تفعيل الاشتراك';
     }
   }
 

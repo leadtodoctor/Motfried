@@ -23,8 +23,8 @@ object RecordingFinder {
         "model" to Build.MODEL,
     )
 
-    /** Audio files added or changed between [fromMs] and [toMs] (epoch millis), newest first, at most 60. */
-    fun find(context: Context, fromMs: Long, toMs: Long): List<Map<String, Any?>> {
+    /** Audio files added or changed between [fromMs] and [toMs] (epoch millis), newest first, at most [limit]. */
+    fun find(context: Context, fromMs: Long, toMs: Long, limit: Int = 60): List<Map<String, Any?>> {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val columns = mutableListOf(
             MediaStore.Audio.Media._ID,
@@ -54,7 +54,7 @@ object RecordingFinder {
             val modified = c.getColumnIndex(MediaStore.Audio.Media.DATE_MODIFIED)
             val path = if (Build.VERSION.SDK_INT >= 29) c.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH) else c.getColumnIndex(MediaStore.Audio.Media.DATA)
             val recording = if (Build.VERSION.SDK_INT >= 31) c.getColumnIndex(MediaStore.Audio.Media.IS_RECORDING) else -1
-            while (c.moveToNext() && out.size < 60) {
+            while (c.moveToNext() && out.size < limit) {
                 val rowId = c.getLong(id)
                 out.add(
                     mapOf(
@@ -97,6 +97,8 @@ object RecordingFinder {
 
     /** PUTs the file to the signed link in 64 KB pieces; returns the HTTP status, or -1 when the file cannot be read. */
     fun put(context: Context, uri: Uri, url: String, mime: String): Int {
+        // a call recording goes only over https (the server's signed storage link)
+        if (!url.startsWith("https://")) return -1
         val size = (stat(context, uri)?.get("size") as? Long) ?: -1L
         val input = context.contentResolver.openInputStream(uri) ?: return -1
         return input.use { stream ->

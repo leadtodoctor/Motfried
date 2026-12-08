@@ -42,6 +42,7 @@ class MainActivity : FlutterActivity() {
         registerCalls(flutterEngine)
         registerSetup(flutterEngine)
         registerUpdate(flutterEngine)
+        registerSecure(flutterEngine)
         takeLeadFrom(intent)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -49,9 +50,10 @@ class MainActivity : FlutterActivity() {
                 "find" -> {
                     val from = call.argument<Number>("from")?.toLong() ?: 0L
                     val to = call.argument<Number>("to")?.toLong() ?: System.currentTimeMillis()
+                    val limit = (call.argument<Number>("limit")?.toInt() ?: 60).coerceIn(1, 1000)
                     io.execute {
                         val rows = try {
-                            RecordingFinder.find(applicationContext, from, to)
+                            RecordingFinder.find(applicationContext, from, to, limit)
                         } catch (e: Exception) {
                             null
                         }
@@ -170,11 +172,41 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** The session token, kept encrypted (TokenStore.kt) ("motfried/secure"). */
+    private fun registerSecure(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SECURE_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getToken" -> io.execute {
+                    val t = TokenStore.get(applicationContext)
+                    main.post { result.success(t) }
+                }
+                "setToken" -> {
+                    val token = call.argument<String>("token")
+                    io.execute {
+                        TokenStore.set(applicationContext, token)
+                        main.post { result.success(true) }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
     /** Background work and the phone settings it needs ("motfried/setup"). */
     private fun registerSetup(flutterEngine: FlutterEngine) {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SETUP_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "state" -> result.success(PhoneSetup.state(this))
+                // the installed build, so the app never reports a number other than its own (api.dart loadAppVersion)
+                "version" -> result.success(
+                    try {
+                        val pi = packageManager.getPackageInfo(packageName, 0)
+                        val code = if (android.os.Build.VERSION.SDK_INT >= 28) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
+                        mapOf("code" to code, "name" to (pi.versionName ?: ""))
+                    } catch (e: Exception) {
+                        null
+                    },
+                )
                 "requestBattery" -> result.success(PhoneSetup.requestBattery(this))
                 "openAutostart" -> result.success(PhoneSetup.openAutostart(this))
                 "schedule" -> {
@@ -264,6 +296,7 @@ class MainActivity : FlutterActivity() {
         private const val CALLS_CHANNEL = "motfried/calls"
         private const val SETUP_CHANNEL = "motfried/setup"
         private const val UPDATE_CHANNEL = "motfried/update"
+        private const val SECURE_CHANNEL = "motfried/secure"
         private const val PICK_REQUEST = 7311
         private const val DICTATE_REQUEST = 7312
         const val EXTRA_LEAD = "motfried.leadId"

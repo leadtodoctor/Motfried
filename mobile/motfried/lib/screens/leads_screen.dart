@@ -32,7 +32,6 @@ class LeadsScreenState extends State<LeadsScreen> {
   String _filter = 'all';
   String? _statusFilter;
   int? _daysFilter;
-  Timer? _tick;
   ClaimStatus? _claim;
   bool _loading = true;
   String? _error;
@@ -42,16 +41,10 @@ class LeadsScreenState extends State<LeadsScreen> {
   void initState() {
     super.initState();
     _load();
-    // the «لا يوجد عمل» countdown
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      final next = _claim?.nextNoWorkAt;
-      if (mounted && next != null && _claim!.noWorkAvailable) setState(() {});
-    });
   }
 
   @override
   void dispose() {
-    _tick?.cancel();
     super.dispose();
   }
 
@@ -228,17 +221,8 @@ class LeadsScreenState extends State<LeadsScreen> {
           const SizedBox(height: 6),
           Text('ضغطات «لا يوجد عمل» اليوم: ${c.noWorkPresses} من ${c.noWorkRequired}${c.noWorkDone ? ' (اكتملت)' : ''}', style: TextStyle(color: Pal.muted, fontSize: 12)),
           const SizedBox(height: 12),
-          Builder(builder: (_) {
-            final left = c.nextNoWorkAt?.difference(DateTime.now());
-            final waiting = left != null && left.inSeconds > 0;
-            return OutlinedButton.icon(
-              onPressed: c.noWorkDone || waiting ? null : _noWork,
-              icon: const Icon(Icons.do_not_disturb_on_outlined),
-              label: Text(waiting
-                  ? 'الضغطة التالية بعد ${left.inMinutes.toString().padLeft(2, '0')}:${(left.inSeconds % 60).toString().padLeft(2, '0')}'
-                  : 'لا يوجد عمل'),
-            );
-          }),
+          // only the button ticks each second, not the whole list
+          _NoWorkButton(until: c.nextNoWorkAt, done: c.noWorkDone, onPressed: _noWork),
           const SizedBox(height: 6),
           Text('تابع الإشعارات: يصلك إشعار فور وصول ${Session.terms.leads} جديدة.', style: TextStyle(color: Pal.muted, fontSize: 11)),
         ]),
@@ -562,11 +546,10 @@ class _SourceRow extends StatelessWidget {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Pal.heading)),
-            if (sub != null)
-              Row(children: [
-                if (t.campaignName != null) ...[Icon(Icons.medical_services_rounded, size: 12, color: Pal.muted), const SizedBox(width: 3)],
-                Flexible(child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11.5))),
-              ]),
+            Row(children: [
+              if (t.campaignName != null) ...[Icon(Icons.medical_services_rounded, size: 12, color: Pal.muted), const SizedBox(width: 3)],
+              Flexible(child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11.5))),
+            ]),
           ]),
         ),
         const SizedBox(width: 8),
@@ -823,6 +806,48 @@ class _TodayLeadsScreenState extends State<TodayLeadsScreen> {
             ),
           ),
       ]),
+    );
+  }
+}
+
+/// «لا يوجد عمل», with the countdown to the next allowed press. Rebuilds itself each second while it counts down.
+class _NoWorkButton extends StatefulWidget {
+  const _NoWorkButton({required this.until, required this.done, required this.onPressed});
+  final DateTime? until;
+  final bool done;
+  final VoidCallback onPressed;
+  @override
+  State<_NoWorkButton> createState() => _NoWorkButtonState();
+}
+
+class _NoWorkButtonState extends State<_NoWorkButton> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      final until = widget.until;
+      if (mounted && until != null && until.isAfter(DateTime.now().subtract(const Duration(seconds: 1)))) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = widget.until?.difference(DateTime.now());
+    final waiting = left != null && left.inSeconds > 0;
+    return OutlinedButton.icon(
+      onPressed: widget.done || waiting ? null : widget.onPressed,
+      icon: const Icon(Icons.do_not_disturb_on_outlined),
+      label: Text(waiting
+          ? 'الضغطة التالية بعد ${left.inMinutes.toString().padLeft(2, '0')}:${(left.inSeconds % 60).toString().padLeft(2, '0')}'
+          : 'لا يوجد عمل'),
     );
   }
 }

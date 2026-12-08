@@ -21,9 +21,12 @@ class CallPrivacy {
   static Set<int>? _calls;
 
   /// The last nine digits identify a number however it was dialled (+20, 0 or nothing in front).
-  static String key(String? phone) {
-    final d = digits(phone ?? '').replaceAll('+', '');
-    return d.length > 9 ? d.substring(d.length - 9) : d;
+  static String key(String? phone) => callKey(phone);
+
+  /// Another account signed in on this phone (Session.claimFor): the lists are read again from storage.
+  static void reset() {
+    _numbers = null;
+    _calls = null;
   }
 
   static Future<void> _load() async {

@@ -37,6 +37,13 @@ String foldSearch(String s) {
 }
 
 /// A phone number's national digits: "+2010…", "002010…", "2010…" and "010…" all give "10…".
+/// One number for matching calls, however it was dialled (+20, 0 or nothing in front): its last nine digits. The same
+/// rule everywhere a call is matched to a lead or a private number, and in SyncWorker.kt's privateKey.
+String callKey(String? phone) {
+  final d = asciiDigits(phone ?? '').replaceAll(RegExp(r'\D'), '');
+  return d.length > 9 ? d.substring(d.length - 9) : d;
+}
+
 String phoneKey(String s) => asciiDigits(s).replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^(00)?20(?=1\d{6,})'), '').replaceFirst(RegExp(r'^0+'), '');
 
 /// Whether what the rep typed finds a row: one of its names (Arabic-folded), or, when the query is a number, one of

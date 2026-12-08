@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/api.dart';
+import '../core/live.dart';
 import '../core/helpers.dart';
 import '../core/theme.dart';
 
@@ -32,6 +33,9 @@ class _ChatScreenState extends State<ChatScreen> {
   final _text = TextEditingController();
   final _scroll = ScrollController();
   Timer? _timer;
+  StreamSubscription<void>? _live;
+  /// Ticks since the last fetch while the live line is up: once every 30 s anyway, in case an announcement was missed.
+  int _quiet = 0;
   bool _loading = true;
   bool _sending = false;
   String? _error;
@@ -40,11 +44,19 @@ class _ChatScreenState extends State<ChatScreen> {
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _load());
+    // a new message arrives over the live line; the slow poll only covers a line that is down
+    _live = Live.chatMessages.listen((_) => _load());
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!Live.connected.value || ++_quiet >= 6) {
+        _quiet = 0;
+        _load();
+      }
+    });
   }
 
   @override
   void dispose() {
+    _live?.cancel();
     _timer?.cancel();
     _text.dispose();
     _scroll.dispose();

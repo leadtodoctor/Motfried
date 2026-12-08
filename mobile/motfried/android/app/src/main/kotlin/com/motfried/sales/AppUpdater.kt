@@ -48,10 +48,14 @@ object AppUpdater {
                 // follow the server's redirect to its file storage (HttpURLConnection will not cross from https to https
                 // on another host by itself in every Android version)
                 var hops = 0
+                var at = URL(url)
                 while (conn.responseCode in 300..399 && hops < 5) {
                     val next = conn.getHeaderField("Location") ?: break
                     conn.disconnect()
-                    conn = open(URL(URL(url), next).toString())
+                    at = URL(at, next)
+                    // the storage link must stay on https: never a plain-text hop an attacker on the network could rewrite
+                    if (at.protocol != "https") throw IllegalStateException("insecure redirect")
+                    conn = open(at.toString())
                     hops++
                 }
                 if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
@@ -68,6 +72,8 @@ object AppUpdater {
                     }
                 }
                 conn.disconnect()
+                // a download cut short would reach the installer as a broken package ("problem parsing the package")
+                if (total > 0 && read != total) throw IllegalStateException("incomplete download")
                 file = out
                 state = "done"
             } catch (e: Exception) {
@@ -78,7 +84,8 @@ object AppUpdater {
     }
 
     private fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
-        instanceFollowRedirects = true
+        // redirects are followed by hand above, so each hop is checked
+        instanceFollowRedirects = false
         connectTimeout = 20_000
         readTimeout = 60_000
     }

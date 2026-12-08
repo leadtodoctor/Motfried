@@ -4,6 +4,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'call_privacy.dart';
+import 'helpers.dart';
 import 'session.dart';
 
 /// One call from the phone's log, as the lead screen needs it after the rep comes back from the call.
@@ -171,8 +172,7 @@ class DeviceCalls {
   /// so it looks again a few times over about five seconds before giving up.
   static Future<LastCall?> lastCallTo(String phone, DateTime since) async {
     if (!await hasPermission()) return null;
-    final tail = phone.replaceAll(RegExp(r'[^0-9]'), '');
-    final key = tail.length > 8 ? tail.substring(tail.length - 8) : tail;
+    final key = callKey(phone);
     if (key.isEmpty) return null;
     const waits = [0, 800, 1500, 2500];
     for (final w in waits) {
@@ -180,7 +180,7 @@ class DeviceCalls {
       // every SIM: the call just placed is looked for whatever line it went out on
       // the work SIM only: a call to the lead from the personal line is not counted
       final rows = await DeviceCalls.since(since.subtract(const Duration(minutes: 1)));
-      final mine = rows.where((e) => (e.number ?? '').replaceAll(RegExp(r'[^0-9]'), '').contains(key)).toList()
+      final mine = rows.where((e) => callKey(e.number) == key).toList()
         ..sort((a, b) => (b.timestamp ?? 0).compareTo(a.timestamp ?? 0));
       if (mine.isNotEmpty) {
         final e = mine.first;

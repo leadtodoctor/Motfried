@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import 'dart:math';
@@ -8,9 +9,17 @@ import 'terms.dart';
 /// What the phone remembers between launches: the token, the rep's name, and the chosen work line.
 class Session {
   static late SharedPreferences _p;
+  static const _secure = MethodChannel('motfried/secure');
+
   static Future<void> init() async {
     _p = await SharedPreferences.getInstance();
-    Api.token = _p.getString('token');
+    Api.token = await _readToken();
+    // a build from before the encrypted store kept the token in plain preferences: moved once, then removed
+    final legacy = _p.getString('token');
+    if (legacy != null) {
+      Api.token ??= legacy;
+      if (await _writeToken(Api.token)) await _p.remove('token');
+    }
     // the background upload (SyncWorker.kt) calls the same server
     await _p.setString('apiBase', apiBase);
     _entitlement = _loadEntitlement();
@@ -59,7 +68,25 @@ class Session {
     await _p.setString('statuses', jsonEncode(raw));
   }
 
-  static String? get token => _p.getString('token');
+  /// The session token lives encrypted on the Android side (TokenStore.kt); [Api.token] is its copy in memory.
+  static String? get token => Api.token;
+
+  static Future<String?> _readToken() async {
+    try {
+      return await _secure.invokeMethod<String>('getToken');
+    } catch (_) {
+      return null; // no native side (tests): only the legacy key can hold one
+    }
+  }
+
+  static Future<bool> _writeToken(String? token) async {
+    try {
+      await _secure.invokeMethod('setToken', {'token': token});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
   static String get name => _p.getString('name') ?? '';
   static String get companyName => _p.getString('company') ?? '';
   static bool get signedIn => token != null;
@@ -105,7 +132,8 @@ class Session {
 
   static Future<void> save({required String token, required String name, String? company}) async {
     Api.token = token;
-    await _p.setString('token', token);
+    // where the encrypted store cannot be reached (an old native side), the token is kept as before
+    if (!await _writeToken(token)) await _p.setString('token', token);
     await _p.setString('apiBase', apiBase);
     await _p.setString('name', name);
     if (company != null) await _p.setString('company', company);
@@ -120,21 +148,49 @@ class Session {
     }
   }
 
+  /// Work recorded on this phone that has not reached the server yet, and the rep's own privacy choices. They belong to
+  /// the account that made them ([_ownerKey]), so signing out or an expired session never throws them away: the same
+  /// account signing in again sends them. Another account signing in on the phone drops them ([claimFor]).
+  static const accountData = [
+    'resultOutbox', // call results recorded offline (ResultOutbox)
+    'recording_queue_v1', // recordings waiting to upload (RecordingQueue)
+    'private_numbers_v1', 'private_calls_v1', 'private_numbers_csv', 'private_calls_csv', // CallPrivacy, and SyncWorker.kt's copy
+    'callSyncFrom', // where the call-log upload stopped: kept so private calls are not re-read from two days back
+  ];
+  static const _ownerKey = 'dataOwner';
+  /// The phone's own settings, kept for whoever signs in next.
+  static const _phoneKeys = ['workLine', 'workLineChosen', 'lastPhone', 'autostartDone', 'deviceId', 'lookAccent', 'lookDark', 'whatsappPackage', 'updateShownAt'];
+
+  /// Called by the in-memory caches (RecordingQueue, CallPrivacy) so a change of account starts them afresh.
+  static final List<void Function()> onAccountChange = [];
+
+  /// Signing in as [owner] ("userId:companyId"): what another account left waiting on this phone is dropped, so it is
+  /// never sent under this account's name.
+  static Future<void> claimFor(String owner) async {
+    final had = _p.getString(_ownerKey);
+    if (had != null && had != owner) {
+      for (final k in accountData) {
+        await _p.remove(k);
+      }
+      for (final f in onAccountChange) {
+        f();
+      }
+    }
+    await _p.setString(_ownerKey, owner);
+  }
+
+  /// Ends the session on this phone: the account's own details go; the phone's settings and the account's unsent work
+  /// ([accountData]) stay.
   static Future<void> clear() async {
     Api.token = null;
-    final line = _p.getString('workLine');
-    final chosen = _p.getBool('workLineChosen') ?? false;
-    final phone = _p.getString('lastPhone');
-    final autostart = _p.getBool('autostartDone') ?? false;
-    final device = _p.getString('deviceId');
-    await _p.clear();
-    if (autostart) await _p.setBool('autostartDone', true);
-    if (device != null) await _p.setString('deviceId', device);
-    // The line describes the phone's SIM, not the person, so it survives sign-out.
-    if (chosen) await _p.setBool('workLineChosen', true);
-    if (line != null) await _p.setString('workLine', line);
-    // So is the number the rep signs in with: the sign-in screen fills it in again.
-    if (phone != null) await _p.setString('lastPhone', phone);
+    await _writeToken(null);
+    final keep = {..._phoneKeys, ...accountData, _ownerKey};
+    for (final k in _p.getKeys().toList()) {
+      if (!keep.contains(k)) await _p.remove(k);
+    }
+    _entitlement = null;
+    _statuses = null;
+    _terms = Terms();
   }
 
   /// The leads the app has listed, so the background check announces only leads that arrived without the rep drawing

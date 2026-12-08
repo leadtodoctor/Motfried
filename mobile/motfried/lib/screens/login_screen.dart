@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../core/api.dart';
-import '../core/helpers.dart';
 import '../core/recording_queue.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
@@ -67,6 +66,8 @@ class _LoginScreenState extends State<LoginScreen> {
       }, auth: false);
       final user = (res['user'] as Map?) ?? {};
       final company = (res['company'] as Map?) ?? {};
+      // what another account left unsent on this phone is dropped before anything is sent under this one
+      await Session.claimFor(user['id'] != null ? '${user['id']}:${company['id'] ?? ''}' : 'phone:${_phone.text.trim()}');
       await Session.save(token: '${res['token']}', name: '${user['name'] ?? ''}', company: '${company['name'] ?? ''}');
       // only calls from when this account joined its company count; earlier ones on this phone belong to someone else
       await Session.saveJoinedAt(user['joinedAt']);

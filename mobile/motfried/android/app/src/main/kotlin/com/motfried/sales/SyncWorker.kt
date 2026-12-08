@@ -48,13 +48,20 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
 
     override fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
-        val token = prefs.getString("flutter.token", null) ?: return Result.success()
+        // the encrypted copy (TokenStore); an app build from before it kept the token in its own preferences
+        val token = TokenStore.get(applicationContext) ?: prefs.getString("flutter.token", null) ?: return Result.success()
         val base = prefs.getString("flutter.apiBase", null) ?: return Result.success()
         try {
             syncCalls(prefs, base, token)
             prefs.edit().putLong("flutter.backgroundSyncAt", System.currentTimeMillis()).apply()
         } catch (e: Unauthorized) {
-            return Result.success() // the session ended; the app asks the rep to sign in again
+            // the session ended: stop knocking with a dead token every 15 minutes (and drop its alarms); the app asks the
+            // rep to sign in again and starts the background work afresh after that
+            try {
+                cancel(applicationContext)
+            } catch (ignored: Exception) {
+            }
+            return Result.success()
         } catch (e: Exception) {
             // no network or a server hiccup: the next run tries again
         }
@@ -106,8 +113,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
      */
     private fun notifyNewLeads(prefs: SharedPreferences, base: String, token: String) {
         if (!canNotify() || !prefs.contains("flutter.known_leads_csv")) return
-        val known = csv(prefs.getString("flutter.known_leads_csv", null)).toMutableSet()
         val own = applicationContext.getSharedPreferences(NATIVE_PREFS, Context.MODE_PRIVATE)
+        // the whole list is the heaviest call of the run: fetched at most every half hour, not every 15 minutes
+        val now = System.currentTimeMillis()
+        if (now - own.getLong("newLeadsCheckedAt", 0L) < NEW_LEADS_EVERY_MS) return
+        own.edit().putLong("newLeadsCheckedAt", now).apply()
+        val known = csv(prefs.getString("flutter.known_leads_csv", null)).toMutableSet()
         val announced = HashSet(own.getStringSet("announcedLeads", emptySet()) ?: emptySet())
         val leads = JSONObject(request("GET", "$base/leads", token, null)).optJSONArray("leads") ?: JSONArray()
         val fresh = mutableListOf<String>()
@@ -353,9 +364,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
 
     private fun csv(s: String?): List<String> = s?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
 
-    /** The last nine digits, as the app's CallPrivacy.key. */
+    /** The last nine digits, as the app's callKey (helpers.dart): Arabic-Indic digits read as 0-9. */
     private fun privateKey(phone: String): String {
-        val d = phone.filter { it.isDigit() }
+        val d = phone.mapNotNull { c -> Character.digit(c, 10).takeIf { it >= 0 }?.let { '0' + it } }.joinToString("")
         return if (d.length > 9) d.substring(d.length - 9) else d
     }
 
@@ -378,6 +389,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         private const val OVERLAP_MS = 6L * 60 * 60 * 1000
         private const val DUE_AHEAD_MS = 15L * 60 * 1000
         private const val DUE_LATE_MS = 20L * 60 * 1000
+        private const val NEW_LEADS_EVERY_MS = 29L * 60 * 1000
 
         /** Starts the periodic run (kept if already scheduled; WorkManager restores it after a reboot). */
         fun schedule(context: Context) {

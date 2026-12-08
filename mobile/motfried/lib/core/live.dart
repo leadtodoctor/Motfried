@@ -22,6 +22,13 @@ class Live {
   /// missed while the line was down.
   static Stream<void> get changes => _changes.stream;
 
+  static final _chat = StreamController<void>.broadcast();
+
+  /// Fires when a chat message reached one of the rep's threads (the server's «chat:message»), so the open chat fetches
+  /// it at once instead of polling.
+  static Stream<void> get chatMessages => _chat.stream;
+  static const _chatMessage = 'chat:message';
+
   /// True while the line is up and joined.
   static final connected = ValueNotifier<bool>(false);
 
@@ -137,6 +144,7 @@ class Live {
         try {
           final a = jsonDecode(rest.substring(rest.indexOf('[')));
           if (a is List && a.isNotEmpty && a.first == _leadsChanged) _changes.add(null);
+          if (a is List && a.isNotEmpty && a.first == _chatMessage) _chat.add(null);
         } catch (_) {}
     }
   }

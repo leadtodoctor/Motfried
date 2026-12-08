@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'api.dart';
 import 'device_calls.dart';
+import 'helpers.dart';
 import 'recording_matcher.dart';
 import 'recording_queue.dart';
 import 'recording_uploader.dart';
@@ -25,10 +26,7 @@ class AutoRecordings {
   /// looks again 30 seconds after the rep comes back to the app).
   static const _settle = Duration(seconds: 20);
 
-  static String _key(String phone) {
-    final d = phone.replaceAll(RegExp(r'\D'), '');
-    return d.length > 9 ? d.substring(d.length - 9) : d;
-  }
+  static String _key(String phone) => callKey(phone);
 
   /// Lead id by the last digits of each of its numbers: the leads in hand and today's called leads.
   static Future<Map<String, int>> _leadNumbers() async {
@@ -74,6 +72,10 @@ class AutoRecordings {
       // calls that already have a recording queued or sent (by the call's start time and lead)
       final done = {for (final t in tasks) '${t.leadId}:${t.occurredAt ~/ 60000}'};
       var noFile = 0;
+      // the phone's audio files are read once for the whole span (MediaStore and the dialers' folders), not once per call
+      final earliest = calls.map((e) => e.timestamp!).reduce((a, b) => a < b ? a : b);
+      final allFiles = await RecordingUploader.candidates(DateTime.fromMillisecondsSinceEpoch(earliest).subtract(const Duration(minutes: 2)), now.add(const Duration(minutes: 5)), limit: 500);
+      final sentUris = await RecordingQueue.knownUris();
       for (final e in calls) {
         final leadId = leads[_key(e.number ?? '')];
         if (leadId == null) continue;
@@ -83,11 +85,9 @@ class AutoRecordings {
         final end = start + dur * 1000;
         if (now.millisecondsSinceEpoch - end < _settle.inMilliseconds) continue;
         final call = CallWindow(startMs: start, endMs: end, durationSec: dur, number: e.number ?? '', direction: DeviceCalls.direction(e.callType), fromCallLog: true);
-        final files = await RecordingUploader.candidates(
-          DateTime.fromMillisecondsSinceEpoch(start).subtract(const Duration(minutes: 2)),
-          DateTime.fromMillisecondsSinceEpoch(end).add(const Duration(minutes: 5)),
-        );
-        final m = RecordingMatcher.match(call, files, sent: await RecordingQueue.knownUris());
+        final from = start - const Duration(minutes: 2).inMilliseconds, to = end + const Duration(minutes: 5).inMilliseconds;
+        final files = allFiles.where((f) => f.writtenMs >= from && f.writtenMs <= to).toList();
+        final m = RecordingMatcher.match(call, files, sent: sentUris);
         if (m.status != MatchStatus.matched) {
           if (m.candidates.isEmpty) noFile++;
           continue; // an unclear match waits for the rep (the sheet after the call) rather than risk the wrong file
@@ -109,6 +109,7 @@ class AutoRecordings {
           discoveredAt: DateTime.now().millisecondsSinceEpoch,
         ));
         done.add('$leadId:${start ~/ 60000}');
+        sentUris.add(f.uri);
         if (await RecordingQueue.send(task)) sent++;
       }
       missing = noFile;

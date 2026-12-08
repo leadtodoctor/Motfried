@@ -84,9 +84,9 @@ class RecordingUploader {
   }
 
   /// Every audio file written between the two times: MediaStore first, then the known folders.
-  static Future<List<RecordingFile>> candidates(DateTime from, DateTime to) async {
+  static Future<List<RecordingFile>> candidates(DateTime from, DateTime to, {int limit = 60}) async {
     final out = <String, RecordingFile>{};
-    for (final f in await RecordingChannel.find(from, to)) {
+    for (final f in await RecordingChannel.find(from, to, limit: limit)) {
       out[f.uri] = f;
     }
     for (final f in await _folderFiles(from, to)) {

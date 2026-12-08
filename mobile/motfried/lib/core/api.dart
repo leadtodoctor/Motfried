@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'models.dart';
 import 'session.dart';
@@ -8,9 +10,22 @@ const apiBase = String.fromEnvironment(
   'API_BASE',
   defaultValue: 'https://backend-production-2bac.up.railway.app/api/mobile',
 );
-const appVersionCode = int.fromEnvironment('APP_BUILD', defaultValue: 54);
-/// The version shown in the app; the CI build passes the real one (--dart-define=APP_VERSION).
-const appVersionName = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.57');
+/// The installed build's number and name. Read from Android at start ([loadAppVersion]), so a local build never reports a
+/// stale number (and is offered its own version as an update); the CI's --dart-define values stand in until then.
+int appVersionCode = const int.fromEnvironment('APP_BUILD', defaultValue: 0);
+String appVersionName = const String.fromEnvironment('APP_VERSION', defaultValue: '');
+
+Future<void> loadAppVersion() async {
+  try {
+    final m = await const MethodChannel('motfried/setup').invokeMethod<Map>('version');
+    final code = (m?['code'] as num?)?.toInt() ?? 0;
+    final name = '${m?['name'] ?? ''}';
+    if (code > 0) appVersionCode = code;
+    if (name.isNotEmpty) appVersionName = name;
+  } catch (_) {
+    // no native side (tests): the build's own values stay
+  }
+}
 
 class ApiException implements Exception {
   ApiException(this.status, this.message, this.body);
@@ -38,6 +53,10 @@ class SubscriptionException implements Exception {
 /// Plain JSON over HTTP with a bearer token, like the original app's ApiClient.
 class Api {
   static String? token;
+  /// One client for every request, so the connection to the server is kept open between them (no new TLS handshake
+  /// for each call).
+  @visibleForTesting
+  static http.Client client = http.Client();
   static void Function()? onExpired;
 
   static Future<Map<String, dynamic>> request(
@@ -47,23 +66,25 @@ class Api {
     bool auth = true,
   }) async {
     final uri = Uri.parse('$apiBase$path');
+    // the token this request carries: a 401 ends that session once, however many requests were out with it
+    final sent = auth ? token : null;
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'X-App-Version': '$appVersionCode',
-      if (auth && token != null) 'Authorization': 'Bearer $token',
+      if (sent != null) 'Authorization': 'Bearer $sent',
     };
     final encoded = body == null ? null : jsonEncode(body);
     http.Response res;
     try {
       switch (method) {
         case 'POST':
-          res = await http.post(uri, headers: headers, body: encoded ?? '{}').timeout(const Duration(seconds: 20));
+          res = await client.post(uri, headers: headers, body: encoded ?? '{}').timeout(const Duration(seconds: 20));
         case 'PATCH':
-          res = await http.patch(uri, headers: headers, body: encoded ?? '{}').timeout(const Duration(seconds: 20));
+          res = await client.patch(uri, headers: headers, body: encoded ?? '{}').timeout(const Duration(seconds: 20));
         case 'DELETE':
-          res = await http.delete(uri, headers: headers).timeout(const Duration(seconds: 20));
+          res = await client.delete(uri, headers: headers).timeout(const Duration(seconds: 20));
         default:
-          res = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+          res = await client.get(uri, headers: headers).timeout(const Duration(seconds: 20));
       }
     } catch (_) {
       throw ApiException(0, 'تعذّر الاتصال بالخادم — تحقّق من الاتصال بالإنترنت', const {});
@@ -75,8 +96,12 @@ class Api {
         if (decoded is Map<String, dynamic>) json = decoded;
       } catch (_) {}
     }
-    if (res.statusCode == 401 && auth && token != null) {
-      onExpired?.call();
+    if (res.statusCode == 401 && sent != null) {
+      // only the first 401 of this session signs the rep out; the ones still on their way just fail
+      if (token == sent) {
+        token = null;
+        onExpired?.call();
+      }
       throw SessionExpired();
     }
     // 402 Payment Required / 403 Forbidden with subscription codes
