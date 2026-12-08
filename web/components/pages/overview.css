@@ -113,3 +113,10 @@
 .ov-bd-sub { margin: 2px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-muted); }
 @media (max-width: 700px) { .ov-bd-cols { grid-template-columns: 1fr; } .ov-set .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ov-sets > section, .ov-board > section { margin-top: 0; }
+
+/* Overview lists (today's bookings, overdue follow-ups): quiet name links */
+.ov-list td a { color: var(--heading); font-weight: 600; text-decoration: none; border-radius: 6px; padding: 2px 4px; margin-inline: -4px; transition: color .15s ease, background-color .15s ease; }
+.ov-list td a:hover { color: var(--accent); background: var(--brand-soft); }
+.ov-list td a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ov-list tr { transition: background-color .15s ease; }
+.ov-list tr:hover { background: var(--surface-2); }

@@ -11,9 +11,6 @@ import { abilities, getSession, serverGet } from '../../lib/server-api';
 
 export const dynamic = 'force-dynamic';
 
-interface Step { key: string; label: string; required: boolean; done: boolean; detail: string; warn?: string | null }
-interface Onboarding { doctors: { doctorId: number; doctorName: string; steps: Step[]; missingCount: number; complete: boolean }[] }
-
 interface Stats {
   totalLeads?: number;
   newLeadsToday?: number;
@@ -30,17 +27,15 @@ export default async function OverviewPage() {
   if (session.kind === 'user' && billingOnly(session.me)) redirect('/billing');
   const ab = await abilities();
   const today = cairoToday();
-  const [stats, late, bookings, onboarding] = await Promise.all([
+  const [stats, late, bookings] = await Promise.all([
     serverGet<Stats>('/dashboard/stats'),
     serverGet<{ items: FollowupItem[] }>(`/followups?kind=scheduled&from=2020-01-01&to=${today}`),
     serverGet<BookingList>(`/bookings?from=${today}&to=${today}`),
-    ab?.has('doctors.manage') ? serverGet<Onboarding>('/onboarding') : Promise.resolve(null),
   ]);
   const s = stats.ok ? stats.data : {};
   const overdue = late.ok ? late.data.items.filter((i) => i.overdue) : [];
   const todays = bookings.ok ? bookings.data.bookings : [];
   const t = ab?.terms;
-  const incomplete = onboarding?.ok ? onboarding.data.doctors.filter((d) => !d.complete) : [];
 
   return (
     <div style={{ display: 'grid', gap: 20 }}>
@@ -57,27 +52,6 @@ export default async function OverviewPage() {
       </div>
       {!stats.ok && <p className="hint" role="alert">{stats.message}</p>}
       {ab?.has('accounts.manage') && <AppDownloadCard companyId={ab?.me.company_id ?? ''} />}
-
-      {incomplete.length > 0 && (
-        <section className="card" style={{ padding: 16 }}>
-          <div className="section-head">
-            <h3>تجهيز {t?.units ?? 'الأطباء'}</h3>
-            <Link href="/doctors" className="hint">فتح الصفحة ←</Link>
-          </div>
-          <div style={{ display: 'grid', gap: 10 }}>
-            {incomplete.map((d) => (
-              <div key={d.doctorId} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                <b style={{ minWidth: 140 }}>{d.doctorName}</b>
-                {d.steps.map((st) => (
-                  <span key={st.key} className="badge" title={st.detail} style={{ color: st.done ? 'var(--good)' : st.required ? 'var(--critical)' : 'var(--warning)' }}>
-                    {st.done ? '✓' : '○'} {st.label}
-                  </span>
-                ))}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
       <OverviewTiles
         words={{ clients: t?.clients ?? 'العملاء', client: t?.client ?? 'العميل', bookings: t?.bookings ?? 'الحجوزات' }}
@@ -101,7 +75,7 @@ export default async function OverviewPage() {
           {todays.length === 0 ? (
             <p className="hint">لا توجد حجوزات اليوم.</p>
           ) : (
-            <table>
+            <table className="ov-list">
               <tbody>
                 {todays.slice(0, 8).map((b) => (
                   <tr key={b.id}>
@@ -123,7 +97,7 @@ export default async function OverviewPage() {
           {overdue.length === 0 ? (
             <p className="hint">لا توجد متابعات متأخرة.</p>
           ) : (
-            <table>
+            <table className="ov-list">
               <tbody>
                 {overdue.slice(0, 8).map((i) => (
                   <tr key={`${i.id}-${i.lead_id}`}>
