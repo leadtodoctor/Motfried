@@ -55,6 +55,11 @@ export class CampaignFormDto {
   enabled?: boolean;
 }
 
+export class CampaignActiveDto {
+  @IsBoolean()
+  active: boolean;
+}
+
 export class CopyMessagesDto {
   @IsOptional() @IsInt() @Min(1)
   fromDoctorId?: number;

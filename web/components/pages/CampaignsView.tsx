@@ -24,8 +24,8 @@ function CopyFormLink({ url }: { url: string }) {
 
 type Filter = 'all' | 'active' | 'inactive' | 'noSheet' | 'noForm';
 
-/** A campaign is active while leads can still reach it: a sheet that is not paused, or a registration link that is on. */
-const isActive = (c: CampaignRow) => !!c.form?.enabled || (c.liveSheets ?? 0) > 0;
+/** Active or inactive as the company marks it with the campaign's toggle. */
+const isActive = (c: CampaignRow) => c.active !== false;
 
 const FILTERS: [Filter, string, (c: CampaignRow) => boolean][] = [
   ['all', 'الكل', () => true],
@@ -41,6 +41,20 @@ export function CampaignsView({ terms: t, rows, canManage }: { terms: Terms; row
   const [moving, setMoving] = useState<number | null>(null);
   const [note, setNote] = useState<{ id: number; text: string; bad?: boolean } | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
+  const [toggling, setToggling] = useState<number | null>(null);
+
+  async function toggleActive(c: CampaignRow) {
+    setToggling(c.id);
+    try {
+      await apiRequest(`/campaigns/${c.id}/active`, { method: 'PUT', body: { active: !isActive(c) } });
+      setNote(null);
+      router.refresh();
+    } catch (e) {
+      setNote({ id: c.id, bad: true, text: e instanceof Error ? e.message : 'تعذّر تغيير الحالة' });
+    } finally {
+      setToggling(null);
+    }
+  }
   const shown = rows.filter((FILTERS.find(([k]) => k === filter) ?? FILTERS[0])[2]);
 
   async function remove(c: CampaignRow) {
@@ -97,6 +111,7 @@ export function CampaignsView({ terms: t, rows, canManage }: { terms: Terms; row
                 </small>
               </div>
               <div className="cw-row-stats">
+                <span className={`pill ${isActive(c) ? 'good' : 'muted'}`}>{isActive(c) ? 'نشطة' : 'غير نشطة'}</span>
                 <span><b>{c.leads.toLocaleString('ar-EG-u-nu-latn')}</b> ليد</span>
                 <span><b>{c.sheets}</b> شيت</span>
                 {c.form && <span className={`pill ${c.form.enabled ? 'good' : 'muted'}`}>{c.form.enabled ? 'رابط التسجيل مفعّل' : 'رابط التسجيل متوقف'}</span>}
@@ -104,6 +119,9 @@ export function CampaignsView({ terms: t, rows, canManage }: { terms: Terms; row
               </div>
               {canManage && (
                 <div className="cw-row-actions">
+                  <button type="button" className="btn" disabled={toggling === c.id} onClick={() => toggleActive(c)}>
+                    {toggling === c.id ? 'جارٍ الحفظ…' : isActive(c) ? 'إيقاف' : 'تفعيل'}
+                  </button>
                   {c.form?.enabled && <CopyFormLink url={c.form.url} />}
                   <Link href={`/upload?campaign=${c.id}`} className="btn primary" data-guide="add-leads">
                     + إضافة ليدز
