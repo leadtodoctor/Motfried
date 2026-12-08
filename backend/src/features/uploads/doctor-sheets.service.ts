@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
+import { LiveService } from '../live/live.service';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { GOOGLE_CSV_DELIMITER } from '../../common/sheet/google-sheet';
@@ -38,6 +39,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
     private readonly source: SheetSource,
+    @Optional() private readonly live?: LiveService,
   ) {}
 
   onApplicationBootstrap() {
@@ -270,6 +272,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
         next_poll_at: new Date(now.getTime() + sheet.interval_minutes * 60000),
       },
     );
+    if (added > 0) this.live?.leadsChanged(sheet.company_id, 'sheet');
     return { status, added, message };
   }
 

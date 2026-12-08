@@ -6,6 +6,7 @@ import { Server, Socket } from 'socket.io';
 import { DataSource } from 'typeorm';
 import { PLATFORM_ADMIN } from '../../common/tenant/tenant-scope';
 import { ChatService } from './chat.service';
+import { companyRoom, LiveService } from '../live/live.service';
 
 export const CHAT_TOKEN_PURPOSE = 'chat';
 
@@ -14,6 +15,9 @@ export const CHAT_TOKEN_PURPOSE = 'chat';
  * (its session cookie stays on the web app's domain), connects with it, and is put in its rooms: its own user room, the
  * company's CRM Admins room, the platform room. Messages are still sent over HTTP; this only announces them. Auth is the
  * token, never a cookie, so any origin may connect.
+ *
+ * Every company member also joins the company's room, where lead changes are announced (LiveService). The call-center app
+ * connects here too, with a token from GET /api/mobile/chat/socket.
  */
 @WebSocketGateway({ namespace: '/chat', cors: { origin: true } })
 export class ChatGateway implements OnGatewayConnection, OnModuleInit {
@@ -24,6 +28,7 @@ export class ChatGateway implements OnGatewayConnection, OnModuleInit {
     private readonly chat: ChatService,
     private readonly jwt: JwtService,
     @InjectDataSource() private readonly ds: DataSource,
+    private readonly live: LiveService,
   ) {}
 
   onModuleInit() {
@@ -33,6 +38,7 @@ export class ChatGateway implements OnGatewayConnection, OnModuleInit {
       for (const r of rooms.slice(1)) to = to.to(r);
       to.emit(event, payload);
     };
+    this.live.emit = (room, event, payload) => this.server?.to(room).emit(event, payload);
   }
 
   async handleConnection(socket: Socket) {
@@ -49,6 +55,7 @@ export class ChatGateway implements OnGatewayConnection, OnModuleInit {
         if (m) { companyId = payload.cid; role = m.role; }
       }
       for (const room of this.chat.roomsFor({ id: u.id, company_id: companyId, role, platform_role: u.platform_role })) await socket.join(room);
+      if (companyId) await socket.join(companyRoom(companyId));
     } catch (e: any) {
       this.logger.debug(`refused a chat socket: ${e?.message ?? e}`);
       socket.disconnect(true);

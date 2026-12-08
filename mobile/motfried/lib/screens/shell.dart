@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../core/api.dart';
+import '../core/live.dart';
 import '../core/app_update.dart';
 import '../core/phone_setup.dart';
 import '../core/models.dart';
@@ -33,6 +36,18 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
   final _historyKey = GlobalKey<CallHistoryScreenState>();
   final _reportKey = GlobalKey<DailyReportScreenState>();
   final _workKey = GlobalKey<LeadsScreenState>();
+  final _homeKey = GlobalKey<HomeScreenState>();
+  StreamSubscription<void>? _live;
+  Timer? _liveWait;
+  DateTime _liveLast = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _poll;
+  bool _front = true;
+
+  /// The least time between two refreshes the live line asks for: a busy company changes leads every few seconds, and every
+  /// rep's phone fetches its lists again on each one.
+  static const _liveGap = Duration(seconds: 4);
+  /// While the live line is down (no network for the socket, an old server), the lists are fetched again this often.
+  static const _pollEvery = Duration(seconds: 60);
 
   void goTo(int i) => setState(() => _tab = i);
 
@@ -45,6 +60,12 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     // the call-log upload and follow-up reminders keep running with the app closed (SyncWorker.kt)
     PhoneSetup.schedule();
     PhoneSetup.refreshAlarms();
+    // live: a lead's status set elsewhere, a pull, leads back in the pool all show at once (Live), with a slow poll when it is down
+    _live = Live.changes.listen((_) => _onLiveChange());
+    Live.start();
+    _poll = Timer.periodic(_pollEvery, (_) {
+      if (_front && !Live.connected.value) _refreshLists();
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _openNotifiedLead();
       if (mounted) AppUpdate.check(context);
@@ -54,14 +75,44 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _live?.cancel();
+    _liveWait?.cancel();
+    _poll?.cancel();
+    Live.stop();
     super.dispose();
+  }
+
+  /// The server says the company's leads changed: refresh the lists, at most once every [_liveGap] (a later note in the
+  /// gap is folded into one refresh at its end).
+  void _onLiveChange() {
+    if (_liveWait?.isActive ?? false) return;
+    final wait = _liveGap - DateTime.now().difference(_liveLast);
+    _liveWait = Timer(wait.isNegative ? Duration.zero : wait, () {
+      _liveLast = DateTime.now();
+      _refreshLists();
+    });
+  }
+
+  void _refreshLists() {
+    if (!mounted) return;
+    _workKey.currentState?.reload();
+    _homeKey.currentState?.refreshLeads();
+    _loadBadge();
+    if (_tab == followTab) _followKey.currentState?.reload();
   }
 
   /// Back in the app (after a call, WhatsApp, or the owner renaming a word in the dashboard): fetch the
   /// subscription and the company's words again, so a renamed status shows without signing out.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      // in the background nothing is on screen to update: the line goes, and comes back on return
+      _front = false;
+      Live.stop();
+    }
     if (state == AppLifecycleState.resumed) {
+      _front = true;
+      Live.start();
       _refreshEntitlement();
       _loadBadge();
       _openNotifiedLead();
@@ -117,6 +168,9 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
         _reportKey.currentState?.reload();
       case workTab:
         _workKey.currentState?.reload();
+      case homeTab:
+        // the count on home was left from before a pull on the work tab
+        _homeKey.currentState?.refreshLeads();
     }
   }
 
@@ -125,7 +179,7 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     final pages = <Widget>[
       ProfileScreen(onChanged: () => setState(() {})),
       CallHistoryScreen(key: _historyKey),
-      HomeScreen(onGoLeads: () => _onTab(workTab), onOpenProfile: () => _onTab(profileTab), onLeadCount: _setLeadCount),
+      HomeScreen(key: _homeKey, onGoLeads: () => _onTab(workTab), onOpenProfile: () => _onTab(profileTab), onLeadCount: _setLeadCount),
       DailyReportScreen(key: _reportKey),
       LeadsScreen(key: _workKey, onLeadCount: _setLeadCount, followups: _badge, onOpenFollowups: () => _onTab(followTab)),
       FollowUpsScreen(key: _followKey, onChanged: _loadBadge, onOpenRecent: () => _onTab(historyTab)),

@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { LiveService } from '../live/live.service';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { addDays, cairoDay, cairoDayRange, toInstant } from '../../common/clock/cairo-clock';
@@ -22,7 +23,10 @@ export interface PoolReturnResult { day: string | null; returned: number; idle: 
 @Injectable()
 export class PoolReturnService {
   private readonly log = new Logger('PoolReturn');
-  constructor(@InjectDataSource() private readonly ds: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly ds: DataSource,
+    @Optional() private readonly live?: LiveService,
+  ) {}
 
   async sweepAll(now = new Date()) {
     const companies: { id: string }[] = await this.ds.query('SELECT id FROM companies');
@@ -96,7 +100,10 @@ export class PoolReturnService {
       if (returned) this.log.log(`${companyId} ${day}: ${returned} lead(s) back in the pool (${idle} untouched all day)`);
       return { day, returned, idle };
     });
-    return { ...result, released: await this.release(companyId, now) };
+    const released = await this.release(companyId, now);
+    // the leads are back in the pool: the call center's counts go up without a refresh
+    if (result.returned || released) this.live?.leadsChanged(companyId, 'pool-return');
+    return { ...result, released };
   }
 
   /**

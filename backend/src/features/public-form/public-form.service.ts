@@ -1,4 +1,5 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { LiveService } from '../live/live.service';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Campaign } from '../../domain/core/campaign.entity';
@@ -14,7 +15,10 @@ const isDuplicate = (e: any) => (e?.code ?? e?.driverError?.code) === 'ER_DUP_EN
 @Injectable()
 export class PublicFormService {
   private readonly log = new Logger('PublicForm');
-  constructor(@InjectDataSource() private readonly ds: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly ds: DataSource,
+    @Optional() private readonly live?: LiveService,
+  ) {}
 
   private async bySlug(slug: string) {
     const clean = String(slug || '').toLowerCase();
@@ -155,6 +159,7 @@ export class PublicFormService {
         if (whatsapp !== phone) rows.push({ company_id: companyId, lead_id: Number(lead.id), kind: 'whatsapp', phone_key: whatsapp });
         await em.getRepository(LeadPhone).save(rows as any);
       });
+      this.live?.leadsChanged(companyId, 'public-form');
     } catch (e) {
       if (!isDuplicate(e)) throw e; // a race with the same number: it is a duplicate, the visitor is not told
     }

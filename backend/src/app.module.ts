@@ -90,6 +90,8 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { SeedModule } from './seed/seed.module';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { SensitiveDataInterceptor } from './common/interceptors/sensitive-data.interceptor';
+import { LiveModule } from './features/live/live.module';
+import { LiveChangesInterceptor } from './features/live/live-changes.interceptor';
 
 @Module({
   imports: [
@@ -168,6 +170,7 @@ import { SensitiveDataInterceptor } from './common/interceptors/sensitive-data.i
     LeadStatusesModule,
     DoctorReportModule,
     MediaModule,
+    LiveModule,
     ChatModule,
     AppReleaseModule,
     OnboardingModule,
@@ -202,6 +205,7 @@ import { SensitiveDataInterceptor } from './common/interceptors/sensitive-data.i
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
     { provide: APP_INTERCEPTOR, useClass: SensitiveDataInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: LiveChangesInterceptor },
   ],
 })
 export class AppModule {}

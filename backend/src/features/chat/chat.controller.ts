@@ -50,7 +50,14 @@ export class ChatController {
 @UseGuards(JwtAuthGuard)
 @UseFilters(MobileExceptionFilter)
 export class MobileChatController {
-  constructor(private readonly chat: ChatService) {}
+  constructor(private readonly chat: ChatService, private readonly jwt: JwtService) {}
+
+  /** The app's live connection (lead changes as they happen): the same ten-minute token and address the web app gets. */
+  @Get('socket')
+  async socket(@Tenant() user: TenantPrincipal) {
+    const token = await this.jwt.signAsync({ sub: user.id, cid: user.company_id, purpose: CHAT_TOKEN_PURPOSE }, { expiresIn: '10m' });
+    return { url: publicOrigin(process.env.API_BASE_URL) || null, path: '/socket.io', namespace: '/chat', token };
+  }
 
   /** Unread count and last message, without marking anything read: the phone's background check for a new message. */
   @Get('unread')

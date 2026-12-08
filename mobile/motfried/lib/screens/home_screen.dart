@@ -31,10 +31,10 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onOpenProfile;
   final ValueChanged<int>? onLeadCount;
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  State<HomeScreen> createState() => HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   DayStats _stats = DayStats();
   Target? _target;
   int _bookings = 0;
@@ -188,6 +188,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _error = errorText(e);
           });
     }
+  }
+
+  /// Only the lead numbers (in hand, today's bookings, the last worked), not the whole home: after a pull on the work tab,
+  /// or when the server says the leads changed (a status set in the dashboard, a lead taken back to the pool).
+  Future<void> refreshLeads() async {
+    try {
+      final r = await Future.wait([
+        Api.get('/leads'),
+        Api.get('/my/bookings-made'),
+        Api.get('/leads/history?pageSize=3').catchError((_) => <String, dynamic>{}),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _leads = ((r[0]['leads'] as List?) ?? const []).length;
+        _bookings = (r[1]['count'] as num?)?.toInt() ?? _bookings;
+        _recent = ((r[2]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
+      });
+      widget.onLeadCount?.call(_leads);
+    } catch (_) {}
   }
 
   Future<void> _askPermission() async {
