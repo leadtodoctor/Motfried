@@ -11,7 +11,6 @@ import 'screens/login_screen.dart';
 import 'screens/shell.dart';
 import 'screens/work_line_screen.dart';
 import 'core/sign_out.dart';
-import 'widgets/loading_curtain.dart';
 
 final navKey = GlobalKey<NavigatorState>();
 
@@ -29,11 +28,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   CrashReport.install();
 
-  await loadAppVersion();
-  await Session.init();
+  // the three reads before the first frame run side by side (the old app opened at once; every wait here is time on the
+  // launch screen)
+  await Future.wait([loadAppVersion(), Session.init(), AppLook.load()]);
   // a change of account on this phone empties the caches of what the previous one left
   Session.onAccountChange.addAll([RecordingQueue.reset, CallPrivacy.reset]);
-  await AppLook.load();
   _systemBars();
   Api.onExpired = () async {
     // the server already refused the token: no need to tell it
@@ -94,7 +93,7 @@ class _MotfriedAppState extends State<MotfriedApp> {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      builder: (context, child) => Directionality(textDirection: TextDirection.rtl, child: LoadingCurtain(child: child!)),
+      builder: (context, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
       home: !Session.signedIn
           ? const LoginScreen()
           : (Session.workLineChosen ? const Shell() : const WorkLineScreen()),

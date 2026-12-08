@@ -458,12 +458,11 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     Navigator.pop(context, true);
   }
 
-  /// Uploads the call log first, then posts; the server may need a moment to see the call, so it retries with a growing delay.
+  /// Posts at once: the phone's background upload (4 s after the call ends) has usually sent the call already. Only when
+  /// the server has not seen the call yet is the call log uploaded here, then the post retried with a growing delay.
+  /// (It used to upload the whole log first on every result, which kept the rep waiting on the button.)
   Future<void> _post(Map<String, dynamic> body) async {
-    try {
-      await DeviceCalls.sync();
-    } catch (_) {}
-    const delays = [0, 2, 4, 6];
+    const delays = [0, 0, 2, 4, 6];
     for (var i = 0; i < delays.length; i++) {
       if (delays[i] > 0) await Future.delayed(Duration(seconds: delays[i]));
       try {

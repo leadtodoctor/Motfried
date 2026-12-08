@@ -6,14 +6,14 @@ const kEaseOut = Cubic(0.23, 1, 0.32, 1);
 const kEaseInOut = Cubic(0.77, 0, 0.175, 1);
 
 /// Delay for the [i]-th sibling of a staggered entrance (capped so long lists do not wait).
-Duration staggerDelay(int i, {int stepMs = 55, int maxSteps = 9}) => Duration(milliseconds: (i < maxSteps ? i : maxSteps) * stepMs);
+Duration staggerDelay(int i, {int stepMs = 30, int maxSteps = 5}) => Duration(milliseconds: (i < maxSteps ? i : maxSteps) * stepMs);
 
 /// Wraps every item in a [Reveal] so a screen's blocks rise in one after another, like the web pages do.
 List<Widget> staggered(List<Widget> items) => [for (var i = 0; i < items.length; i++) Reveal(delay: staggerDelay(i), child: items[i])];
 
 /// Fade and rise into place. Does nothing when the system asks for reduced motion.
 class Reveal extends StatefulWidget {
-  const Reveal({super.key, required this.child, this.delay = Duration.zero, this.dy = 18, this.duration = const Duration(milliseconds: 650)});
+  const Reveal({super.key, required this.child, this.delay = Duration.zero, this.dy = 8, this.duration = const Duration(milliseconds: 300)});
   final Widget child;
   final Duration delay;
   final double dy;
@@ -50,12 +50,13 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.of(context).disableAnimations) return widget.child;
-    return AnimatedBuilder(
-      animation: _a,
-      child: widget.child,
-      builder: (context, child) => Opacity(
-        opacity: _a.value.clamp(0.0, 1.0),
-        child: Transform.translate(offset: Offset(0, (1 - _a.value) * widget.dy), child: child),
+    // FadeTransition and a translate only: the child is built once, not on every frame of the entrance
+    return FadeTransition(
+      opacity: _a,
+      child: AnimatedBuilder(
+        animation: _a,
+        child: widget.child,
+        builder: (context, child) => Transform.translate(offset: Offset(0, (1 - _a.value) * widget.dy), child: child),
       ),
     );
   }
@@ -83,47 +84,14 @@ class _PressScaleState extends State<PressScale> {
       );
 }
 
-/// Page change: the new screen grows from 94% while fading in and the one behind it sinks back a little, so moving
-/// deeper (a lead, a booking) reads as stepping into it.
-class RisePageTransitions extends PageTransitionsBuilder {
-  const RisePageTransitions();
-
-  @override
-  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
-    if (MediaQuery.of(context).disableAnimations) return child;
-    final inC = CurvedAnimation(parent: animation, curve: kEaseOut, reverseCurve: Curves.easeInCubic);
-    final outC = CurvedAnimation(parent: secondaryAnimation, curve: kEaseOut);
-    return AnimatedBuilder(
-      animation: Listenable.merge([inC, outC]),
-      child: child,
-      builder: (context, child) {
-        final scale = (0.94 + 0.06 * inC.value) * (1 - 0.04 * outC.value);
-        return Opacity(
-          opacity: (inC.value * (1 - 0.35 * outC.value)).clamp(0.0, 1.0),
-          child: Transform.scale(scale: scale, child: child),
-        );
-      },
-    );
-  }
-}
-
-/// A number that counts up to its value (and re-counts when it changes).
+/// A number. It used to count up from zero on every rebuild (each refresh of home re-ran it); now it simply shows.
 class CountUp extends StatelessWidget {
-  const CountUp(this.value, {super.key, this.style, this.duration = const Duration(milliseconds: 900)});
+  const CountUp(this.value, {super.key, this.style});
   final int value;
   final TextStyle? style;
-  final Duration duration;
 
   @override
-  Widget build(BuildContext context) {
-    if (MediaQuery.of(context).disableAnimations) return Text('$value', style: style);
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: value.toDouble()),
-      duration: duration,
-      curve: kEaseOut,
-      builder: (context, v, _) => Text('${v.round()}', style: style),
-    );
-  }
+  Widget build(BuildContext context) => Text('$value', style: style);
 }
 
 /// A tab of the shell: fades and lifts in each time it becomes the chosen one, keeps its state while hidden.
@@ -134,7 +102,7 @@ class TabFade extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d = MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 420);
+    final d = MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 180);
     return AnimatedOpacity(
       opacity: active ? 1 : 0,
       duration: d,

@@ -26,8 +26,10 @@ import '../widgets/auto_record_help.dart';
 /// Home: the shift at a glance. A ring for today's target, the phone's own call numbers, the way into the work, and
 /// anything that needs fixing before the calls can count.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.onGoLeads, this.onOpenProfile, this.onLeadCount});
+  const HomeScreen({super.key, required this.onGoLeads, this.onOpenProfile, this.onLeadCount, this.workListOpen});
   final VoidCallback onGoLeads;
+  /// True once the work tab is built: it fetches /leads itself and hands the count over, so home does not fetch it too.
+  final bool Function()? workListOpen;
   final VoidCallback? onOpenProfile;
   final ValueChanged<int>? onLeadCount;
   @override
@@ -73,7 +75,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       // back from every call: the whole home (the call log, the upload, the recordings) at most once in 20 s
-      if (DateTime.now().difference(_loadedAt) > const Duration(seconds: 20)) _load();
+      if (DateTime.now().difference(_loadedAt) > const Duration(seconds: 20)) _load(resumed: true);
       // back from a call: the dialer may still be writing its recording, so look again shortly and upload it
       _again?.cancel();
       _again = Timer(const Duration(seconds: 30), () => RecordingUploader.run().catchError((_) => 0).then((_) {
@@ -137,18 +139,24 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   DateTime _loadedAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _loadRunning = false;
 
-  Future<void> _load() async {
+  Future<void> _load({bool resumed = false}) async {
     if (_loadRunning) return;
     _loadRunning = true;
     _loadedAt = DateTime.now();
     try {
-      await _loadAll();
+      await _loadAll(resumed: resumed);
     } finally {
       _loadRunning = false;
     }
   }
 
-  Future<void> _loadAll() async {
+  /// When today's numbers were last sent for the dashboard: at most once in two minutes from here.
+  DateTime _statsPushedAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// [resumed]: back in the app (usually from a call). The recordings are looked for 30 s later (the dialer is still
+  /// writing the file), not now as well, and the lead list is not fetched when the work tab already holds it.
+  Future<void> _loadAll({bool resumed = false}) async {
+    final withLeads = !(widget.workListOpen?.call() ?? false);
     _flushOutbox();
     _loadSetup();
     unreadCallNotes().then((n) { if (mounted) setState(() => _notes = n); });
@@ -169,23 +177,29 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final results = await Future.wait([
         Api.get('/my/target'),
         Api.get('/my/bookings-made'),
-        Api.get('/leads'),
         Api.get('/leads/history?pageSize=3').catchError((_) => <String, dynamic>{}),
+        if (withLeads) Api.get('/leads'),
       ]);
       if (perm) {
-        DeviceCalls.pushDailyStats().catchError((_) {});
+        if (DateTime.now().difference(_statsPushedAt) > const Duration(minutes: 2)) {
+          _statsPushedAt = DateTime.now();
+          DeviceCalls.pushDailyStats().catchError((_) {});
+        }
         // both run in the background; the card below shows how they went once they finish
         DeviceCalls.sync().catchError((_) => 0).then((_) { if (mounted) setState(() {}); });
         // the one-time notice before recordings leave the phone; without it nothing is uploaded automatically
         if (!Session.recordingConsent && mounted) await RecordingConsent.ensure(context);
-        RecordingUploader.run().catchError((_) => 0).then((_) {
-          DeviceStatus.report();
-          if (mounted) setState(() {});
-        });
+        if (!resumed) {
+          RecordingUploader.run().catchError((_) => 0).then((_) {
+            DeviceStatus.report();
+            if (mounted) setState(() {});
+          });
+        }
       }
       if (!mounted) return;
+      final leads = withLeads ? (results[3]['leads'] as List?) ?? const [] : null;
       // the work tab may not be built yet: the background check still learns which leads the rep has seen
-      Session.saveKnownLeads(_ids((results[2]['leads'] as List?) ?? const []));
+      if (leads != null) Session.saveKnownLeads(_ids(leads));
       setState(() {
         _perm = perm;
         _stats = stats;
@@ -194,12 +208,12 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
         _target = Target(results[0]);
         _bookings = (results[1]['count'] as num?)?.toInt() ?? 0;
-        _leads = ((results[2]['leads'] as List?) ?? const []).length;
-        _recent = ((results[3]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
+        if (leads != null) _leads = leads.length;
+        _recent = ((results[2]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
         _loading = false;
         _error = null;
       });
-      widget.onLeadCount?.call(_leads);
+      if (leads != null) widget.onLeadCount?.call(_leads);
     } catch (e) {
       if (mounted) setState(() {
             _loading = false;

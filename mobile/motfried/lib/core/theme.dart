@@ -1,8 +1,6 @@
 import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../widgets/motion.dart';
 
 /// One accent the Setter can pick: its fill and the text on it, for the dark and the light look, and the colour it takes
 /// as text on a light page (a bright fill is too pale to read there).
@@ -125,11 +123,12 @@ class Pal {
 
 /// Tajawal: an open, geometric Arabic face that stays readable at small sizes on a dark screen.
 TextTheme _textTheme(TextTheme base) {
-  return GoogleFonts.tajawalTextTheme(base).apply(bodyColor: Pal.text, displayColor: Pal.text);
+  // bundled with the app (pubspec fonts), never downloaded
+  return base.apply(fontFamily: 'Tajawal', bodyColor: Pal.text, displayColor: Pal.text);
 }
 
 ThemeData buildTheme() {
-  final base = ThemeData(brightness: AppLook.dark ? Brightness.dark : Brightness.light, useMaterial3: true);
+  final base = ThemeData(brightness: AppLook.dark ? Brightness.dark : Brightness.light, useMaterial3: true, fontFamily: 'Tajawal');
   final text = _textTheme(base.textTheme);
   final buttonText = text.labelLarge?.copyWith(fontWeight: FontWeight.w800, fontSize: 15);
   return base.copyWith(
@@ -149,9 +148,11 @@ ThemeData buildTheme() {
       outline: Pal.borderStrong,
     ),
     textTheme: text,
+    // Android's own zoom transition: Flutter draws it from a snapshot of the page, where the old fade-and-scale repainted
+    // the whole screen through a transparency layer on every frame (heavy on low-end phones)
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
-      TargetPlatform.android: RisePageTransitions(),
-      TargetPlatform.iOS: RisePageTransitions(),
+      TargetPlatform.android: ZoomPageTransitionsBuilder(),
+      TargetPlatform.iOS: ZoomPageTransitionsBuilder(),
     }),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: Pal.primaryFill, linearTrackColor: Pal.high),
     appBarTheme: AppBarTheme(

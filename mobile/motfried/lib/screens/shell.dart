@@ -45,9 +45,19 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
 
   /// The least time between two refreshes the live line asks for: a busy company changes leads every few seconds, and every
   /// rep's phone fetches its lists again on each one.
-  static const _liveGap = Duration(seconds: 4);
+  static const _liveGap = Duration(seconds: 8);
   /// While the live line is down (no network for the socket, an old server), the lists are fetched again this often.
   static const _pollEvery = Duration(seconds: 60);
+
+  /// Back in the app after every call: the subscription, the company's words and the update check are not fetched each
+  /// time (the old app fetched nothing on return), only once in this long; pull-to-refresh still fetches them at once.
+  static const _companyEvery = Duration(minutes: 5);
+  DateTime _companyAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _updateAt = DateTime.fromMillisecondsSinceEpoch(0);
+  /// A tab tapped again within this time shows what it has; the live line already refreshes the lists on any change.
+  static const _tabFresh = Duration(seconds: 60);
+  final Map<int, DateTime> _tabAt = {};
+  DateTime _badgeAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// The tabs built so far: a tab is built (and loads its data) the first time it is opened, not all six at launch.
   final Set<int> _built = {homeTab};
@@ -74,8 +84,15 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _openNotifiedLead();
-      if (mounted) AppUpdate.check(context);
+      _checkUpdate();
     });
+  }
+
+  /// The update manifest at most once in [_companyEvery] (it was fetched on every return from a call).
+  void _checkUpdate() {
+    if (!mounted || DateTime.now().difference(_updateAt) < _companyEvery) return;
+    _updateAt = DateTime.now();
+    AppUpdate.check(context);
   }
 
   @override
@@ -99,14 +116,26 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     });
   }
 
+  /// Only the tab on screen fetches again; the others are marked stale and fetch when next opened. (Every rep's phone used
+  /// to fetch the work list, home's numbers and the follow-ups on every change anywhere in the company.)
   void _refreshLists() {
     if (!mounted) return;
-    // one /leads per change: the work tab (when built) fetches the list and hands its count to home
-    final work = _workKey.currentState;
-    work?.reload();
-    _homeKey.currentState?.refreshLeads(withLeads: work == null);
-    _loadBadge();
-    if (_tab == followTab) _followKey.currentState?.reload();
+    final now = DateTime.now();
+    _tabAt.removeWhere((tab, _) => tab != _tab);
+    _loadBadge(force: true);
+    switch (_tab) {
+      case workTab:
+        // one /leads: the work tab fetches the list and hands its count to home
+        _tabAt[workTab] = now;
+        _workKey.currentState?.reload();
+      case homeTab:
+        _tabAt[homeTab] = now;
+        _homeKey.currentState?.refreshLeads(withLeads: _workKey.currentState == null);
+        _workKey.currentState?.reload();
+      case followTab:
+        _tabAt[followTab] = now;
+        _followKey.currentState?.reload();
+    }
   }
 
   /// Back in the app (after a call, WhatsApp, or the owner renaming a word in the dashboard): fetch the
@@ -124,7 +153,7 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
       _refreshEntitlement();
       _loadBadge();
       _openNotifiedLead();
-      if (mounted) AppUpdate.check(context); // a forced update stops the app here, the moment a newer build exists
+      _checkUpdate(); // a forced update stops the app here, within minutes of a newer build
     }
   }
 
@@ -133,14 +162,17 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     final id = await PhoneSetup.takeLaunchLead();
     if (id == null || !mounted) return;
     await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: id)));
-    _loadBadge();
+    _loadBadge(force: true);
   }
 
   /// Pull-to-refresh on any tab also brings the company's latest words.
-  Future<void> refreshCompany() => _refreshEntitlement();
+  Future<void> refreshCompany() => _refreshEntitlement(force: true);
 
-  /// The server is the authority on the subscription; refresh it whenever the shell appears.
-  Future<void> _refreshEntitlement() async {
+  /// The server is the authority on the subscription; refreshed when the shell appears, then at most once in
+  /// [_companyEvery] unless [force].
+  Future<void> _refreshEntitlement({bool force = false}) async {
+    if (!force && DateTime.now().difference(_companyAt) < _companyEvery) return;
+    _companyAt = DateTime.now();
     try {
       final ent = await Api.fetchEntitlement();
       await Session.updateEntitlement(ent);
@@ -152,7 +184,10 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  Future<void> _loadBadge() async {
+  /// The follow-ups count, at most once in 20 s unless [force] (a tab tap, a return and a live note often come together).
+  Future<void> _loadBadge({bool force = false}) async {
+    if (!force && DateTime.now().difference(_badgeAt) < const Duration(seconds: 20)) return;
+    _badgeAt = DateTime.now();
     try {
       final c = FollowUpCounts(await Api.get('/my/followups/counts'));
       if (mounted) setState(() => _badge = c.total);
@@ -165,9 +200,17 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
   }
 
   void _onTab(int i) {
+    final fresh = _tabAt[i] != null && DateTime.now().difference(_tabAt[i]!) < _tabFresh;
+    // a tab opened for the first time loads itself as it is built
+    final firstTime = !_built.contains(i);
     goTo(i);
     _loadBadge();
     _refreshEntitlement();
+    if (firstTime || fresh) {
+      _tabAt.putIfAbsent(i, DateTime.now);
+      return;
+    }
+    _tabAt[i] = DateTime.now();
     switch (i) {
       case followTab:
         _followKey.currentState?.reload();
@@ -178,8 +221,9 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
       case workTab:
         _workKey.currentState?.reload();
       case homeTab:
-        // the count on home was left from before a pull on the work tab
-        _homeKey.currentState?.refreshLeads();
+        // the count on home was left from before a pull on the work tab (the work tab, when built, fetches it)
+        _homeKey.currentState?.refreshLeads(withLeads: _workKey.currentState == null);
+        _workKey.currentState?.reload();
     }
   }
 
@@ -188,10 +232,10 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     final pages = <Widget>[
       ProfileScreen(onChanged: () => setState(() {})),
       CallHistoryScreen(key: _historyKey),
-      HomeScreen(key: _homeKey, onGoLeads: () => _onTab(workTab), onOpenProfile: () => _onTab(profileTab), onLeadCount: _setLeadCount),
+      HomeScreen(key: _homeKey, onGoLeads: () => _onTab(workTab), onOpenProfile: () => _onTab(profileTab), onLeadCount: _setLeadCount, workListOpen: () => _workKey.currentState != null),
       DailyReportScreen(key: _reportKey),
       LeadsScreen(key: _workKey, onLeadCount: _setLeadCount, followups: _badge, onOpenFollowups: () => _onTab(followTab)),
-      FollowUpsScreen(key: _followKey, onChanged: _loadBadge, onOpenRecent: () => _onTab(historyTab)),
+      FollowUpsScreen(key: _followKey, onChanged: () => _loadBadge(force: true), onOpenRecent: () => _onTab(historyTab)),
     ];
     return PopScope(
       // back on any tab returns home first; back on home leaves the app

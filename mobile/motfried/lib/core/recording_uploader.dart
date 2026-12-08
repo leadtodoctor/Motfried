@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import 'auto_recordings.dart';
 import 'recording_matcher.dart';
@@ -97,39 +98,53 @@ class RecordingUploader {
     return out.values.toList();
   }
 
-  static Future<List<RecordingFile>> _folderFiles(DateTime from, DateTime to) async {
+  /// The dialers' folders are walked on a background isolate with plain file reads: a folder of thousands of old
+  /// recordings, each one stat-ed on the app's own thread, made the screen stutter on every return from a call.
+  static Future<List<RecordingFile>> _folderFiles(DateTime from, DateTime to) {
+    final fromMs = from.millisecondsSinceEpoch, toMs = to.millisecondsSinceEpoch;
+    return Isolate.run(() => _scanFolders(fromMs, toMs)).catchError((_) => <RecordingFile>[]);
+  }
+
+  static List<RecordingFile> _scanFolders(int fromMs, int toMs) {
     final out = <RecordingFile>[];
-    Future<void> scan(Directory dir, int depth) async {
+    void scan(Directory dir, int depth) {
+      final List<FileSystemEntity> entries;
       try {
-        await for (final e in dir.list(followLinks: false)) {
-          if (e is Directory) {
-            if (depth > 0) await scan(e, depth - 1);
-            continue;
-          }
-          if (e is! File) continue;
-          final name = e.uri.pathSegments.isEmpty ? e.path : e.uri.pathSegments.last;
-          final ext = name.split('.').last.toLowerCase();
-          if (!_exts.contains(ext)) continue;
-          final stat = await e.stat();
-          if (stat.modified.isBefore(from) || stat.modified.isAfter(to)) continue;
+        entries = dir.listSync(followLinks: false);
+      } catch (_) {
+        return;
+      }
+      for (final e in entries) {
+        if (e is Directory) {
+          if (depth > 0) scan(e, depth - 1);
+          continue;
+        }
+        if (e is! File) continue;
+        final name = e.uri.pathSegments.isEmpty ? e.path : e.uri.pathSegments.last;
+        final ext = name.split('.').last.toLowerCase();
+        if (!_exts.contains(ext)) continue;
+        try {
+          final stat = e.statSync();
+          final modified = stat.modified.millisecondsSinceEpoch;
+          if (modified < fromMs || modified > toMs) continue;
           out.add(RecordingFile(
             uri: Uri.file(e.path).toString(),
             name: name,
             path: dir.path.replaceFirst('/storage/emulated/0/', ''),
             size: stat.size,
-            modifiedMs: stat.modified.millisecondsSinceEpoch,
+            modifiedMs: modified,
           ));
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
     }
     for (final d in _dirs) {
       final dir = Directory(d);
       try {
-        if (!await dir.exists()) continue;
+        if (!dir.existsSync()) continue;
       } catch (_) {
         continue;
       }
-      await scan(dir, 2);
+      scan(dir, 2);
     }
     return out;
   }

@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.69+69
+version: 1.0.70+70
 
 environment:
   sdk: ^3.13.7
@@ -38,7 +38,6 @@ dependencies:
   url_launcher: ^6.3.0
   call_log: ^5.0.3
   permission_handler: ^11.3.1
-  google_fonts: ^6.2.1
   intl: any
 
 dev_dependencies:
@@ -65,6 +64,19 @@ flutter:
 
   assets:
     - assets/logo.png
+
+  # Tajawal ships inside the app (it was fetched from Google's servers at run time: a blank or swapped font on a first
+  # launch or a slow line). Weights 400, 500, 700, 800; w600 is drawn with the nearest one.
+  fonts:
+    - family: Tajawal
+      fonts:
+        - asset: assets/fonts/Tajawal-Regular.ttf
+        - asset: assets/fonts/Tajawal-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Tajawal-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Tajawal-ExtraBold.ttf
+          weight: 800
 
   # To add assets to your application, add an assets section, like this:
   # assets:
