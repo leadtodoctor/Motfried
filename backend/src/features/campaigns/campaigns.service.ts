@@ -80,6 +80,7 @@ export class CampaignsService {
               (SELECT COUNT(*) FROM campaign_doctors cd WHERE cd.company_id = c.company_id AND cd.campaign_id = c.id) AS doctorCount,
               (SELECT COUNT(*) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id) AS leads,
               (SELECT COUNT(*) FROM doctor_sheets ds WHERE ds.company_id = c.company_id AND ds.campaign_id = c.id) AS sheets,
+              (SELECT COUNT(*) FROM doctor_sheets ds WHERE ds.company_id = c.company_id AND ds.campaign_id = c.id AND ds.enabled = 1) AS liveSheets,
               (SELECT p.enabled FROM campaign_portals p WHERE p.company_id = c.company_id AND p.campaign_id = c.id) AS portalEnabled
          FROM campaigns c
          LEFT JOIN services s ON s.company_id = c.company_id AND s.id = c.service_id
@@ -94,7 +95,7 @@ export class CampaignsService {
       id: Number(r.id), name: r.name, serviceName: r.serviceName ?? null, createdAt: iso(r.createdAt),
       isGeneral: r.doctorId == null && GENERAL_NAMES.includes(r.name),
       doctorId: r.doctorId == null ? null : Number(r.doctorId), doctorName: r.doctorName ?? null, allDoctors: !!Number(r.allDoctors),
-      doctorCount: r.doctorId != null ? 1 : n(r.doctorCount), leads: n(r.leads), sheets: n(r.sheets), portal: r.portalEnabled == null ? 'none' : Number(r.portalEnabled) ? 'on' : 'off',
+      doctorCount: r.doctorId != null ? 1 : n(r.doctorCount), leads: n(r.leads), sheets: n(r.sheets), liveSheets: n(r.liveSheets), portal: r.portalEnabled == null ? 'none' : Number(r.portalEnabled) ? 'on' : 'off',
       form: r.formSlug ? { url: links.get(Number(r.id)) as string, enabled: !!Number(r.formEnabled) } : null,
     }));
   }

@@ -97,6 +97,7 @@
 .cw-seg button:hover { background: transparent; color: var(--heading); }
 .cw-seg button.on { color: var(--heading); }
 .cw-seg-pill { position: absolute; inset: 0; z-index: -1; border-radius: 10px; background: #fff; box-shadow: var(--shadow-md); }
+.cw-filter { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
 
 /* leads source */
 .cw-box { display: grid; gap: 10px; padding: 18px; border-radius: 16px; background: var(--surface-2); }

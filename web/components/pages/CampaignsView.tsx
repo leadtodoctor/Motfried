@@ -22,11 +22,26 @@ function CopyFormLink({ url }: { url: string }) {
   return <button type="button" className="btn" onClick={copy} title={url}>{state === 'done' ? 'تم النسخ ✓' : state === 'fail' ? 'تعذّر النسخ' : 'نسخ رابط التسجيل'}</button>;
 }
 
+type Filter = 'all' | 'active' | 'inactive' | 'noSheet' | 'noForm';
+
+/** A campaign is active while leads can still reach it: a sheet that is not paused, or a registration link that is on. */
+const isActive = (c: CampaignRow) => !!c.form?.enabled || (c.liveSheets ?? 0) > 0;
+
+const FILTERS: [Filter, string, (c: CampaignRow) => boolean][] = [
+  ['all', 'الكل', () => true],
+  ['active', 'النشطة', isActive],
+  ['inactive', 'غير النشطة', (c) => !isActive(c)],
+  ['noSheet', 'بدون شيت', (c) => c.sheets === 0],
+  ['noForm', 'بدون فورم', (c) => !c.form],
+];
+
 /** الحملات: every campaign with its doctors, service, leads and results link; a new one starts the wizard. */
 export function CampaignsView({ terms: t, rows, canManage }: { terms: Terms; rows: CampaignRow[]; canManage: boolean }) {
   const router = useRouter();
   const [moving, setMoving] = useState<number | null>(null);
   const [note, setNote] = useState<{ id: number; text: string; bad?: boolean } | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
+  const shown = rows.filter((FILTERS.find(([k]) => k === filter) ?? FILTERS[0])[2]);
 
   async function remove(c: CampaignRow) {
     if (c.leads > 0 || c.sheets > 0) {
@@ -60,8 +75,20 @@ export function CampaignsView({ terms: t, rows, canManage }: { terms: Terms; row
           <strong>لا توجد {t.campaigns} بعد</strong>ابدأ بإنشاء أول {t.campaign} لربط مصدر الليدز ومتابعة النتائج.
         </div>
       ) : (
+        <>
+        <div className="cw-seg cw-filter" role="tablist" aria-label={`تصفية ${withAl(t.campaigns)}`}>
+          {FILTERS.map(([k, label, test]) => (
+            <button key={k} type="button" role="tab" aria-selected={filter === k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>
+              {filter === k && <motion.span layoutId="cw-filter-pill" className="cw-seg-pill" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+              <span>{label} ({rows.filter(test).length})</span>
+            </button>
+          ))}
+        </div>
+        {shown.length === 0 ? (
+          <div className="empty"><strong>لا توجد {t.campaigns} هنا</strong>لا توجد {t.campaigns} تطابق هذا الفلتر.</div>
+        ) : (
         <div className="cw-list">
-          {rows.map((c, i) => (
+          {shown.map((c, i) => (
             <motion.div key={c.id} className="card cw-row" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: Math.min(i, 12) * 0.04, ease: EASE }} whileHover={{ y: -2 }}>
               <div className="cw-row-main">
                 <b>{c.name}</b>
@@ -103,6 +130,8 @@ export function CampaignsView({ terms: t, rows, canManage }: { terms: Terms; row
             </motion.div>
           ))}
         </div>
+        )}
+        </>
       )}
     </section>
   );

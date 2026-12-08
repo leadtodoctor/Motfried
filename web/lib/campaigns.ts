@@ -11,6 +11,8 @@ export interface CampaignRow {
   doctorCount: number;
   leads: number;
   sheets: number;
+  /** Sheets still pulled automatically (not paused). */
+  liveSheets?: number;
   portal: 'none' | 'on' | 'off';
   /** The registration link (/f/:slug), once made. */
   form?: { url: string; enabled: boolean } | null;
