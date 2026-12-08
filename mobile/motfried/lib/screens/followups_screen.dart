@@ -530,8 +530,53 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     return utc == null ? s : prettyDate(utc.toLocal());
   }
 
+  static const _noShowColor = Color(0xFFB794F6);
+
+  /// A booking's state as a color and a word: the whole card wears it, so the list reads at a glance.
+  (Color, String)? _bookingLook(FollowUp f) {
+    if (f.bookingId == null) return null;
+    switch (f.status) {
+      case 'cancelled':
+        return (Pal.error, 'لغى');
+      case 'no_show':
+        return (_noShowColor, 'لم يحضر');
+      case 'examined':
+        return (Pal.teal, '${Session.terms['attended']}');
+    }
+    if (f.visitPassed) return (Pal.primary, 'فات الموعد — سجّل الحضور');
+    return switch (f.reminderOutcome) {
+      'reminder_confirmed' => (Pal.teal, 'أكّد'),
+      'reminder_rescheduled' => (Pal.accent, 'آجل'),
+      'reminder_no_answer' => (Pal.warn, 'لم يرد'),
+      'reminder_cancelled' => (Pal.error, 'لغى'),
+      _ => null,
+    };
+  }
+
+  /// What each card color means, above the bookings.
+  Widget _colorLegend() {
+    Widget dot(Color c, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 10, height: 10, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+          const SizedBox(width: 4),
+          Text(label, style: TextStyle(color: Pal.muted, fontSize: 12)),
+        ]);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Wrap(spacing: 12, runSpacing: 6, children: [
+        dot(Pal.muted, 'لم يتم التذكير'),
+        dot(Pal.teal, 'أكّد'),
+        dot(Pal.accent, 'آجل'),
+        dot(Pal.warn, 'لم يرد'),
+        dot(Pal.error, 'لغى'),
+        dot(_noShowColor, 'لم يحضر'),
+        dot(Pal.primary, 'فات الموعد'),
+      ]),
+    );
+  }
+
   Widget _card(_Row row) {
     final f = row.f;
+    final look = _bk ? _bookingLook(f) : null;
     final at = _atOf(row);
     final isBooking = f.bookingId != null;
     final callable = Session.callOpen;
@@ -549,9 +594,12 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     }
     final settled = f.reminderOutcome == null ? null : _reminderSettled[f.reminderOutcome];
     return Card(
+      color: look == null ? null : Color.alphaBlend(look.$1.withValues(alpha: 0.13), Pal.card),
+      shape: look == null ? null : RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: look.$1.withValues(alpha: 0.7), width: 1.5)),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (look != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Chip2(look.$2, color: look.$1)),
           InkWell(
             onTap: () async {
               await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: f.leadId)));
@@ -832,6 +880,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         if (_error != null) ErrorBox(_error!, reload),
         if (!_loading && _error == null) ..._filterBar(),
         if (!_loading && _error == null && _rows.isNotEmpty && ((kind == 'bookings' && _sub == 'all') || kind == 'reminders')) _weekdayFilter(),
+        if (!_loading && _error == null && _rows.isNotEmpty && _bk) _colorLegend(),
         if (!_loading && _error == null && _rows.isEmpty && kind != 'examined') EmptyBox(_emptyText(kind)),
         if (dated)
           ..._byDay()
