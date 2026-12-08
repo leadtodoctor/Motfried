@@ -452,6 +452,23 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     'reminder_rescheduled': 'أجّل الموعد',
   };
 
+  /// The reminder call's result in one word, for a visit whose time has passed.
+  String _reminderWord(FollowUp f) => switch (f.reminderOutcome) {
+        'reminder_confirmed' => 'أكّد الحضور',
+        'reminder_rescheduled' => 'أجّل الموعد',
+        'reminder_cancelled' => 'ألغى',
+        'reminder_no_answer' => f.noAnswerCount >= 2 ? 'لم يرد (${f.noAnswerCount} مرات)' : 'لم يرد',
+        _ => 'لم تتم',
+      };
+
+  Color _reminderColor(FollowUp f) => switch (f.reminderOutcome) {
+        'reminder_confirmed' => Pal.teal,
+        'reminder_rescheduled' => Pal.accent,
+        'reminder_cancelled' => Pal.error,
+        'reminder_no_answer' => Pal.warn,
+        _ => Pal.muted,
+      };
+
   Future<void> _attendance(FollowUp f, bool attended) async {
     if (!requireWork(context)) return;
     final name = f.caseName ?? f.leadName;
@@ -653,11 +670,20 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
             const SizedBox(height: 6),
             if (f.visitPassed) ...[
               Text(f.resultOverdue ? 'فات الموعد ولم يُسجَّل الحضور' : 'اليوم — سجّله حين تعرف من ${Terms.al(Session.terms['place'])}', style: TextStyle(color: Pal.warn, fontSize: 12, fontWeight: FontWeight.w600)),
+              // what the reminder call before the visit came to, so the rep knows who they are calling now
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'مكالمة التذكير: ${_reminderWord(f)}${f.reminderCallAt == null || f.reminderOutcome == null ? '' : ' · ${_stampText(f.reminderCallAt)}'}',
+                  style: TextStyle(color: _reminderColor(f), fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ),
               const SizedBox(height: 6),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 _pill('${Session.terms['attended']}', () => _attendance(f, true), color: Pal.teal),
                 _pill('لم يحضر', () => _attendance(f, false), color: Pal.warn),
                 _pill('تأجيل الموعد', () => _reminderOutcome(f, 'reminder_rescheduled'), color: Pal.accent),
+                _pill('إلغاء', () => _reminderOutcome(f, 'reminder_cancelled'), color: Pal.error),
               ]),
             ] else ...[
               if (f.reminderDueAt != null && settled == null)
