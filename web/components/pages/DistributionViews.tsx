@@ -328,12 +328,12 @@ function PoolTable({ version }: { version: number }) {
   return (
     <section className="card ops-card">
       <h3>{t.pool} لكل {t.campaign}</h3>
-      <p className="hint">«جديدة تُسحب» هو نفس العدد الذي يظهر للموظف في التطبيق: ليدز لم يتصل بها أحد. «اتُّصل بها وعادت» ليدز انتهت محاولاتها ورجعت بلا مسؤول، والتطبيق لا يسحبها مرة أخرى.</p>
+      <p className="hint">«تُسحب» هو نفس العدد الذي يظهر للموظف في التطبيق. «منها متابعة لم ترد» ليدز اتُّصل بها ولم ترد، فرجعت آخر اليوم بلا مسؤول لتُسحب في اليوم التالي مع الجديد بتاريخ مكالماتها، حتى تنتهي أيام المتابعة.</p>
       {error && <p className="hint" role="alert">{error}</p>}
       {data && (
         <div className="table-wrap">
           <table className="ops-table">
-            <thead><tr><th>{withAl(t.campaign)}</th><th>{withAl(t.unit)}</th><th title="ما يظهر في التطبيق ويُسحب: لم يتصل بهم أحد">جديدة تُسحب</th><th title="اتُّصل بها من قبل ثم عادت بلا مسؤول؛ لا يسحبها التطبيق">اتُّصل بها وعادت</th><th>أقدم واحد</th><th>الموظفين المربوطين</th></tr></thead>
+            <thead><tr><th>{withAl(t.campaign)}</th><th>{withAl(t.unit)}</th><th title="ما يظهر في التطبيق ويُسحب: الجديدة ومتابعات لم ترد">تُسحب</th><th title="جزء من «تُسحب»: اتُّصل بها ولم ترد، وتُسحب مرة أخرى بتاريخ مكالماتها">منها متابعة لم ترد</th><th>أقدم واحد</th><th>الموظفين المربوطين</th></tr></thead>
             <tbody>
               {data.campaigns.length === 0 && <tr><td colSpan={6} className="hint">لا يوجد {t.campaigns}.</td></tr>}
               {data.campaigns.map((d) => (

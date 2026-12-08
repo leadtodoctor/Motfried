@@ -13,11 +13,18 @@ export const UNRESTRICTED_HOLD_LIMIT = 1_000_000;
 export const POOL_LEAD_STATUSES = ['new', 'no_answer'];
 
 /**
- * What a pull hands out: only leads nobody has called yet. A lead already called (answered or not) never comes back
- * through the pull buttons, so a Call Center account pulls new work, not numbers someone has already spoken to.
+ * Never called by anyone: the "new" half of a pool. Used to split the stock into fresh leads and chased ones on the website.
  */
 export const FRESH_POOL_SQL =
   "l.owner_user_id IS NULL AND l.status = 'new' AND NOT EXISTS (SELECT 1 FROM call_results cr WHERE cr.company_id = l.company_id AND cr.lead_id = l.id AND cr.kind = 'lead')";
+
+/**
+ * What a pull hands out: every unowned lead still being chased. A lead that did not answer goes back to the pool at the
+ * end of the day (PoolReturnService) and is pulled again the next day alongside the new ones, with its call history kept,
+ * so the next rep gets the company's calls-per-day on it again until the follow-up days are used up. A lead whose WhatsApp
+ * step is already done is not handed out: it is waiting to be closed, or (policy `release`) to be recycled by the sweep.
+ */
+export const PULLABLE_POOL_SQL = "l.owner_user_id IS NULL AND l.status IN ('new','no_answer') AND l.whatsapp_sent_at IS NULL";
 
 /** Company settings that move the claim window (Cairo hours); the defaults are the original's 10:00-22:00. */
 export const CLAIM_OPEN_KEY = 'claim_open_hour';

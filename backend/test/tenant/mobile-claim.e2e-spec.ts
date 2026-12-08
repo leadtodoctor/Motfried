@@ -137,32 +137,38 @@ describe('Mobile claim engine', () => {
     expect((await attempts(ids.rep1)).pop()).toMatchObject({ result: 'empty', requested: 5 });
   });
 
-  it('tiers: the primary doctor\'s pool is emptied before the secondary is touched; a lead already called never comes back', async () => {
+  it('tiers: the primary doctor\'s pool is emptied before the secondary is touched; a lead that did not answer yesterday goes out first, history kept', async () => {
     await link(ids.rep2, ids.dr2.d, 'primary');
     await link(ids.rep2, ids.dr3.d, 'secondary');
     const a = await pool(ids.dr2.c, 2);
     const b = await pool(ids.dr3.c, 4);
-    const chased = b[3]; // already called once yesterday (no answer): not handed out again by a pull
+    const chased = b[3]; // the newest of the secondary pool, but called yesterday without an answer and back in the pool
     await repo(Lead).update({ id: chased }, { first_claimed_at: new Date(Date.now() - 864e5), status: 'no_answer' });
     const r = await claim('rep2', 5);
     expect(r.body.claimed).toBe(5);
     const owned = (await repo(Lead).find({ where: { company_id: ids.A, owner_user_id: ids.rep2 } })).map((l) => Number(l.id));
-    expect(owned.sort(num)).toEqual([...a, b[0], b[1], b[2]].sort(num)); // both of tier 1, then the oldest of tier 2
-    expect(r.body.remaining).toEqual([{ tier: 1, doctorId: ids.dr2.d, doctorName: 'Dr Two', campaignId: null, campaignName: null, available: 0 }, { tier: 2, doctorId: ids.dr3.d, doctorName: 'Dr Three', campaignId: null, campaignName: null, available: 0 }]);
-    expect((await repo(Lead).findOneByOrFail({ id: chased })).owner_user_id).toBeNull();
+    expect(owned.sort(num)).toEqual([...a, chased, b[0], b[1]].sort(num)); // both of tier 1, then the chased one, then oldest
+    expect(r.body.remaining).toEqual([{ tier: 1, doctorId: ids.dr2.d, doctorName: 'Dr Two', campaignId: null, campaignName: null, available: 0 }, { tier: 2, doctorId: ids.dr3.d, doctorName: 'Dr Three', campaignId: null, campaignName: null, available: 1 }]);
+    // the chased lead keeps its first claim (its chase), a fresh claimed_at
+    const c = await repo(Lead).findOneByOrFail({ id: chased });
+    expect(c.first_claimed_at!.getTime()).toBeLessThan(Date.now() - 864e5 + 60e3);
+    expect(c.claimed_at!.getTime()).toBeGreaterThan(Date.now() - 60e3);
   });
 
-  it('only never-called leads are drawn: an interested lead, or a new one already called, is not handed out', async () => {
+  it('only leads still being chased are drawn: an interested lead, or one whose WhatsApp step is done, is not handed out', async () => {
     await link(ids.rep3, ids.dr1.d, 'primary');
-    const [fresh, interested, called] = await pool(ids.dr1.c, 3);
+    const [fresh, interested, called, messaged] = await pool(ids.dr1.c, 4);
     await repo(Lead).update({ id: interested }, { status: 'interested' });
     await repo(CallResult).save({ company_id: ids.A, lead_id: called, user_id: ids.rep2, outcome: 'no_answer', kind: 'lead' } as any);
-    expect((await status('rep3')).body.totalAvailable).toBe(1);
+    await repo(Lead).update({ id: called }, { status: 'no_answer' });
+    await repo(Lead).update({ id: messaged }, { status: 'no_answer', whatsapp_sent_at: new Date() });
+    expect((await status('rep3')).body.totalAvailable).toBe(2);
     const r = await claim('rep3', 5);
-    expect(r.body.claimed).toBe(1);
+    expect(r.body.claimed).toBe(2);
     expect((await repo(Lead).findOneByOrFail({ id: fresh })).owner_user_id).toBe(ids.rep3);
+    expect((await repo(Lead).findOneByOrFail({ id: called })).owner_user_id).toBe(ids.rep3);
     expect((await repo(Lead).findOneByOrFail({ id: interested })).owner_user_id).toBeNull();
-    expect((await repo(Lead).findOneByOrFail({ id: called })).owner_user_id).toBeNull();
+    expect((await repo(Lead).findOneByOrFail({ id: messaged })).owner_user_id).toBeNull();
   });
 
   it('the window: closed hours refuse and log; an unrestricted account is told it is open and may pull with a hold', async () => {

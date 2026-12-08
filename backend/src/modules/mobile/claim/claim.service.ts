@@ -12,7 +12,7 @@ import { CompanyMembership } from '../../company-memberships/entities/company-me
 import { CompanySetting } from '../../company-settings/entities/company-setting.entity';
 import {
   CLAIM_BATCH_SIZES, CLAIM_CLOSE_KEY, CLAIM_HOLD_LIMIT, CLAIM_OPEN_KEY, DEFAULT_CLAIM_CLOSE_HOUR, DEFAULT_CLAIM_OPEN_HOUR,
-  NO_WORK_GAP_MINUTES, NO_WORK_REQUIRED, FRESH_POOL_SQL, POOL_LEAD_STATUSES, UNRESTRICTED_HOLD_LIMIT, WORKED_SINCE_CLAIM_SQL,
+  NO_WORK_GAP_MINUTES, NO_WORK_REQUIRED, PULLABLE_POOL_SQL, POOL_LEAD_STATUSES, UNRESTRICTED_HOLD_LIMIT, WORKED_SINCE_CLAIM_SQL,
 } from './claim.constants';
 import { RepTodoService } from './rep-todo.service';
 import { loadWorkWindow } from './work-window';
@@ -76,12 +76,12 @@ export class ClaimService {
     links.sort((a, b) => order.indexOf(a.rank) - order.indexOf(b.rank));
     const out: ClaimTier[] = [];
     for (const [i, link] of links.entries()) {
-      // Only leads nobody has an opinion on: a returned 'booked' or 'interested' lead stays with its rep and is never handed out as new.
+      // Only leads nobody has an opinion on (new / no answer): a returned 'booked' or 'interested' lead is never handed out.
       const qb = em
         .getRepository(Lead)
         .createQueryBuilder('l')
         .innerJoin(Campaign, 'c', 'c.id = l.campaign_id AND c.company_id = l.company_id')
-        .where(`l.company_id = :c AND ${FRESH_POOL_SQL}`, { c: companyId });
+        .where(`l.company_id = :c AND ${PULLABLE_POOL_SQL}`, { c: companyId });
       if (link.doctor_id != null) qb.andWhere('c.doctor_id = :d', { d: link.doctor_id });
       // a link narrowed to one campaign draws that campaign only (a link with no doctor always names one)
       if (link.campaign_id) qb.andWhere('l.campaign_id = :camp', { camp: link.campaign_id });
@@ -204,7 +204,8 @@ export class ClaimService {
 
   /**
    * Pulls the next batch into the rep's working list: primary doctor's pool first, then secondary, then tertiary (only when
-   * the tier above is empty); only leads nobody has called yet, oldest first (id breaks the tie).
+   * the tier above is empty); inside a tier the leads already mid-chase first (no answer on an earlier day, history kept),
+   * then oldest first (id breaks the tie).
    */
   async claim(companyId: string, userId: string, countRaw: unknown) {
     const free = await this.isUnrestricted(companyId, userId);
@@ -239,12 +240,13 @@ export class ClaimService {
           .createQueryBuilder('l')
           .innerJoin(Campaign, 'c', 'c.id = l.campaign_id AND c.company_id = l.company_id')
           .select('l.id', 'id')
-          .where(`l.company_id = :c AND ${FRESH_POOL_SQL}`, { c: companyId });
+          .where(`l.company_id = :c AND ${PULLABLE_POOL_SQL}`, { c: companyId });
         if (t.doctorId != null) pick.andWhere('c.doctor_id = :d', { d: t.doctorId });
         if (t.campaignId) pick.andWhere('l.campaign_id = :camp', { camp: t.campaignId });
         const rows = await pick
-          // never-called leads only (FRESH_POOL_SQL), oldest first, id breaking the tie inside one upload
-          .orderBy('l.created_at', 'ASC')
+          // a lead mid-chase (no answer yesterday) goes out before a fresh one; then oldest first, id breaking the tie
+          .orderBy('(l.first_claimed_at IS NOT NULL)', 'DESC')
+          .addOrderBy('l.created_at', 'ASC')
           .addOrderBy('l.id', 'ASC')
           .limit(count - picked.length)
           .getRawMany();
