@@ -94,20 +94,55 @@ export class CallLogService {
        ${FROM_ONLY} WHERE ${f.where}`,
       f.params,
     );
+    // Per-Setter stats, all in whole seconds as the phone reported them. «كل المكالمات» = outgoing + incoming
+    // (missed ones are counted apart); «اترد عليه» = an outgoing call with any talk time; the average divides the
+    // talk time by the calls that had talk time (outgoing answered + incoming), so rings do not pull it down.
     const byRep: any[] = await this.ds.query(
       `SELECT e.user_id AS repId, u.name AS repName, SUM(e.direction <> 'missed') AS calls,
+              SUM(e.direction = 'outbound') AS outbound,
               SUM(e.direction = 'outbound' AND e.duration_seconds > 0) AS answered,
-              SUM(e.duration_seconds) AS talkSeconds, MAX(e.created_at) AS lastSyncAt
+              SUM(e.direction = 'outbound' AND e.duration_seconds = 0) AS rings,
+              SUM(e.direction = 'inbound') AS inbound, SUM(e.direction = 'missed') AS missed,
+              SUM(CASE WHEN e.direction <> 'missed' THEN e.duration_seconds ELSE 0 END) AS talkSeconds,
+              SUM(e.direction <> 'missed' AND e.duration_seconds > 0) AS connected,
+              MAX(CASE WHEN e.direction <> 'missed' THEN e.duration_seconds ELSE 0 END) AS longestSeconds,
+              COUNT(DISTINCT CASE WHEN e.direction <> 'missed' THEN e.phone_number END) AS distinctNumbers,
+              MIN(CASE WHEN e.direction <> 'missed' THEN e.occurred_at END) AS firstCallAt,
+              MAX(CASE WHEN e.direction <> 'missed' THEN e.occurred_at END) AS lastCallAt
        ${FROM_ONLY} WHERE ${f.where} GROUP BY e.user_id, u.name ORDER BY calls DESC`,
       f.params,
     );
+    // «آخر رفع من التليفون»: the latest of the last call row the phone uploaded (any day) and the last sync it reported.
+    const companyId = tenantScope(user) as string;
+    const uploads = new Map<string, number>();
+    if (byRep.length) {
+      const ids = byRep.map((r) => r.repId);
+      const marks = ids.map(() => '?').join(',');
+      const [lastRows, devRows]: any[][] = await Promise.all([
+        this.ds.query(`SELECT user_id AS repId, MAX(created_at) AS at FROM call_log_entries WHERE company_id = ? AND user_id IN (${marks}) GROUP BY user_id`, [companyId, ...ids]),
+        this.ds.query(`SELECT user_id AS repId, last_sync_at AS at FROM device_status WHERE company_id = ? AND user_id IN (${marks})`, [companyId, ...ids]),
+      ]);
+      const keep = (id: string, at: number) => { if (Number.isFinite(at) && at > 0 && at > (uploads.get(id) ?? 0)) uploads.set(id, at); };
+      for (const r of lastRows) if (r.at) keep(r.repId, new Date(r.at).getTime());
+      for (const r of devRows) if (r.at != null) keep(r.repId, Number(r.at));
+    }
     const rows: any[] = await this.ds.query(`${SELECT} WHERE ${f.where} ORDER BY e.occurred_at DESC, e.id DESC LIMIT ? OFFSET ?`, [...f.params, pageSize, (page - 1) * pageSize]);
     const n = (v: any) => Number(v) || 0;
     return {
       from: f.from, to: f.to, page, pageSize,
       total: n(t.listed),
       totals: { listed: n(t.listed), calls: n(t.calls), rings: n(t.rings), answered: n(t.answered), inbound: n(t.inbound), missed: n(t.missed), talkSeconds: n(t.talkSeconds), unmatched: n(t.unmatched) },
-      byRep: byRep.map((r) => ({ repId: r.repId, repName: r.repName, calls: n(r.calls), answered: n(r.answered), talkSeconds: n(r.talkSeconds), lastSyncAt: r.lastSyncAt })),
+      byRep: byRep.map((r) => {
+        const outbound = n(r.outbound), answered = n(r.answered), talkSeconds = n(r.talkSeconds), connected = n(r.connected);
+        return {
+          repId: r.repId, repName: r.repName, calls: n(r.calls), outbound, answered, rings: n(r.rings), inbound: n(r.inbound), missed: n(r.missed),
+          answerRate: outbound ? (answered * 100) / outbound : 0,
+          talkSeconds, connected, avgSeconds: connected ? Math.round(talkSeconds / connected) : 0, longestSeconds: n(r.longestSeconds),
+          distinctNumbers: n(r.distinctNumbers),
+          firstCallAt: r.firstCallAt == null ? null : Number(r.firstCallAt), lastCallAt: r.lastCallAt == null ? null : Number(r.lastCallAt),
+          lastUploadAt: uploads.get(r.repId) ?? null,
+        };
+      }),
       rows: rows.map((r) => {
         const kind = callKindOf(r);
         return { ...r, id: Number(r.id), occurredAt: Number(r.occurredAt), durationSeconds: Number(r.durationSeconds), leadId: r.leadId === null ? null : Number(r.leadId), recordingId: r.recordingId == null ? null : Number(r.recordingId), kind, kindLabel: CALL_KIND_LABELS[kind] };

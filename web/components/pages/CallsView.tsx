@@ -7,6 +7,8 @@ import { downloadFile } from '../../lib/download';
 import { apiRequest } from '../../lib/http';
 import { Select } from '../ui/Select';
 import { DateField } from '../ui/DatePicker';
+import { useTerms } from '../shell/TermsProvider';
+import { statusLabel } from '../../lib/leads';
 
 interface CallRow {
   id: number;
@@ -19,6 +21,7 @@ interface CallRow {
   repName: string;
   leadId: number | null;
   leadName: string | null;
+  leadStatus: string | null;
   doctorName: string | null;
   recordingId: number | null;
   note: string | null;
@@ -28,18 +31,61 @@ interface CallLog {
   page: number;
   pageSize: number;
   totals: { calls: number; answered: number; inbound: number; missed: number; rings: number; talkSeconds: number; unmatched: number };
-  byRep: { repId: string; repName: string; calls: number; answered: number; talkSeconds: number }[];
+  byRep: RepStats[];
   rows: CallRow[];
 }
 
+interface RepStats {
+  repId: string; repName: string;
+  calls: number; outbound: number; answered: number; rings: number; inbound: number; missed: number; answerRate: number;
+  talkSeconds: number; connected: number; avgSeconds: number; longestSeconds: number; distinctNumbers: number;
+  firstCallAt: number | null; lastCallAt: number | null; lastUploadAt: number | null;
+}
+type SortKey = Exclude<keyof RepStats, 'repId' | 'repName' | 'connected'>;
+
 const PAGE_SIZE = 100;
-const mins = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} س ${Math.round((s % 3600) / 60)} د` : `${Math.round(s / 60)} د`);
-const clock = (ms: number) => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short', timeZone: 'Africa/Cairo' }).format(new Date(ms));
+/** Exact talk time from whole seconds: «23 د 13 ث», «46 ث», «1 س 2 د 5 ث»; nothing talked shows «—». */
+const dur = (total: number) => {
+  const sec = Math.max(0, Math.floor(total || 0));
+  if (!sec) return '—';
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = sec % 60;
+  const parts = [];
+  if (h) parts.push(`${h} س`);
+  if (m) parts.push(`${m} د`);
+  if (x || !parts.length) parts.push(`${x} ث`);
+  return parts.join(' ');
+};
+const CAIRO = 'Africa/Cairo';
+const day = (ms: number) => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: CAIRO }).format(new Date(ms));
+const hm = (ms: number) => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: CAIRO }).format(new Date(ms));
+const pct = (v: number) => `${Math.round(v)}%`;
+const KIND_TEXT: Record<string, string> = { answered: 'رد', ring: 'رنّة - مردّش', inbound: 'وارد', missed: 'فايتة' };
+const MEDALS = ['🥇', '🥈', '🥉'];
+/** The per-Setter columns in the old system's order; each one can rank the table. */
+const COLS: { key: SortKey; label: string; show: (r: RepStats) => string; strong?: boolean }[] = [
+  { key: 'calls', label: 'كل المكالمات', show: (r) => String(r.calls), strong: true },
+  { key: 'talkSeconds', label: 'وقت الكلام', show: (r) => dur(r.talkSeconds) },
+  { key: 'outbound', label: 'صادر', show: (r) => String(r.outbound) },
+  { key: 'answered', label: 'صادر اترد عليه', show: (r) => String(r.answered) },
+  { key: 'answerRate', label: 'نسبة الرد', show: (r) => pct(r.answerRate) },
+  { key: 'rings', label: 'رنّة - مردّش', show: (r) => String(r.rings) },
+  { key: 'inbound', label: 'وارد', show: (r) => String(r.inbound) },
+  { key: 'missed', label: 'فايتة', show: (r) => String(r.missed) },
+  { key: 'avgSeconds', label: 'متوسط المكالمة', show: (r) => dur(r.avgSeconds) },
+  { key: 'longestSeconds', label: 'أطول مكالمة', show: (r) => dur(r.longestSeconds) },
+  { key: 'distinctNumbers', label: 'عملاء مختلفين', show: (r) => String(r.distinctNumbers) },
+  { key: 'firstCallAt', label: 'أول مكالمة', show: (r) => (r.firstCallAt ? hm(r.firstCallAt) : '—') },
+  { key: 'lastCallAt', label: 'آخر مكالمة', show: (r) => (r.lastCallAt ? hm(r.lastCallAt) : '—') },
+  { key: 'lastUploadAt', label: 'آخر رفع من التليفون', show: (r) => (r.lastUploadAt ? `${day(r.lastUploadAt)} ${hm(r.lastUploadAt)}` : '—') },
+];
 const KINDS = [['', 'كل الأنواع'], ['answered', 'صادرة مُجابة'], ['ring', 'صادرة دون رد'], ['inbound', 'واردة'], ['missed', 'فائتة']];
 
-/** سجل المكالمات on GET /api/call-log: the team's synced phone log, its filters, notes and recordings, with per-Setter totals. */
+/** سجل المكالمات on GET /api/call-log: the team's synced phone log, its filters, notes and recordings, with a ranked per-Setter stats table (all durations exact to the second). */
 export function CallsView() {
+  const terms = useTerms();
   const today = cairoToday();
+  const [sortKey, setSortKey] = useState<SortKey>('calls');
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
   const [type, setType] = useState('');
@@ -101,6 +147,11 @@ export function CallsView() {
   }
 
   const t = data?.totals;
+  const ranked = data ? [...data.byRep].sort((a, b) => {
+    const d = (Number(a[sortKey]) || 0) - (Number(b[sortKey]) || 0);
+    return (sortDir === 'desc' ? -d : d) || b.calls - a.calls || a.repName.localeCompare(b.repName, 'ar');
+  }) : [];
+  const sortBy = (k: SortKey) => { if (k === sortKey) setSortDir((d) => (d === 'desc' ? 'asc' : 'desc')); else { setSortKey(k); setSortDir('desc'); } };
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
   const filtered = !!(type || repId || match || recording || notes || search);
   return (
@@ -124,46 +175,67 @@ export function CallsView() {
           <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">صادرة دون رد</div><div className="value">{t.rings}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--teal)' }} /><div className="label">واردة</div><div className="value">{t.inbound}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">فائتة</div><div className="value">{t.missed}</div></div>
-          <div className="tile"><span className="bar" style={{ background: 'var(--violet)' }} /><div className="label">مدة المكالمات</div><div className="value">{mins(t.talkSeconds)}</div></div>
+          <div className="tile"><span className="bar" style={{ background: 'var(--violet)' }} /><div className="label">مدة المكالمات</div><div className="value">{dur(t.talkSeconds)}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--text-muted)' }} /><div className="label">غير مرتبطة بعميل</div><div className="value">{t.unmatched}</div></div>
         </div>
       )}
       {data && data.byRep.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>الموظف</th><th>المكالمات</th><th>صادرة مُجابة</th><th>مدة المكالمات</th></tr></thead>
-            <tbody>{data.byRep.map((r) => (
-              <tr key={r.repId}><td>{r.repName}</td><td>{r.calls}</td><td>{r.answered}</td><td>{mins(r.talkSeconds)}</td></tr>
-            ))}</tbody>
-          </table>
+        <div style={{ display: 'grid', gap: 8 }}>
+          <div className="calls-rank">
+            <span>رتّب السيلز حسب</span>
+            <Select value={sortKey} onChange={(e) => { setSortKey(e.target.value as SortKey); }} aria-label="رتّب السيلز حسب">{COLS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</Select>
+            <Select value={sortDir} onChange={(e) => setSortDir(e.target.value as 'desc' | 'asc')} aria-label="اتجاه الترتيب"><option value="desc">الأعلى أولًا ↓</option><option value="asc">الأقل أولًا ↑</option></Select>
+          </div>
+          <div className="table-wrap calls-reps">
+            <table>
+              <thead><tr>
+                <th>#</th><th>الموظف</th>
+                {COLS.map((c) => (
+                  <th key={c.key} className={`nowrap calls-sort${c.key === sortKey ? ' on' : ''}`} onClick={() => sortBy(c.key)} aria-sort={c.key === sortKey ? (sortDir === 'desc' ? 'descending' : 'ascending') : 'none'}>
+                    {c.label}{c.key === sortKey ? (sortDir === 'desc' ? ' ↓' : ' ↑') : ''}
+                  </th>
+                ))}
+              </tr></thead>
+              <tbody>{ranked.map((r, i) => (
+                <tr key={r.repId}>
+                  <td className="nowrap">{i < 3 ? <span className="calls-medal" title={`المركز ${i + 1}`}>{MEDALS[i]}</span> : i + 1}</td>
+                  <td className="nowrap">{r.repName}</td>
+                  {COLS.map((c) => <td key={c.key} className="nowrap">{c.strong ? <b>{c.show(r)}</b> : c.show(r)}</td>)}
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
         </div>
       )}
       {data && (
         <div className="table-wrap" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity 150ms' }}>
           <table>
-            <thead><tr><th>الوقت</th><th>الموظف</th><th>الرقم</th><th>العميل</th><th>النوع</th><th>المدة</th><th>تسجيل</th><th>ملاحظة الموظف</th></tr></thead>
+            <thead><tr><th>الوقت</th><th>الموظف</th><th>النوع</th><th>المدة</th><th>الرقم</th><th>العميل</th><th>الدكتور</th><th>تسجيل</th><th>ملاحظة الموظف</th></tr></thead>
             <tbody>
-              {data.rows.length === 0 && <tr><td colSpan={8} className="hint">{filtered ? 'لا توجد مكالمات تطابق هذه الفلاتر.' : 'لا توجد مكالمات في هذه الفترة.'}</td></tr>}
+              {data.rows.length === 0 && <tr><td colSpan={9} className="hint">{filtered ? 'لا توجد مكالمات تطابق هذه الفلاتر.' : 'لا توجد مكالمات في هذه الفترة.'}</td></tr>}
               {data.rows.map((r) => (
                 <tr key={r.id}>
-                  <td className="nowrap">{clock(r.occurredAt)}</td>
+                  <td className="nowrap">{day(r.occurredAt)}<div className="hint calls-sub">{hm(r.occurredAt)}</div></td>
                   <td>{r.repName}</td>
+                  <td className="nowrap">{KIND_TEXT[r.kind] ?? r.kindLabel}</td>
+                  <td className="nowrap">{dur(r.durationSeconds)}</td>
                   <td dir="ltr" className="nowrap">{r.phoneNumber}</td>
-                  <td>{r.leadId ? <Link href={`/leads/${r.leadId}`}>{r.leadName}</Link> : <span className="hint">{r.cachedName || 'غير مرتبطة بعميل'}</span>}</td>
-                  <td>{r.kindLabel}</td>
-                  <td className="nowrap">{r.durationSeconds ? mins(r.durationSeconds) : '—'}</td>
+                  <td>
+                    {r.leadId ? <Link href={`/leads/${r.leadId}`}>{r.leadName}</Link> : <span className="hint">{r.cachedName || 'غير مرتبطة بعميل'}</span>}
+                    {r.leadId && r.leadStatus && <div className="hint calls-sub">{statusLabel(r.leadStatus, terms)}</div>}
+                  </td>
+                  <td>{r.doctorName || <span className="hint">—</span>}</td>
                   <td>{r.recordingId ? (r.leadId ? <Link href={`/leads/${r.leadId}`} className="calls-rec">مسجّلة</Link> : <span className="calls-rec">مسجّلة</span>) : <span className="hint">—</span>}</td>
                   <td className="calls-note">{r.note || <span className="hint">—</span>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {data.total > PAGE_SIZE && (
+          {data.total > 0 && (
             <div className="pager">
-              <span>{(page - 1) * PAGE_SIZE + 1}–{(page - 1) * PAGE_SIZE + data.rows.length} من {data.total}</span>
+              <span>صفحة {page} من {pages} · {data.total} سطر في السجل</span>
               <span className="spacer" />
               <button type="button" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>→ السابق</button>
-              <span>صفحة {page} من {pages}</span>
               <button type="button" disabled={page >= pages || loading} onClick={() => setPage((p) => p + 1)}>التالي ←</button>
             </div>
           )}

@@ -5,6 +5,13 @@
 .calls-f input, .calls-f .mf-select { min-width: 0; width: 100%; }
 .calls-export { height: 40px; border-radius: 12px; margin-inline-start: auto; }
 .calls-rec { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; background: var(--good-soft, #dcf3e6); color: var(--good, #15803d); white-space: nowrap; }
+.calls-rank { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--text-secondary); }
+.calls-rank .mf-select { width: auto; min-width: 150px; }
+.calls-reps { max-height: none; }
+.calls-sort { cursor: pointer; user-select: none; }
+.calls-sort.on { color: var(--brand); }
+.calls-medal { font-size: 16px; line-height: 1; }
+.calls-sub { font-size: 11.5px; margin-top: 2px; }
 .calls-note { max-width: 320px; white-space: pre-wrap; line-height: 1.6; font-size: 13px; }
 @media (max-width: 600px) {
   .calls-f { flex: 1 1 calc(50% - 6px); min-width: 0; }
