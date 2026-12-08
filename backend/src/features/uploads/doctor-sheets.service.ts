@@ -15,6 +15,10 @@ import { SheetSource } from './sheet-source';
 import { commitLeadBatch, knownPhoneKeys } from './uploads.service';
 
 const POLL_TICK_MS = 60 * 1000;
+/** The longest one sheet may hold the poller: a read that hangs (a dead DB connection, a stuck download) is left behind. */
+const SHEET_POLL_LIMIT_MS = 2 * 60 * 1000;
+/** A tick still marked running after this long is treated as dead, so one hang can never stop every later tick. */
+const STUCK_TICK_MS = 15 * 60 * 1000;
 
 const view = (s: DoctorSheet) => ({
   id: Number(s.id), doctorId: s.doctor_id == null ? null : Number(s.doctor_id), campaignId: Number(s.campaign_id), label: s.label, sheetUrl: s.sheet_url,
@@ -29,6 +33,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
   private readonly log = new Logger('DoctorSheets');
   private timer: NodeJS.Timeout | null = null;
   private running = false;
+  private runningSince = 0;
 
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
@@ -270,8 +275,12 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
 
   /** Polls every enabled sheet that is due, one at a time. A second tick never overlaps a running one. */
   async pollDue(at = new Date(), limit = 20) {
-    if (this.running) return 0;
+    // Before, a single read that never returned left `running` true for good: no sheet was read again until a restart,
+    // while "check now" (which skips this flag) kept working.
+    if (this.running && Date.now() - this.runningSince < STUCK_TICK_MS) return 0;
+    if (this.running) this.log.error('the previous sheets tick never finished; starting a new one');
     this.running = true;
+    this.runningSince = Date.now();
     try {
       const due = await this.ds
         .getRepository(DoctorSheet)
@@ -280,7 +289,24 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
         .orderBy('s.next_poll_at', 'ASC')
         .limit(limit)
         .getMany();
-      for (const s of due) await this.poll(s);
+      for (const s of due) {
+        // one sheet that hangs or throws must not hold back the others (they are read in next_poll_at order, so a sheet
+        // that fails before its next_poll_at moves would otherwise stay first in line on every tick)
+        let timer: NodeJS.Timeout | undefined;
+        try {
+          await Promise.race([
+            this.poll(s),
+            new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timed out')), SHEET_POLL_LIMIT_MS); }),
+          ]);
+        } catch (e: any) {
+          this.log.error(`sheet ${s.id}: ${e?.message ?? e}`);
+          await this.ds.getRepository(DoctorSheet)
+            .update({ id: s.id }, { next_poll_at: new Date(Date.now() + s.interval_minutes * 60000) })
+            .catch(() => undefined);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
       return due.length;
     } finally {
       this.running = false;
