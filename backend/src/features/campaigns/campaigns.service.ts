@@ -24,7 +24,7 @@ const iso = (v: unknown) => (v ? new Date(v as any).toISOString() : null);
 const n = (v: unknown) => Number(v ?? 0);
 /** The general-leads campaign's name (and the one it had before, still recognised). */
 export const GENERAL_NAME = 'ليدز عامة';
-const GENERAL_NAMES = [GENERAL_NAME, 'ليدز عامة (بدون طبيب)'];
+export const GENERAL_NAMES = [GENERAL_NAME, 'ليدز عامة (بدون طبيب)'];
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 /**

@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { Tenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { tenantScope, TenantPrincipal } from '../../common/tenant/tenant-scope';
-import { CampaignNameDto, CreateDoctorDto, UpdateDoctorDto } from './dto/clinics.dto';
+import { CampaignNameDto, CreateDoctorDto, DeleteDoctorDto, UpdateDoctorDto } from './dto/clinics.dto';
+import { DoctorDeleteService } from './doctor-delete.service';
 import { DoctorsService } from './doctors.service';
 
 /** Doctors (clinics) and their campaigns. Company members only; reads need the dashboard, writes their own permission. */
@@ -12,6 +13,7 @@ import { DoctorsService } from './doctors.service';
 export class ClinicsController {
   constructor(
     private readonly doctors: DoctorsService,
+    private readonly doctorDelete: DoctorDeleteService,
   ) {}
 
   // ---- doctors ---------------------------------------------------------------------------------------------------
@@ -44,6 +46,20 @@ export class ClinicsController {
   @RequirePermission('doctors.manage')
   updateDoctor(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateDoctorDto, @Tenant() user: TenantPrincipal) {
     return this.doctors.update(user, id, dto);
+  }
+
+  /** What deleting this doctor for good would delete (campaigns only theirs) and keep (campaigns with other doctors). CRM Admin only. */
+  @Get('doctors/:id/delete-preview')
+  @RequirePermission('doctors.manage')
+  deletePreview(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {
+    return this.doctorDelete.preview(user, id);
+  }
+
+  /** Deletes the doctor for good; their leads are archived. The body repeats the doctor's name as confirmation. CRM Admin only. */
+  @Delete('doctors/:id')
+  @RequirePermission('doctors.manage')
+  deleteDoctor(@Param('id', ParseIntPipe) id: number, @Body() body: DeleteDoctorDto, @Tenant() user: TenantPrincipal) {
+    return this.doctorDelete.remove(user, id, body?.confirmName);
   }
 
   // ---- campaigns -------------------------------------------------------------------------------------------------

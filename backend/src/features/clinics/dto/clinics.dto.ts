@@ -59,3 +59,9 @@ export class CampaignNameDto {
   @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(255)
   name: string;
 }
+
+/** Deleting a doctor for good: their name, typed again, as confirmation. */
+export class DeleteDoctorDto {
+  @IsOptional() @IsString() @MaxLength(255)
+  confirmName?: string;
+}
