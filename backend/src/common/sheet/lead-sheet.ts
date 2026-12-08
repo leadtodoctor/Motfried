@@ -76,8 +76,11 @@ function shape(grid: string[][], encoding: SourceEncoding | null): ParsedSheet {
 
 export const isXlsx = (buf: Buffer) => buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b;
 
-/** Reads the first sheet of an xlsx workbook or a CSV file. Old binary .xls is not supported. */
-export async function parseLeadSheet(buf: Buffer): Promise<ParsedSheet & { tabCount: number }> {
+/**
+ * Reads the first sheet of an xlsx workbook or a CSV file. Old binary .xls is not supported.
+ * `csvDelimiter` is for CSV whose delimiter is known (Google's export is always a comma); otherwise it is guessed.
+ */
+export async function parseLeadSheet(buf: Buffer, csvDelimiter?: string): Promise<ParsedSheet & { tabCount: number }> {
   try {
     if (isXlsx(buf)) {
       const wb = new ExcelJS.Workbook();
@@ -94,7 +97,7 @@ export async function parseLeadSheet(buf: Buffer): Promise<ParsedSheet & { tabCo
     }
     if (buf.length > 8 && buf[0] === 0xd0 && buf[1] === 0xcf) throw new BadRequestException(UNREADABLE_FILE);
     const { text, encoding } = decodeUploadedText(buf);
-    return { ...shape(parseCsv(text), encoding), tabCount: 1 };
+    return { ...shape(csvDelimiter ? parseCsv(text, csvDelimiter) : parseCsv(text), encoding), tabCount: 1 };
   } catch (e) {
     if (e instanceof BadRequestException || e instanceof PayloadTooLargeException) throw e;
     throw new BadRequestException(UNREADABLE_FILE);

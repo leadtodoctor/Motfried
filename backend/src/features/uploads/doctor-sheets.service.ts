@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { GOOGLE_CSV_DELIMITER } from '../../common/sheet/google-sheet';
 import { guessSheetColumns } from '../../common/sheet/guess-columns';
 import { cleanLeadRows, ColumnMap, parseLeadSheet } from '../../common/sheet/lead-sheet';
 import { extractPhone } from '../../common/phone/phone';
@@ -63,7 +64,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
   /** Headers, a sample and a guess of the mapping, so the admin can pick columns before saving a sheet. */
   async headers(user: TenantPrincipal, sheetUrl: string) {
     tenantScope(user);
-    const sheet = await parseLeadSheet(await this.source.fetch(sheetUrl));
+    const sheet = await parseLeadSheet(await this.source.fetch(sheetUrl), GOOGLE_CSV_DELIMITER);
     if (!sheet.headers.length) throw new BadRequestException('الشيت فارغ؛ تأكد أن الصف الأول عناوين الأعمدة');
     return { headers: sheet.headers, totalRows: sheet.rows.length, sampleRows: sheet.rows.slice(0, 5), guess: guessSheetColumns(sheet.headers) };
   }
@@ -102,7 +103,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
   async create(user: TenantPrincipal, doctorId: number, dto: CreateSheetDto) {
     const { companyId, doctor } = await this.doctorFor(user, doctorId);
     const bytes = await this.source.fetch(dto.sheetUrl);
-    const sheet = await parseLeadSheet(bytes);
+    const sheet = await parseLeadSheet(bytes, GOOGLE_CSV_DELIMITER);
     const map = this.mapOf(dto.columns);
     await this.checkColumns(companyId, map, dto.serviceId, sheet.headers);
     const repo = this.ds.getRepository(DoctorSheet);
@@ -130,7 +131,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     if (!campaign) throw new NotFoundException('الحملة غير موجودة');
     if (campaign.doctor_id != null) await this.doctorFor(user, Number(campaign.doctor_id));
     const bytes = await this.source.fetch(dto.sheetUrl);
-    const sheet = await parseLeadSheet(bytes);
+    const sheet = await parseLeadSheet(bytes, GOOGLE_CSV_DELIMITER);
     const map = this.mapOf(dto.columns);
     const serviceId = dto.serviceId ?? (campaign.service_id == null ? null : Number(campaign.service_id));
     await this.checkColumns(companyId, map, serviceId, sheet.headers);
@@ -209,7 +210,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     let added = 0;
     let message: string | null = null;
     try {
-      const parsed = await parseLeadSheet(bytes ?? (await this.source.fetch(sheet.sheet_url)));
+      const parsed = await parseLeadSheet(bytes ?? (await this.source.fetch(sheet.sheet_url)), GOOGLE_CSV_DELIMITER);
       const map = JSON.parse(sheet.columns_json) as ColumnMap;
       const missing = [map.phone].filter((c) => !parsed.headers.includes(c));
       if (missing.length) throw new BadRequestException(`عمود الرقم "${missing[0]}" اختفى من الشيت`);
@@ -243,10 +244,15 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
       }
       // what the read found, kept on the sheet: a sheet whose rows are all numbers the company already has reads as
       // "nothing new", and the admin needs to see that this is why
+      // ...and which rows those are, so a lead "missing" from the system can be found in the sheet by its row number
+      const rowsFor = (reason: string) => {
+        const rs = cleaned.rejected.filter((x) => x.reason === reason).map((x) => x.row);
+        return ` (صفوف ${rs.slice(0, 10).join(' ')}${rs.length > 10 ? ' …' : ''})`;
+      };
       const parts = [`في الشيت ${rows.length} صف`, `أُضيف ${added}`];
-      if (cleaned.duplicateCount) parts.push(`${cleaned.duplicateCount} رقم موجود في النظام من قبل فلم يُضف`);
-      if (cleaned.invalidCount) parts.push(`${cleaned.invalidCount} صف بلا رقم صالح`);
-      message = parts.join('، ');
+      if (cleaned.duplicateCount) parts.push(`${cleaned.duplicateCount} رقم موجود في النظام من قبل فلم يُضف${rowsFor('مكرر')}`);
+      if (cleaned.invalidCount) parts.push(`${cleaned.invalidCount} صف بلا رقم صالح${rowsFor('رقم غير صحيح')}`);
+      message = parts.join('، ').slice(0, 500);
     } catch (e: any) {
       status = 'error';
       message = String(e?.response?.message ?? e?.message ?? 'خطأ').slice(0, 500);

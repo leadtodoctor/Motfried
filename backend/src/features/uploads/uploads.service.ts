@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, HttpException, HttpStatus, Inje
 import { archiveLeads } from '../../domain/core/lead-archive';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
+import { GOOGLE_CSV_DELIMITER } from '../../common/sheet/google-sheet';
 import { cleanLeadRows, ColumnMap, parseLeadSheet } from '../../common/sheet/lead-sheet';
 import { extractPhone } from '../../common/phone/phone';
 import { SheetSource } from './sheet-source';
@@ -136,7 +137,7 @@ export class UploadsService {
     const url = (sheetUrl || '').trim();
     if (!file && !url) throw new BadRequestException('ارفع ملفًا أو أضف رابط Google Sheets');
     const buffer = file ? file.buffer : await this.source.fetch(url);
-    const sheet = await parseLeadSheet(buffer);
+    const sheet = await parseLeadSheet(buffer, file ? undefined : GOOGLE_CSV_DELIMITER);
     if (!sheet.rows.length) throw new BadRequestException('لا توجد صفوف في الملف؛ تأكد أن الصف الأول عناوين الأعمدة وتحته البيانات');
     const filename = file ? (file.originalname ?? null) : url.slice(0, 500);
     const rawToken = this.pending.put<RawPending>({ kind: 'raw', companyId, userId: user.id, campaignId, filename, headers: sheet.headers, rows: sheet.rows });
