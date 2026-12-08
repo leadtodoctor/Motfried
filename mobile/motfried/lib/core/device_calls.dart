@@ -48,11 +48,25 @@ class DeviceCalls {
     if (!await hasPermission()) return [];
     final floor = Session.callsFloor;
     final start = floor != null && from.isBefore(floor) ? floor : from;
-    final rows = await CallLog.query(dateFrom: start.millisecondsSinceEpoch);
     final line = Session.workLine;
     // Only the work SIM counts: the Call Center's personal line never reaches a count, a report or the company.
     if (onlyWorkLine && line == null) return [];
+    final rows = await _query(start.millisecondsSinceEpoch, line: onlyWorkLine ? line : null);
     return rows.where((e) => !onlyWorkLine || e.phoneAccountId == line).toList();
+  }
+
+  static const _native = MethodChannel('motfried/calls');
+
+  /// The log read by the app's own Android code, off the main thread (CallLogReader.kt). The call_log plugin reads it on
+  /// Android's main thread: a few of those at once, back from a call, froze the app until Android closed it.
+  static Future<List<CallLogEntry>> _query(int from, {String? line}) async {
+    try {
+      final rows = await _native.invokeListMethod<dynamic>('callLog', {'from': from, if (line != null) 'line': line}) ?? const [];
+      return [for (final m in rows) CallLogEntry.fromMap(m as Map)];
+    } on MissingPluginException {
+      // an older Android side without the method
+      return (await CallLog.query(dateFrom: from)).where((e) => line == null || e.phoneAccountId == line).toList();
+    }
   }
 
   /// The phone's SIMs (id and name), for choosing the work line even before any call was made on it.
@@ -68,7 +82,7 @@ class DeviceCalls {
   /// The SIM lines seen in the log, with how many calls each placed in the last 30 days.
   static Future<Map<String, int>> lines() async {
     if (!await hasPermission()) return {};
-    final rows = await CallLog.query(dateFrom: DateTime.now().subtract(const Duration(days: 30)).millisecondsSinceEpoch);
+    final rows = await _query(DateTime.now().subtract(const Duration(days: 30)).millisecondsSinceEpoch);
     final out = <String, int>{};
     for (final e in rows) {
       final id = e.phoneAccountId;

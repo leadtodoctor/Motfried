@@ -36,6 +36,10 @@ class LeadsScreenState extends State<LeadsScreen> {
   bool _loading = true;
   String? _error;
   String _q = '';
+  /// The local search filters a moment after the rep stops typing, not on every letter.
+  final _searchWait = Debouncer(const Duration(milliseconds: 250));
+  /// Keeps what was typed when the search box scrolls out of the (lazily built) list and back.
+  final _search = TextEditingController();
 
   @override
   void initState() {
@@ -45,6 +49,8 @@ class LeadsScreenState extends State<LeadsScreen> {
 
   @override
   void dispose() {
+    _searchWait.cancel();
+    _search.dispose();
     super.dispose();
   }
 
@@ -104,14 +110,29 @@ class LeadsScreenState extends State<LeadsScreen> {
     _load();
   }
 
+  /// The list as filtered, worked out once per change of the list, the filter or the search, not on every build (a
+  /// refresh of the badge or the pool count rebuilt the screen and ran the whole filter again each time).
+  List<Lead>? _visibleCache;
+  Object? _visibleFor;
+
   List<Lead> get _visible {
+    final key = (identityHashCode(_leads), identityHashCode(_claim), _filter, _statusFilter, _daysFilter, _q);
+    if (_visibleCache != null && _visibleFor == key) return _visibleCache!;
+    _visibleFor = key;
+    return _visibleCache = _filterLeads();
+  }
+
+  List<Lead> _filterLeads() {
     final q = _q;
     final c = _claim;
+    // sets: a list's contains() for every lead made the filter slow on a long list
+    final uncalled = _filter == 'uncalled' ? (c?.uncalledIds ?? const <int>[]).toSet() : const <int>{};
+    final batch = _filter == 'batch' ? (c?.lastBatchIds ?? const <int>[]).toSet() : const <int>{};
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     return _leads.where((l) {
-      if (_filter == 'uncalled' && !(c?.uncalledIds.contains(l.id) ?? false)) return false;
-      if (_filter == 'batch' && !(c?.lastBatchIds.contains(l.id) ?? false)) return false;
+      if (_filter == 'uncalled' && !uncalled.contains(l.id)) return false;
+      if (_filter == 'batch' && !batch.contains(l.id)) return false;
       if (_statusFilter != null && l.status != _statusFilter) return false;
       if (_daysFilter != null) {
         final at = l.claimedAt == null ? null : DateTime.tryParse('${l.claimedAt!.replaceFirst(' ', 'T')}Z')?.toLocal();
@@ -327,7 +348,7 @@ class LeadsScreenState extends State<LeadsScreen> {
           context.findAncestorStateOfType<ShellState>()?.refreshCompany();
           await _load();
         },
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
+        child: _lazyList(list, [
           ScreenHeader(
             'العمل',
             subtitle: _loading ? null : (_leads.isEmpty ? 'لا توجد ${Session.terms.leads} لديك' : 'لديك ${_leads.length} ${Session.terms.lead}'),
@@ -397,19 +418,36 @@ class LeadsScreenState extends State<LeadsScreen> {
             ),
           ],
           const SizedBox(height: 14),
-          TextField(onChanged: (v) => setState(() => _q = v), decoration: InputDecoration(hintText: 'ابحث بالاسم أو اسم ${Terms.al(Session.terms['case'])} أو الرقم', prefixIcon: Icon(Icons.search_rounded))),
+          TextField(controller: _search, onChanged: (v) => _searchWait(() {
+                if (mounted) setState(() => _q = v);
+              }), decoration: InputDecoration(hintText: 'ابحث بالاسم أو اسم ${Terms.al(Session.terms['case'])} أو الرقم', prefixIcon: Icon(Icons.search_rounded))),
           const SizedBox(height: 10),
           if (_leads.isNotEmpty) _filters(),
           const SizedBox(height: 12),
           if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
           if (_error != null) ErrorBox(_error!, _load),
           if (!_loading && _error == null && list.isEmpty) EmptyBox(!_filtered ? 'لا توجد ${Session.terms.leads} لديك الآن. استلم من الأعلى لتبدأ.' : 'لا توجد ${Session.terms.leads} مطابقة'),
-          for (var i = 0; i < list.length; i++)
-            Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(list[i], onTap: () => _open(list[i]), onClose: () => _closeUnreachable(list[i])))),
         ]),
       ),
     );
   }
+
+  /// The top of the screen, then the lead cards, built only as they scroll into view. The list was built whole
+  /// before: every card, each with its own animation, again on every filter tap, letter typed and live refresh, which
+  /// froze the screen on a long list.
+  Widget _lazyList(List<Lead> list, List<Widget> top) => ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: top.length + list.length,
+        itemBuilder: (context, i) {
+          if (i < top.length) return top[i];
+          final n = i - top.length;
+          final l = list[n];
+          final card = Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(l, onTap: () => _open(l), onClose: () => _closeUnreachable(l)));
+          // only the first cards rise in; the rest just appear as the list scrolls
+          return n < 10 ? Reveal(key: ValueKey(l.id), delay: staggerDelay(n), child: card) : KeyedSubtree(key: ValueKey(l.id), child: card);
+        },
+      );
 }
 
 class _LeadCard extends StatelessWidget {

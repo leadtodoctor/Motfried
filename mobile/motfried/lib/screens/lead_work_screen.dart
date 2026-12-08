@@ -85,6 +85,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    PhoneSetup.callScreenClosed(widget.leadId);
     // typed and not saved yet: saved on the way out
     if (_notesTimer?.isActive ?? false) {
       _notesTimer!.cancel();
@@ -169,6 +170,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       _lastDialed = phone;
       _lastCall = null;
     });
+    await PhoneSetup.callStarted(widget.leadId);
+    if (!mounted) return;
     await dial(context, phone);
   }
 

@@ -72,7 +72,8 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _load();
+      // back from every call: the whole home (the call log, the upload, the recordings) at most once in 20 s
+      if (DateTime.now().difference(_loadedAt) > const Duration(seconds: 20)) _load();
       // back from a call: the dialer may still be writing its recording, so look again shortly and upload it
       _again?.cancel();
       _again = Timer(const Duration(seconds: 30), () => RecordingUploader.run().catchError((_) => 0).then((_) {
@@ -132,7 +133,22 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted) setState(() => _setupMissing = s?.missing ?? 0);
   }
 
+  /// When home last loaded in full, and whether a load is running (a second one waits for the next time).
+  DateTime _loadedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _loadRunning = false;
+
   Future<void> _load() async {
+    if (_loadRunning) return;
+    _loadRunning = true;
+    _loadedAt = DateTime.now();
+    try {
+      await _loadAll();
+    } finally {
+      _loadRunning = false;
+    }
+  }
+
+  Future<void> _loadAll() async {
     _flushOutbox();
     _loadSetup();
     unreadCallNotes().then((n) { if (mounted) setState(() => _notes = n); });

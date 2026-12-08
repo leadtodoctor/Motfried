@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'device_calls.dart';
 import 'session.dart';
@@ -69,13 +70,43 @@ class PhoneSetup {
     } catch (_) {}
   }
 
-  /// The lead a tapped notification asked to open (once), or null.
+  /// The lead a tapped notification asked to open (once), or null. Right after the app starts it is also the lead
+  /// whose screen was open on a call when Android closed the app (see [callStarted]).
   static Future<int?> takeLaunchLead() async {
     if (!Platform.isAndroid) return null;
+    int? id;
     try {
-      return await _ch.invokeMethod<int>('takeLaunchLead');
-    } catch (_) {
-      return null;
+      id = await _ch.invokeMethod<int>('takeLaunchLead');
+    } catch (_) {}
+    if (_launchChecked) return id;
+    _launchChecked = true;
+    final p = await SharedPreferences.getInstance();
+    final lead = p.getInt(_callLeadKey);
+    final at = p.getInt(_callAtKey) ?? 0;
+    await p.remove(_callLeadKey);
+    await p.remove(_callAtKey);
+    if (id != null) return id;
+    if (lead == null || DateTime.now().millisecondsSinceEpoch - at > const Duration(minutes: 20).inMilliseconds) return null;
+    return lead;
+  }
+
+  static bool _launchChecked = false;
+  static const _callLeadKey = 'callOpenLead', _callAtKey = 'callOpenAt';
+
+  /// A call was placed from a lead's screen: if Android closes the app while the rep is on the call (phones short of
+  /// memory do), the app opens that lead again when it starts, instead of the home tab, so the result is not lost.
+  static Future<void> callStarted(int leadId) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setInt(_callLeadKey, leadId);
+    await p.setInt(_callAtKey, DateTime.now().millisecondsSinceEpoch);
+  }
+
+  /// The lead's screen closed normally: nothing to reopen.
+  static Future<void> callScreenClosed(int leadId) async {
+    final p = await SharedPreferences.getInstance();
+    if (p.getInt(_callLeadKey) == leadId) {
+      await p.remove(_callLeadKey);
+      await p.remove(_callAtKey);
     }
   }
 

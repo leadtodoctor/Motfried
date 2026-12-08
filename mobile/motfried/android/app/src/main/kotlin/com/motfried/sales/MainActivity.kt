@@ -18,6 +18,8 @@ import java.util.concurrent.Executors
  */
 class MainActivity : FlutterActivity() {
     private val io = Executors.newSingleThreadExecutor()
+    /** The call log has its own line, so a long recording upload on [io] never holds up the check after a call. */
+    private val callLogIo = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var pickResult: MethodChannel.Result? = null
     private var dictateResult: MethodChannel.Result? = null
@@ -126,6 +128,21 @@ class MainActivity : FlutterActivity() {
                     else result.success(PhoneCaller.place(this, phone, call.argument<String>("workLine")))
                 }
                 "sims" -> result.success(PhoneCaller.sims(this))
+                // the phone's call log, read off the main thread (CallLogReader.kt)
+                "callLog" -> {
+                    val from = call.argument<Number>("from")?.toLong() ?: 0L
+                    val line = call.argument<String>("line")
+                    callLogIo.execute {
+                        val rows = try {
+                            CallLogReader.since(applicationContext, from, line)
+                        } catch (e: Exception) {
+                            null
+                        }
+                        main.post {
+                            if (rows == null) result.error("CALL_LOG_FAILED", "could not read the call log", null) else result.success(rows)
+                        }
+                    }
+                }
                 // which of WhatsApp / WhatsApp Business the phone has (the rep picks one when both are there)
                 "whatsappApps" -> result.success(
                     listOf("com.whatsapp", "com.whatsapp.w4b").filter {
