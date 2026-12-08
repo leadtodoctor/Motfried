@@ -5,7 +5,7 @@ import { Tenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
-import { CampaignActiveDto, CampaignDoctorsDto, CampaignFormDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto } from './campaigns.dto';
+import { CampaignActiveDto, CampaignDoctorsDto, CampaignFormDto, CampaignFormPathDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto } from './campaigns.dto';
 import { CampaignsService } from './campaigns.service';
 
 /** The campaign wizard's steps. Reading needs the dashboard; every change needs `doctors.manage`. */
@@ -67,6 +67,9 @@ export class CampaignsController {
 
   @Put(':id/form') @RequirePermission('doctors.manage')
   form(@Param('id', ParseIntPipe) id: number, @Body() dto: CampaignFormDto, @Tenant() u: TenantPrincipal) { return this.service.setForm(u, id, dto); }
+
+  @Put(':id/form/path') @RequirePermission('doctors.manage')
+  formPath(@Param('id', ParseIntPipe) id: number, @Body() dto: CampaignFormPathDto, @Tenant() u: TenantPrincipal) { return this.service.setFormPath(u, id, dto); }
 
   @Post(':id/form/rotate') @HttpCode(200) @RequirePermission('doctors.manage')
   rotateForm(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.rotateForm(u, id); }

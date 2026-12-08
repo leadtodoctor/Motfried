@@ -43,7 +43,7 @@ export const RESERVED_SLUGS = new Set<string>([
  * none - an admin in a hurry accepts it and a doctor's advert carries it for a year. This
  * covers the common case; anything else falls through to the letters below and is edited.
  */
-const KNOWN_NAMES: Record<string, string> = {
+export const KNOWN_NAMES: Record<string, string> = {
   محمد: "mohamed", أحمد: "ahmed", احمد: "ahmed", محمود: "mahmoud", مصطفى: "mostafa",
   كريم: "karim", خالد: "khaled", عمرو: "amr", علي: "ali", حسن: "hassan", حسين: "hussein",
   إبراهيم: "ibrahim", ابراهيم: "ibrahim", يوسف: "youssef", عمر: "omar", طارق: "tarek",
@@ -60,7 +60,7 @@ const KNOWN_NAMES: Record<string, string> = {
 };
 
 /** Arabic letters to the Latin an Egyptian would recognise. Only ever used for a suggestion. */
-const ARABIC_TO_LATIN: Record<string, string> = {
+export const ARABIC_TO_LATIN: Record<string, string> = {
   ا: "a", أ: "a", إ: "e", آ: "a", ب: "b", ت: "t", ث: "th", ج: "g", ح: "h", خ: "kh",
   د: "d", ذ: "z", ر: "r", ز: "z", س: "s", ش: "sh", ص: "s", ض: "d", ط: "t", ظ: "z",
   ع: "a", غ: "gh", ف: "f", ق: "k", ك: "k", ل: "l", م: "m", ن: "n", ه: "h", ة: "a",

@@ -125,6 +125,10 @@
 .cw-link-box { background: linear-gradient(160deg, #faf5ff, #f5f3ff); }
 .cw-link-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .cw-link-row code { flex: 1 1 260px; padding: 11px 14px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--border); font-size: 13px; overflow-wrap: anywhere; }
+.cw-link-edit { direction: ltr; }
+.cw-link-edit .cw-link-prefix { font-size: 13px; color: var(--muted, #6b7280); overflow-wrap: anywhere; }
+.cw-link-edit input { flex: 1 1 200px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); font-size: 14px; }
+.cw-hint { display: block; color: var(--muted, #6b7280); font-size: 12px; margin: 4px 0 0; }
 .cw-open { justify-self: start; font-size: 13px; font-weight: 600; color: var(--brand-ink); }
 
 .cw-skeleton { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }

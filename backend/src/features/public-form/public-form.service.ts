@@ -58,31 +58,40 @@ export class PublicFormService {
     return c;
   }
 
-  /** The campaign behind a readable link /<company>/<campaign>: both parts as stored, the form switched on. */
-  private async byPath(companyPart: string, campaignPart: string) {
+  /**
+   * The campaign behind a readable link /<company>/<campaign>, the form switched on, and the link's current address.
+   * Either part may be an earlier one (an Arabic part from before the links turned English, or a campaign's name
+   * before a rename): it still opens the form, and the page redirects to `path`.
+   */
+  private async byPath(companyPart: string, campaignPart: string): Promise<{ campaign: Campaign; path: string }> {
     const clean = (s: string) => { try { return decodeURIComponent(String(s || '')).trim(); } catch { return ''; } };
     const co = clean(companyPart), ca = clean(campaignPart);
-    const ok = (s: string) => s.length > 0 && s.length <= 80;
-    let [row] = ok(co) && ok(ca)
-      ? await this.ds.query('SELECT c.form_slug AS slug FROM campaigns c JOIN companies co ON co.id = c.company_id WHERE co.path_slug = ? AND c.path_slug = ? LIMIT 1', [co, ca])
-      : [];
-    // a link shared before the campaign was renamed
-    if (!row && ok(co) && ok(ca) && !ca.includes('|')) {
+    const ok = (s: string) => s.length > 0 && s.length <= 80 && !s.includes('|');
+    if (!ok(co) || !ok(ca)) throw new NotFoundException({ message: NOT_FOUND });
+    const select = 'SELECT c.form_slug AS slug, co.path_slug AS co, c.path_slug AS ca FROM campaigns c JOIN companies co ON co.id = c.company_id';
+    const earlier = (col: string) => `CONCAT('|', ${col}, '|') LIKE CONCAT('%|', ?, '|%')`;
+    const esc = (s: string) => s.replace(/[%_\\]/g, (m) => `\\${m}`);
+    let [row] = await this.ds.query(`${select} WHERE co.path_slug = ? AND c.path_slug = ? LIMIT 1`, [co, ca]);
+    // an earlier campaign part (prev_path_slugs comes with migration 1797800000000)
+    if (!row) [row] = await this.ds.query(`${select} WHERE co.path_slug = ? AND ${earlier('c.prev_path_slugs')} ORDER BY c.id DESC LIMIT 1`, [co, esc(ca)]).catch(() => []);
+    // an earlier company part, with the campaign's current or earlier part (companies.prev_path_slugs: migration 1798000000000)
+    if (!row) {
       [row] = await this.ds.query(
-        "SELECT c.form_slug AS slug FROM campaigns c JOIN companies co ON co.id = c.company_id WHERE co.path_slug = ? AND CONCAT('|', c.prev_path_slugs, '|') LIKE CONCAT('%|', ?, '|%') ORDER BY c.id DESC LIMIT 1",
-        [co, ca.replace(/[%_\\]/g, (m) => `\\${m}`)],
-      ).catch(() => []); // before migration 1797800000000
+        `${select} WHERE ${earlier('co.prev_path_slugs')} AND (c.path_slug = ? OR ${earlier('c.prev_path_slugs')}) ORDER BY (c.path_slug = ?) DESC, c.id DESC LIMIT 1`,
+        [esc(co), ca, esc(ca), ca],
+      ).catch(() => []);
     }
     if (!row?.slug) throw new NotFoundException({ message: NOT_FOUND });
-    return this.byFormSlug(row.slug);
+    return { campaign: await this.byFormSlug(row.slug), path: `/${row.co}/${row.ca}` };
   }
 
   async pathInfo(companyPart: string, campaignPart: string) {
-    return this.formInfoOf(await this.byPath(companyPart, campaignPart));
+    const { campaign, path } = await this.byPath(companyPart, campaignPart);
+    return { ...(await this.formInfoOf(campaign)), path };
   }
 
   async pathSubmit(companyPart: string, campaignPart: string, body: any): Promise<{ fields?: Record<string, string> }> {
-    const c = await this.byPath(companyPart, campaignPart);
+    const { campaign: c } = await this.byPath(companyPart, campaignPart);
     const svc = await this.pickedService(c, body);
     if ('error' in svc) return { fields: { service: svc.error } };
     return this.take(body, `/${c.company_id}/${c.id}`, c.company_id, async () => Number(c.id), svc.id);

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectDataSource } from '@nestjs/typeorm';
 import * as argon2 from 'argon2';
@@ -12,8 +12,8 @@ import { DoctorMessage } from '../../domain/core/doctor-message.entity';
 import { Service } from '../../domain/core/service.entity';
 import { UserDoctor } from '../../domain/core/user-doctor.entity';
 import { PLACEHOLDER_KEYS, unknownPlaceholders } from '../../modules/mobile/messages/templates';
-import { RESERVED_TOP, freeSlug, pathSlug, portalAlias } from '../../common/slug/path-slug';
-import { CampaignDoctorsDto, CampaignFormDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto, CampaignActiveDto } from './campaigns.dto';
+import { PATH_SLUG_MAX, RESERVED_TOP, englishSlug, freeSlug, inList, isEnglishSlug, likeArg, renewAlias, typedSlug, withPrev } from '../../common/slug/path-slug';
+import { CampaignDoctorsDto, CampaignFormDto, CampaignFormPathDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto, CampaignActiveDto } from './campaigns.dto';
 
 const RANKS = ['primary', 'secondary', 'tertiary'] as const;
 const TOKEN_TTL = '30d';
@@ -34,13 +34,40 @@ const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2
  * several doctors leave it NULL and each lead gets its doctor at booking.
  */
 @Injectable()
-export class CampaignsService {
+export class CampaignsService implements OnApplicationBootstrap {
   private dummyHash: Promise<string> | null = null;
 
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
     private readonly jwt: JwtService,
   ) {}
+
+  /** Once the server is up, every link still in Arabic from before turns English (ENGLISH_LINKS_FIX=off skips it). */
+  onApplicationBootstrap() {
+    if (process.env.NODE_ENV === 'test' || process.env.ENGLISH_LINKS_FIX === 'off') return;
+    setTimeout(() => void this.englishLinks().catch((e) => new Logger('EnglishLinks').error(e?.message ?? e)), 20_000).unref?.();
+  }
+
+  /**
+   * The registration links and results links whose address is not English yet, turned English the way showing them
+   * would: the earlier Arabic address keeps working (and the registration link redirects to the new one). Run twice, the
+   * second run finds nothing.
+   */
+  async englishLinks() {
+    const forms: any[] = await this.ds.query(
+      `SELECT c.company_id AS companyId, c.id FROM campaigns c JOIN companies co ON co.id = c.company_id
+        WHERE c.form_slug IS NOT NULL AND (c.path_slug IS NULL OR NOT REGEXP_LIKE(c.path_slug, '^[a-z0-9-]+$', 'c') OR co.path_slug IS NULL OR NOT REGEXP_LIKE(co.path_slug, '^[a-z0-9-]+$', 'c'))`,
+    );
+    for (const r of forms) await this.formUrl(r.companyId, Number(r.id));
+    const own: any[] = await this.ds.query(`SELECT company_id AS companyId, campaign_id AS campaignId FROM campaign_portals WHERE alias IS NULL OR NOT REGEXP_LIKE(alias, '^[a-z0-9-]+$', 'c')`);
+    for (const r of own) await this.campaignAlias(r.companyId, Number(r.campaignId));
+    const doctors: any[] = await this.ds.query(
+      `SELECT company_id AS companyId, campaign_id AS campaignId, doctor_id AS doctorId FROM campaign_doctor_portals WHERE alias IS NULL OR NOT REGEXP_LIKE(alias, '^[a-z0-9-]+$', 'c')`,
+    );
+    for (const r of doctors) await this.doctorAlias(r.companyId, Number(r.campaignId), Number(r.doctorId));
+    new Logger('EnglishLinks').log(`links turned English: registration ${forms.length}, campaign results ${own.length}, doctor results ${doctors.length}`);
+    return { forms: forms.length, campaignPortals: own.length, doctorPortals: doctors.length };
+  }
 
   private webBase() {
     return (process.env.PUBLIC_BASE_URL || process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
@@ -283,43 +310,88 @@ export class CampaignsService {
   }
 
   /**
-   * The readable registration link, motafaredcrm.com/<company>/<campaign>: both parts come from the names and are filled
-   * the first time the link is shown. The campaign part follows the campaign's name: renamed, the link takes the new
-   * name, and the old part keeps working (prev_path_slugs) so a link already shared does not break. Shown in Arabic as
-   * typed, not percent-encoded.
+   * The readable registration link, motafaredcrm.com/<company>/<campaign>: both parts are English, made from the names
+   * (an Arabic name is translated, english-slug.ts) the first time the link is shown. The campaign part follows the
+   * campaign's name: renamed, the link takes the new name, unless an admin typed the part (path_name '='). An earlier
+   * part (an Arabic one from before, or the name before a rename) keeps working and redirects to the current link.
    */
   private async formUrl(companyId: string, campaignId: number): Promise<string> {
+    return `${this.webBase()}/${await this.companyPart(companyId)}/${await this.campaignPart(companyId, campaignId)}`;
+  }
+
+  /** The company's part of its registration links: made once, and an Arabic one from before turned into English. */
+  private async companyPart(companyId: string): Promise<string> {
     const [co] = await this.ds.query('SELECT name, path_slug AS slug FROM companies WHERE id = ?', [companyId]);
-    let company: string = co?.slug;
-    if (!company) {
-      company = await freeSlug(pathSlug(co?.name ?? ''), async (x) => (await this.ds.query('SELECT 1 FROM companies WHERE path_slug = ? LIMIT 1', [x])).length > 0, RESERVED_TOP);
-      await this.ds.query('UPDATE companies SET path_slug = ? WHERE id = ? AND path_slug IS NULL', [company, companyId]);
-      [{ slug: company }] = await this.ds.query('SELECT path_slug AS slug FROM companies WHERE id = ?', [companyId]);
-    }
-    // prev_path_slugs comes with migration 1797800000000; until it has run the link simply keeps its first name
-    let renamable = true;
-    const [ca] = await this.ds
-      .query('SELECT name, path_slug AS slug, prev_path_slugs AS prev FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId])
-      .catch(() => {
-        renamable = false;
-        return this.ds.query('SELECT name, path_slug AS slug FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId]);
-      });
-    let campaign: string = ca?.slug;
-    if (!campaign) {
-      campaign = await freeSlug(pathSlug(ca?.name ?? ''), async (x) => (await this.ds.query('SELECT 1 FROM campaigns WHERE company_id = ? AND path_slug = ? LIMIT 1', [companyId, x])).length > 0);
-      await this.ds.query('UPDATE campaigns SET path_slug = ? WHERE company_id = ? AND id = ? AND path_slug IS NULL', [campaign, companyId, campaignId]);
-      [{ slug: campaign }] = await this.ds.query('SELECT path_slug AS slug FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId]);
+    const old: string | null = co?.slug ?? null;
+    if (old && isEnglishSlug(old)) return old;
+    const taken = async (x: string) =>
+      (await this.ds.query('SELECT 1 FROM companies WHERE path_slug = ? AND id <> ? LIMIT 1', [x, companyId])).length > 0 ||
+      (await this.ds.query(`SELECT 1 FROM companies WHERE ${inList('prev_path_slugs')} AND id <> ? LIMIT 1`, [likeArg(x), companyId]).catch(() => [])).length > 0;
+    const next = await freeSlug(await englishSlug(co?.name ?? '', PATH_SLUG_MAX), taken, RESERVED_TOP);
+    if (!old) {
+      await this.ds.query('UPDATE companies SET path_slug = ? WHERE id = ? AND path_slug IS NULL', [next, companyId]);
     } else {
-      // renamed since: the link takes the new name (a «رابط جديد» tail, <name>-xxxx, is still the same name)
-      const base = pathSlug(ca?.name ?? '');
-      if (renamable && base && campaign !== base && !campaign.startsWith(`${base}-`)) {
-        const next = await freeSlug(base, async (x) => (await this.ds.query('SELECT 1 FROM campaigns WHERE company_id = ? AND path_slug = ? AND id <> ? LIMIT 1', [companyId, x, campaignId])).length > 0);
-        const prev = [campaign, ...String(ca?.prev ?? '').split('|').filter((x) => x && x !== next)].join('|').slice(0, 1000);
-        await this.ds.query('UPDATE campaigns SET path_slug = ?, prev_path_slugs = ? WHERE company_id = ? AND id = ?', [next, prev, companyId, campaignId]);
-        campaign = next;
-      }
+      // an Arabic part from before: the English one replaces it, the old one keeps answering (before migration 1798000000000 it stays)
+      const [p] = await this.ds.query('SELECT prev_path_slugs AS prev FROM companies WHERE id = ?', [companyId]).catch(() => [null]);
+      if (!p) return old;
+      await this.ds.query('UPDATE companies SET path_slug = ?, prev_path_slugs = ? WHERE id = ? AND path_slug = ?', [next, withPrev(p.prev, old, next), companyId, old]);
     }
-    return `${this.webBase()}/${company}/${campaign}`;
+    const [{ slug }] = await this.ds.query('SELECT path_slug AS slug FROM companies WHERE id = ?', [companyId]);
+    return slug;
+  }
+
+  /** The campaign's part of its registration link (see formUrl). */
+  private async campaignPart(companyId: string, campaignId: number): Promise<string> {
+    const [ca] = await this.ds
+      .query('SELECT name, path_slug AS slug, prev_path_slugs AS prev, path_name AS made FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId])
+      .catch(() => [null]); // before migration 1798000000000
+    if (!ca) {
+      const [plain] = await this.ds.query('SELECT path_slug AS slug FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId]);
+      if (plain?.slug) return plain.slug;
+      return this.newCampaignPart(companyId, campaignId, null);
+    }
+    const name = String(ca.name ?? '').slice(0, 255);
+    if (!ca.slug) return this.newCampaignPart(companyId, campaignId, ca);
+    if (!isEnglishSlug(ca.slug) || (ca.made != null && ca.made !== '=' && ca.made !== name)) return this.newCampaignPart(companyId, campaignId, ca);
+    if (ca.made == null) await this.ds.query('UPDATE campaigns SET path_name = ? WHERE company_id = ? AND id = ?', [name, companyId, campaignId]);
+    return ca.slug;
+  }
+
+  /** Whether a campaign part is in use in the company, as a current link or an earlier one of another campaign. */
+  private async campaignPartTaken(companyId: string, campaignId: number, x: string): Promise<boolean> {
+    if ((await this.ds.query('SELECT 1 FROM campaigns WHERE company_id = ? AND path_slug = ? AND id <> ? LIMIT 1', [companyId, x, campaignId])).length) return true;
+    return (await this.ds.query(`SELECT 1 FROM campaigns WHERE company_id = ? AND id <> ? AND ${inList('prev_path_slugs')} LIMIT 1`, [companyId, campaignId, likeArg(x)]).catch(() => [])).length > 0;
+  }
+
+  /** A new English part from the campaign's name (or `typed`); the part it had before keeps working (prev_path_slugs). */
+  private async newCampaignPart(companyId: string, campaignId: number, ca: any, typed?: string, tail = ''): Promise<string> {
+    const [row] = await this.ds.query('SELECT name FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId]);
+    const name = String(row?.name ?? '').slice(0, 255);
+    const base = typed ?? `${await englishSlug(name, PATH_SLUG_MAX - tail.length)}${tail}`;
+    const next = await freeSlug(base, (x) => this.campaignPartTaken(companyId, campaignId, x));
+    if (!ca) {
+      await this.ds.query('UPDATE campaigns SET path_slug = ? WHERE company_id = ? AND id = ? AND path_slug IS NULL', [next, companyId, campaignId]);
+    } else {
+      const prev = ca.slug ? withPrev(ca.prev, ca.slug, next) : ca.prev ?? null;
+      await this.ds.query('UPDATE campaigns SET path_slug = ?, prev_path_slugs = ?, path_name = ? WHERE company_id = ? AND id = ?', [next, prev, typed ? '=' : name, companyId, campaignId]);
+    }
+    const [{ slug }] = await this.ds.query('SELECT path_slug AS slug FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId]);
+    return slug;
+  }
+
+  /** An admin's own English part for the campaign's registration link; the part it had keeps working and redirects. */
+  async setFormPath(user: TenantPrincipal, id: number, dto: CampaignFormPathDto) {
+    const companyId = tenantScope(user) as string;
+    const c = await this.campaignOf(companyId, id);
+    if (!c.form_slug) throw new NotFoundException('لا يوجد رابط تسجيل لهذه الحملة بعد');
+    const typed = typedSlug(dto.slug);
+    if ('error' in typed) throw new BadRequestException({ message: typed.error, code: 'SLUG_INVALID' });
+    const [ca] = await this.ds.query('SELECT path_slug AS slug, prev_path_slugs AS prev FROM campaigns WHERE company_id = ? AND id = ?', [companyId, id]);
+    if (ca?.slug !== typed.slug) {
+      if (await this.campaignPartTaken(companyId, id, typed.slug)) throw new ConflictException({ message: 'الرابط ده مستخدم لحملة تانية، اختار اسم تاني', code: 'SLUG_TAKEN' });
+      await this.newCampaignPart(companyId, id, ca, typed.slug);
+    }
+    return { form: await this.formView(await this.campaignOf(companyId, id)) };
   }
 
   /** Makes the campaign's registration link on first call; later switches it on or off. */
@@ -347,9 +419,10 @@ export class CampaignsService {
     if (!c.form_slug) throw new NotFoundException('لا يوجد رابط تسجيل لهذه الحملة بعد');
     // a new link: the old /f/ address and the old readable one both stop working
     const [cur] = await this.ds.query('SELECT name FROM campaigns WHERE company_id = ? AND id = ?', [companyId, id]);
-    const fresh = await freeSlug(`${pathSlug(cur?.name ?? '')}-${newSlug().slice(0, 4).toLowerCase()}`, async (x) => (await this.ds.query('SELECT 1 FROM campaigns WHERE company_id = ? AND path_slug = ? LIMIT 1', [companyId, x])).length > 0);
+    const tail = `-${Math.random().toString(36).slice(2, 6)}`;
+    const fresh = await freeSlug(`${await englishSlug(cur?.name ?? '', PATH_SLUG_MAX - tail.length)}${tail}`, (x) => this.campaignPartTaken(companyId, id, x));
     await this.ds.query('UPDATE campaigns SET form_slug = ?, path_slug = ? WHERE company_id = ? AND id = ?', [newSlug(), fresh, companyId, id]);
-    await this.ds.query('UPDATE campaigns SET prev_path_slugs = NULL WHERE company_id = ? AND id = ?', [companyId, id]).catch(() => undefined);
+    await this.ds.query('UPDATE campaigns SET prev_path_slugs = NULL, path_name = ? WHERE company_id = ? AND id = ?', [String(cur?.name ?? '').slice(0, 255), companyId, id]).catch(() => undefined);
     return { form: await this.formView(await this.campaignOf(companyId, id)) };
   }
 
@@ -427,9 +500,7 @@ export class CampaignsService {
   /** The readable address of the campaign's results link (/campaign/<campaign name>), made the first time it is shown. */
   private async campaignAlias(companyId: string, campaignId: number, fresh = false): Promise<string> {
     const [c] = await this.ds.query('SELECT name FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId]);
-    const alias = await portalAlias((sql, params) => this.ds.query(sql, params), 'campaign', c?.name ?? '', fresh);
-    await this.ds.query('UPDATE campaign_portals SET alias = ? WHERE company_id = ? AND campaign_id = ?', [alias, companyId, campaignId]);
-    return alias;
+    return renewAlias((sql, params) => this.ds.query(sql, params), 'campaign_portals', 'company_id = ? AND campaign_id = ?', [companyId, campaignId], c?.name ?? '', fresh);
   }
 
   /** The readable address of one doctor's link in a campaign (/campaign/<campaign>-<doctor>). */
@@ -438,15 +509,16 @@ export class CampaignsService {
       'SELECT c.name AS campaign, d.name AS doctor FROM campaigns c JOIN doctors d ON d.company_id = c.company_id AND d.id = ? WHERE c.company_id = ? AND c.id = ?',
       [doctorId, companyId, campaignId],
     );
-    const alias = await portalAlias((sql, params) => this.ds.query(sql, params), 'campaign', `${r?.campaign ?? ''} ${r?.doctor ?? ''}`, fresh);
-    await this.ds.query('UPDATE campaign_doctor_portals SET alias = ? WHERE company_id = ? AND campaign_id = ? AND doctor_id = ?', [alias, companyId, campaignId, doctorId]);
-    return alias;
+    return renewAlias(
+      (sql, params) => this.ds.query(sql, params), 'campaign_doctor_portals', 'company_id = ? AND campaign_id = ? AND doctor_id = ?', [companyId, campaignId, doctorId],
+      `${r?.campaign ?? ''} - ${r?.doctor ?? ''}`, fresh,
+    );
   }
 
   private async portalView(companyId: string, campaignId: number) {
     const [p] = await this.ds.query('SELECT * FROM campaign_portals WHERE company_id = ? AND campaign_id = ?', [companyId, campaignId]);
     if (!p) return null;
-    const alias = p.alias ?? (await this.campaignAlias(companyId, campaignId));
+    const alias = isEnglishSlug(p.alias) ? p.alias : await this.campaignAlias(companyId, campaignId);
     return { slug: alias, url: `${this.webBase()}/campaign/${alias}`, enabled: !!Number(p.enabled), lastSeenAt: iso(p.last_seen_at), updatedAt: iso(p.updated_at) };
   }
 
@@ -504,7 +576,7 @@ export class CampaignsService {
     const companyId = tenantScope(user) as string;
     const c = await this.campaignOf(companyId, id);
     const links: any[] = await this.ds.query('SELECT doctor_id, slug, alias, enabled, last_seen_at FROM campaign_doctor_portals WHERE company_id = ? AND campaign_id = ?', [companyId, id]);
-    for (const l of links) if (!l.alias) l.alias = await this.doctorAlias(companyId, id, Number(l.doctor_id));
+    for (const l of links) if (!isEnglishSlug(l.alias)) l.alias = await this.doctorAlias(companyId, id, Number(l.doctor_id));
     const byDoctor = new Map(links.map((l) => [Number(l.doctor_id), l]));
     return {
       doctors: (await this.doctorsOf(companyId, c)).map((d) => {
@@ -554,19 +626,20 @@ export class CampaignsService {
     let s = String(slug || '');
     try { s = decodeURIComponent(s); } catch { /* already plain */ }
     s = s.slice(0, 80);
-    const [p] = await this.ds.query(
-      'SELECT p.*, NULL AS doctor_id, NULL AS doctorName, c.name AS campaignName FROM campaign_portals p JOIN campaigns c ON c.company_id = p.company_id AND c.id = p.campaign_id WHERE p.slug = ? OR p.alias = ?',
-      [s, s],
-    );
-    if (p) return p;
-    const [d] = await this.ds.query(
-      `SELECT p.*, d.name AS doctorName, d.active AS doctorActive, c.name AS campaignName FROM campaign_doctor_portals p
+    if (!s) return null;
+    const own = 'SELECT p.*, NULL AS doctor_id, NULL AS doctorName, c.name AS campaignName FROM campaign_portals p JOIN campaigns c ON c.company_id = p.company_id AND c.id = p.campaign_id';
+    const doctors = `SELECT p.*, d.name AS doctorName, d.active AS doctorActive, c.name AS campaignName FROM campaign_doctor_portals p
          JOIN campaigns c ON c.company_id = p.company_id AND c.id = p.campaign_id
-         JOIN doctors d ON d.company_id = p.company_id AND d.id = p.doctor_id
-        WHERE p.slug = ? OR p.alias = ?`,
-      [s, s],
-    );
-    return d && Number(d.doctorActive) ? d : null;
+         JOIN doctors d ON d.company_id = p.company_id AND d.id = p.doctor_id`;
+    const [p] = await this.ds.query(`${own} WHERE p.slug = ? OR p.alias = ?`, [s, s]);
+    if (p) return p;
+    const [d] = await this.ds.query(`${doctors} WHERE p.slug = ? OR p.alias = ?`, [s, s]);
+    if (d) return Number(d.doctorActive) ? d : null;
+    // an earlier address (an Arabic one from before the links turned English); not after the link was re-issued
+    const [op] = await this.ds.query(`${own} WHERE ${inList('p.prev_aliases')} LIMIT 1`, [likeArg(s)]).catch(() => []);
+    if (op) return op;
+    const [od] = await this.ds.query(`${doctors} WHERE ${inList('p.prev_aliases')} LIMIT 1`, [likeArg(s)]).catch(() => []);
+    return od && Number(od.doctorActive) ? od : null;
   }
 
   private portalTable(p: any) {

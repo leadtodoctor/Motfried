@@ -1,11 +1,24 @@
-import { freeSlug, pathSlug, RESERVED_TOP } from './path-slug';
+import { freeSlug, pathSlug, RESERVED_TOP, typedSlug, withPrev } from './path-slug';
 
 describe('readable registration link parts', () => {
-  it('keeps Arabic and Latin letters and digits, everything else becomes one dash', () => {
+  it('is always English: Latin kept, Arabic translated, everything else one dash', () => {
     expect(pathSlug('Lead to Doctor')).toBe('lead-to-doctor');
-    expect(pathSlug('حملة تقويم - 2026-12-06')).toBe('حملة-تقويم-2026-12-06');
-    expect(pathSlug('  عيادات مركز الطارق!! ')).toBe('عيادات-مركز-الطارق');
-    expect(pathSlug('تَقْوِيـــم')).toBe('تقويم');
+    expect(pathSlug('حملة تقويم - 2026-12-06')).toBe('orthodontics-campaign-2026-12-06');
+    expect(pathSlug('  عيادات مركز الطارق!! ')).toBe('clinics-center-eltarek');
+    expect(pathSlug('تَقْوِيـــم')).toBe('orthodontics');
+  });
+
+  it('keeps earlier addresses newest first, without the current one', () => {
+    expect(withPrev(null, 'حملة-تقويم', 'orthodontics-campaign')).toBe('حملة-تقويم');
+    expect(withPrev('b|c', 'a', 'c')).toBe('a|b');
+    expect(withPrev(null, null, 'x')).toBeNull();
+  });
+
+  it('checks an address part an admin types', () => {
+    expect(typedSlug(' Orthodontics Campaign ')).toEqual({ slug: 'orthodontics-campaign' });
+    expect('error' in typedSlug('حملة')).toBe(true);
+    expect('error' in typedSlug('ab')).toBe(true);
+    expect('error' in typedSlug('a/b!')).toBe(true);
   });
 
   it('takes the first free form and never a site address', async () => {

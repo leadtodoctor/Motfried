@@ -55,6 +55,12 @@ export class CampaignFormDto {
   enabled?: boolean;
 }
 
+/** An admin's own English part for the registration link, /<company>/<this>. */
+export class CampaignFormPathDto {
+  @IsString() @MaxLength(80)
+  slug: string;
+}
+
 export class CampaignActiveDto {
   @IsBoolean()
   active: boolean;

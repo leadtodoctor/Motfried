@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectDataSource } from '@nestjs/typeorm';
 import * as argon2 from 'argon2';
@@ -6,7 +6,7 @@ import { randomBytes } from 'crypto';
 import { DataSource } from 'typeorm';
 import { addDays, cairoDay, cairoDayOfStamp, cairoDayRange, cairoWallStamp, sqlStamp } from '../../common/clock/cairo-clock';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
-import { portalAlias } from '../../common/slug/path-slug';
+import { inList, isEnglishSlug, likeArg, renewAlias } from '../../common/slug/path-slug';
 import { effectiveProfile } from '../../modules/companies/industry/industries';
 import { doctorCampaignBreakdown } from '../campaigns/doctor-campaigns';
 
@@ -56,9 +56,22 @@ export function clinicStateOf(b: { status: string; scheduledFor: string; reminde
  * can never open the page.
  */
 @Injectable()
-export class ClinicPortalService {
+export class ClinicPortalService implements OnApplicationBootstrap {
   private dummyHash: Promise<string> | null = null;
   constructor(@InjectDataSource() private readonly ds: DataSource, private readonly jwt: JwtService) {}
+
+  /** Once the server is up, every clinic page address still in Arabic from before turns English (the old one keeps working). */
+  onApplicationBootstrap() {
+    if (process.env.NODE_ENV === 'test' || process.env.ENGLISH_LINKS_FIX === 'off') return;
+    setTimeout(() => void this.englishLinks().catch((e) => new Logger('EnglishLinks').error(e?.message ?? e)), 25_000).unref?.();
+  }
+
+  async englishLinks() {
+    const rows: any[] = await this.ds.query(`SELECT company_id AS companyId, doctor_id AS doctorId FROM clinic_portals WHERE alias IS NULL OR NOT REGEXP_LIKE(alias, '^[a-z0-9-]+$', 'c')`);
+    for (const r of rows) await this.clinicAlias(r.companyId, Number(r.doctorId));
+    new Logger('EnglishLinks').log(`clinic page addresses turned English: ${rows.length}`);
+    return { clinicPortals: rows.length };
+  }
 
   private async featureOn(companyId: string) {
     const [c] = await this.ds.query('SELECT industry, terms, features FROM companies WHERE id = ?', [companyId]);
@@ -73,9 +86,7 @@ export class ClinicPortalService {
   /** The readable address of a clinic page (/clinic/<doctor name>), made the first time it is shown. */
   private async clinicAlias(companyId: string, doctorId: number, fresh = false): Promise<string> {
     const [d] = await this.ds.query('SELECT name FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId]);
-    const alias = await portalAlias((sql, params) => this.ds.query(sql, params), 'clinic', d?.name ?? '', fresh);
-    await this.ds.query('UPDATE clinic_portals SET alias = ? WHERE company_id = ? AND doctor_id = ?', [alias, companyId, doctorId]);
-    return alias;
+    return renewAlias((sql, params) => this.ds.query(sql, params), 'clinic_portals', 'company_id = ? AND doctor_id = ?', [companyId, doctorId], d?.name ?? '', fresh);
   }
 
   private view(p: any) {
@@ -86,7 +97,7 @@ export class ClinicPortalService {
   }
   private async portalOf(companyId: string, doctorId: number) {
     const [p] = await this.ds.query('SELECT * FROM clinic_portals WHERE company_id = ? AND doctor_id = ?', [companyId, doctorId]);
-    if (p && !p.alias) p.alias = await this.clinicAlias(companyId, doctorId);
+    if (p && !isEnglishSlug(p.alias)) p.alias = await this.clinicAlias(companyId, doctorId);
     return p ?? null;
   }
   private async doctorOf(companyId: string, doctorId: number) {
@@ -152,11 +163,14 @@ export class ClinicPortalService {
     const [byPortal] = await this.ds.query(`${select} WHERE p.slug = ? OR p.alias = ?`, [clean, clean]);
     if (byPortal) return byPortal;
     const [byDoctor] = await this.ds.query(`${select} WHERE d.slug = ?`, [clean.toLowerCase()]);
-    return byDoctor ?? null;
+    if (byDoctor) return byDoctor;
+    // an earlier address (an Arabic one from before the links turned English); not after the link was re-issued
+    const [byEarlier] = clean ? await this.ds.query(`${select} WHERE ${inList('p.prev_aliases')} LIMIT 1`, [likeArg(clean)]).catch(() => []) : [];
+    return byEarlier ?? null;
   }
   private addresses(slug: string, p: any) {
     const clean = plainSlug(slug);
-    return p.slug === clean || (p.alias && p.alias === clean) || (p.doctorSlug && p.doctorSlug === clean.toLowerCase());
+    return p.slug === clean || (p.alias && p.alias === clean) || (p.doctorSlug && p.doctorSlug === clean.toLowerCase()) || (!!clean && String(p.prev_aliases ?? '').split('|').includes(clean));
   }
   private async usable(p: any) {
     return Boolean(p && Number(p.enabled) && Number(p.doctorActive) && (await this.featureOn(p.company_id)));

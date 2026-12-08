@@ -1196,19 +1196,24 @@ function FormLink({ t, campaign, onSaved }: { t: Terms; campaign: CampaignDetail
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  async function run(kind: string, path: string, method: 'PUT' | 'POST', body: Record<string, unknown>) {
+  // the link's last part being edited (English letters, digits and dashes), null when not editing
+  const [editing, setEditing] = useState<string | null>(null);
+  async function run(kind: string, path: string, method: 'PUT' | 'POST', body: Record<string, unknown>): Promise<boolean> {
     setBusy(kind);
     setError(null);
     try {
       const r = await apiRequest<{ form: CampaignDetail['form'] }>(`/campaigns/${campaign.id}/${path}`, { method, body });
       onSaved({ ...campaign, form: r.form });
       if (kind === 'create') guideSignal('form-created');
+      return true;
     } catch (e) {
       setError(errText(e));
+      return false;
     } finally {
       setBusy(null);
     }
   }
+  const prefix = form ? form.url.slice(0, form.url.lastIndexOf('/') + 1) : '';
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -1233,6 +1238,16 @@ function FormLink({ t, campaign, onSaved }: { t: Terms; campaign: CampaignDetail
             <code dir="ltr">{form.url}</code>
             <button type="button" onClick={() => copy(form.url)} disabled={!form.enabled}>{copied ? 'تم النسخ ✓' : 'نسخ الرابط'}</button>
           </div>
+          {editing !== null && (
+            <form className="cw-link-row cw-link-edit" onSubmit={async (e) => { e.preventDefault(); if (await run('path', 'form/path', 'PUT', { slug: editing })) setEditing(null); }}>
+              <span dir="ltr" className="cw-link-prefix">{prefix}</span>
+              <input dir="ltr" value={editing} autoFocus maxLength={60} aria-label="آخر جزء في الرابط"
+                onChange={(e) => setEditing(e.target.value.toLowerCase().replace(/[\s_]+/g, '-'))} placeholder="orthodontics-campaign" />
+              <button type="submit" disabled={busy !== null || !editing.trim()}>{busy === 'path' ? 'جارٍ الحفظ…' : 'حفظ'}</button>
+              <button type="button" className="cw-btn-ghost" onClick={() => { setEditing(null); setError(null); }} disabled={busy !== null}>إلغاء</button>
+            </form>
+          )}
+          {editing !== null && <small className="cw-hint">حروف إنجليزية وأرقام وشرطة (-) فقط. الرابط القديم هيفضل شغال ويحوّل للجديد.</small>}
           <label className={`cw-all compact${form.enabled ? ' on' : ''}`}>
             <input type="checkbox" checked={form.enabled} onChange={(e) => run('toggle', 'form', 'PUT', { enabled: e.target.checked })} disabled={busy !== null} />
             <span><b>{form.enabled ? 'الرابط يستقبل التسجيلات' : 'الرابط متوقف'}</b><small>{form.enabled ? 'أوقفه عند انتهاء الإعلان' : 'من يفتحه يرى «الرابط غير موجود»'}</small></span>
@@ -1242,6 +1257,11 @@ function FormLink({ t, campaign, onSaved }: { t: Terms; campaign: CampaignDetail
               onClick={async () => { if (await askConfirm('إنشاء رابط تسجيل جديد؟', { sub: 'سيتوقف الرابط الحالي فورًا، ولن يعمل لمن أُرسل إليه.', confirmLabel: 'إنشاء رابط جديد' })) void run('rotate', 'form/rotate', 'POST', {}); }}>
               رابط جديد
             </button>
+            {editing === null && (
+              <button type="button" className="cw-btn-ghost" disabled={busy !== null} onClick={() => setEditing(form.url.slice(form.url.lastIndexOf('/') + 1))}>
+                تعديل الرابط
+              </button>
+            )}
             {form.enabled && <a className="cw-open" href={form.url} target="_blank" rel="noreferrer">فتح صفحة التسجيل ↗</a>}
           </div>
         </div>
