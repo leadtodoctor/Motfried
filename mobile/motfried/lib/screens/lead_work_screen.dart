@@ -272,6 +272,36 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     }
   }
 
+  /// The visit has passed and the client wants another day: the booking moves to a new time ahead (its reminder call
+  /// starts over), recorded as the reminder call's «أجّل».
+  Future<void> _postpone() async {
+    final l = _lead!;
+    if (!requireWork(context) || l.activeBookingId == null) return;
+    final at = await pickFutureSlot(context, title: 'الموعد الجديد');
+    if (at == null || !mounted) return;
+    final body = {'outcome': 'reminder_rescheduled', 'rescheduledTo': wall(at)};
+    try {
+      await Api.post('/bookings/${l.activeBookingId}/reminder-call', body);
+      if (mounted) toast(context, 'تأجّل الموعد إلى ${prettyDate(at)} ✓');
+    } on ApiException catch (e) {
+      if (e.code == 'NEEDS_REAL_CALL' && mounted) {
+        final w = await askWrittenContact(context, l.displayName);
+        if (w == null) return;
+        try {
+          await Api.post('/bookings/${l.activeBookingId}/reminder-call', {...body, 'contactedVia': w.$1, 'contactNote': w.$2});
+          if (mounted) toast(context, 'تأجّل الموعد إلى ${prettyDate(at)} ✓');
+        } catch (e2) {
+          if (mounted) toast(context, errorText(e2));
+        }
+      } else if (mounted) {
+        toast(context, e.message);
+      }
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+    _load();
+  }
+
   Future<void> _deleteOwn() async {
     final l = _lead!;
     if (!requireWork(context)) return;
@@ -540,7 +570,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
         const SizedBox(height: 6),
         Text(
           passed
-              ? 'فات الموعد: سجّل هل حضر أم لا. التأكيد والتأجيل والإلغاء من بطاقة ${Terms.al(Session.terms.booking)} في ${Terms.al(Session.terms.followups)}.'
+              ? 'فات الموعد: سجّل هل حضر أم لا، أو أجّل موعده ليوم آخر. التأكيد والتأجيل والإلغاء من بطاقة ${Terms.al(Session.terms.booking)} في ${Terms.al(Session.terms.followups)}.'
               : 'لا تُسجّل النتائج العادية على ${Session.terms.client} محجوز. التأكيد والتأجيل والإلغاء من بطاقة ${Terms.al(Session.terms.booking)} في ${Terms.al(Session.terms.followups)}.',
           style: TextStyle(color: Pal.muted, fontSize: 12, height: 1.5),
         ),
@@ -551,6 +581,11 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
             const SizedBox(width: 8),
             Expanded(child: OutlinedButton(onPressed: () => _attendance(false), child: Text('لم يحضر', style: TextStyle(color: Pal.warn)))),
           ]),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(onPressed: _postpone, icon: Icon(Icons.event_repeat_rounded, color: Pal.accent), label: Text('تأجيل الموعد', style: TextStyle(color: Pal.accent))),
+          ),
         ],
       ]),
     );
@@ -612,11 +647,6 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                               if (l.nextAction != null && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: l.lastStep ? Pal.whatsapp : Pal.warn),
                             ]),
                           ),
-                        if (l.lastStep)
-                          Padding(
-                            padding: EdgeInsets.only(top: 8),
-                            child: Text('انتهت المحاولات ولم يرد؛ أرسل له واتساب بدلًا من الاتصال', style: TextStyle(color: Pal.muted, fontSize: 13)),
-                          ),
                         if (l.altPhone != null) Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Row(children: [
@@ -631,7 +661,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                   const SizedBox(height: 12),
                   if (l.activeBookingId != null) _bookedBanner(l),
                   // Outside the working hours, or today's calls used up: the call button is locked and says why.
-                  if (l.callBlock != null && !l.lastStep)
+                  if (l.callBlock != null)
                     Container(
                       margin: const EdgeInsets.only(bottom: 10),
                       padding: const EdgeInsets.all(12),
@@ -646,7 +676,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                   // last try is WhatsApp, and the call button stays beside it. Answered: either.
                   if (l.lastStep)
                     Row(children: [
-                      Expanded(child: GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone))),
+                      Expanded(child: GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone), color: l.callBlock == null ? null : Pal.muted)),
                       const SizedBox(width: 10),
                       Expanded(
                         child: GreenButton('راسله عبر واتساب${l.whatsappCount > 0 ? ' ✓${l.whatsappCount}' : ''}', Icons.chat, _whatsappNow,
@@ -654,10 +684,10 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                       ),
                     ])
                   else if (l.chasing)
-                    GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone))
+                    GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone), color: l.callBlock == null ? null : Pal.muted)
                   else
                     Row(children: [
-                      Expanded(child: GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone))),
+                      Expanded(child: GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone), color: l.callBlock == null ? null : Pal.muted)),
                       const SizedBox(width: 10),
                       Expanded(
                         child: GreenButton('${Session.terms['act_whatsapp']}${l.whatsappCount > 0 ? ' ✓${l.whatsappCount}' : ''}', Icons.chat, _whatsappNow,

@@ -407,12 +407,9 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     if (!requireWork(context) || f.bookingId == null) return;
     String? resched;
     if (outcome == 'reminder_rescheduled') {
-      final now = DateTime.now();
-      final d = await showDatePicker(context: context, initialDate: now, firstDate: now, lastDate: now.add(const Duration(days: 180)));
-      if (d == null || !mounted) return;
-      final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 12, minute: 0));
-      if (t == null) return;
-      resched = wall(DateTime(d.year, d.month, d.day, t.hour, t.minute));
+      final at = await pickFutureSlot(context, title: 'الموعد الجديد');
+      if (at == null || !mounted) return;
+      resched = wall(at);
     }
     if (outcome == 'reminder_cancelled') {
       final name = f.caseName ?? f.leadName;
@@ -661,6 +658,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
               Wrap(spacing: 8, runSpacing: 8, children: [
                 _pill('${Session.terms['attended']}', () => _attendance(f, true), color: Pal.teal),
                 _pill('لم يحضر', () => _attendance(f, false), color: Pal.warn),
+                _pill('تأجيل الموعد', () => _reminderOutcome(f, 'reminder_rescheduled'), color: Pal.accent),
               ]),
             ] else ...[
               if (f.reminderDueAt != null && settled == null)
