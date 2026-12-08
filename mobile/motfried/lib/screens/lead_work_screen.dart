@@ -642,10 +642,17 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                         Expanded(child: Text(l.callBlock!, style: TextStyle(color: Pal.warn, fontWeight: FontWeight.w600))),
                       ]),
                     ),
-                  // Being chased: calls only. Calls used up: the last try is WhatsApp. Answered: either.
+                  // The call button is always here, whatever the lead's status. Being chased: calls only. Calls used up: the
+                  // last try is WhatsApp, and the call button stays beside it. Answered: either.
                   if (l.lastStep)
-                    GreenButton('راسله عبر واتساب${l.whatsappCount > 0 ? ' ✓${l.whatsappCount}' : ''}', Icons.chat, _whatsappNow,
-                        color: Pal.whatsapp, fg: Colors.black, onLongPress: () => chooseWhatsapp(context, force: true))
+                    Row(children: [
+                      Expanded(child: GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone))),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: GreenButton('راسله عبر واتساب${l.whatsappCount > 0 ? ' ✓${l.whatsappCount}' : ''}', Icons.chat, _whatsappNow,
+                            color: Pal.whatsapp, fg: Colors.black, onLongPress: () => chooseWhatsapp(context, force: true)),
+                      ),
+                    ])
                   else if (l.chasing)
                     GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone))
                   else

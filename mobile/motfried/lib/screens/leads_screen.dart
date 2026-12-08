@@ -484,16 +484,17 @@ class _LeadCard extends StatelessWidget {
                         ]),
                       ]),
                     ),
-                    // A lead still being chased gets calls; once its calls are used up the last try is a WhatsApp message.
+                    // The call button is always here, whatever the lead's status (the person's rule): when calling is locked now
+                    // (outside working hours, today's tries used up) it stays, greyed, and says why. WhatsApp joins it once the
+                    // lead was answered, or its calls are used up.
                     Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      if (!l.lastStep)
-                        _RoundAction(
+                      _RoundAction(
                           icon: Icons.call_rounded,
                           color: l.callBlock == null ? Pal.teal : Pal.muted,
                           tooltip: l.callBlock ?? 'اتصال',
                           onTap: () => l.callBlock == null ? dial(context, l.phone) : toast(context, l.callBlock!),
                         ),
-                      if (!l.lastStep && (!l.chasing || l.nextAction?.action == 'close')) const SizedBox(height: 8),
+                      if (l.lastStep || !l.chasing || l.nextAction?.action == 'close') const SizedBox(height: 8),
                       if (l.lastStep || !l.chasing || l.nextAction?.action == 'close')
                         _RoundAction(
                           icon: Icons.chat_rounded,
