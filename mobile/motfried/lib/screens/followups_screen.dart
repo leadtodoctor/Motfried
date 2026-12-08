@@ -167,7 +167,6 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     if (_kind == 'bookings') {
       if (_sub == 'unreached' && !f.unreachedPending) return false;
       if (_sub == 'passed' && !f.visitPassed) return false;
-      if (_sub == 'all' && (f.unreachedPending || f.visitPassed)) return false;
     }
     if (_bk) {
       if (_booked != 'any') {
@@ -209,9 +208,9 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     if (_kind == 'bookings') {
       final unreached = _rows.where((r) => r.f.unreachedPending).length;
       final passed = _rows.where((r) => r.f.visitPassed).length;
-      final plain = _rows.where((r) => !r.f.unreachedPending && !r.f.visitPassed).length;
+      // «الحجوزات» is every booking the rep holds (the hub's number): the two pills beside it narrow it down
       out.add(_row([
-        _fpill(Session.terms.bookings, _sub == 'all', () => setState(() => _sub = 'all'), count: plain),
+        _fpill(Session.terms.bookings, _sub == 'all', () => setState(() => _sub = 'all'), count: _rows.length),
         _fpill('لم يرد', _sub == 'unreached', () => setState(() => _sub = 'unreached'), count: unreached),
         _fpill('فات موعدها', _sub == 'passed', () => setState(() => _sub = 'passed'), count: passed),
       ]));
@@ -788,7 +787,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
           ),
         ),
       ));
-      if (_showPast) {
+      // nothing ahead: the past ones are the whole list, so they show without a tap
+      if (_showPast || upcoming.isEmpty) {
         out.add(const SizedBox(height: 10));
         for (final (r, _) in past) out.add(Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r)));
       }
