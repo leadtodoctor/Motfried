@@ -90,11 +90,33 @@ export class DoctorReportService {
       `SELECT COUNT(*) AS n FROM fin_cases WHERE company_id = ? AND doctor_id = ? AND arrived = 1 AND plan_started = 1
        AND plan_started_on >= ? AND plan_started_on <= ?`, [companyId, doctorId, from, to]);
     const started = Number(st.n);
+    // Who started the plan in the period, each with the service they came for: the booking's service, else the lead's,
+    // else (a case typed by hand, no booking) the service on this doctor's lead with the same phone.
+    const startedList = (await this.ds.query(
+      `SELECT fc.id, fc.case_name AS name, fc.phone, fc.day, fc.plan_started_on AS startedOn,
+              COALESCE(e.name, fc.employee_name) AS employee, b.lead_id AS leadId,
+              COALESCE(sb.name, sl.name, (
+                SELECT s2.name FROM leads l2
+                JOIN campaigns c2 ON c2.company_id = l2.company_id AND c2.id = l2.campaign_id AND COALESCE(l2.doctor_id, c2.doctor_id) = ?
+                JOIN services s2 ON s2.company_id = l2.company_id AND s2.id = l2.service_id
+                WHERE l2.company_id = fc.company_id AND fc.phone IS NOT NULL AND fc.phone <> '' AND l2.phone = fc.phone
+                ORDER BY l2.id DESC LIMIT 1)) AS service
+       FROM fin_cases fc
+       LEFT JOIN fin_employees e ON e.company_id = fc.company_id AND e.id = fc.employee_id
+       LEFT JOIN bookings b ON b.company_id = fc.company_id AND b.id = fc.booking_id
+       LEFT JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id
+       LEFT JOIN services sb ON sb.company_id = b.company_id AND sb.id = b.service_id
+       LEFT JOIN services sl ON sl.company_id = l.company_id AND sl.id = l.service_id
+       WHERE fc.company_id = ? AND fc.doctor_id = ? AND fc.arrived = 1 AND fc.plan_started = 1
+         AND fc.plan_started_on >= ? AND fc.plan_started_on <= ?
+       ORDER BY fc.plan_started_on DESC, fc.id DESC`, [doctorId, companyId, doctorId, from, to]))
+      .map((r: any) => ({ id: Number(r.id), name: r.name, phone: r.phone, day: r.day, startedOn: r.startedOn, employee: r.employee,
+        leadId: r.leadId == null ? null : Number(r.leadId), service: r.service || UNSPECIFIED_SERVICE }));
 
-    const serviceMap = new Map<string, { name: string; leads: number; booked: number; examined: number; byStatus: Record<string, number> }>();
+    const serviceMap = new Map<string, { name: string; leads: number; booked: number; examined: number; started: number; byStatus: Record<string, number> }>();
     const service = (name: string | null) => {
       const key = name || UNSPECIFIED_SERVICE;
-      if (!serviceMap.has(key)) serviceMap.set(key, { name: key, leads: 0, booked: 0, examined: 0, byStatus: {} });
+      if (!serviceMap.has(key)) serviceMap.set(key, { name: key, leads: 0, booked: 0, examined: 0, started: 0, byStatus: {} });
       return serviceMap.get(key)!;
     };
     // Each service's leads split by the status they are in now (the same statuses as the report's own breakdown).
@@ -117,6 +139,7 @@ export class DoctorReportService {
       s.booked += Number(r.n);
       if (r.status === 'examined') s.examined += Number(r.n);
     }
+    for (const c of startedList) service(c.service).started += 1;
     const services = [...serviceMap.values()].sort((a, b) => b.leads + b.booked - (a.leads + a.booked));
     const offered = (await this.ds.query(
       `SELECT DISTINCT s.name FROM services s WHERE s.company_id = ? AND s.active = 1 AND (
@@ -150,7 +173,7 @@ export class DoctorReportService {
         bySource,
       },
       bookings: { made: madeN, madeCancelled: Number(made.cancelled), visits },
-      cases: { examined: Number(cases.examined), startedOfThese: Number(cases.startedOfThese), started },
+      cases: { examined: Number(cases.examined), startedOfThese: Number(cases.startedOfThese), started, startedList },
       // Started is measured against the accounts' examinations, not the system's bookings alone: sheet rows are cases too.
       funnel: { bookedPct: pct(madeN, total), examinedPct: pct(visits.examined, visits.total), startedPct: pct(started, Number(cases.examined)) },
       services,

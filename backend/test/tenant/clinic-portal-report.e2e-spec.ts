@@ -247,7 +247,10 @@ describe('Clinic portal + doctor report', () => {
       expect(r.bookings.made).toBe(4);
       expect(r.bookings.madeCancelled).toBe(1);
       expect(r.bookings.visits).toEqual({ total: 3, examined: 1, noShow: 1, cancelled: 1, unrecorded: 0 });
-      expect(r.cases).toEqual({ examined: 2, startedOfThese: 1, started: 1 });
+      expect(r.cases).toMatchObject({ examined: 2, startedOfThese: 1, started: 1 });
+      // the ones who started are named, each with the service they came for (a case typed by hand with no lead: neutral name)
+      expect(r.cases.startedList).toEqual([expect.objectContaining({ name: 'c1', startedOn: today, service: 'غير محدد' })]);
+      expect(r.services.find((s: any) => s.name === 'غير محدد').started).toBe(1);
       expect(r.funnel).toEqual({ bookedPct: 50, examinedPct: 33, startedPct: 50 });
     });
 

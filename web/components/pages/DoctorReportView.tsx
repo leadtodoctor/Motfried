@@ -14,12 +14,15 @@ interface Report {
   doctor: { name: string; city: string | null };
   leads: { total: number; allTime: number; byStatus: { status: string; label: string; n: number; pct: number }[]; interested: number; veryInterested?: number; interestedOnly?: number; notInterested: number; bySource: { source?: string; label?: string; n: number }[] };
   bookings: { made: number; madeCancelled: number; visits: { total: number; examined: number; noShow?: number; cancelled?: number } };
-  cases: { examined: number; started: number };
+  cases: { examined: number; started: number; startedList?: StartedCase[] };
   funnel: { bookedPct: number; examinedPct: number; startedPct: number };
-  services: { name: string; leads: number; booked: number; examined: number; byStatus?: Record<string, number> }[];
+  services: { name: string; leads: number; booked: number; examined: number; started?: number; byStatus?: Record<string, number> }[];
   campaigns?: DoctorCampaignRow[];
   ai?: { summary?: string; text?: string } | string | null;
 }
+
+/** A client who started the plan in the period, with the service they came for. */
+interface StartedCase { id: number; name: string | null; phone: string | null; day: string; startedOn: string | null; employee: string | null; service: string }
 
 /** The name the API gives leads uploaded with no service picked. */
 const NO_SERVICE = 'غير محدد';
@@ -52,6 +55,18 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
     window.print();
     setTimeout(restore, 4000);
   };
+  const planWord = `بدأ ${t.plan ?? 'الخطة'}`;
+  const startedList = r?.cases.startedList ?? [];
+  // how many started each service, most first
+  const startedByService = Object.entries(startedList.reduce<Record<string, number>>((a, c) => ({ ...a, [c.service]: (a[c.service] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1]);
+  const showStartedCol = !!r && r.services.some((sv) => (sv.started ?? 0) > 0);
+  // the started plans sit under «تم الكشف» in the breakdown: they are examined clients who went further
+  const statusBars: { status: string; label: string; n: number; pct: number | null; plan?: boolean }[] = r ? r.leads.byStatus.filter((s) => s.n > 0) : [];
+  if (r && r.cases.started > 0) {
+    const at = statusBars.findIndex((s) => s.status === 'examined');
+    statusBars.splice(at < 0 ? statusBars.length : at + 1, 0, { status: 'plan_started', label: planWord, n: r.cases.started, pct: pctOf(r.cases.started, r.leads.total), plan: true });
+  }
+  const goStarted = () => document.getElementById('report-started')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const ai = r?.ai ? (typeof r.ai === 'string' ? r.ai : r.ai.summary ?? r.ai.text ?? null) : null;
   return (
     <div className="report-root" style={{ display: 'grid', gap: 16 }}>
@@ -80,20 +95,53 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
             <div className="tile"><span className="bar" style={{ background: 'var(--violet)' }} /><div className="label">{t.status_examined}</div><div className="value">{r.bookings.visits.examined}</div><div className="pct">{r.funnel.examinedPct}% من {t.visits}</div></div>
             <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">{t.status_no_show}</div><div className="value">{r.bookings.visits.noShow ?? 0}</div><div className="pct">{pctOf(r.bookings.visits.noShow ?? 0, r.bookings.visits.total)}% من {t.visits}</div></div>
             <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">{t.bookings} أُلغيت</div><div className="value">{r.bookings.madeCancelled}</div><div className="pct">{pctOf(r.bookings.madeCancelled, r.bookings.made)}% من {t.bookings}</div></div>
-            <div className="tile"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">بدأ خطة</div><div className="value">{r.cases.started}</div><div className="pct">{r.funnel.startedPct}% من {t.status_examined}</div></div>
+            <div className={`tile${startedList.length ? ' clickable' : ''}`} role={startedList.length ? 'button' : undefined} tabIndex={startedList.length ? 0 : undefined}
+              onClick={startedList.length ? goStarted : undefined} onKeyDown={(e) => { if (startedList.length && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); goStarted(); } }}
+              title={startedList.length ? 'عرض الأسماء والخدمات' : undefined}>
+              <span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">{planWord}</div><div className="value">{r.cases.started}</div><div className="pct">{r.funnel.startedPct ?? 0}% من {t.status_examined}</div>
+            </div>
           </div>
           <section className="card" style={{ padding: 16 }}>
             <h3>العملاء حسب الحالة</h3>
             <div style={{ display: 'grid', gap: 8 }}>
-              {r.leads.byStatus.filter((s) => s.n > 0).map((s) => (
-                <div key={s.status} style={{ display: 'grid', gridTemplateColumns: '140px 1fr 70px', gap: 10, alignItems: 'center' }}>
-                  <span>{s.label}</span>
-                  <div style={{ height: 8, borderRadius: 4, background: 'var(--surface-3)' }}><div style={{ width: `${s.pct}%`, height: '100%', borderRadius: 4, background: 'var(--brand)' }} /></div>
+              {statusBars.map((s) => (
+                <div key={s.status} onClick={s.plan ? goStarted : undefined} style={{ display: 'grid', gridTemplateColumns: '140px 1fr 70px', gap: 10, alignItems: 'center', cursor: s.plan ? 'pointer' : undefined }}>
+                  <span style={s.plan ? { fontWeight: 700, color: 'var(--warning)' } : undefined}>{s.label}</span>
+                  <div style={{ height: 8, borderRadius: 4, background: 'var(--surface-3)' }}><div style={{ width: `${s.pct ?? 0}%`, height: '100%', borderRadius: 4, background: s.plan ? 'var(--warning)' : 'var(--brand)' }} /></div>
                   <span className="hint" dir="ltr">{s.n} · {s.pct}%</span>
                 </div>
               ))}
             </div>
           </section>
+          {startedList.length > 0 && (
+            <section id="report-started" className="card" style={{ padding: 16, scrollMarginTop: 80 }}>
+              <h3>{`بدأوا ${t.plan ?? 'الخطة'}`} ({startedList.length})</h3>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '0 0 12px' }}>
+                {startedByService.map(([name, n]) => (
+                  <span key={name} className="chip" style={{ padding: '4px 10px', borderRadius: 999, background: 'var(--surface-3)', fontSize: 13 }}>
+                    {name === NO_SERVICE ? 'بدون خدمة' : name}: <b>{n}</b>
+                  </span>
+                ))}
+              </div>
+              <div className="table-wrap">
+                <table className="report-services">
+                  <thead><tr><th>الاسم</th><th>الهاتف</th><th>{t.service ?? 'الخدمة'}</th><th>تاريخ البدء</th><th>تاريخ {t.visit ?? 'الكشف'}</th><th>الموظف</th></tr></thead>
+                  <tbody>
+                    {startedList.map((c) => (
+                      <tr key={c.id}>
+                        <td><b>{c.name || '—'}</b></td>
+                        <td dir="ltr" style={{ textAlign: 'start' }}>{c.phone || '—'}</td>
+                        <td>{c.service === NO_SERVICE ? <span className="hint">بدون خدمة</span> : <b>{c.service}</b>}</td>
+                        <td>{c.startedOn || '—'}</td>
+                        <td>{c.day || '—'}</td>
+                        <td>{c.employee || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
           <DoctorCampaigns rows={r.campaigns ?? []} words={{ examined: t.attended, plan: `بدأوا ${t.plan}` }} />
           <section className="card" style={{ padding: 16 }}>
             <h3>الخدمات</h3>
@@ -103,6 +151,7 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
                   <tr>
                     <th>الخدمة</th><th>العملاء</th>
                     {statusCols.map((st) => <th key={st.status}>{st.label}</th>)}
+                    {showStartedCol && <th>{planWord}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -110,15 +159,17 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
                     <tr key={sv.name}>
                       <td>{sv.name === NO_SERVICE ? <span className="hint">بدون خدمة</span> : sv.name}</td><td><b>{sv.leads}</b></td>
                       {statusCols.map((st) => <td key={st.status}>{sv.byStatus?.[st.status] || '—'}</td>)}
+                      {showStartedCol && <td>{sv.started ? <b style={{ color: 'var(--warning)' }}>{sv.started}</b> : '—'}</td>}
                     </tr>
                   ))}
-                  {r.services.length === 0 && <tr><td colSpan={2 + statusCols.length} className="hint">لا توجد خدمات في المدة</td></tr>}
+                  {r.services.length === 0 && <tr><td colSpan={2 + statusCols.length + (showStartedCol ? 1 : 0)} className="hint">لا توجد خدمات في المدة</td></tr>}
                 </tbody>
                 {r.services.length > 1 && (
                   <tfoot>
                     <tr>
                       <th>الإجمالي</th><th>{r.services.reduce((a, sv) => a + sv.leads, 0)}</th>
                       {statusCols.map((st) => <th key={st.status}>{r.services.reduce((a, sv) => a + (sv.byStatus?.[st.status] ?? 0), 0)}</th>)}
+                      {showStartedCol && <th>{r.services.reduce((a, sv) => a + (sv.started ?? 0), 0)}</th>}
                     </tr>
                   </tfoot>
                 )}
