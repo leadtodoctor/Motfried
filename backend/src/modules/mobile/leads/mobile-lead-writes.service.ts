@@ -18,7 +18,7 @@ import { UserStatus } from '../../users/entities/user.entity';
 import { MobileCallLogService } from '../call-log/mobile-call-log.service';
 import { ContextBooking, NO_BOOKING_BLANKS, buildContext, fill, renderTemplate, toInternational } from '../messages/templates';
 import { companyTemplate } from '../messages/company-templates';
-import { CreateMobileLeadDto, UpdateMobileLeadDto, WrittenContactDto } from './dto/mobile-lead-write.dto';
+import { CreateMobileLeadDto, StartCallDto, UpdateMobileLeadDto, WrittenContactDto } from './dto/mobile-lead-write.dto';
 import { MobileLeadsService } from './mobile-leads.service';
 import { LEAD_GONE_MESSAGE, TERMINAL_LEAD_STATUSES, stamp, wallTime } from './mobile-lead.wire';
 import { leadDoctor } from '../../../domain/core/lead-doctor';
@@ -340,6 +340,37 @@ export class MobileLeadWritesService {
     if (!note) throw new BadRequestException('اكتب ملخصًا قصيرًا لما قاله العميل');
 
     await this.dataSource.getRepository(Lead).update({ id: lead.id, company_id: companyId }, { client_contact_at: new Date(), client_contact_via: via, client_contact_note: note });
+    return { ok: true, lead: await this.leadView(companyId, userId, leadId) };
+  }
+
+  /**
+   * «اتصل» tapped on one of the rep's leads. Under a lock on the lead, its attempts are counted (every caller's, the app's
+   * starts included) and, while it is being chased, a call is only let through when the call policy still owes one
+   * today: otherwise 409 with the reason and the lead as it stands, and nothing is written. A let-through call is
+   * written at once (call_attempts), so «محاولة n من m» moves before the phone even rings, for this rep and, through the
+   * live channel, everybody else. A lead that answered is not chased: its calls are written and never refused.
+   */
+  async startCall(companyId: string, userId: string, leadId: number, dto: StartCallDto = {}) {
+    await this.dataSource.transaction(async (em) => {
+      const held: any[] = await em.query('SELECT id FROM leads WHERE company_id = ? AND id = ? AND owner_user_id = ? FOR UPDATE', [companyId, leadId, userId]);
+      if (!held.length) throw new NotFoundException(LEAD_GONE_MESSAGE);
+      const row = await this.reads.ownLead(companyId, userId, leadId, false, em);
+      const [lead] = await this.reads.decorate(companyId, [row], em);
+      const action = lead.nextAction?.action;
+      if (action && action !== 'call') {
+        const message = action === 'wait_tomorrow'
+          ? 'استنفدت محاولات اليوم لهذا العميل (' + lead.attemptsToday + ' مكالمة اليوم)؛ يرجع غدًا'
+          : 'انتهت كل محاولات الاتصال بهذا العميل (' + lead.attemptsTotal + ' من ' + lead.maxAttempts + ')';
+        throw new ConflictException({ message, code: 'CALLS_USED_UP', lead });
+      }
+      const phone = String(dto.phone ?? '').replace(/[^\d+]/g, '').slice(0, 30) || null;
+      try {
+        await em.query('INSERT INTO call_attempts (company_id, lead_id, user_id, phone_number, started_at) VALUES (?,?,?,?,?)', [companyId, leadId, userId, phone, new Date()]);
+      } catch (e: any) {
+        // before the migration has run the call still goes ahead; the phone's log counts it later
+        if (!(e?.code === 'ER_NO_SUCH_TABLE' || e?.errno === 1146)) throw e;
+      }
+    });
     return { ok: true, lead: await this.leadView(companyId, userId, leadId) };
   }
 

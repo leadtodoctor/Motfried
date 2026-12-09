@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, UseFilters } from '@nestjs/common';
 import { MobileLeadWritesService } from './mobile-lead-writes.service';
-import { CreateMobileLeadDto, UpdateMobileLeadDto, WrittenContactDto } from './dto/mobile-lead-write.dto';
+import { CreateMobileLeadDto, StartCallDto, UpdateMobileLeadDto, WrittenContactDto } from './dto/mobile-lead-write.dto';
 import { TenantApi } from '../../../common/decorators/tenant-api.decorator';
 import { RequirePermission } from '../../../common/decorators/require-permission.decorator';
 import { Tenant } from '../../../common/decorators/current-user.decorator';
@@ -44,6 +44,16 @@ export class MobileLeadWritesController {
   @HttpCode(200)
   writtenContact(@Param('id', ParseIntPipe) id: number, @Body() dto: WrittenContactDto, @Tenant() user: TenantPrincipal) {
     return this.service.writtenContact(tenantScope(user) as string, user.id, id, dto);
+  }
+
+  /**
+   * The rep tapped «اتصل»: the attempt counts now, for everybody (the change goes out live), and a call past the day's
+   * allowance or the whole chase is refused with the reason (409) so nobody rings over the limit.
+   */
+  @Post('leads/:id/dial')
+  @HttpCode(200)
+  startCall(@Param('id', ParseIntPipe) id: number, @Body() dto: StartCallDto, @Tenant() user: TenantPrincipal) {
+    return this.service.startCall(tenantScope(user) as string, user.id, id, dto);
   }
 
   @Post('leads/:id/whatsapp-sent')

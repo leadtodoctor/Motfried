@@ -176,11 +176,22 @@ export function closeReason(input: { status: string; attemptsTotal?: number; att
 
 // ───────────────────────────── attempts, derived from history ─────────────────────────────
 
+/** One dated call event, by whom (the user id; absent on rows that do not say, which then count as one caller). */
+export interface AttemptEvent {
+  at: Stamp;
+  user_id?: string | null;
+}
+
 export interface AttemptHistory {
   /** Recorded outcomes (call_results). `kind` defaults to 'lead'; only 'lead' rows count. */
-  results: { at: Stamp; kind?: string | null; user_id?: string }[];
-  /** The phone's own outbound dials, as timestamps (call log). Only ever raises the count. */
-  dials: Stamp[];
+  results: { at: Stamp; kind?: string | null; user_id?: string | null }[];
+  /** The phone's own outbound dials (call log), as timestamps or with their caller. Only ever raises the count. */
+  dials: (Stamp | AttemptEvent)[];
+  /**
+   * Calls started from the app (call_attempts): written the moment the rep taps «اتصل», before the phone rings, so the
+   * count moves at once for everybody and the server can refuse a call over the day's limit.
+   */
+  starts?: AttemptEvent[];
   /** Start of the chase: earlier history is ignored. Null/undefined = no floor. */
   firstClaimedAt?: Stamp;
 }
@@ -191,37 +202,53 @@ export interface AttemptSummary {
   days: number;
 }
 
+const isEvent = (d: Stamp | AttemptEvent): d is AttemptEvent => !!d && typeof d === 'object' && !(d instanceof Date) && 'at' in (d as any);
+
 /**
- * Attempts on one lead: today's, over the whole chase, and the number of distinct Cairo days with at
- * least one. A recorded outcome is one *answer*, not one ring, so the attempts are whichever of the
- * recorded outcomes and the phone's real dials is higher on each day (never their sum, since a
- * written-up call is both one outcome and one dial). Only `kind = 'lead'` rows count: a reminder call
- * is about an existing booking, and a 'manual' row is an outcome set without a call.
+ * Attempts on one lead: today's, over the whole chase, and the number of distinct Cairo days with at least one.
+ * One call leaves up to three traces (the tap on «اتصل», the phone's log entry, the result the rep records), so for
+ * each caller on each day the attempts are the highest of the three, never their sum. Different callers' calls are
+ * different calls, so they add up: two calls by a colleague and two by this rep on the same day are four. Only
+ * `kind = 'lead'` outcomes count: a reminder call is about an existing booking, and a 'manual' row is an outcome set
+ * without a call.
  */
 export function summarizeAttempts(history: AttemptHistory, now: Date = new Date()): AttemptSummary {
   const todayDay = cairoDay(now);
   const floor = history.firstClaimedAt ? toInstant(history.firstClaimedAt) : null;
   const afterFloor = (at: Date | null) => !!at && (!floor || at.getTime() >= floor.getTime());
 
-  const outcomeDays = new Map<string, number>();
-  const dialDays = new Map<string, number>();
-  const bump = (map: Map<string, number>, at: Date) => {
+  // day -> caller -> [outcomes, dials, starts]
+  const byDay = new Map<string, Map<string, [number, number, number]>>();
+  const bump = (at: Date, user: string | null | undefined, slot: 0 | 1 | 2) => {
     const day = cairoDay(at);
-    map.set(day, (map.get(day) || 0) + 1);
+    const callers = byDay.get(day) ?? new Map<string, [number, number, number]>();
+    byDay.set(day, callers);
+    const key = user == null ? '' : String(user);
+    const counts = callers.get(key) ?? [0, 0, 0];
+    counts[slot] += 1;
+    callers.set(key, counts);
   };
   for (const r of history.results) {
     const at = toInstant(r.at);
-    if ((r.kind ?? 'lead') === 'lead' && afterFloor(at)) bump(outcomeDays, at!);
+    if ((r.kind ?? 'lead') === 'lead' && afterFloor(at)) bump(at!, r.user_id, 0);
   }
   for (const d of history.dials) {
-    const at = toInstant(d);
-    if (afterFloor(at)) bump(dialDays, at!);
+    const at = toInstant(isEvent(d) ? d.at : d);
+    if (afterFloor(at)) bump(at!, isEvent(d) ? d.user_id : null, 1);
+  }
+  for (const s of history.starts ?? []) {
+    const at = toInstant(s.at);
+    if (afterFloor(at)) bump(at!, s.user_id, 2);
   }
 
-  const days = new Set([...outcomeDays.keys(), ...dialDays.keys()]);
+  const onDay = (day: string) => {
+    let n = 0;
+    for (const c of byDay.get(day)?.values() ?? []) n += Math.max(...c);
+    return n;
+  };
   let total = 0;
-  for (const day of days) total += Math.max(outcomeDays.get(day) || 0, dialDays.get(day) || 0);
-  return { today: Math.max(outcomeDays.get(todayDay) || 0, dialDays.get(todayDay) || 0), total, days: days.size };
+  for (const day of byDay.keys()) total += onDay(day);
+  return { today: onDay(todayDay), total, days: byDay.size };
 }
 
 // ───────────────────────────── decoration ─────────────────────────────

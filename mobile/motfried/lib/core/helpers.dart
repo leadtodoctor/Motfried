@@ -94,6 +94,51 @@ Future<void> dial(BuildContext context, String phone) async {
   if (!ok && context.mounted) toast(context, 'تعذّر فتح الاتصال');
 }
 
+/// The server refused a call to a lead: today's tries (or the whole chase) are used up, or the lead left the rep.
+class CallRefused implements Exception {
+  CallRefused(this.message, this.lead);
+  final String message;
+  /// The lead as the server counts it now (its «محاولة n من m»), when it sent one.
+  final Lead? lead;
+  @override
+  String toString() => message;
+}
+
+/// Tells the server a call to this lead is starting, before the phone rings: the attempt counts at once, for this rep and
+/// (live) for everybody, and the server refuses a call past the day's allowance. Returns the lead as the server now counts
+/// it, or null when the server could not be reached in a few seconds (the call still goes ahead; the phone's own log
+/// counts it once it syncs). Throws [CallRefused] when the server says no.
+Future<Lead?> startLeadCall(int leadId, String phone) async {
+  try {
+    final r = await Api.post('/leads/$leadId/dial', {'phone': digits(phone)}).timeout(const Duration(seconds: 5));
+    final l = r['lead'];
+    return l is Map ? Lead(Map<String, dynamic>.from(l)) : null;
+  } on ApiException catch (e) {
+    final l = e.body['lead'];
+    if (e.status == 409 || e.code == 'CALLS_USED_UP') throw CallRefused(e.message, l is Map ? Lead(Map<String, dynamic>.from(l)) : null);
+    if (e.status == 404 && e.message.contains('قائمتك')) throw CallRefused(e.message, null);
+    return null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// «اتصل» on a lead: counted by the server first ([startLeadCall]), then rung. False when the server refused the call
+/// (the reason is shown); [onLead] gets the lead as the server counts it either way, so the card updates at once.
+Future<bool> dialLead(BuildContext context, int leadId, String phone, {void Function(Lead lead)? onLead}) async {
+  try {
+    final fresh = await startLeadCall(leadId, phone);
+    if (fresh != null) onLead?.call(fresh);
+  } on CallRefused catch (e) {
+    if (e.lead != null) onLead?.call(e.lead!);
+    if (context.mounted) toast(context, e.message);
+    return false;
+  }
+  if (!context.mounted) return false;
+  await dial(context, phone);
+  return true;
+}
+
 /// Egyptian mobile numbers go to WhatsApp in international form.
 String waNumber(String phone) {
   var d = digits(phone).replaceAll('+', '');

@@ -11,6 +11,7 @@ import { Company } from '../../modules/companies/entities/company.entity';
 import { effectiveProfile, Terms } from '../../modules/companies/industry/industries';
 import { LeadListQuery } from './dto/leads.dto';
 import { LeadsService } from './leads.service';
+import { loadAttemptHistory } from '../../modules/mobile/lifecycle/attempt-history';
 import { loadCallPolicy } from '../../modules/mobile/lifecycle/call-policy';
 import { buildWorksheet, exportColumns, MAX_WORKSHEET_ROWS, WorksheetBooking, WorksheetCall, WorksheetLead, WorksheetRow } from './worksheet';
 
@@ -102,7 +103,8 @@ export class WorksheetService {
       for (const d of dialRows) dials.set(Number(d.lead_id), [...(dials.get(Number(d.lead_id)) ?? []), Number(d.occurred_at)]);
     }
 
-    return { rows: buildWorksheet(leads, calls, bookings, dials, terms, new Date(), await loadCallPolicy(this.dataSource, companyId)), terms };
+    const history = await loadAttemptHistory(this.dataSource, companyId, leads.map((l) => l.id));
+    return { rows: buildWorksheet(leads, calls, bookings, dials, terms, new Date(), await loadCallPolicy(this.dataSource, companyId), history), terms };
   }
 
   /** The same sheet as .xlsx, right-to-left, in the column order of the sheet it replaces. */

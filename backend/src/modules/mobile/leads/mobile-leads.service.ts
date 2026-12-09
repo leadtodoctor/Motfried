@@ -12,7 +12,8 @@ import { CallResult } from '../../../domain/history/call-result.entity';
 import { UserStatus } from '../../users/entities/user.entity';
 import { MobileCallLogService } from '../call-log/mobile-call-log.service';
 import { POOL_LEAD_STATUSES, WORKED_SINCE_CLAIM_SQL } from '../claim/claim.constants';
-import { AttemptHistory, decorateLeads } from '../lifecycle/lifecycle';
+import { decorateLeads } from '../lifecycle/lifecycle';
+import { loadAttemptHistory } from '../lifecycle/attempt-history';
 import { loadCallPolicy } from '../lifecycle/call-policy';
 import {
   HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LiveBooking, TERMINAL_LEAD_STATUSES, isWorkNow,
@@ -62,26 +63,16 @@ export class MobileLeadsService {
     return map;
   }
 
-  /** Call history for a batch of leads in one query, grouped per lead (never one query per lead). */
-  private async historyFor(companyId: string, rows: Lead[]) {
-    const history = new Map<number, AttemptHistory & { outcomes: number }>();
-    for (const l of rows) history.set(Number(l.id), { results: [], dials: [], firstClaimedAt: l.first_claimed_at, outcomes: 0 });
-    if (!rows.length) return history;
-    const ids = rows.map((l) => Number(l.id));
-    const found = await this.dataSource.getRepository(CallResult).find({ where: { company_id: companyId, lead_id: In(ids) } });
-    for (const r of found) {
-      const h = history.get(Number(r.lead_id))!;
-      h.results.push({ at: r.created_at, kind: r.kind, user_id: r.user_id });
-      if (r.kind === 'lead') h.outcomes += 1;
-    }
-    // The phone's own outbound dials raise the attempt counts: a recorded outcome is one answer, not one ring.
-    const dials = await this.callLog.dialsByLead(companyId, ids);
-    for (const [id, list] of dials) history.get(id)!.dials = list;
-    return history;
+  /**
+   * Call history for a batch of leads in a few batched queries (never one query per lead): outcomes, the phones' dials and
+   * the calls started from the app, each with its caller, so one call's traces are counted once and colleagues' add up.
+   */
+  private historyFor(companyId: string, rows: Lead[], em: DataSource | EntityManager = this.dataSource) {
+    return loadAttemptHistory(em, companyId, rows.map((l) => Number(l.id)), new Map(rows.map((l) => [Number(l.id), l.first_claimed_at])));
   }
 
-  async decorate(companyId: string, rows: Lead[]) {
-    const history = await this.historyFor(companyId, rows);
+  async decorate(companyId: string, rows: Lead[], em: DataSource | EntityManager = this.dataSource) {
+    const history = await this.historyFor(companyId, rows, em);
     const bookings = await this.liveBookings(companyId, rows.map((l) => Number(l.id)));
     const names = await this.statusNames(companyId);
     const wire = rows.map((l) => ({

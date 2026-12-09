@@ -3,7 +3,8 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { addDays, cairoDay, cairoDayRange, sqlStamp } from '../../common/clock/cairo-clock';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
-import { AttemptHistory, decorateLeads } from '../../modules/mobile/lifecycle/lifecycle';
+import { decorateLeads } from '../../modules/mobile/lifecycle/lifecycle';
+import { loadAttemptHistory } from '../../modules/mobile/lifecycle/attempt-history';
 import { loadCallPolicy } from '../../modules/mobile/lifecycle/call-policy';
 import { idOrNull, isoDateOrNull, reportScope, teamClause } from './scope';
 
@@ -49,18 +50,7 @@ export class OverdueService {
     const truncated = rows.length > OVERDUE_LIMIT;
     const leads = rows.slice(0, OVERDUE_LIMIT).map((r) => ({ ...r, id: Number(r.id) }));
 
-    const history = new Map<number, AttemptHistory>(leads.map((l) => [l.id, { results: [], dials: [], firstClaimedAt: l.firstClaimedAt ?? undefined }]));
-    const ids = [...history.keys()];
-    for (let i = 0; i < ids.length; i += 500) {
-      const part = ids.slice(i, i + 500);
-      const m = part.map(() => '?').join(',');
-      for (const r of await this.ds.query(`SELECT lead_id, created_at, kind, user_id FROM call_results WHERE company_id = ? AND lead_id IN (${m})`, [s.companyId, ...part])) {
-        history.get(Number(r.lead_id))!.results.push({ at: new Date(r.created_at), kind: r.kind, user_id: r.user_id });
-      }
-      for (const r of await this.ds.query(`SELECT lead_id, occurred_at FROM call_log_entries WHERE company_id = ? AND direction = 'outbound' AND lead_id IN (${m})`, [s.companyId, ...part])) {
-        history.get(Number(r.lead_id))!.dials.push(new Date(Number(r.occurred_at)));
-      }
-    }
+    const history = await loadAttemptHistory(this.ds, s.companyId, leads.map((l) => l.id), new Map(leads.map((l) => [l.id, l.firstClaimedAt ?? undefined])));
     const decorated = decorateLeads(
       leads.map((l) => ({ ...l, claimed_at: l.claimed_at ? sqlStamp(new Date(l.claimed_at)) : undefined, whatsapp_sent_at: l.whatsapp_sent_at ? sqlStamp(new Date(l.whatsapp_sent_at)) : undefined })),
       history, now, policy,

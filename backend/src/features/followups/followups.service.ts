@@ -7,8 +7,6 @@ import { Doctor } from '../../domain/core/doctor.entity';
 import { Lead } from '../../domain/core/lead.entity';
 import { Service } from '../../domain/core/service.entity';
 import { Booking } from '../../domain/history/booking.entity';
-import { CallLogEntry } from '../../domain/history/call-log-entry.entity';
-import { CallResult } from '../../domain/history/call-result.entity';
 import { LeadHandover } from '../../domain/history/lead-handover.entity';
 import { Reminder } from '../../domain/history/reminder.entity';
 import { CompanySetting } from '../../modules/company-settings/entities/company-setting.entity';
@@ -17,6 +15,7 @@ import {
   LIFECYCLE_STATUSES, nextAction, parseWeeklyOffDays, previousWorkingDay, summarizeAttempts, WEEKLY_OFF_KEY,
 } from '../../modules/mobile/lifecycle/lifecycle';
 import { FollowupKind, FollowupQuery, TransferDto } from './dto/followups.dto';
+import { loadAttemptHistory } from '../../modules/mobile/lifecycle/attempt-history';
 import { loadCallPolicy } from '../../modules/mobile/lifecycle/call-policy';
 
 /** Rows one tab answers at most. */
@@ -264,19 +263,12 @@ export class FollowupsService {
     const out = new Map<number, string | null>();
     if (!rows.length) return out;
     const ids = rows.map((r) => Number(r.lead_id));
-    const results = await this.dataSource.getRepository(CallResult).find({ where: { company_id: s.companyId, lead_id: In(ids), kind: 'lead' }, select: { lead_id: true, created_at: true } });
-    const dials = await this.dataSource.getRepository(CallLogEntry).find({ where: { company_id: s.companyId, lead_id: In(ids), direction: 'outbound' }, select: { lead_id: true, occurred_at: true } });
+    const history = await loadAttemptHistory(this.dataSource, s.companyId, ids);
     const policy = await loadCallPolicy(this.dataSource, s.companyId);
     for (const r of rows) {
       const id = Number(r.lead_id);
-      const tries = summarizeAttempts(
-        {
-          results: results.filter((x) => Number(x.lead_id) === id).map((x) => ({ at: x.created_at, kind: 'lead' })),
-          dials: dials.filter((x) => Number(x.lead_id) === id).map((x) => Number(x.occurred_at)),
-          firstClaimedAt: r.first_claimed_at,
-        },
-        now,
-      );
+      const h = history.get(id)!;
+      const tries = summarizeAttempts({ results: h.results, dials: h.dials, starts: h.starts, firstClaimedAt: r.first_claimed_at }, now);
       out.set(id, nextAction({ createdAt: r.claimed_at, status: r.status, whatsappSentAt: r.whatsapp_sent_at, attemptsToday: tries.today, attemptDays: tries.days, now, policy })?.label ?? null);
     }
     return out;

@@ -36,3 +36,8 @@ export class WrittenContactDto {
   @IsOptional() @IsString() contactedVia?: string;
   @IsOptional() @IsString() contactNote?: string;
 }
+
+/** «اتصل» tapped: the number about to be rung (the main one, or the lead's other number). */
+export class StartCallDto {
+  @IsOptional() @IsString() phone?: string;
+}

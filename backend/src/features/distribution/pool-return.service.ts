@@ -5,11 +5,10 @@ import { DataSource } from 'typeorm';
 import { addDays, cairoDay, cairoDayRange, toInstant } from '../../common/clock/cairo-clock';
 import { CompanySetting } from '../../modules/company-settings/entities/company-setting.entity';
 import { summarizeAttempts } from '../../modules/mobile/lifecycle/lifecycle';
+import { loadAttemptHistory } from '../../modules/mobile/lifecycle/attempt-history';
 import { loadCallPolicy, maxAttempts } from '../../modules/mobile/lifecycle/call-policy';
 
 export const POOL_RETURN_LAST_DAY_KEY = 'pool_return_last_day';
-const marks = (a: unknown[]) => a.map(() => '?').join(',');
-const chunks = <T>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
 export interface PoolReturnResult { day: string | null; returned: number; idle: number; released?: number; skipped?: boolean }
 
@@ -54,32 +53,23 @@ export class PoolReturnService {
          AND NOT EXISTS (SELECT 1 FROM reminders hp WHERE hp.company_id = l.company_id AND hp.lead_id = l.id AND hp.user_id = l.owner_user_id AND hp.remind_at >= ?)`,
       [companyId, y.start],
     );
-    const ids = candidates.map((c) => Number(c.id));
-    const results = new Map<number, number[]>();
-    const dials = new Map<number, number[]>();
-    for (const part of chunks(ids, 500)) {
-      const rs: any[] = await this.ds.query(`SELECT lead_id, created_at FROM call_results WHERE company_id = ? AND kind = 'lead' AND lead_id IN (${marks(part)})`, [companyId, ...part]);
-      for (const r of rs) results.set(Number(r.lead_id), [...(results.get(Number(r.lead_id)) ?? []), new Date(r.created_at).getTime()]);
-      const ds: any[] = await this.ds.query(`SELECT lead_id, occurred_at FROM call_log_entries WHERE company_id = ? AND direction = 'outbound' AND lead_id IN (${marks(part)})`, [companyId, ...part]);
-      for (const d of ds) dials.set(Number(d.lead_id), [...(dials.get(Number(d.lead_id)) ?? []), Number(d.occurred_at)]);
-    }
-    const between = (xs: number[], a: number, b: number) => xs.filter((x) => x >= a && x < b).length;
-    const from = (xs: number[], a: number) => xs.filter((x) => x >= a).length;
+    // every caller's outcomes, phone dials and app-started calls, counted as the app counts them (summarizeAttempts)
+    const history = await loadAttemptHistory(this.ds, companyId, candidates.map((c) => Number(c.id)));
+    const yesterdayNoon = new Date((y.start.getTime() + y.end.getTime()) / 2);
 
     const sweep = candidates.flatMap((c) => {
-      const rs = results.get(Number(c.id)) ?? [];
-      const ds = dials.get(Number(c.id)) ?? [];
-      const claimed = c.claimedAt ? new Date(c.claimedAt).getTime() : 0;
-      const yo = between(rs, y.start.getTime(), y.end.getTime()), yd = between(ds, y.start.getTime(), y.end.getTime());
-      if (from(rs, t.start.getTime()) + from(ds, t.start.getTime()) > 0) return [];
-      const calls = Math.max(yo, yd);
-      const held = Math.max(from(rs, claimed), from(ds, claimed));
+      const h = history.get(Number(c.id))!;
+      const all = { results: h.results, dials: h.dials, starts: h.starts };
+      const claimed = c.claimedAt ? toInstant(c.claimedAt) ?? undefined : undefined;
+      if (summarizeAttempts(all, now).today > 0) return [];
+      const calls = summarizeAttempts(all, yesterdayNoon).today;
+      const held = summarizeAttempts({ ...all, firstClaimedAt: claimed }, now).total;
       let why: 'day_done' | 'two_calls' | 'idle_day' | null = null;
       if (calls >= CALLS_PER_DAY) why = 'day_done';
       else if (held >= CALLS_PER_DAY) why = 'two_calls';
       else if (calls === 0 && c.claimedAt && new Date(c.claimedAt).getTime() < y.start.getTime()) why = 'idle_day';
       if (!why) return [];
-      const attempts = summarizeAttempts({ results: rs.map((x) => ({ at: new Date(x) })), dials: ds.map((x) => new Date(x)), firstClaimedAt: c.firstClaimedAt ? toInstant(c.firstClaimedAt) ?? undefined : undefined }, now).total;
+      const attempts = summarizeAttempts({ ...all, firstClaimedAt: c.firstClaimedAt ? toInstant(c.firstClaimedAt) ?? undefined : undefined }, now).total;
       return [{ id: Number(c.id), rep: c.rep as string, why, attempts }];
     });
 
@@ -120,24 +110,18 @@ export class PoolReturnService {
        WHERE company_id = ? AND status IN ('new','no_answer') AND first_claimed_at IS NOT NULL AND whatsapp_sent_at IS NOT NULL`,
       [companyId],
     );
-    const ids = candidates.map((c) => Number(c.id));
-    const results = new Map<number, number[]>();
-    const dials = new Map<number, number[]>();
-    for (const part of chunks(ids, 500)) {
-      for (const r of await this.ds.query(`SELECT lead_id, created_at FROM call_results WHERE company_id = ? AND kind = 'lead' AND lead_id IN (${marks(part)})`, [companyId, ...part])) {
-        results.set(Number(r.lead_id), [...(results.get(Number(r.lead_id)) ?? []), new Date(r.created_at).getTime()]);
-      }
-      for (const d of await this.ds.query(`SELECT lead_id, occurred_at FROM call_log_entries WHERE company_id = ? AND direction = 'outbound' AND lead_id IN (${marks(part)})`, [companyId, ...part])) {
-        dials.set(Number(d.lead_id), [...(dials.get(Number(d.lead_id)) ?? []), Number(d.occurred_at)]);
-      }
-    }
+    const history = await loadAttemptHistory(this.ds, companyId, candidates.map((c) => Number(c.id)));
     const due = candidates.filter((c) => {
-      const rs = results.get(Number(c.id)) ?? [];
-      const ds = dials.get(Number(c.id)) ?? [];
+      const h = history.get(Number(c.id))!;
       const floor = c.firstClaimedAt ? toInstant(c.firstClaimedAt) : null;
-      const tries = summarizeAttempts({ results: rs.map((x) => ({ at: new Date(x) })), dials: ds.map((x) => new Date(x)), firstClaimedAt: floor ?? undefined }, now);
+      const tries = summarizeAttempts({ results: h.results, dials: h.dials, starts: h.starts, firstClaimedAt: floor ?? undefined }, now);
       if (tries.total < maxAttempts(policy)) return false;
-      const last = Math.max(0, ...rs, ...ds);
+      const stamps = [
+        ...h.results.filter((r) => (r.kind ?? 'lead') === 'lead').map((r) => toInstant(r.at)?.getTime() ?? 0),
+        ...h.dials.map((d) => toInstant((d as any)?.at ?? d)?.getTime() ?? 0),
+        ...(h.starts ?? []).map((x) => toInstant(x.at)?.getTime() ?? 0),
+      ];
+      const last = Math.max(0, ...stamps);
       return last > 0 && cairoDay(new Date(last)) <= cutoff;
     });
     if (!due.length) return 0;

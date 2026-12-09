@@ -443,7 +443,7 @@ class LeadsScreenState extends State<LeadsScreen> {
           if (i < top.length) return top[i];
           final n = i - top.length;
           final l = list[n];
-          final card = Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(l, onTap: () => _open(l), onClose: () => _closeUnreachable(l)));
+          final card = Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(l, onTap: () => _open(l), onClose: () => _closeUnreachable(l), onCounted: _load));
           // only the first cards rise in; the rest just appear as the list scrolls
           return n < 10 ? Reveal(key: ValueKey(l.id), delay: staggerDelay(n), child: card) : KeyedSubtree(key: ValueKey(l.id), child: card);
         },
@@ -451,7 +451,9 @@ class LeadsScreenState extends State<LeadsScreen> {
 }
 
 class _LeadCard extends StatelessWidget {
-  const _LeadCard(this.l, {required this.onTap, this.onClose});
+  const _LeadCard(this.l, {required this.onTap, this.onClose, this.onCounted});
+  /// The server counted (or refused) a call from this card: the list reads again, so «محاولة n من m» moves at once.
+  final VoidCallback? onCounted;
   final Lead l;
   final VoidCallback onTap;
   /// Closing the lead from the card (its reason is asked), as from inside the lead.
@@ -525,7 +527,7 @@ class _LeadCard extends StatelessWidget {
                           icon: Icons.call_rounded,
                           color: l.callBlock == null ? Pal.teal : Pal.muted,
                           tooltip: l.callBlock ?? 'اتصال',
-                          onTap: () => l.callBlock == null ? dial(context, l.phone) : toast(context, l.callBlock!),
+                          onTap: () => l.callBlock == null ? dialLead(context, l.id, l.phone, onLead: (_) => onCounted?.call()) : toast(context, l.callBlock!),
                         ),
                       if (l.lastStep || !l.chasing || l.nextAction?.action == 'close') const SizedBox(height: 8),
                       if (l.lastStep || !l.chasing || l.nextAction?.action == 'close')

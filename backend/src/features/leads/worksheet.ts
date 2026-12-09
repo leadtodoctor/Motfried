@@ -1,5 +1,5 @@
 import { cairoDay, cairoWallStamp, Stamp, toInstant } from '../../common/clock/cairo-clock';
-import { nextAction, NextAction, summarizeAttempts } from '../../modules/mobile/lifecycle/lifecycle';
+import { AttemptHistory, nextAction, NextAction, summarizeAttempts } from '../../modules/mobile/lifecycle/lifecycle';
 import { CallPolicy, DEFAULT_CALL_POLICY } from '../../modules/mobile/lifecycle/call-policy';
 import { Terms } from '../../modules/companies/industry/industries';
 
@@ -189,6 +189,8 @@ export function buildWorksheet(
   terms: Terms,
   now: Date = new Date(),
   policy: CallPolicy = DEFAULT_CALL_POLICY,
+  /** Each lead's full history with its callers (loadAttemptHistory); when given, the attempts come from it, as in the app. */
+  history?: Map<number, AttemptHistory>,
 ): WorksheetRow[] {
   const labels = statusLabels(terms);
   const callsByLead = new Map<number, WorksheetCall[]>();
@@ -226,8 +228,11 @@ export function buildWorksheet(
 
     const answered = leadCalls.some((c) => ANSWERED_OUTCOMES.includes(c.outcome));
     const lastCall = leadCalls.length ? leadCalls[leadCalls.length - 1] : null;
+    const h = history?.get(lead.id);
     const tries = summarizeAttempts(
-      { results: leadCalls.map((c) => ({ at: c.created_at, kind: 'lead' })), dials: dials.get(lead.id) ?? [], firstClaimedAt: lead.first_claimed_at },
+      h
+        ? { results: h.results, dials: h.dials, starts: h.starts, firstClaimedAt: lead.first_claimed_at }
+        : { results: leadCalls.map((c) => ({ at: c.created_at, kind: 'lead' })), dials: dials.get(lead.id) ?? [], firstClaimedAt: lead.first_claimed_at },
       now,
     );
     const next = nextAction({

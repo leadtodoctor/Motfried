@@ -202,6 +202,31 @@ describe('attempts are derived from call history, never a stored counter', () =>
   it('a lead with no history has zero attempts', () => {
     expect(lifecycle.summarizeAttempts({ results: [], dials: [] }, NOW)).toEqual({ today: 0, total: 0, days: 0 });
   });
+
+  it('counts a call the moment it is started from the app, before the phone log or a result arrives', () => {
+    const a = lifecycle.summarizeAttempts({ results: [], dials: [], starts: [{ at: new Date('2026-08-23T07:00:00Z'), user_id: 'me' }] }, NOW);
+    expect(a).toEqual({ today: 1, total: 1, days: 1 });
+  });
+
+  it('counts one call once though it leaves a start, a dial and a result', () => {
+    const at = new Date('2026-08-23T07:00:00Z');
+    const a = lifecycle.summarizeAttempts({ results: [{ at, user_id: 'me' }], dials: [{ at, user_id: 'me' }], starts: [{ at, user_id: 'me' }] }, NOW);
+    expect(a.today).toBe(1);
+  });
+
+  it("adds a colleague's calls on the same day to this rep's, instead of hiding them under the larger count", () => {
+    const at = new Date('2026-08-23T07:00:00Z');
+    const a = lifecycle.summarizeAttempts(
+      {
+        results: [{ at, user_id: 'colleague' }, { at, user_id: 'colleague' }],
+        dials: [],
+        starts: [{ at, user_id: 'me' }, { at, user_id: 'me' }],
+      },
+      NOW,
+    );
+    expect(a.today).toBe(4);
+    expect(a.total).toBe(4);
+  });
 });
 
 describe('decorate', () => {

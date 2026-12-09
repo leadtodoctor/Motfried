@@ -164,6 +164,17 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       toast(context, block);
       return;
     }
+    // the server counts the try first (and refuses one past today's allowance), so «محاولة n من m» moves before the ring
+    try {
+      final fresh = await startLeadCall(widget.leadId, phone);
+      if (fresh != null && mounted) setState(() => _lead = fresh);
+    } on CallRefused catch (e) {
+      if (!mounted) return;
+      if (e.lead != null) setState(() => _lead = e.lead);
+      toast(context, e.message);
+      return;
+    }
+    if (!mounted) return;
     _openedAt = DateTime.now();
     setState(() {
       _callPlaced = true;
