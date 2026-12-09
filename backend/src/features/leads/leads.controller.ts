@@ -4,7 +4,7 @@ import { Tenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
-import { BulkAssignDto, BulkLeadsDto, CreateLeadDto, LeadListQuery, UpdateLeadDto } from './dto/leads.dto';
+import { BulkAssignDto, BulkLeadsDto, CreateLeadDto, LeadListQuery, PastVisitDto, UpdateLeadDto } from './dto/leads.dto';
 import { LeadsBulkService } from './leads-bulk.service';
 import { LeadsService } from './leads.service';
 
@@ -78,6 +78,13 @@ export class LeadsController {
   @RequirePermission('leads.manage')
   create(@Body() dto: CreateLeadDto, @Tenant() user: TenantPrincipal) {
     return this.leads.create(user, dto);
+  }
+
+  /** «كشف قديم»: records a visit that already happened on this lead, dated to its day, as examined. */
+  @Post(':id/past-visit')
+  @RequirePermission('leads.manage')
+  pastVisit(@Param('id', ParseIntPipe) id: number, @Body() dto: PastVisitDto, @Tenant() user: TenantPrincipal) {
+    return this.leads.pastVisit(user, id, dto);
   }
 
   @Patch(':id')

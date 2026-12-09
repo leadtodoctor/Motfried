@@ -14,6 +14,16 @@ export class BookingDto {
   @IsOptional() doctorId?: unknown;
 }
 
+/** «كشف قديم»: a visit that already happened, typed in after the fact. */
+export class PastVisitDto {
+  @IsOptional() leadId?: unknown;
+  @IsOptional() serviceId?: unknown;
+  @IsOptional() visitedAt?: unknown;
+  @IsOptional() notes?: unknown;
+  @IsOptional() caseName?: unknown;
+  @IsOptional() doctorId?: unknown;
+}
+
 export class ReminderCallDto {
   @IsOptional() outcome?: unknown;
   @IsOptional() rescheduledTo?: unknown;

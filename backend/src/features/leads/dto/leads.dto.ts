@@ -37,6 +37,19 @@ export class CreateLeadDto {
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() @MaxLength(5000) notes?: string | null;
 }
 
+/** «كشف قديم»: a visit that already happened, recorded on its own day as examined. */
+export class PastVisitDto {
+  /** Cairo wall time, 'YYYY-MM-DDTHH:MM' (or with a space); must be in the past. */
+  @Matches(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$/) visited_at: string;
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(1) service_id?: number | null;
+  /** The doctor (unit) seen, for a campaign that covers several; ignored when the campaign has its own. */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(1) doctor_id?: number | null;
+  /** The employee credited with the visit; defaults to the lead's holder, else the person typing it in. */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() @MaxLength(40) credit_user_id?: string | null;
+  @IsOptional() @ValidateIf((_, v) => v !== null) @Transform(trim) @IsString() @MaxLength(200) case_name?: string | null;
+  @IsOptional() @ValidateIf((_, v) => v !== null) @Transform(trim) @IsString() @MaxLength(2000) notes?: string | null;
+}
+
 export class UpdateLeadDto {
   @IsOptional() @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(255) name?: string;
   @IsOptional() @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(50) phone?: string;

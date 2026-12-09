@@ -53,6 +53,11 @@ export function LeadForm({
     status: lead?.status ?? 'new',
     notes: lead?.notes ?? '',
   });
+  // «كشف قديم»: the client was already examined; the visit is recorded on its own (past) day
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const [pastVisit, setPastVisit] = useState(false);
+  const [visit, setVisit] = useState({ day: '', time: '12:00', case_name: '' });
   const [showAlt, setShowAlt] = useState(!!(lead?.alt_phone || lead?.alt_name));
   const [error, setError] = useState('');
   const [existing, setExisting] = useState<number | null>(null);
@@ -90,6 +95,8 @@ export function LeadForm({
       (form.alt_phone.trim() && canonicalPhone(form.alt_phone) === canonicalPhone(form.phone) ? 'الرقم الثاني يجب أن يختلف عن رقم الهاتف' : null);
     if (problem) return setError(problem);
     if (!form.campaign_id) return setError(`اختر ${withAl(t.unit)} و${withAl(t.campaign)}`);
+    if (pastVisit && !visit.day) return setError(`اختر تاريخ ${withAl(t.visit)}`);
+    if (pastVisit && `${visit.day}T${visit.time || '12:00'}` > `${todayStr}T${new Date().toTimeString().slice(0, 5)}`) return setError(`تاريخ ${withAl(t.visit)} لازم يكون فات`);
     setBusy(true);
     setError('');
     setExisting(null);
@@ -108,7 +115,13 @@ export function LeadForm({
     };
     try {
       if (lead) await apiRequest(`/leads/${lead.id}`, { method: 'PATCH', body });
-      else await apiRequest('/leads', { method: 'POST', body });
+      else {
+        const created = await apiRequest<{ id: number }>('/leads', { method: 'POST', body });
+        if (pastVisit) {
+          await savePastVisit(created.id);
+          return onSaved(`أُضيف ${form.name.trim()} وسُجّل ${withAl(t.visit)} بتاريخ ${visit.day}`);
+        }
+      }
       onSaved(lead ? `حُفظ ${form.name.trim()}` : `أُضيف ${form.name.trim()}`);
     } catch (ex) {
       setBusy(false);
@@ -118,6 +131,34 @@ export function LeadForm({
         setExisting(id && id !== lead?.id ? id : null);
         return;
       }
+      setError(ex instanceof ApiError ? ex.message : 'حدثت مشكلة، حاول مرة أخرى');
+    }
+  }
+
+  /** Records the past visit on a lead (just added, or the one that already has this number). */
+  async function savePastVisit(leadId: number) {
+    await apiRequest(`/leads/${leadId}/past-visit`, {
+      method: 'POST',
+      body: {
+        visited_at: `${visit.day}T${visit.time || '12:00'}`,
+        service_id: form.service_id ? Number(form.service_id) : null,
+        doctor_id: doctorId || null,
+        credit_user_id: form.owner_user_id || null,
+        case_name: visit.case_name.trim() || null,
+        notes: form.notes.trim() || null,
+      },
+    });
+  }
+
+  async function pastVisitOnExisting(id: number) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await savePastVisit(id);
+      onSaved(`سُجّل ${withAl(t.visit)} بتاريخ ${visit.day} على ${withAl(t.client)} الموجود`);
+    } catch (ex) {
+      setBusy(false);
       setError(ex instanceof ApiError ? ex.message : 'حدثت مشكلة، حاول مرة أخرى');
     }
   }
@@ -219,6 +260,32 @@ export function LeadForm({
             </Select>
           </div>
         )}
+        {!lead && (
+          <div className="field">
+            <label className="hint" htmlFor="lead-past-visit">
+              <input id="lead-past-visit" type="checkbox" checked={pastVisit} onChange={(e) => setPastVisit(e.target.checked)} /> {t.visit} تم بالفعل (تسجيل {t.visit} قديم بتاريخه)
+            </label>
+          </div>
+        )}
+        {!lead && pastVisit && (
+          <div className="lead-form-row">
+            <div className="field">
+              <label htmlFor="lead-visit-day">تاريخ {withAl(t.visit)}</label>
+              <input id="lead-visit-day" type="date" dir="ltr" max={todayStr} value={visit.day} onChange={(e) => setVisit((v) => ({ ...v, day: e.target.value }))} />
+            </div>
+            <div className="field">
+              <label htmlFor="lead-visit-time">الساعة</label>
+              <input id="lead-visit-time" type="time" dir="ltr" value={visit.time} onChange={(e) => setVisit((v) => ({ ...v, time: e.target.value }))} />
+            </div>
+            <div className="field">
+              <label htmlFor="lead-visit-case">اسم {withAl(t.case)} (لو غير {withAl(t.client)})</label>
+              <input id="lead-visit-case" type="text" maxLength={200} value={visit.case_name} onChange={(e) => setVisit((v) => ({ ...v, case_name: e.target.value }))} />
+            </div>
+          </div>
+        )}
+        {!lead && pastVisit && (
+          <p className="hint">يُسجَّل {withAl(t.visit)} كأنه تم في يومه: يظهر في التقارير والحسابات بتاريخه، ويُحسب لـ{form.owner_user_id ? `${withAl(t.rep)} المختار` : 'حسابك'}.</p>
+        )}
         <div className="field">
           <label htmlFor="lead-notes">ملاحظات</label>
           <textarea id="lead-notes" rows={2} maxLength={5000} value={form.notes} onChange={(e) => set('notes', e.target.value)} />
@@ -229,6 +296,14 @@ export function LeadForm({
             <button type="button" className="link-btn" onClick={() => onOpenLead(existing)}>
               افتح {withAl(t.client)} هذا
             </button>
+          )}
+          {existing && pastVisit && visit.day && (
+            <>
+              {' · '}
+              <button type="button" className="link-btn" onClick={() => pastVisitOnExisting(existing)} disabled={busy}>
+                سجّل {withAl(t.visit)} القديم عليه
+              </button>
+            </>
           )}
         </p>
         <div className="modal-actions">

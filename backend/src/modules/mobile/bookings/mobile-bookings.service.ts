@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { DataSource, EntityManager } from 'typeorm';
 import { addDays, cairoDateTime, cairoDay, cairoDayRange } from '../../../common/clock/cairo-clock';
 import {
-  dropAutoReminders, logBookingEvent, recordBookingAttendance, renameBookingCase, scheduleNextDayCall,
+  dropAutoReminders, logBookingEvent, recordBookingAttendance, recordPastVisit, renameBookingCase, scheduleNextDayCall,
 } from '../../../domain/booking-lifecycle';
 import { Lead } from '../../../domain/core/lead.entity';
 import { Service } from '../../../domain/core/service.entity';
@@ -18,7 +18,7 @@ import { stamp, wallTime } from '../leads/mobile-lead.wire';
 import { str } from '../leads/mobile-lead-writes.service';
 import { NO_BOOKING_BLANKS, buildContext, renderTemplate } from '../messages/templates';
 import { companyTemplate } from '../messages/company-templates';
-import { AttendanceDto, BookingDto, CaseNameDto, ReminderCallDto } from './dto/mobile-booking.dto';
+import { AttendanceDto, BookingDto, CaseNameDto, PastVisitDto, ReminderCallDto } from './dto/mobile-booking.dto';
 import { leadDoctor } from '../../../domain/core/lead-doctor';
 import { Campaign } from '../../../domain/core/campaign.entity';
 
@@ -26,6 +26,8 @@ import { Campaign } from '../../../domain/core/campaign.entity';
 const REMINDER_OUTCOMES_NEEDING_A_CALL = ['reminder_confirmed', 'reminder_cancelled', 'reminder_rescheduled'];
 /** Two "no answer" on one booking closer together than this are one ring tapped twice. */
 const UNREACHED_RETRY_GAP_MS = 30 * 60 * 1000;
+/** How far back a «كشف قديم» may go. */
+const PAST_VISIT_MAX_AGE_MS = 3 * 366 * 24 * 3600 * 1000;
 const DATETIME_RE = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?/;
 
 /** 'YYYY-MM-DDTHH:MM' / 'YYYY-MM-DD HH:MM(:SS)' as a Cairo wall time, or null. */
@@ -180,6 +182,39 @@ export class MobileBookingsService {
     }
     // Returned with the booking so the rep can copy it straight away.
     return { id: bookingId, leadId, scheduledFor: scheduled.wall, summary: await this.render(companyId, 'booking_summary', leadId, bookingId) };
+  }
+
+  // ───────────────────────────── POST /mobile/bookings/past-visit ─────────────────────────────
+  /**
+   * «كشف قديم»: the rep records a client who was already examined, on the day it happened. No call is asked for (the
+   * visit is the proof, and it is long past); the lead must be the rep's (adding it with forBooking makes it so).
+   */
+  async pastVisit(companyId: string, userId: string, dto: PastVisitDto) {
+    if (!dto.leadId || !dto.visitedAt) throw new BadRequestException('leadId and visitedAt required');
+    const visited = parseWall(dto.visitedAt);
+    if (!visited) throw new BadRequestException('تاريخ الكشف لازم يكون بصيغة YYYY-MM-DD HH:MM');
+    if (visited.at.getTime() > Date.now()) throw new BadRequestException('تاريخ الكشف لازم يكون فات؛ للمواعيد الجاية سجّل حجز');
+    if (visited.at.getTime() < Date.now() - PAST_VISIT_MAX_AGE_MS) throw new BadRequestException('تاريخ الكشف أقدم من 3 سنين');
+    const leadId = Number(dto.leadId);
+    if (!Number.isInteger(leadId) || leadId <= 0) throw new NotFoundException('Lead not found for this user');
+    const lead = await this.dataSource.getRepository(Lead).findOne({ where: { company_id: companyId, id: leadId, owner_user_id: userId } });
+    if (!lead) throw new NotFoundException('Lead not found for this user');
+    const doctorId = await this.bookingDoctor(companyId, lead, dto.doctorId);
+    let serviceId: number | null = null;
+    if (dto.serviceId) {
+      const service = await this.dataSource.getRepository(Service).findOne({ where: { company_id: companyId, id: Number(dto.serviceId) } });
+      if (!service) throw new BadRequestException('الخدمة غير موجودة');
+      serviceId = Number(service.id);
+    }
+    const caseName = str(dto.caseName, 200) || null;
+    const bookingId = await this.dataSource.transaction((em) =>
+      recordPastVisit(em, companyId, {
+        leadId, visitedAt: visited.at, visitedWall: visited.wall, serviceId, doctorId,
+        caseName: caseName && caseName !== lead.name ? caseName : null, notes: str(dto.notes, 2000),
+        creditUserId: userId, byUserId: userId,
+      }),
+    );
+    return { id: bookingId, leadId, visitedAt: visited.wall, outcome: 'examined' };
   }
 
   /** The doctors a lead may be booked with: its campaign's doctor list (or every active doctor for an all-doctors campaign). */

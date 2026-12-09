@@ -18,7 +18,8 @@ import { CallResult } from '../../domain/history/call-result.entity';
 import { LeadHandover } from '../../domain/history/lead-handover.entity';
 import { Reminder } from '../../domain/history/reminder.entity';
 import { CompanyMembership, MembershipStatus } from '../../modules/company-memberships/entities/company-membership.entity';
-import { CreateLeadDto, LeadListQuery, UpdateLeadDto } from './dto/leads.dto';
+import { CreateLeadDto, LeadListQuery, PastVisitDto, UpdateLeadDto } from './dto/leads.dto';
+import { recordPastVisit } from '../../domain/booking-lifecycle';
 
 const MAX_PAGE = 200;
 const DEFAULT_PAGE = 50;
@@ -360,6 +361,41 @@ export class LeadsService {
     await this.findInScope(user, id);
     await this.dataSource.transaction((em) => restoreLead(em, s.companyId, id));
     return this.get(user, id);
+  }
+
+  /**
+   * «كشف قديم»: a visit that already happened, typed in after the fact (an old client, a day nobody entered). One booking
+   * born examined and dated to the visit, so reports, the employee's numbers and finance count it on that day.
+   */
+  async pastVisit(user: TenantPrincipal, id: number, dto: PastVisitDto) {
+    const s = this.scope(user);
+    const lead = await this.findInScope(user, id);
+    if (lead.status === 'archived') throw new ConflictException({ message: 'العميل محذوف؛ استرجعه أولًا', code: 'LEAD_ARCHIVED' });
+    const [day, time] = dto.visited_at.replace(' ', 'T').split('T');
+    const at = cairoDateTime(day, time);
+    if (Number.isNaN(at.getTime())) throw new BadRequestException({ message: 'تاريخ الكشف غير صحيح', code: 'BAD_DATE' });
+    if (at.getTime() > Date.now()) throw new BadRequestException({ message: 'تاريخ الكشف لازم يكون فات؛ للمواعيد الجاية سجّل حجز', code: 'VISIT_IN_FUTURE' });
+    if (at.getTime() < Date.now() - 3 * 366 * 24 * 3600 * 1000) throw new BadRequestException({ message: 'تاريخ الكشف أقدم من 3 سنين', code: 'VISIT_TOO_OLD' });
+    if (dto.service_id) await this.assertService(s.companyId, dto.service_id);
+    const { campaign, teamId } = await this.campaignInScope(s, Number(lead.campaign_id));
+    // a campaign with its own doctor answers the question; one covering several needs the doctor the client saw
+    let doctorId: number | null = null;
+    if (campaign.doctor_id == null) {
+      const wanted = dto.doctor_id ?? (lead.doctor_id != null ? Number(lead.doctor_id) : null);
+      if (!wanted) throw new BadRequestException({ message: 'اختر الطبيب الذي تم الكشف عنده', code: 'DOCTOR_REQUIRED' });
+      const ok = await this.dataSource.getRepository(Doctor).count({ where: { id: wanted, company_id: s.companyId } as any });
+      if (!ok) throw new BadRequestException({ message: 'الطبيب غير موجود', code: 'DOCTOR_NOT_FOUND' });
+      doctorId = wanted;
+    }
+    const credit = dto.credit_user_id ? await this.ownerFor(s, dto.credit_user_id, teamId) : lead.owner_user_id || user.id;
+    const caseName = dto.case_name && dto.case_name !== lead.name ? dto.case_name : null;
+    const bookingId = await this.dataSource.transaction((em) =>
+      recordPastVisit(em, s.companyId, {
+        leadId: id, visitedAt: at, visitedWall: `${day} ${time}`, serviceId: dto.service_id ?? null, doctorId,
+        caseName, notes: dto.notes || null, creditUserId: credit as string, byUserId: user.id,
+      }),
+    );
+    return { id: bookingId, lead_id: id, visited_at: `${day} ${time}`, status: 'examined' };
   }
 
   private async assertService(companyId: string, serviceId: number) {

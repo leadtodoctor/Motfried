@@ -134,3 +134,62 @@ export async function renameBookingCase(em: EntityManager, companyId: string, bo
   await logBookingEvent(em, companyId, bookingId, 'case_renamed', { from: booking.case_name || lead.name, to: next || lead.name }, byUserId);
   return { caseName: next, changed: true };
 }
+
+/**
+ * «كشف قديم»: a visit that already happened, recorded after the fact (a client examined before the CRM, or on a day
+ * nobody entered it). One booking, born examined, dated to the visit: `contacted_at`, `created_at` and both audit rows
+ * (booked + examined, kind 'manual': no phone call is claimed) carry the visit time, so reports, the rep's numbers and
+ * finance (which reads `scheduled_for`) count it on the day it happened, not today. Its timeline says it was backfilled.
+ * The lead becomes «examined» unless it has a live booking of its own, which keeps its status.
+ */
+export async function recordPastVisit(
+  em: EntityManager,
+  companyId: string,
+  p: {
+    leadId: number;
+    visitedAt: Date;
+    visitedWall: string;
+    serviceId: number | null;
+    doctorId: number | null;
+    caseName: string | null;
+    notes: string | null;
+    /** Who the visit is credited to (booked_by and reminder owner). */
+    creditUserId: string;
+    /** Who typed it in. */
+    byUserId: string;
+  },
+) {
+  const repo = em.getRepository(Booking);
+  const saved = await repo.save(
+    repo.create({
+      company_id: companyId,
+      lead_id: p.leadId,
+      booked_by_user_id: p.creditUserId,
+      service_id: p.serviceId,
+      contacted_at: p.visitedAt,
+      scheduled_for: p.visitedAt,
+      reminder_owner_user_id: p.creditUserId,
+      // the reminder call is long past: nobody should be asked to make it
+      reminder_call_at: p.visitedAt,
+      status: 'examined',
+      notes: p.notes,
+      case_name: p.caseName,
+      created_at: p.visitedAt,
+    }),
+  );
+  const bookingId = Number(saved.id);
+  await logBookingEvent(em, companyId, bookingId, 'booked', { scheduledFor: p.visitedWall, backfilled: true }, p.byUserId);
+  await logBookingEvent(em, companyId, bookingId, 'examined', { reportedBy: 'backfill', backfilled: true }, p.byUserId);
+  await em.getRepository(CallResult).insert([
+    { company_id: companyId, lead_id: p.leadId, user_id: p.creditUserId, outcome: 'booked', kind: 'manual', booking_id: bookingId, created_at: p.visitedAt },
+    { company_id: companyId, lead_id: p.leadId, user_id: p.creditUserId, outcome: 'examined', kind: 'manual', booking_id: bookingId, created_at: p.visitedAt },
+  ]);
+  const live = await repo.findOne({ where: { company_id: companyId, lead_id: p.leadId, status: 'scheduled' } });
+  const changes: Partial<Lead> = {};
+  if (!live) changes.status = 'examined';
+  if (p.doctorId !== null) changes.doctor_id = p.doctorId;
+  if (p.serviceId !== null) changes.service_id = p.serviceId;
+  if (Object.keys(changes).length) await em.getRepository(Lead).update({ id: p.leadId, company_id: companyId }, changes);
+  if (!live) await dropAutoReminders(em, companyId, p.leadId);
+  return bookingId;
+}

@@ -8,8 +8,10 @@ import '../core/theme.dart';
 import '../widgets/common.dart';
 
 /// Recording a booking: service, visit time, case name, notes. The server returns the summary to copy.
+/// With [pastVisit] it records a visit that ALREADY happened («كشف قديم»): any past day, saved straight as examined.
 class BookingScreen extends StatefulWidget {
-  const BookingScreen({super.key, required this.lead, this.serviceId});
+  const BookingScreen({super.key, required this.lead, this.serviceId, this.pastVisit = false});
+  final bool pastVisit;
   final Lead lead;
   /// The service already picked (when the lead was just added with one).
   final int? serviceId;
@@ -65,11 +67,23 @@ class _BookingScreenState extends State<BookingScreen> {
   Future<void> _pick() async {
     if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
     final now = DateTime.now();
-    final d = await showDatePicker(context: context, initialDate: now, firstDate: now.subtract(const Duration(days: 1)), lastDate: now.add(const Duration(days: 180)));
+    final past = widget.pastVisit;
+    final d = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: past ? now.subtract(const Duration(days: 3 * 365)) : now.subtract(const Duration(days: 1)),
+      lastDate: past ? now : now.add(const Duration(days: 180)),
+      helpText: past ? 'تاريخ ${Terms.al(Session.terms.visit)} اللي فات' : null,
+    );
     if (d == null || !mounted) return;
     final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 12, minute: 0));
     if (t == null) return;
-    setState(() => _when = DateTime(d.year, d.month, d.day, t.hour, t.minute));
+    final when = DateTime(d.year, d.month, d.day, t.hour, t.minute);
+    if (past && when.isAfter(DateTime.now())) {
+      if (mounted) toast(context, 'الوقت ده لسه ماجاش؛ اختار وقت فات');
+      return;
+    }
+    setState(() => _when = when);
   }
 
   Future<void> _save() async {
@@ -86,6 +100,7 @@ class _BookingScreenState extends State<BookingScreen> {
       _busy = true;
       _error = null;
     });
+    if (widget.pastVisit) return _savePast();
     final body = <String, dynamic>{
       'leadId': widget.lead.id,
       'serviceId': _service,
@@ -130,6 +145,32 @@ class _BookingScreenState extends State<BookingScreen> {
   int? _bookingId;
   String? _attendance;
 
+  /// «كشف قديم»: one call, the visit saved as examined on its day; no summary, no reminder.
+  Future<void> _savePast() async {
+    try {
+      final r = await Api.post('/bookings/past-visit', {
+        'leadId': widget.lead.id,
+        'serviceId': _service,
+        'visitedAt': wall(_when!),
+        'caseName': _case.text.trim(),
+        'notes': _notes.text.trim(),
+        if (_doctor != null) 'doctorId': _doctor,
+      });
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _bookingId = (r['id'] as num?)?.toInt();
+        _summary = '';
+        _attendance = 'سُجّل ${Terms.al(Session.terms.visit)} بتاريخ ${prettyDate(_when!)} ✓';
+      });
+    } catch (e) {
+      if (mounted) setState(() {
+            _busy = false;
+            _error = errorText(e);
+          });
+    }
+  }
+
   Future<void> _askAttendance() async {
     final name = _case.text.trim().isEmpty ? widget.lead.displayName : _case.text.trim();
     final r = await showDialog<String>(
@@ -159,10 +200,15 @@ class _BookingScreenState extends State<BookingScreen> {
     final readOnly = !Session.canWork;
     if (_summary != null) {
       return Scaffold(
-        appBar: AppBar(title: Text('تم تسجيل ${Terms.al(Session.terms.booking)}')),
+        appBar: AppBar(title: Text(widget.pastVisit ? 'تم تسجيل ${Terms.al(Session.terms.visit)}' : 'تم تسجيل ${Terms.al(Session.terms.booking)}')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           Icon(Icons.check_circle, color: Pal.teal, size: 56),
           const SizedBox(height: 12),
+          if (widget.pastVisit) ...[
+            if (_attendance != null) Text(_attendance!, textAlign: TextAlign.center, style: TextStyle(color: Pal.teal, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            OutlinedButton(onPressed: () => Navigator.pop(context, true), child: const Text('رجوع')),
+          ] else ...[
           if (_summary!.isNotEmpty) Card(child: Padding(padding: const EdgeInsets.all(14), child: Text(_summary!, style: const TextStyle(height: 1.7)))),
           const SizedBox(height: 12),
           if (_summary!.isNotEmpty) GreenButton('نسخ الملخص', Icons.copy, () => copy(context, _summary!), color: Pal.primaryFill, fg: Pal.onPrimary),
@@ -174,11 +220,12 @@ class _BookingScreenState extends State<BookingScreen> {
           else if (_bookingId != null && _when != null && _when!.isBefore(DateTime.now()))
             Padding(padding: const EdgeInsets.only(bottom: 10), child: OutlinedButton(onPressed: _askAttendance, child: Text('سجّل: حضر وتم ${Terms.al(Session.terms.visit)} أم لم يحضر'))),
           OutlinedButton(onPressed: () => Navigator.pop(context, true), child: const Text('رجوع')),
+          ],
         ]),
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text('${Session.terms.booking} — ${widget.lead.displayName}')),
+      appBar: AppBar(title: Text('${widget.pastVisit ? '${Session.terms.visit} تم' : Session.terms.booking} — ${widget.lead.displayName}')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         if (readOnly) Padding(
           padding: EdgeInsets.only(bottom: 16),
@@ -210,8 +257,8 @@ class _BookingScreenState extends State<BookingScreen> {
           onChanged: readOnly ? null : (v) => setState(() => _service = v),
         ),
         const SizedBox(height: 12),
-        OutlinedButton.icon(onPressed: readOnly ? null : _pick, icon: const Icon(Icons.event), label: Text(_when == null ? 'موعد ${Terms.al(Session.terms.visit)}' : prettyDate(_when!))),
-        if (_when != null && _when!.isBefore(DateTime.now()))
+        OutlinedButton.icon(onPressed: readOnly ? null : _pick, icon: const Icon(Icons.event), label: Text(_when == null ? (widget.pastVisit ? 'تاريخ ${Terms.al(Session.terms.visit)} اللي فات' : 'موعد ${Terms.al(Session.terms.visit)}') : prettyDate(_when!))),
+        if (!widget.pastVisit && _when != null && _when!.isBefore(DateTime.now()))
           Padding(padding: const EdgeInsets.only(top: 6), child: Text('هذا الموعد فات — بعد الحفظ ستسجّل هل حضر أم لا', style: TextStyle(color: Pal.warn, fontSize: 12))),
         const SizedBox(height: 12),
         TextField(controller: _case, decoration: InputDecoration(labelText: 'اسم ${Terms.al(Session.terms["case"])}'), readOnly: readOnly),
@@ -219,7 +266,7 @@ class _BookingScreenState extends State<BookingScreen> {
         TextField(controller: _notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات'), readOnly: readOnly),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: TextStyle(color: Pal.error))),
         const SizedBox(height: 16),
-        FilledButton(onPressed: (_busy || readOnly) ? null : _save, child: Text(_busy ? 'جارٍ التسجيل…' : 'تسجيل ${Terms.al(Session.terms.booking)}')),
+        FilledButton(onPressed: (_busy || readOnly) ? null : _save, child: Text(_busy ? 'جارٍ التسجيل…' : widget.pastVisit ? 'تسجيل ${Terms.al(Session.terms.visit)} (تم)' : 'تسجيل ${Terms.al(Session.terms.booking)}')),
       ]),
     );
   }

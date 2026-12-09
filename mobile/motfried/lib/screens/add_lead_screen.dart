@@ -13,6 +13,9 @@ import 'lead_work_screen.dart';
 /// - حجز: a walk-in, a client who called the clinic. It goes straight to the booking form, with no call needed first. A
 ///   number the company already has is not refused: that lead comes to this employee and is booked, so nobody else calls
 ///   it again (POST /mobile/leads with forBooking).
+/// - كشف قديم: a client who was ALREADY examined (before the CRM, or a day nobody entered it): added like a booking
+///   (an existing number comes to this employee), then the visit is recorded on its own past day as examined
+///   (POST /mobile/bookings/past-visit), so reports and finance count it on that day.
 /// - ليد عادي: it lands in the employee's list to call and follow up (POST /mobile/leads without forBooking); a number
 ///   the company already has is refused with who holds it.
 class AddLeadScreen extends StatefulWidget {
@@ -31,8 +34,9 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
   int? _campaign;
   List<Service> _services = [];
   int? _service;
-  /// The radio choice: a booking (default, as before) or a normal lead to call.
-  bool _forBooking = true;
+  /// The radio choice: 'booking' (default, as before), 'past' (a visit that already happened) or 'lead' (a normal lead to call).
+  String _kind = 'booking';
+  bool get _forBooking => _kind != 'lead';
   bool _loading = true;
   bool _busy = false;
   String? _error;
@@ -105,6 +109,11 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
         return;
       }
       final lead = Lead(Map<String, dynamic>.from(r['lead'] as Map));
+      if (_kind == 'past') {
+        toast(context, r['existed'] == true ? '${lead.displayName} موجود في النظام، وصار معك الآن لتسجيل ${Terms.al(t.visit)}' : 'أُضيف ${lead.displayName}، سجّل تاريخ ${Terms.al(t.visit)}');
+        await Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => BookingScreen(lead: lead, serviceId: _service, pastVisit: true)));
+        return;
+      }
       toast(context, r['existed'] == true ? '${lead.displayName} موجود في النظام، وصار معك الآن لتسجيل ${Terms.al(t.booking)}' : 'أُضيف ${lead.displayName}، سجّل ${Terms.al(t.booking)}');
       // straight to the booking: a client added here is one to book, not one to call
       await Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => BookingScreen(lead: lead, serviceId: _service)));
@@ -128,25 +137,20 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       body: ListView(padding: const EdgeInsets.all(16), children: [
         // what is being added: a booking now, or a normal lead to call
         Text('نوع الإضافة', style: TextStyle(fontWeight: FontWeight.w700, color: Pal.text)),
-        RadioListTile<bool>(
-          value: true,
-          groupValue: _forBooking,
-          onChanged: readOnly ? null : (v) => setState(() { _forBooking = true; _error = null; _existingId = null; }),
-          title: Text(t.booking),
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-        ),
-        RadioListTile<bool>(
-          value: false,
-          groupValue: _forBooking,
-          onChanged: readOnly ? null : (v) => setState(() { _forBooking = false; _error = null; _existingId = null; }),
-          title: Text('${t.lead} عادي'),
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-        ),
+        for (final k in const ['booking', 'past', 'lead'])
+          RadioListTile<String>(
+            value: k,
+            groupValue: _kind,
+            onChanged: readOnly ? null : (v) => setState(() { _kind = k; _error = null; _existingId = null; }),
+            title: Text(k == 'booking' ? t.booking : k == 'past' ? '${t.visit} تم بالفعل (بتاريخ قديم)' : '${t.lead} عادي'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+          ),
         const SizedBox(height: 4),
         Text(
-          _forBooking
+          _kind == 'past'
+              ? 'لعميل اتكشف عليه قبل كده: أضف بياناته، وبعدها اختار تاريخ ${Terms.al(t.visit)} اللي فات. يتسجّل ${Terms.al(t.visit)} في يومه ويتحسب في التقارير والحسابات بتاريخه. لو رقمه موجود في النظام يصير معك.'
+              : _forBooking
               ? 'أضف ${Terms.al(t.client)} لتسجيل ${Terms.al(t.booking)} مباشرة، دون مكالمة. إن كان رقمه موجودًا في النظام يصير معك ويُسجَّل ${Terms.al(t.booking)} عليه، فلا يتصل به أحد غيرك.'
               : 'يُضاف ${Terms.al(t.lead)} إلى قائمتك مباشرة لتتصل به وتتابعه. لا يمكن إضافة رقم موجود من قبل في الشركة.',
           style: TextStyle(color: Pal.muted, height: 1.6),
@@ -200,7 +204,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
             ),
           ),
         const SizedBox(height: 16),
-        GreenButton(_busy ? 'جارٍ الإضافة…' : _forBooking ? 'إضافة وتسجيل ${Terms.al(t.booking)}' : 'إضافة ${Terms.al(t.lead)}', Icons.person_add_alt_1_rounded, (_busy || readOnly || _loading) ? null : _save),
+        GreenButton(_busy ? 'جارٍ الإضافة…' : _kind == 'past' ? 'إضافة وتسجيل ${Terms.al(t.visit)}' : _forBooking ? 'إضافة وتسجيل ${Terms.al(t.booking)}' : 'إضافة ${Terms.al(t.lead)}', Icons.person_add_alt_1_rounded, (_busy || readOnly || _loading) ? null : _save),
       ]),
     );
   }
