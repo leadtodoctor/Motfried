@@ -1,12 +1,21 @@
-import { IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../../../common/auth/password-policy';
 import { IsStrongPassword, PASSWORD_LENGTH_MESSAGE } from '../../../common/validation/validators';
 
 export class MobileLoginDto {
+  /** What the Setter typed to name the account: email or phone number (apps from 1.0.81 on). */
+  @ValidateIf((o) => o.phone === undefined || o.identifier !== undefined)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  identifier?: string;
+
+  /** The phone number, as apps before 1.0.81 send it; still accepted. */
+  @ValidateIf((o) => o.identifier === undefined)
   @IsString()
   @IsNotEmpty()
   @MaxLength(40)
-  phone: string;
+  phone?: string;
 
   @IsString()
   @IsNotEmpty()

@@ -45,7 +45,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _login() async {
     if (_phone.text.trim().isEmpty || _pass.text.isEmpty) {
-      setState(() => _error = 'أدخل رقم الهاتف وكلمة المرور');
+      setState(() => _error = 'أدخل الإيميل أو رقم الهاتف، وكلمة المرور');
       return;
     }
     setState(() {
@@ -54,12 +54,12 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     await Session.saveLastPhone(_phone.text);
     try {
-      // Phone + password signs in directly; the Setter goes on to choosing the work line.
+      // Email or phone + password signs in directly; the Setter goes on to choosing the work line.
       // the account works on one phone: this phone's id (and its maker and model, for the company to recognise it)
       final dev = await RecordingChannel.device();
       final deviceName = [dev['manufacturer'], dev['model']].whereType<Object>().map((e) => '$e').where((s) => s.isNotEmpty).join(' ');
       final res = await Api.request('POST', '/login', body: {
-        'phone': _phone.text.trim(),
+        'identifier': _phone.text.trim(),
         'password': _pass.text,
         'deviceId': await Session.deviceId(),
         if (deviceName.isNotEmpty) 'deviceName': deviceName,
@@ -67,7 +67,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final user = (res['user'] as Map?) ?? {};
       final company = (res['company'] as Map?) ?? {};
       // what another account left unsent on this phone is dropped before anything is sent under this one
-      await Session.claimFor(user['id'] != null ? '${user['id']}:${company['id'] ?? ''}' : 'phone:${_phone.text.trim()}');
+      await Session.claimFor(user['id'] != null ? '${user['id']}:${company['id'] ?? ''}' : 'login:${_phone.text.trim().toLowerCase()}');
       await Session.save(token: '${res['token']}', name: '${user['name'] ?? ''}', company: '${company['name'] ?? ''}');
       // only calls from when this account joined its company count; earlier ones on this phone belong to someone else
       await Session.saveJoinedAt(user['joinedAt']);
@@ -91,9 +91,9 @@ class _LoginScreenState extends State<LoginScreen> {
         (_) => false,
       );
     } catch (e) {
-      // the number stays as typed; only the password is cleared and focused for another try
+      // the email or number stays as typed; only the password is cleared and focused for another try
       final wrong = e is ApiException && (e.status == 401 || e.status == 400);
-      setState(() => _error = wrong ? 'كلمة المرور غير صحيحة، أو رقم الهاتف غير مسجّل' : errorText(e));
+      setState(() => _error = wrong ? 'كلمة المرور غير صحيحة، أو الإيميل / رقم الهاتف غير مسجّل' : errorText(e));
       if (wrong && mounted) {
         _pass.clear();
         _passFocus.requestFocus();
@@ -179,9 +179,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 16),
                       TextField(
                         controller: _phone,
-                        keyboardType: TextInputType.phone,
+                        keyboardType: TextInputType.emailAddress,
+                        autocorrect: false,
+                        enableSuggestions: false,
                         textDirection: TextDirection.ltr,
-                        decoration: const InputDecoration(labelText: 'رقم الهاتف', hintText: '01X XXXX XXXX', prefixIcon: Icon(Icons.phone_outlined)),
+                        decoration: const InputDecoration(labelText: 'الإيميل أو رقم الهاتف', hintText: 'name@mail.com أو 01X XXXX XXXX', prefixIcon: Icon(Icons.person_outline)),
                       ),
                       const SizedBox(height: 14),
                       TextField(

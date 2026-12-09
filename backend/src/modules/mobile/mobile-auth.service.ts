@@ -33,12 +33,11 @@ export class MobileAuthService {
     private readonly statuses: LeadStatusesService,
   ) {}
 
-  async login(phone: string, password: string) {
-    const key = toCanonicalPhone(phone);
-    const user = key ? await this.users.findOne({ where: { phone_key: key, status: In(LIVE_STATUSES) } }) : null;
+  async login(identifier: string, password: string) {
+    const user = await this.findForLogin(identifier);
     this.dummyHash ??= argon2.hash('not-a-real-password');
     const matches = await verifyPassword(user ? user.password_hash : await this.dummyHash, password);
-    if (!user || !matches) throw new UnauthorizedException('Invalid phone or password');
+    if (!user || !matches) throw new UnauthorizedException('Invalid login or password');
     if (isBcryptHash(user.password_hash)) await this.users.update(user.id, { password_hash: await argon2.hash(password) });
 
     const membership = user.company_id
@@ -52,8 +51,27 @@ export class MobileAuthService {
       throw new ForbiddenException({ message: 'هذا التطبيق لحسابات الـ Call Center التي يضيفها مسؤول الشركة من لوحة التحكم؛ ادخل من موقع متفرّد', code: 'NOT_A_SETTER' });
     }
     // A Call Center account is not tied to one phone: it signs in from any phone (the phone id an app sends is ignored).
-    // The app signs in with phone + password only (no emailed code): the Setter goes straight on to choosing the work line.
+    // The app signs in with email or phone + password only (no emailed code): the Setter goes straight on to choosing the work line.
     return this.session(user, membership);
+  }
+
+  /**
+   * The account a Setter named on the sign-in screen: an email (anything with "@", matched whole and without
+   * regard to case) or a phone number (canonical form, so 01x…, +20…, 0020… all match the same account).
+   * Emails and live phone numbers are each unique across the platform, so the match is one account or none.
+   */
+  private async findForLogin(identifier: string): Promise<User | null> {
+    const typed = (identifier ?? '').trim();
+    if (!typed) return null;
+    if (typed.includes('@')) {
+      return this.users
+        .createQueryBuilder('u')
+        .where('LOWER(u.email) = :email', { email: typed.toLowerCase() })
+        .andWhere('u.status IN (:...live)', { live: LIVE_STATUSES })
+        .getOne();
+    }
+    const key = toCanonicalPhone(typed);
+    return key ? this.users.findOne({ where: { phone_key: key, status: In(LIVE_STATUSES) } }) : null;
   }
 
   private async session(user: User, membership: CompanyMembership) {

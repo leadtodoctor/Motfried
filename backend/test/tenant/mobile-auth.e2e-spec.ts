@@ -66,6 +66,29 @@ describe('Mobile auth (/api/mobile)', () => {
       },
     );
 
+    const signIn = (identifier: any, password: any = PASSWORD) => h.http().post('/api/mobile/login').send({ identifier, password });
+
+    it.each(['rep-a@m.test', 'REP-A@M.Test', '  rep-a@m.test  ', '01001110001', '+201001110001'])(
+      'signs in with the email or phone typed in one field as %s',
+      async (typed) => {
+        const res = await signIn(typed);
+        expect(res.status).toBe(200);
+        expect(res.body.user.id).toBe(ids.rep);
+        expect(res.body.company.id).toBe(ids.A);
+      },
+    );
+
+    it('an email never reaches another account, and a wrong password by email looks like any other miss', async () => {
+      expect((await signIn('rep-b@m.test')).body.user.id).toBe(ids.repB);
+      const wrong = await signIn('rep-a@m.test', 'Wrong#Password1');
+      const unknown = await signIn('nobody@m.test');
+      const partial = await signIn('rep-a@m');
+      for (const r of [wrong, unknown, partial]) {
+        expect(r.status).toBe(401);
+        expect(r.body.error).toBe('Invalid login or password');
+      }
+    });
+
     it('the token works on the rest of the API', async () => {
       const { body } = await login(phones.rep);
       const me = await h.http().get('/api/auth/me').set(bearer(body.token));
@@ -81,13 +104,13 @@ describe('Mobile auth (/api/mobile)', () => {
       const garbage = await login('not-a-phone');
       for (const r of [wrong, unknown, garbage]) {
         expect(r.status).toBe(401);
-        expect(r.body.error).toBe('Invalid phone or password');
+        expect(r.body.error).toBe('Invalid login or password');
       }
       expect(wrong.body).toEqual(unknown.body);
       expect(unknown.body).toEqual(garbage.body);
     });
 
-    it.each([[{}], [{ phone: '+201001110001' }], [{ password: PASSWORD }], [{ phone: 123, password: PASSWORD }], [{ phone: '', password: '' }]])(
+    it.each([[{}], [{ phone: '+201001110001' }], [{ password: PASSWORD }], [{ phone: 123, password: PASSWORD }], [{ phone: '', password: '' }], [{ identifier: '', password: PASSWORD }], [{ identifier: 5, password: PASSWORD }]])(
       'rejects malformed body %j with 400 and a message in `error`',
       async (body) => {
         const res = await h.http().post('/api/mobile/login').send(body);
