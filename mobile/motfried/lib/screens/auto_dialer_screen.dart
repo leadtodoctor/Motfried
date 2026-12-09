@@ -171,7 +171,7 @@ class _AutoDialerScreenState extends State<AutoDialerScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           LinearProgressIndicator(value: widget.leads.isEmpty ? 1 : _index / widget.leads.length, minHeight: 6, borderRadius: BorderRadius.circular(6)),
           const SizedBox(height: 8),
-          Text('${_index.clamp(0, widget.leads.length)} من ${widget.leads.length} · اتصلت بـ $_called · تخطّيت $_skipped', style: TextStyle(color: Pal.muted)),
+          Text('${next == null ? widget.leads.length : _index + 1} من ${widget.leads.length} · اتصلت بـ $_called · تخطّيت $_skipped', style: TextStyle(color: Pal.muted)),
           const Spacer(),
           if (_phase == _Phase.done) ...[
             Icon(Session.callOpen ? Icons.check_circle : Icons.lock_clock, color: Session.callOpen ? Pal.teal : Pal.warn, size: 64),
