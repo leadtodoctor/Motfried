@@ -15,7 +15,7 @@ import {
   type CampaignSheet,
 } from '../../lib/campaigns';
 import { ApiError, apiRequest, errorMessage } from '../../lib/http';
-import { DEFAULT_SYNC, syncLabel } from '../../lib/sheet-sync';
+import { DEFAULT_SYNC, formatDateTime, syncLabel } from '../../lib/sheet-sync';
 import { withAl, type Terms } from '../../lib/terms';
 import type { Doctor, Service } from '../../lib/types';
 import { FileDrop } from '../ui/FileDrop';
@@ -948,25 +948,40 @@ function SheetRow({ sheet, onChange, campaignId }: { sheet: CampaignSheet; onCha
       setBusy(false);
     }
   }
+  async function toggle() {
+    setBusy(true);
+    setNote(null);
+    try {
+      await apiRequest(`/sheets/${sheet.id}`, { method: 'PATCH', body: { enabled: !sheet.enabled } });
+      setNote({ text: sheet.enabled ? 'تم إيقاف السحب التلقائي. «سحب الليدز الآن» يفضل شغال.' : `تم تشغيل السحب التلقائي: يُسحب ${syncLabel(interval)}.` });
+      onChange();
+    } catch (e) {
+      setNote({ text: errText(e), bad: true });
+    } finally {
+      setBusy(false);
+    }
+  }
   async function changeInterval(m: number) {
     setIntervalMin(m);
     if (m < 10 || m > 1440) return;
     try {
       await apiRequest(`/sheets/${sheet.id}`, { method: 'PATCH', body: { intervalMinutes: m } });
-      setNote({ text: `سيُسحب ${syncLabel(m)}` });
+      setNote({ text: sheet.enabled ? `سيُسحب ${syncLabel(m)}` : 'اتحفظت المدة، لكن السحب التلقائي متوقف: اضغط «تشغيل السحب التلقائي»' });
     } catch (e) {
       setNote({ text: errText(e), bad: true });
     }
   }
 
   return (
-    <motion.div className="cw-sheet" layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+    <motion.div className={`cw-sheet${sheet.enabled ? '' : ' paused'}`} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
       <div className="cw-sheet-main">
-        <span className={`cw-dot ${sheet.lastStatus === 'error' ? 'bad' : 'good'}`} aria-hidden="true" />
+        <span className={`cw-dot ${!sheet.enabled ? 'off' : sheet.lastStatus === 'error' ? 'bad' : 'good'}`} aria-hidden="true" />
         <div>
           <b>{sheet.label}</b>
+          {!sheet.enabled && <small className="cw-sheet-err">السحب التلقائي متوقف: الليدز مش هتتسحب لوحدها لحد ما تشغّله</small>}
           <small>
-            إجمالي ما سُحب: {sheet.totalAdded}
+            {sheet.enabled ? `يُسحب ${syncLabel(sheet.intervalMinutes)} · ` : ''}إجمالي ما سُحب: {sheet.totalAdded}
+            {sheet.lastPolledAt ? ` · آخر سحب: ${formatDateTime(sheet.lastPolledAt)}` : ''}
             {sheet.lastMessage ? ` · ${sheet.lastStatus === 'error' ? 'آخر خطأ' : 'آخر قراءة'}: ${sheet.lastMessage}` : ''}
           </small>
         </div>
@@ -977,6 +992,7 @@ function SheetRow({ sheet, onChange, campaignId }: { sheet: CampaignSheet; onCha
           {busy ? <span className="cw-spin" aria-hidden="true" /> : <PullIcon />}
           {busy ? 'جارٍ السحب…' : 'سحب الليدز الآن'}
         </motion.button>
+        <button type="button" className={sheet.enabled ? 'cw-btn-ghost' : 'primary'} onClick={toggle} disabled={busy}>{sheet.enabled ? 'إيقاف السحب التلقائي' : 'تشغيل السحب التلقائي'}</button>
         <button type="button" onClick={openMove} disabled={busy} aria-expanded={!!targets}>نقل إلى حملة أخرى</button>
       </div>
       {targets && (
