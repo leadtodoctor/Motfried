@@ -10,7 +10,7 @@ import { Select } from '../ui/Select';
 import { DateField } from '../ui/DatePicker';
 
 interface Kpi { total: number; outgoing: number; incoming: number; missed: number; answered: number; unanswered: number; uniqueNumbers: number; totalDuration: number; avgDuration: number; answerRate: number; withRecording: number; withoutRecording: number; unmatched: number; bookings: number }
-interface SetterRow { userId: string; name: string; total: number; outgoing: number; incoming: number; missed: number; answered: number; unanswered: number; talkSeconds: number; avgDuration: number; answerRate: number; uniqueLeads: number; callsPerActiveHour: number; bookings: number; conversion: number; recordingCoverage: number }
+interface SetterRow { userId: string; name: string; total: number; outgoing: number; incoming: number; missed: number; answered: number; unanswered: number; talkSeconds: number; avgDuration: number; answerRate: number; uniqueLeads: number; callsPerActiveHour: number; bookings: number; conversion: number; recordingCoverage: number; leadsReceived: number; leadsBooked: number; leadsExamined: number; leadsPlanStarted: number; examToPlan: number }
 interface Hourly { hour: number; outgoing: number; answered: number; answerRate: number }
 interface Analytics { from: string; to: string; truncated: boolean; kpi: Kpi; previous: { from: string; to: string; kpi: Kpi } | null; hourly: Hourly[]; bestHour: { hour: number; answerRate: number; outgoing: number; minCalls: number } | null; byDay: { day: string; total: number; answered: number; missed: number; unanswered: number }[]; byHour: number[]; heatmap: number[][]; setters: SetterRow[]; definitions: Record<string, string> }
 interface Device { userId: string; name: string; state: string; appVersion: string | null; androidSdk: number | null; device: string | null; callLogPermission: boolean | null; audioPermission: boolean | null; notificationPermission: boolean | null; recordingSupport: string | null; pendingRecordings: number; lastSyncAt: number | null; lastSyncError: string | null; batteryRestricted?: boolean | null; backgroundSyncAt?: number | null; lastCallSync: string | null; reportedAt: string | null }
@@ -37,6 +37,11 @@ const RANKS: { key: keyof SetterRow; label: string; fmt: (r: SetterRow) => strin
   { key: 'conversion', label: 'التحويل إلى حجز', fmt: (r) => `${r.conversion}%` },
   { key: 'talkSeconds', label: 'مدة المكالمات', fmt: (r) => dur(r.talkSeconds) },
   { key: 'uniqueLeads', label: 'ليدز تحدّث معها', fmt: (r) => num(r.uniqueLeads) },
+  { key: 'leadsReceived', label: 'الليدز المستلمة', fmt: (r) => num(r.leadsReceived) },
+  { key: 'leadsBooked', label: 'الليدز التي حجزت', fmt: (r) => num(r.leadsBooked) },
+  { key: 'leadsExamined', label: 'الليدز التي حضرت الكشف', fmt: (r) => num(r.leadsExamined) },
+  { key: 'leadsPlanStarted', label: 'الليدز التي بدأت الخطة العلاجية', fmt: (r) => num(r.leadsPlanStarted) },
+  { key: 'examToPlan', label: 'نسبة التحويل من الكشف إلى الخطة العلاجية', fmt: (r) => `${r.examToPlan ?? 0}%` },
 ];
 
 const STATE: Record<string, { label: string; tone: string }> = {
@@ -56,7 +61,7 @@ const SUPPORT: Record<string, string> = {
   manualSelectionRequired: 'اختيار يدوي فقط',
   unsupported: 'غير مدعوم',
 };
-const DEF_LABEL: Record<string, string> = { bestHour: 'أفضل وقت للاتصال', total: 'كل المكالمات', answered: 'مُجابة', unanswered: 'دون رد', answerRate: 'نسبة الرد', avgDuration: 'متوسط المدة', withRecording: 'بتسجيل', unmatched: 'غير مطابقة', conversion: 'التحويل' };
+const DEF_LABEL: Record<string, string> = { bestHour: 'أفضل وقت للاتصال', total: 'كل المكالمات', answered: 'مُجابة', unanswered: 'دون رد', answerRate: 'نسبة الرد', avgDuration: 'متوسط المدة', withRecording: 'بتسجيل', unmatched: 'غير مطابقة', conversion: 'التحويل', leadsReceived: 'الليدز المستلمة', leadsBooked: 'الليدز التي حجزت', leadsExamined: 'الليدز التي حضرت الكشف', leadsPlanStarted: 'الليدز التي بدأت الخطة العلاجية', examToPlan: 'نسبة التحويل من الكشف إلى الخطة العلاجية' };
 
 /** Single-series bars with a hover tooltip; the y axis starts at zero. */
 function Bars({ values, labels, label, tip, height = 180 }: { values: number[]; labels: string[]; label: string; tip: (i: number) => string; height?: number }) {
@@ -366,7 +371,7 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
                 {ranked.length === 0 ? <p className="hint">لا توجد بيانات.</p> : (
                   <div className="table-wrap">
                     <table>
-                      <thead><tr><th>#</th><th>الـ Call Center</th><th>{rankDef.label}</th><th>المكالمات</th><th>مُجابة</th><th>نسبة الرد</th><th>مدة المكالمات</th><th>المتوسط</th><th>مكالمات/ساعة عمل</th><th>ليدز تحدّث معها</th><th>{t.bookings}</th><th>التحويل</th><th>تغطية التسجيل</th></tr></thead>
+                      <thead><tr><th>#</th><th>الـ Call Center</th><th>{rankDef.label}</th><th>المكالمات</th><th>مُجابة</th><th>نسبة الرد</th><th>مدة المكالمات</th><th>المتوسط</th><th>مكالمات/ساعة عمل</th><th>ليدز تحدّث معها</th><th>{t.bookings}</th><th>التحويل</th><th>تغطية التسجيل</th><th>الليدز المستلمة</th><th>الليدز التي حجزت</th><th>الليدز التي حضرت الكشف</th><th>الليدز التي بدأت الخطة العلاجية</th><th>نسبة التحويل من الكشف إلى الخطة العلاجية</th></tr></thead>
                       <tbody>
                         {ranked.map((s, i) => (
                           <tr key={s.userId}>
@@ -383,6 +388,11 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
                             <td>{num(s.bookings)}</td>
                             <td>{s.conversion}%</td>
                             <td>{s.recordingCoverage}%</td>
+                            <td>{num(s.leadsReceived ?? 0)}</td>
+                            <td>{num(s.leadsBooked ?? 0)}</td>
+                            <td>{num(s.leadsExamined ?? 0)}</td>
+                            <td>{num(s.leadsPlanStarted ?? 0)}</td>
+                            <td>{s.examToPlan ?? 0}%</td>
                           </tr>
                         ))}
                       </tbody>

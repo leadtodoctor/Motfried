@@ -21,6 +21,11 @@ export const KPI_DEFINITIONS: Record<string, string> = {
   unmatched: 'المكالمات التي لم يُعثر لرقمها على ليد في الشركة.',
   bookings: 'الحجوزات التي سجّلها الموظف في الفترة (من صفحة الحجوزات).',
   conversion: 'الحجوزات ÷ عدد الليدز المختلفة التي تحدّث معها الموظف (مكالمة مُجابة).',
+  leadsReceived: 'عدد الليدز المختلفة التي استلمها الموظف في الفترة (سحبها من المخزون أو حُوّلت إليه).',
+  leadsBooked: 'عدد الليدز المختلفة التي سجّل لها الموظف حجزًا في الفترة.',
+  leadsExamined: 'عدد الليدز المختلفة من حجوزات الموظف التي حضرت الكشف، وموعد كشفها داخل الفترة.',
+  leadsPlanStarted: 'من الليدز التي حضرت الكشف: عدد من بدأ الخطة العلاجية (حسب الحسابات).',
+  examToPlan: 'من بدأ الخطة العلاجية ÷ من حضر الكشف.',
   bestHour: 'الساعة التي حققت أعلى نسبة رد على المكالمات الصادرة، من الساعات التي فيها 20 مكالمة صادرة على الأقل.',
 };
 
@@ -123,6 +128,7 @@ export class CallAnalyticsService {
       bParams,
     );
     const bookings = new Map<string, number>(bookingRows.map((b) => [String(b.userId), Number(b.n)]));
+    const funnel = await this.funnel(user, q, s.companyId, r.start, r.end);
 
     // local (Cairo) day and hour of each call; the offset is looked up once per UTC hour
     const hourCache = new Map<number, { day: string; hour: number; weekday: number }>();
@@ -209,6 +215,10 @@ export class CallAnalyticsService {
     kpi.answerRate = kpi.outgoing ? Math.round((outAnswered / kpi.outgoing) * 1000) / 10 : 0;
     kpi.bookings = [...bookings.values()].reduce((a, b) => a + b, 0);
 
+    const funnelOf = (userId: string) => {
+      const f = funnel.get(userId) ?? { received: 0, booked: 0, examined: 0, plans: 0 };
+      return { leadsReceived: f.received, leadsBooked: f.booked, leadsExamined: f.examined, leadsPlanStarted: f.plans, examToPlan: f.examined ? Math.round((f.plans / f.examined) * 1000) / 10 : 0 };
+    };
     const setters = [...reps.values()].map((p) => {
       const booked = bookings.get(p.userId) ?? 0;
       return {
@@ -228,13 +238,14 @@ export class CallAnalyticsService {
         bookings: booked,
         conversion: p.leads.size ? Math.round((booked / p.leads.size) * 1000) / 10 : 0,
         recordingCoverage: p.answered ? Math.round((p.withRecording / p.answered) * 1000) / 10 : 0,
+        ...funnelOf(p.userId),
       };
     });
-    // reps who booked without a synced call in the period still show
-    for (const [userId, n] of bookings) {
+    // reps who booked, received or examined leads without a synced call in the period still show
+    for (const userId of new Set([...bookings.keys(), ...funnel.keys()])) {
       if (reps.has(userId)) continue;
       const [u] = await this.ds.query('SELECT name FROM users WHERE id = ?', [userId]);
-      setters.push({ userId, name: u?.name ?? '—', total: 0, outgoing: 0, incoming: 0, missed: 0, answered: 0, unanswered: 0, talkSeconds: 0, avgDuration: 0, answerRate: 0, uniqueLeads: 0, callsPerActiveHour: 0, bookings: n, conversion: 0, recordingCoverage: 0 });
+      setters.push({ userId, name: u?.name ?? '—', total: 0, outgoing: 0, incoming: 0, missed: 0, answered: 0, unanswered: 0, talkSeconds: 0, avgDuration: 0, answerRate: 0, uniqueLeads: 0, callsPerActiveHour: 0, bookings: bookings.get(userId) ?? 0, conversion: 0, recordingCoverage: 0, ...funnelOf(userId) });
     }
     setters.sort((a, b) => b.total - a.total);
 
@@ -258,15 +269,81 @@ export class CallAnalyticsService {
     };
   }
 
+  /**
+   * Per rep, distinct leads: received in the period (lead_handovers to the rep), booked by the rep in the period,
+   * examined (rep's booking marked examined with its visit in the period) and, of those examined, the ones whose plan
+   * started (fin_cases.plan_started, any date). Same company/team/rep scope; campaign and doctor filters apply via the lead.
+   */
+  private async funnel(user: TenantPrincipal, q: AnalyticsQuery, companyId: string, start: Date, end: Date) {
+    const scoped = (userCol: string) => {
+      const where: string[] = [];
+      const params: unknown[] = [];
+      if (!hasPermission(user, 'scope.all_teams')) {
+        if (user.team_id == null) where.push('1 = 0');
+        else { where.push('cm.team_id = ?'); params.push(user.team_id); }
+      }
+      if (q.repId) { where.push(`${userCol} = ?`); params.push(String(q.repId)); }
+      const campaignId = Number(q.campaignId);
+      if (Number.isInteger(campaignId) && campaignId > 0) { where.push('l.campaign_id = ?'); params.push(campaignId); }
+      const doctorId = Number(q.doctorId);
+      if (Number.isInteger(doctorId) && doctorId > 0) { where.push('COALESCE(l.doctor_id, camp.doctor_id) = ?'); params.push(doctorId); }
+      return { sql: where.map((w) => ` AND ${w}`).join(''), params };
+    };
+    const leadJoin = (alias: string) =>
+      `JOIN leads l ON l.company_id = ${alias}.company_id AND l.id = ${alias}.lead_id
+       LEFT JOIN campaigns camp ON camp.company_id = l.company_id AND camp.id = l.campaign_id`;
+
+    const h = scoped('h.to_user_id');
+    const received: any[] = await this.ds.query(
+      `SELECT h.to_user_id AS userId, COUNT(DISTINCT h.lead_id) AS n FROM lead_handovers h
+         JOIN company_memberships cm ON cm.company_id = h.company_id AND cm.user_id = h.to_user_id
+         ${leadJoin('h')}
+        WHERE h.company_id = ? AND h.to_user_id IS NOT NULL AND h.created_at >= ? AND h.created_at < ?${h.sql}
+        GROUP BY h.to_user_id`,
+      [companyId, start, end, ...h.params],
+    );
+    const b = scoped('b.booked_by_user_id');
+    const booked: any[] = await this.ds.query(
+      `SELECT b.booked_by_user_id AS userId, COUNT(DISTINCT b.lead_id) AS n FROM bookings b
+         JOIN company_memberships cm ON cm.company_id = b.company_id AND cm.user_id = b.booked_by_user_id
+         ${leadJoin('b')}
+        WHERE b.company_id = ? AND b.created_at >= ? AND b.created_at < ?${b.sql}
+        GROUP BY b.booked_by_user_id`,
+      [companyId, start, end, ...b.params],
+    );
+    const examined: any[] = await this.ds.query(
+      `SELECT b.booked_by_user_id AS userId, COUNT(DISTINCT b.lead_id) AS n,
+              COUNT(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM fin_cases f JOIN bookings b2 ON b2.company_id = f.company_id AND b2.id = f.booking_id
+                                               WHERE f.company_id = b.company_id AND b2.lead_id = b.lead_id AND f.plan_started = 1) THEN b.lead_id END) AS plans
+         FROM bookings b
+         JOIN company_memberships cm ON cm.company_id = b.company_id AND cm.user_id = b.booked_by_user_id
+         ${leadJoin('b')}
+        WHERE b.company_id = ? AND b.status = 'examined' AND b.scheduled_for >= ? AND b.scheduled_for < ?${b.sql}
+        GROUP BY b.booked_by_user_id`,
+      [companyId, start, end, ...b.params],
+    );
+    const out = new Map<string, { received: number; booked: number; examined: number; plans: number }>();
+    const at = (userId: unknown) => {
+      const k = String(userId);
+      let v = out.get(k);
+      if (!v) { v = { received: 0, booked: 0, examined: 0, plans: 0 }; out.set(k, v); }
+      return v;
+    };
+    for (const x of received) at(x.userId).received = Number(x.n) || 0;
+    for (const x of booked) at(x.userId).booked = Number(x.n) || 0;
+    for (const x of examined) { const v = at(x.userId); v.examined = Number(x.n) || 0; v.plans = Number(x.plans) || 0; }
+    return out;
+  }
+
   /** One CSV line per rep for the same filters. */
   async exportCsv(user: TenantPrincipal, q: AnalyticsQuery) {
     const a = await this.analytics(user, q);
-    const head = ['الموظف', 'كل المكالمات', 'صادرة', 'واردة', 'فائتة', 'مُجابة', 'دون رد', 'مدة المكالمات (ثانية)', 'متوسط المدة (ثانية)', 'نسبة الرد %', 'ليدز تحدّث معها', 'حجوزات', 'التحويل %', 'تغطية التسجيل %'];
+    const head = ['الموظف', 'كل المكالمات', 'صادرة', 'واردة', 'فائتة', 'مُجابة', 'دون رد', 'مدة المكالمات (ثانية)', 'متوسط المدة (ثانية)', 'نسبة الرد %', 'ليدز تحدّث معها', 'حجوزات', 'التحويل %', 'تغطية التسجيل %', 'الليدز المستلمة', 'الليدز التي حجزت', 'الليدز التي حضرت الكشف', 'الليدز التي بدأت الخطة العلاجية', 'نسبة التحويل من الكشف إلى الخطة العلاجية %'];
     const esc = (v: unknown) => {
       const s = String(v ?? '');
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const lines = a.setters.map((s) => [s.name, s.total, s.outgoing, s.incoming, s.missed, s.answered, s.unanswered, s.talkSeconds, s.avgDuration, s.answerRate, s.uniqueLeads, s.bookings, s.conversion, s.recordingCoverage].map(esc).join(','));
+    const lines = a.setters.map((s) => [s.name, s.total, s.outgoing, s.incoming, s.missed, s.answered, s.unanswered, s.talkSeconds, s.avgDuration, s.answerRate, s.uniqueLeads, s.bookings, s.conversion, s.recordingCoverage, s.leadsReceived, s.leadsBooked, s.leadsExamined, s.leadsPlanStarted, s.examToPlan].map(esc).join(','));
     return { csv: '﻿' + [head.join(','), ...lines].join('\n'), name: `call-analytics-${a.from}-${a.to}.csv` };
   }
 
