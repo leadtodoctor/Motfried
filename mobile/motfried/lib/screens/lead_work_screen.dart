@@ -17,9 +17,10 @@ import 'lead_messages_screen.dart';
 
 /// Working one lead: call, message, record the outcome (with call-log evidence), notes, follow-up, close, booking.
 ///
-/// Recording a result opens the second screen, the ready WhatsApp messages ([LeadMessagesScreen]); its «تم» closes
-/// both with `true`. In an auto-dial session ([autoDial]) the call is placed as soon as the lead loads, and the session
-/// moves on to the next lead only after that second «تم».
+/// «تم» records the result and stays on the lead, so the rep can still close it, message the client or call again.
+/// «التالي» then leaves with `true` (back to the list, or on to the next lead in an auto-dial session ([autoDial]),
+/// where the call is placed as soon as the lead loads). The ready WhatsApp messages ([LeadMessagesScreen]) open from
+/// the lead, the one that fits the recorded result first.
 class LeadWorkScreen extends StatefulWidget {
   const LeadWorkScreen({super.key, required this.leadId, this.autoDial = false, this.position});
   final int leadId;
@@ -67,6 +68,11 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   /// A call was placed from this screen and no result has been recorded for it yet.
   bool _callPlaced = false;
   bool _recorded = false;
+  /// A result was recorded on this lead while it was open: leaving then returns `true`, and «التالي» shows.
+  bool _hasResult = false;
+  /// The last result recorded here (what the system calls it, and the company's name for it).
+  String? _resultKind;
+  String? _resultLabel;
   bool _autoDialed = false;
   /// The number last called (the main one or the second contact) and what the phone's log says about that call.
   String? _lastDialed;
@@ -178,6 +184,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     _openedAt = DateTime.now();
     setState(() {
       _callPlaced = true;
+      // a new call after a recorded result needs its own result
+      _recorded = false;
       _lastDialed = phone;
       _lastCall = null;
     });
@@ -189,7 +197,16 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   /// Leaving after a call with nothing recorded loses that call (the old app's rule): ask first.
   Future<void> _confirmLeave() async {
     final leave = await confirm(context, 'لم تُسجَّل نتيجة المكالمة', 'اتصلت بهذا ${Terms.al(Session.terms.client)} ولم تسجّل نتيجة المكالمة. هل تريد الخروج دون تسجيل؟', yes: 'خروج');
-    if (leave && mounted) Navigator.pop(context);
+    if (leave && mounted) Navigator.pop(context, _hasResult ? true : null);
+  }
+
+  /// «التالي» (and back): done with this lead. A call placed since the last result asks first.
+  void _next() {
+    if (_callPlaced && !_recorded) {
+      _confirmLeave();
+      return;
+    }
+    Navigator.pop(context, _hasResult ? true : null);
   }
 
   /// Speaks the note instead of typing it: the phone's recogniser writes it out and it is added to the notes.
@@ -432,14 +449,34 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     if (mounted) setState(() => _busy = false);
   }
 
-  /// The result is in: the second screen with the WhatsApp messages, the one that fits the result first. Its «تم»
-  /// (or its back) finishes the lead.
-  Future<void> _finish(String kind, String label) async {
-    await Navigator.push<bool>(
+  /// The result is in: the rep stays on the lead (to close it, message the client, or call again) and «التالي» moves on.
+  /// The choice is cleared so the next result is a new one, and the lead is read again for its new status.
+  Future<void> _finish(String kind, String label, {bool reload = true}) async {
+    if (!mounted) return;
+    setState(() {
+      _hasResult = true;
+      _resultKind = kind;
+      _resultLabel = label;
+      _outcome = null;
+      _remindAt = null;
+      _requestId = null;
+      _busy = false;
+      _lastCall = null;
+    });
+    if (reload) await _load();
+  }
+
+  /// The ready WhatsApp messages: after a result, the one that fits it first (and sending counts as messaging the client).
+  void _openMessages(Lead l) {
+    final after = _hasResult && _recorded;
+    Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => LeadMessagesScreen(leadId: widget.leadId, kind: kind, label: label, position: widget.position)),
+      MaterialPageRoute(
+        builder: (_) => after
+            ? LeadMessagesScreen(leadId: l.id, kind: _resultKind, label: _resultLabel, position: widget.position)
+            : LeadMessagesScreen(leadId: l.id, kind: l.status, label: l.statusLabel, recorded: false),
+      ),
     );
-    if (mounted) Navigator.pop(context, true);
   }
 
   /// The WhatsApp button: the chat opens with the ready message that fits the lead's status, or empty when none does.
@@ -466,7 +503,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     if (!mounted) return;
     setState(() => _recorded = true);
     toast(context, 'حُفظت النتيجة، وستُرسل عند عودة الإنترنت');
-    Navigator.pop(context, true);
+    final picked = _picked;
+    await _finish('${body['outcome']}', picked?.label ?? '', reload: false);
   }
 
   /// Posts at once: the phone's background upload (4 s after the call ends) has usually sent the call already. Only when
@@ -610,9 +648,10 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   Widget build(BuildContext context) {
     final l = _lead;
     return PopScope<Object?>(
-      canPop: !_callPlaced || _recorded,
+      // after a result, back leaves with `true` like «التالي»
+      canPop: !_hasResult && (!_callPlaced || _recorded),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _confirmLeave();
+        if (!didPop) _next();
       },
       child: Scaffold(
       appBar: AppBar(
@@ -732,10 +771,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                       ),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => LeadMessagesScreen(leadId: l.id, kind: l.status, label: l.statusLabel, recorded: false)),
-                    ),
+                    onPressed: () => _openMessages(l),
                     icon: const Icon(Icons.forum_outlined, color: Pal.whatsapp),
                     label: Text(_messages.isEmpty ? 'رسائل الواتساب' : 'رسائل الواتساب (${_messages.length})'),
                   ),
@@ -785,8 +821,30 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                   ),
                   const SizedBox(height: 12),
                   FilledButton(onPressed: (_busy || _outcome == null) ? null : _submit, child: Text(_busy ? 'جارٍ التسجيل…' : (_picked?.kind == 'booked' ? Session.terms['act_book'] : 'تم'))),
+                  // the result is recorded and the rep is still here: close the lead if needed, then move on
+                  if (_hasResult) ...[
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      Icon(Icons.check_circle_rounded, color: Pal.teal, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          (_resultLabel ?? '').isEmpty ? 'سُجّلت النتيجة' : 'سُجّلت النتيجة: $_resultLabel',
+                          style: TextStyle(color: Pal.teal, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ]),
+                    const SizedBox(height: 8),
+                    FilledButton.icon(
+                      onPressed: _busy || _closing ? null : _next,
+                      style: FilledButton.styleFrom(backgroundColor: Pal.teal, foregroundColor: Colors.black),
+                      icon: const Icon(Icons.arrow_forward_rounded),
+                      label: const Text('التالي'),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   TextButton(onPressed: _closing ? null : _closeLead, child: Text(_closing ? 'جارٍ الإغلاق…' : Session.terms['act_close'], style: TextStyle(color: Pal.error))),
+
                   if (_events.isNotEmpty) ...[
                     const SectionTitle('السجل'),
                     for (final e in _events)
