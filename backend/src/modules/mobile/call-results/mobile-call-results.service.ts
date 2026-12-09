@@ -17,6 +17,8 @@ import { str } from '../leads/mobile-lead-writes.service';
 import { CallResultDto, CreateReminderDto } from './dto/mobile-call-result.dto';
 import { LeadStatusesService } from '../../../features/lead-statuses/lead-statuses.service';
 import { loadWorkWindow, outsideHoursReason } from '../claim/work-window';
+import { loadCallPolicy } from '../lifecycle/call-policy';
+import { lockLead, unlockLead } from '../lifecycle/lead-lock';
 
 const MAX_LEAD_NOTES = 2000;
 export const NEEDS_NEW_CALL_CODE = 'NEEDS_NEW_CALL';
@@ -268,7 +270,24 @@ export class MobileCallResultsService {
       throw e;
     }
 
-    return { id, leadId, outcome, statusId, reminder, contactedVia: written.via || null, corrected: correcting ? (correcting as CallResult).outcome : null };
+    // «لم يرد» on the very last call the policy allows closes the lead at once (no more calls), but it stays in the rep's
+    // list for the WhatsApp message until they close it themselves (the person's rule; lead-lock.ts). A company whose
+    // finished leads go back to the pool is left as it was.
+    let locked = false;
+    if (outcome === 'no_answer') {
+      const policy = await loadCallPolicy(this.dataSource, companyId);
+      if (policy.finalAction === 'unreachable') {
+        const fresh = await this.reads.ownLead(companyId, userId, leadId);
+        const [d] = await this.reads.decorate(companyId, [fresh]);
+        if (d.nextAction && ['whatsapp', 'close'].includes(d.nextAction.action)) {
+          const closedId = (await this.statuses.active(companyId)).find((s) => s.kind === 'unreachable')?.id ?? null;
+          locked = await lockLead(this.dataSource, companyId, leadId, closedId, new Date());
+          if (locked) await this.dataSource.getRepository(Reminder).delete({ company_id: companyId, lead_id: leadId });
+        }
+      }
+    }
+
+    return { id, leadId, outcome, statusId, reminder, contactedVia: written.via || null, corrected: correcting ? (correcting as CallResult).outcome : null, locked };
   }
 
   /** The stored answer to a submission the app already made (same client request id), or null. */
@@ -336,6 +355,7 @@ export class MobileCallResultsService {
       id = Number(inserted.identifiers[0].id);
       await em.getRepository(Lead).update({ id: leadId, company_id: companyId }, { status: outcome as Lead['status'], status_id: statusId, ...(hasNotes ? { notes: cleanNotes } : {}) });
       await em.getRepository(Reminder).delete({ company_id: companyId, lead_id: leadId });
+      await unlockLead(em, companyId, leadId);
     });
     return { ok: true, id, leadId, outcome, statusId };
   }

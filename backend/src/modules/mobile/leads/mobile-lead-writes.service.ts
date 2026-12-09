@@ -23,6 +23,7 @@ import { MobileLeadsService } from './mobile-leads.service';
 import { LEAD_GONE_MESSAGE, TERMINAL_LEAD_STATUSES, stamp, wallTime } from './mobile-lead.wire';
 import { leadDoctor } from '../../../domain/core/lead-doctor';
 import { CampaignMessage } from '../../../domain/core/campaign-extras.entity';
+import { unlockLead } from '../lifecycle/lead-lock';
 
 const MAX_LEAD_NOTES = 2000;
 export const MAX_CONTACT_NOTE = 300;
@@ -335,6 +336,7 @@ export class MobileLeadWritesService {
           status: reopened ? 'follow_up' : lead.status,
         },
       );
+      await unlockLead(em, companyId, leadId);
       // On the timeline as its own event, not as a call the rep made.
       await em.getRepository(CallResult).insert({ company_id: companyId, lead_id: leadId, user_id: userId, outcome: 'follow_up', kind: 'manual' });
     });
@@ -373,6 +375,9 @@ export class MobileLeadWritesService {
       const row = await this.reads.ownLead(companyId, userId, leadId, false, em);
       const [lead] = await this.reads.decorate(companyId, [row], em);
       const action = lead.nextAction?.action;
+      if (lead.locked) {
+        throw new ConflictException({ message: 'أُغلق هذا الليد بعد آخر محاولة ولم يرد؛ أرسل له واتساب ثم اقفله', code: 'CALLS_USED_UP', lead });
+      }
       if (action && action !== 'call') {
         const message = action === 'wait_tomorrow'
           ? 'استنفدت محاولات اليوم لهذا العميل (' + lead.attemptsToday + ' مكالمة اليوم)؛ يرجع غدًا'

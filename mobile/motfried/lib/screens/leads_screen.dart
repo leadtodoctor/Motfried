@@ -695,7 +695,8 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
     }
     // «إعادة»: the lead goes back to the top of the work list, whatever its status, until a call or a status is recorded
     // on it. A lead of someone else's, or a closed one, must be brought back to be opened; one still in hand can just be looked at.
-    final closed = !l.mine || const ['not_interested', 'unreachable', 'examined', 'no_show', 'won', 'archived'].contains(l.status);
+    // a lead locked by its last «لم يرد» is still in hand (for the WhatsApp and the close): opened as it is
+    final closed = !l.mine || (!l.locked && const ['not_interested', 'unreachable', 'examined', 'no_show', 'won', 'archived'].contains(l.status));
     if (l.status != 'booked' && l.activeBookingId == null) {
       if (closed && !requireWork(context)) return;
       final back = await confirm(

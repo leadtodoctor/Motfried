@@ -14,6 +14,7 @@ import { UserStatus } from '../../users/entities/user.entity';
 import { MobileCallLogService } from '../call-log/mobile-call-log.service';
 import { POOL_LEAD_STATUSES, WORKED_SINCE_CLAIM_SQL } from '../claim/claim.constants';
 import { decorateLeads } from '../lifecycle/lifecycle';
+import { lockedAmong, lockedHeldIds } from '../lifecycle/lead-lock';
 import { loadAttemptHistory } from '../lifecycle/attempt-history';
 import { loadCallPolicy } from '../lifecycle/call-policy';
 import {
@@ -87,7 +88,9 @@ export class MobileLeadsService {
       ...toWireLead(l, history.get(Number(l.id))!.outcomes, bookings.get(Number(l.id)) ?? null),
       ...names(l),
     }));
-    return decorateLeads(wire, history, new Date(), await loadCallPolicy(this.dataSource, companyId));
+    const locked = await lockedAmong(em, companyId, rows.map((l) => Number(l.id)));
+    // `locked`: closed by its last «لم يرد», kept in the list for the WhatsApp message until the rep closes it
+    return decorateLeads(wire, history, new Date(), await loadCallPolicy(this.dataSource, companyId)).map((l) => ({ ...l, locked: locked.has(Number(l.id)) }));
   }
 
   /**
@@ -134,8 +137,9 @@ export class MobileLeadsService {
     const reopened = all.filter((l) => back.has(Number(l.id)));
     const rest = all.filter((l) => !back.has(Number(l.id)) && !(isDoneForToday(l) && !uncalled.has(Number(l.id))));
     // owed something now (a call, the WhatsApp, the close, or not called yet) first, then the rest with their status
-    const now = rest.filter((l) => isWorkNow(l) || uncalled.has(Number(l.id)));
-    const later = rest.filter((l) => !(isWorkNow(l) || uncalled.has(Number(l.id))));
+    const owed = (l: (typeof rest)[number]) => isWorkNow(l) || uncalled.has(Number(l.id)) || l.locked;
+    const now = rest.filter(owed);
+    const later = rest.filter((l) => !owed(l));
     return { leads: [...reopened, ...orderForCalling(now), ...later], draftCount: 0, callWindow: await this.callWindow(companyId, userId) };
   }
 
@@ -173,9 +177,11 @@ export class MobileLeadsService {
 
   /** Every lead the rep holds that is still open (not closed, not booked), decorated with its attempts and next action. */
   private async held(companyId: string, userId: string) {
+    // and the ones locked by their last «لم يرد», until the rep closes them (lead-lock.ts)
+    const locked = [...(await lockedHeldIds(this.dataSource, companyId, userId))];
     const rows = await this.baseQuery()
       .where('l.company_id = :companyId AND l.owner_user_id = :userId AND l.claimed_at IS NOT NULL', { companyId, userId })
-      .andWhere('l.status NOT IN (:...done)', { done: [...TERMINAL_LEAD_STATUSES, 'booked'] })
+      .andWhere(locked.length ? '(l.status NOT IN (:...done) OR l.id IN (:...locked))' : 'l.status NOT IN (:...done)', { done: [...TERMINAL_LEAD_STATUSES, 'booked'], locked })
       .orderBy('l.created_at', 'DESC')
       .addOrderBy('l.id', 'DESC')
       .getMany();

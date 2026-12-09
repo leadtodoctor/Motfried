@@ -396,7 +396,12 @@ Future<bool> closeLeadFlow(BuildContext context, Lead l, {String? notes}) async 
     toast(context, 'لهذا ${Terms.al(Session.terms.client)} ${Session.terms.booking} قائم؛ ألغِه أولًا من بطاقة ${Terms.al(Session.terms.booking)}');
     return false;
   }
-  final reason = await showModalBottomSheet<String>(
+  // Locked by its last «لم يرد»: it is already closed as unreachable; this close only takes it off the list.
+  if (l.locked) {
+    if (!await confirm(context, 'إغلاق ${l.displayName}', 'أُغلق بعد آخر محاولة ولم يرد. سيختفي من قائمتك ويبقى في السجل.', yes: 'أغلقه')) return false;
+    if (!context.mounted) return false;
+  }
+  final reason = l.locked ? 'unreachable' : await showModalBottomSheet<String>(
     context: context,
     backgroundColor: Pal.high,
     builder: (c) => SafeArea(

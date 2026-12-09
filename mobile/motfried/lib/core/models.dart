@@ -91,6 +91,7 @@ class Lead {
         ownerName = _s(j['ownerName']),
         claimedAt = _s(j['claimed_at']),
         closeReason = _s(j['closeReason']),
+        locked = _b(j['locked']),
         _statusName = _s(j['statusLabel']);
 
   final int id;
@@ -123,9 +124,12 @@ class Lead {
   final String? ownerName;
   final String? claimedAt;
   final String? closeReason;
+  /// Closed by «لم يرد» on its very last call: no more calls, but it stays in the list for the WhatsApp message until the
+  /// rep closes it (that second close takes it off the list).
+  final bool locked;
 
   /// The calls are used up and the client never answered: the last step is a WhatsApp message instead of a call.
-  bool get lastStep => nextAction?.action == 'whatsapp';
+  bool get lastStep => nextAction?.action == 'whatsapp' || locked;
   /// Still being chased (never answered); a lead that answered is talked to on any channel.
   bool get chasing => status == 'new' || status == 'no_answer';
   String get attemptsLabel => maxAttempts > 0 ? 'محاولة ${attemptsTotal > maxAttempts ? maxAttempts : attemptsTotal} من $maxAttempts' : '$attemptsTotal محاولة';
@@ -138,11 +142,12 @@ class Lead {
 
   /// Every call of the policy is made and the client never answered (the WhatsApp step, or the close after it): the lead
   /// stays in the list, greyed, with its call button locked and the reason said.
-  bool get callsDone => chasing && const ['whatsapp', 'close', 'release'].contains(nextAction?.action);
+  bool get callsDone => locked || (chasing && const ['whatsapp', 'close', 'release'].contains(nextAction?.action));
 
   /// Why the call button is locked for this lead now, or null when it may be rung: every call already made, outside the
   /// company's working hours, or (still being chased) today's calls are used up. The button itself is always shown.
   String? get callBlock {
+    if (locked) return 'أُغلق بعد آخر محاولة ولم يرد؛ أرسل له واتساب ثم اضغط «إغلاق» ليختفي من قائمتك';
     if (callsDone) return lastStep ? 'انتهت كل محاولات الاتصال ولم يرد؛ أرسل له واتساب ثم اقفله' : 'انتهت كل محاولات الاتصال بهذا العميل';
     if (!Session.callOpen) return Session.closedHoursText;
     if (chasing && nextAction != null && nextAction!.action != 'call') {
