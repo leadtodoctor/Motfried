@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import type { DoctorCampaignRow } from './DoctorCampaigns';
+import { DateField } from '../ui/DatePicker';
 
 export interface ClinicEvent { kind: string; detail: any; at: string | null; byName: string | null }
 export interface ClinicBooking {
@@ -225,8 +226,8 @@ export function ClinicBoard({ data, onRefresh, busy, onWindow }: { data: ClinicD
 
       {range === 'custom' && (
         <div className="kc-range">
-          <label>من <input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
-          <label>إلى <input type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
+          <span className="kc-range-f">من <DateField value={from} max={to} onChange={(v) => v && setFrom(v)} aria-label="من" /></span>
+          <span className="kc-range-f">إلى <DateField value={to} min={from} onChange={(v) => v && setTo(v)} aria-label="إلى" /></span>
           <button type="button" className="kc-link" onClick={() => { setFrom(addDays(today, -1)); setTo(today); }}>من أمس إلى اليوم</button>
         </div>
       )}

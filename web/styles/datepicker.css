@@ -145,3 +145,9 @@ button.mf-preset.on { color: #fff; font-weight: 600; }
 
 /* filter columns that stack a small label over the field */
 :is(.ca-f, .calls-f, .md-field) button.mf-date { width: 100%; min-width: 0; }
+
+/* ------------------------------------------------------------ month panel (MonthField): 12 months, 3 per row */
+.mf-cal-grid.mf-cal-months { grid-template-columns: repeat(3, 1fr); row-gap: 6px; padding-bottom: 4px; }
+button.mf-day.mf-month { height: 44px; }
+button.mf-day.mf-month > span { width: calc(100% - 8px); height: 40px; font-size: 13.5px; }
+button.mf-day.mf-month.today > span::after { bottom: 4px; }

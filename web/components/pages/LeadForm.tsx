@@ -8,6 +8,7 @@ import type { Campaign, Doctor, Service } from '../../lib/types';
 import { canonicalPhone, nameError, phoneError } from '../../lib/validate';
 import { ModalShell } from '../ui/ModalShell';
 import { Select } from '../ui/Select';
+import { DateField } from '../ui/DatePicker';
 
 export interface Rep {
   user_id: string;
@@ -271,7 +272,7 @@ export function LeadForm({
           <div className="lead-form-row">
             <div className="field">
               <label htmlFor="lead-visit-day">تاريخ {withAl(t.visit)}</label>
-              <input id="lead-visit-day" type="date" dir="ltr" max={todayStr} value={visit.day} onChange={(e) => setVisit((v) => ({ ...v, day: e.target.value }))} />
+              <DateField id="lead-visit-day" max={todayStr} value={visit.day} onChange={(day) => setVisit((v) => ({ ...v, day }))} />
             </div>
             <div className="field">
               <label htmlFor="lead-visit-time">الساعة</label>

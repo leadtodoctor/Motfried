@@ -60,7 +60,7 @@
 .kc-search:focus-within { border-color: var(--kc-accent); box-shadow: 0 0 0 3px var(--brand-soft, rgba(124, 58, 237, 0.12)); }
 .kc .kc-search input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; padding: 0; font: inherit; font-size: 13.5px; color: var(--kc-ink); box-shadow: none; outline: none; }
 .kc-range { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; font-size: 13px; color: var(--kc-muted); }
-.kc-range label { display: inline-flex; align-items: center; gap: 8px; }
+.kc-range label, .kc-range-f { display: inline-flex; align-items: center; gap: 8px; }
 .kc .kc-range input { width: auto; height: 40px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--kc-line); background: var(--kc-card); font: inherit; color: var(--kc-ink); box-shadow: none; }
 
 .kc-chips { display: flex; flex-wrap: wrap; gap: 8px; }

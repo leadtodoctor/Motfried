@@ -569,3 +569,156 @@ export function DateRangeField({
     </>
   );
 }
+
+// ───────────────────────────── one month ─────────────────────────────
+
+/** «نوفمبر 2026» for `YYYY-MM`. */
+export function monthLabel(s: string): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(s ?? '');
+  if (!m) return '';
+  return `${MONTHS[Number(m[2]) - 1]} ${m[1]}`;
+}
+
+/** Same field and panel as DateField, for a whole month (`YYYY-MM`, like the browser's month input gave). */
+export function MonthField({
+  id,
+  value,
+  onChange,
+  min,
+  max,
+  placeholder = 'اختر الشهر',
+  clearable = false,
+  disabled,
+  className,
+  'aria-label': ariaLabel,
+}: {
+  id?: string;
+  value: string;
+  onChange: (value: string) => void;
+  /** `YYYY-MM` */
+  min?: string;
+  max?: string;
+  placeholder?: string;
+  clearable?: boolean;
+  disabled?: boolean;
+  className?: string;
+  'aria-label'?: string;
+}) {
+  const pop = usePopover(316);
+  const reduce = useReducedMotion();
+  const todayDate = cairoTodayDate();
+  const thisMonth = iso(todayDate).slice(0, 7);
+  const valueYear = Number((value || thisMonth).slice(0, 4));
+  const [year, setYear] = useState(valueYear);
+  const [dir, setDir] = useState(0);
+  useEffect(() => {
+    if (pop.open) setYear(valueYear);
+  }, [pop.open, valueYear]);
+  const off = (m: string) => (!!min && m < min) || (!!max && m > max);
+  const pick = (m: string) => {
+    onChange(m);
+    pop.setOpen(false);
+    pop.trigger.current?.focus();
+  };
+  const go = (n: number) => {
+    setDir(n);
+    setYear((y) => y + n);
+  };
+  return (
+    <>
+      <button
+        ref={pop.trigger}
+        id={id}
+        type="button"
+        className={`mf-date${pop.open ? ' open' : ''}${value ? '' : ' empty'}${className ? ` ${className}` : ''}`}
+        disabled={disabled}
+        aria-haspopup="dialog"
+        aria-expanded={pop.open}
+        aria-label={ariaLabel ? `${ariaLabel}: ${value ? monthLabel(value) : placeholder}` : undefined}
+        onClick={() => pop.setOpen((o) => !o)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            pop.setOpen(true);
+          }
+        }}
+      >
+        <CalendarGlyph />
+        <span className="mf-date-value">{value ? monthLabel(value) : placeholder}</span>
+        {clearable && value && <ClearButton label="مسح الشهر" onClear={() => onChange('')} />}
+      </button>
+      <Popover state={pop} label={ariaLabel ?? 'اختيار الشهر'}>
+        <div className="mf-cal">
+          <div className="mf-cal-head">
+            <button type="button" className="mf-cal-nav" aria-label="السنة السابقة" onClick={() => go(-1)}>
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 4l4 4-4 4" />
+              </svg>
+            </button>
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.strong
+                key={year}
+                className="mf-cal-title"
+                aria-live="polite"
+                initial={reduce ? false : { opacity: 0, x: dir > 0 ? -14 : 14 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={reduce ? undefined : { opacity: 0, x: dir > 0 ? 14 : -14 }}
+                transition={{ duration: 0.2, ease: EASE }}
+              >
+                {year}
+              </motion.strong>
+            </AnimatePresence>
+            <button type="button" className="mf-cal-nav" aria-label="السنة التالية" onClick={() => go(1)}>
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M10 4l-4 4 4 4" />
+              </svg>
+            </button>
+          </div>
+          <div className="mf-cal-clip">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.div
+                key={year}
+                role="grid"
+                className="mf-cal-grid mf-cal-months"
+                initial={reduce ? false : { opacity: 0, x: dir > 0 ? -24 : 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={reduce ? undefined : { opacity: 0, x: dir > 0 ? 24 : -24 }}
+                transition={{ duration: 0.22, ease: EASE }}
+              >
+                {MONTHS.map((name, i) => {
+                  const m = `${year}-${pad(i + 1)}`;
+                  const cls = ['mf-day', 'mf-month', m === thisMonth && 'today', m === value && 'picked'].filter(Boolean).join(' ');
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      role="gridcell"
+                      className={cls}
+                      disabled={off(m)}
+                      aria-selected={m === value || undefined}
+                      aria-current={m === thisMonth ? 'date' : undefined}
+                      aria-label={`${name} ${year}`}
+                      onClick={() => pick(m)}
+                    >
+                      <span>{name}</span>
+                    </button>
+                  );
+                })}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </div>
+        <div className="mf-date-foot">
+          <button type="button" className="mf-date-chip" disabled={off(thisMonth)} onClick={() => pick(thisMonth)}>
+            هذا الشهر
+          </button>
+          {clearable && value && (
+            <button type="button" className="mf-date-link" onClick={() => { onChange(''); pop.setOpen(false); }}>
+              مسح
+            </button>
+          )}
+        </div>
+      </Popover>
+    </>
+  );
+}

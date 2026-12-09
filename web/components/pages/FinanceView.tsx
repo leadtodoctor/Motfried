@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../../lib/http';
 import { Select } from '../ui/Select';
+import { MonthField } from '../ui/DatePicker';
 
 interface Case { id: number; day: string; doctorId: number | null; clinicName: string | null; caseName: string | null; phone: string | null; employeeId: number | null; employeeName: string | null; arrived: boolean; planStarted: boolean; planStartedOn: string | null; notes: string | null; leadId: number | null; bonusPaidAt: string | null; flags: string | null; planReportedByName?: string | null }
 interface Employee { id: number; name: string; salary: number | null; joinedOn: string | null; status: string; groupName: string | null; bonus: number | null; planStartedThisMonth: number; needsData: boolean; doctorIds?: number[] }
@@ -84,7 +85,7 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card" style={{ padding: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <strong>{t.cases}</strong>
-        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="الشهر" style={{ marginInlineStart: 'auto' }} />
+        <span style={{ marginInlineStart: 'auto' }}><MonthField value={month} onChange={setMonth} aria-label="الشهر" /></span>
       </div>
 
       {(
