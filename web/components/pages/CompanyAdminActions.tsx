@@ -115,7 +115,6 @@ export function DeleteSubscriptionButton({ id }: { id: string }) {
   );
 }
 
-/** Removes one employee from the database. Refused (with the reason) while leads or bookings still point at them. */
 /** The platform admin edits any detail of a company's employee: name, phones, email and a new password. */
 export function EditMemberButton({ userId, user, isSetter }: { userId: string; user: EditableUser; isSetter: boolean }) {
   const router = useRouter();
@@ -144,23 +143,60 @@ export function EditMemberButton({ userId, user, isSetter }: { userId: string; u
   );
 }
 
+interface DeletePreview {
+  allowed: boolean;
+  reason: string | null;
+  successor: { id: string; name: string; same_role: boolean } | null;
+  leads: number;
+}
+
+/**
+ * Deletes a stopped employee for good. The window first says what happens: their leads and work history move to
+ * the oldest account of the same role (or the CRM Admin), or why they can't be deleted yet.
+ */
 export function DeleteMemberButton({ userId, name }: { userId: string; name: string }) {
   const router = useRouter();
   const { toast, toasts } = useToasts();
-  const { confirmDialog, dialog } = useDialogs();
+  const { openDialog, dialog } = useDialogs();
+  const [busy, setBusy] = useState(false);
   async function remove() {
-    if (!(await confirmDialog(`مسح ${name}`, { sub: 'سيُحذف الموظف نهائيًا.', confirmLabel: 'حذف', danger: true }))) return;
+    setBusy(true);
+    let p: DeletePreview;
     try {
-      await apiRequest(`/platform-admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' });
-      toast(`حُذف ${name}`, 'good');
-      router.refresh();
+      p = await apiRequest<DeletePreview>(`/platform-admin/users/${encodeURIComponent(userId)}/delete-preview`);
     } catch (e) {
+      setBusy(false);
       toast(message(e), 'bad');
+      return;
     }
+    setBusy(false);
+    if (!p.allowed) {
+      await openDialog({ title: `لا يمكن مسح ${name} الآن`, sub: p.reason ?? '', confirmLabel: 'حسنًا', cancelLabel: 'إغلاق', danger: false });
+      return;
+    }
+    const to = p.successor
+      ? `${p.leads ? `${p.leads} ليد` : 'الليدز'} وسجل عمله (المكالمات والحجوزات) ستنتقل إلى «${p.successor.name}»${p.successor.same_role ? '، أقدم حساب بنفس الدور في الشركة.' : '، الـ CRM Admin، لعدم وجود حساب آخر نشط بنفس الدور.'}`
+      : 'لا توجد ليدز أو بيانات تنتقل.';
+    await openDialog({
+      title: `مسح ${name} نهائيًا`,
+      sub: `سيُحذف حساب الموظف نهائيًا ولا يمكن استرجاعه.\n${to}`,
+      confirmLabel: 'امسح الموظف',
+      danger: true,
+      submit: async () => {
+        let res: { message: string };
+        try {
+          res = await apiRequest<{ message: string }>(`/platform-admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' });
+        } catch (e) {
+          throw new Error(message(e));
+        }
+        toast(res.message || `حُذف ${name}`, 'good');
+        router.refresh();
+      },
+    });
   }
   return (
     <>
-      <button type="button" className="danger" onClick={remove}>مسح</button>
+      <button type="button" className="danger" disabled={busy} onClick={remove}>مسح</button>
       {dialog}
       {toasts}
     </>

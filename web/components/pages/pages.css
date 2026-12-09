@@ -29,7 +29,7 @@
 .doctors-table .actions button { padding: 4px 8px; font-size: 12.5px; margin: 0; }
 .doctors-table .sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 
-.inactive-row td { opacity: 0.55; }
+.inactive-row td:not(.row-actions) { opacity: 0.55; } /* the row's buttons stay fully readable */
 .inactive-row td .badge { opacity: 1; }
 
 /* Bulk selection: a checkbox column plus a bar that appears only once something

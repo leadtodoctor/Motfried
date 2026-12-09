@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { BodyPortal } from './BodyPortal';
 import { Select } from './Select';
 import { emailError, landlineError, nameError, numberError, passwordError, phoneError, urlError } from '../../lib/validate';
 
@@ -202,6 +203,7 @@ function Dialog({ title, sub, fields = [], confirmLabel = 'تأكيد', cancelLa
   }
 
   return (
+    <BodyPortal>
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && dismiss()} onKeyDown={onKeyDown}>
       <form ref={panel} className="modal" role="dialog" aria-modal="true" aria-labelledby={`${baseId}-t`} onSubmit={onSubmit} noValidate>
         <h2 id={`${baseId}-t`}>{title}</h2>
@@ -273,5 +275,6 @@ function Dialog({ title, sub, fields = [], confirmLabel = 'تأكيد', cancelLa
         </div>
       </form>
     </div>
+    </BodyPortal>
   );
 }

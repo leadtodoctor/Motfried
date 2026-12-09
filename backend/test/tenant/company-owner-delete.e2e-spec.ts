@@ -42,9 +42,20 @@ describe('Deleting a CRM Admin and a company', () => {
     expect((await h.del('pa', `/company-memberships/${m.id}`)).status).toBe(403);
   });
 
-  it('any other employee can still be deleted', async () => {
-    expect((await h.del('pa', `/platform-admin/users/${ids.rep2}`)).status).toBe(200);
+  it('an active employee is refused until stopped', async () => {
+    const res = await h.del('pa', `/platform-admin/users/${ids.rep2}`);
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(res.body)).toContain('أوقف حساب الموظف أولًا');
+    expect(await exists('users', ids.rep2)).toBe(true);
+  });
+
+  it('a stopped employee is deleted and their work goes to the oldest account of the same role', async () => {
+    await h.db.query("UPDATE users SET status = 'inactive' WHERE id = ?", [ids.rep2]);
+    const res = await h.del('pa', `/platform-admin/users/${ids.rep2}`);
+    expect(res.status).toBe(200);
+    expect(res.body.successor).toBe('Rep A');
     expect(await exists('users', ids.rep2)).toBe(false);
+    expect((await h.db.query('SELECT 1 FROM company_memberships WHERE user_id = ?', [ids.rep2])).length).toBe(0);
   });
 
   it('deleting the company deletes the CRM Admin, every employee and the services, and nothing of another company', async () => {

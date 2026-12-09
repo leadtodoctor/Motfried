@@ -139,7 +139,7 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
                       {m.user!.email}
                     </td>
                     <td>{ROLE_NAMES[m.role] ?? m.role}</td>
-                    <td>
+                    <td className="row-actions">
                       <span style={{ display: 'inline-flex', gap: 6 }}>
                         <EditMemberButton userId={m.user!.id} user={m.user!} isSetter={m.role === 'sales'} />
                         {/* the CRM Admin goes only with the whole company («مسح الشركة نهائيًا») */}

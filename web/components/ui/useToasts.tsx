@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { BodyPortal } from './BodyPortal';
 
 export type ToastKind = '' | 'good' | 'bad' | 'warning';
 interface ToastItem {
@@ -41,6 +42,7 @@ export function useToasts() {
   );
 
   const toasts = (
+    <BodyPortal>
     <div className="toast-stack" role="status" aria-live="polite">
       {items.map((t) => (
         <div key={t.id} className={`toast ${t.kind}`.trim()}>
@@ -51,6 +53,7 @@ export function useToasts() {
         </div>
       ))}
     </div>
+    </BodyPortal>
   );
 
   return { toast, toasts };

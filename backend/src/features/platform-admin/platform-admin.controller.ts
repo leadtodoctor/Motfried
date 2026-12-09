@@ -1,4 +1,4 @@
-import { Controller, Delete, Param, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Delete, Get, Param, ParseUUIDPipe } from '@nestjs/common';
 import { Tenant } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
@@ -17,6 +17,13 @@ export class PlatformAdminController {
     return this.service.purgeCompany(id);
   }
 
+  /** What deleting this employee would do (allowed or why not, who inherits their leads and work). */
+  @Get('users/:id/delete-preview')
+  deleteUserPreview(@Param('id', ParseUUIDPipe) id: string, @Tenant() actor: TenantPrincipal) {
+    return this.service.deleteUserPreview(id, actor.id);
+  }
+
+  /** Deletes a stopped employee; their leads and work move to the oldest account of the same role. */
   @Delete('users/:id')
   deleteUser(@Param('id', ParseUUIDPipe) id: string, @Tenant() actor: TenantPrincipal) {
     return this.service.deleteUser(id, actor.id);
