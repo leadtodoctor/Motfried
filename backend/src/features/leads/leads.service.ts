@@ -257,6 +257,8 @@ export class LeadsService {
       whatsapp: this.phoneKey(dto.whatsapp_phone, 'رقم الواتساب'),
       alt: this.phoneKey(dto.alt_phone, 'الرقم الثاني'),
     };
+    const sameAsPhone = !!keys.whatsapp && keys.whatsapp === keys.phone; // the whole number, not a prefix
+    if (sameAsPhone) keys.whatsapp = null;
     if (dto.service_id) await this.assertService(s.companyId, dto.service_id);
     return this.dataSource.transaction(async (em) => {
       const now = new Date();
@@ -265,7 +267,7 @@ export class LeadsService {
           company_id: s.companyId,
           name: dto.name,
           phone: dto.phone,
-          whatsapp_phone: dto.whatsapp_phone || null,
+          whatsapp_phone: sameAsPhone ? null : dto.whatsapp_phone || null,
           alt_name: dto.alt_name || null,
           alt_phone: dto.alt_phone || null,
           campaign_id: campaign.id,
@@ -321,6 +323,11 @@ export class LeadsService {
     if (dto.phone !== undefined) keys.phone = this.phoneKey(dto.phone, 'رقم الهاتف');
     if (dto.whatsapp_phone !== undefined) keys.whatsapp = this.phoneKey(dto.whatsapp_phone, 'رقم الواتساب');
     if (dto.alt_phone !== undefined) keys.alt = this.phoneKey(dto.alt_phone, 'الرقم الثاني');
+    // A WhatsApp number is "separate" only when the WHOLE number differs from the call number (canonical form, never a prefix).
+    if (keys.whatsapp && keys.whatsapp === (keys.phone !== undefined ? keys.phone : toCanonicalPhone(lead.phone))) {
+      keys.whatsapp = null;
+      changes.whatsapp_phone = null;
+    }
 
     await this.dataSource.transaction(async (em) => {
       if (Object.keys(keys).length) await this.writePhones(em, s.companyId, id, keys);

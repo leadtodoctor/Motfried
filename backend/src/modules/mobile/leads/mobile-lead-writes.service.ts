@@ -214,22 +214,35 @@ export class MobileLeadWritesService {
     const updates: Partial<Lead> = {};
     const keys: { phone?: string | null; whatsapp?: string | null; alt?: string | null } = {};
 
+    // The call number can be fixed only on a lead the rep added; a separate WhatsApp number can be added to any lead the rep
+    // holds, because the number the client chats on is often not the one they answer calls on. Numbers are compared whole
+    // (canonical form), never by a prefix: a WhatsApp number equal to the call number is simply "the same number" (stored empty).
+    if (dto.phone !== undefined && lead.source !== 'manual_rep') {
+      throw new BadRequestException('يمكن تعديل رقم الاتصال في الليدز التي أضفتها بنفسك فقط');
+    }
     if (dto.phone !== undefined || dto.whatsappPhone !== undefined) {
-      if (lead.source !== 'manual_rep') throw new BadRequestException('يمكن تعديل الرقم في الليدز التي أضفتها بنفسك فقط');
       const nextPhone = dto.phone !== undefined ? toCanonicalPhone(String(dto.phone || '')) : toCanonicalPhone(lead.phone);
       if (!nextPhone) throw new BadRequestException('الرقم غير صحيح: رقم مصري من 11 خانة أو رقم دولي بمفتاح الدولة');
       const waRaw = dto.whatsappPhone !== undefined ? String(dto.whatsappPhone || '').trim() : null;
-      const nextWhatsapp = waRaw === null ? lead.whatsapp_phone : waRaw ? toCanonicalPhone(waRaw) : null;
-      if (waRaw && !nextWhatsapp) throw new BadRequestException('رقم الواتساب غير صحيح');
+      let nextWhatsapp = waRaw === null ? lead.whatsapp_phone : waRaw ? toCanonicalPhone(waRaw) : null;
+      if (waRaw && !nextWhatsapp) throw new BadRequestException('رقم الواتساب غير صحيح: رقم مصري من 11 خانة أو رقم دولي بمفتاح الدولة');
+      if (nextWhatsapp && nextWhatsapp === nextPhone) nextWhatsapp = null; // the very same number: nothing separate to keep
       for (const candidate of [nextPhone, nextWhatsapp]) {
         if (candidate && (await findLeadByPhoneKey(this.dataSource.manager, companyId, candidate, Number(lead.id))) !== null) {
           throw new ConflictException('الرقم مسجّل لليد آخر');
         }
       }
-      updates.phone = nextPhone;
+      if (dto.phone !== undefined) {
+        updates.phone = nextPhone;
+        keys.phone = nextPhone;
+      }
       updates.whatsapp_phone = nextWhatsapp;
-      keys.phone = nextPhone;
       keys.whatsapp = nextWhatsapp;
+      if (nextWhatsapp && lead.alt_phone === nextWhatsapp) {
+        // the second number turned out to be the WhatsApp one: keep it once, as WhatsApp
+        updates.alt_phone = null;
+        keys.alt = null;
+      }
     }
     if (dto.name !== undefined) {
       const clean = str(dto.name, 200);
@@ -241,12 +254,15 @@ export class MobileLeadWritesService {
       const raw = String(dto.altPhone || '').trim();
       const cleanAlt = raw ? extractPhone(raw) : null;
       if (raw && !cleanAlt) throw new BadRequestException('الرقم الثاني غير صحيح: رقم مصري من 11 خانة أو رقم دولي بمفتاح الدولة مثل +966…');
-      if (cleanAlt && [toCanonicalPhone(lead.phone), lead.whatsapp_phone].includes(cleanAlt)) {
+      const callPhone = updates.phone !== undefined ? updates.phone : toCanonicalPhone(lead.phone);
+      const waPhone = updates.whatsapp_phone !== undefined ? updates.whatsapp_phone : lead.whatsapp_phone;
+      if (cleanAlt && cleanAlt === callPhone) {
         throw new BadRequestException('هذا رقم العميل نفسه؛ يجب أن يكون الرقم الثاني مختلفًا');
       }
-      updates.alt_phone = cleanAlt;
-      keys.alt = cleanAlt;
-      if (cleanAlt && cleanAlt !== lead.alt_phone) {
+      const keptAlt = cleanAlt && cleanAlt === waPhone ? null : cleanAlt; // already kept as the WhatsApp number
+      updates.alt_phone = keptAlt;
+      keys.alt = keptAlt;
+      if (keptAlt && keptAlt !== lead.alt_phone) {
         // A second number the client gave is the client reaching out: it counts as contact evidence.
         updates.client_contact_at = new Date();
         updates.client_contact_via = 'second_number';

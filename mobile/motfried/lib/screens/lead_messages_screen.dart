@@ -102,7 +102,7 @@ class _LeadMessagesScreenState extends State<LeadMessagesScreen> {
         builder: (c) => SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             ListTile(title: Text('${m['title'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: const Text('تُفتح على واتساب مكتوبة وجاهزة، إلى أي رقم؟')),
-            ListTile(leading: const Icon(Icons.phone_android_rounded), title: const Text('الرقم الأساسي'), subtitle: Text(l.messagingPhone, textDirection: TextDirection.ltr), onTap: () => Navigator.pop(c, 'main')),
+            ListTile(leading: const Icon(Icons.phone_android_rounded), title: Text(l.whatsappPhone != null ? 'رقم الواتساب' : 'الرقم الأساسي'), subtitle: Text(l.messagingPhone, textDirection: TextDirection.ltr), onTap: () => Navigator.pop(c, 'main')),
             ListTile(leading: const Icon(Icons.phone_rounded), title: Text(l.altName == null ? 'الرقم الآخر' : 'الرقم الآخر (${l.altName})'), subtitle: Text(l.altPhone!, textDirection: TextDirection.ltr), onTap: () => Navigator.pop(c, 'alt')),
           ]),
         ),

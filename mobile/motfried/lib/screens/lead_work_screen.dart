@@ -253,7 +253,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(title: Text('${m['title'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: const Text('تُفتح على واتساب مكتوبة وجاهزة، إلى أي رقم؟')),
-          ListTile(leading: const Icon(Icons.phone_android_rounded), title: const Text('الرقم الأساسي'), subtitle: Text(l.messagingPhone, textDirection: TextDirection.ltr), onTap: () => Navigator.pop(c, 'main')),
+          ListTile(leading: const Icon(Icons.phone_android_rounded), title: Text(l.whatsappPhone != null ? 'رقم الواتساب' : 'الرقم الأساسي'), subtitle: Text(l.messagingPhone, textDirection: TextDirection.ltr), onTap: () => Navigator.pop(c, 'main')),
           ListTile(leading: const Icon(Icons.phone_rounded), title: Text(l.altName == null ? 'الرقم الآخر' : 'الرقم الآخر (${l.altName})'), subtitle: Text(l.altPhone!, textDirection: TextDirection.ltr), onTap: () => Navigator.pop(c, 'alt')),
         ]),
       ),
@@ -532,12 +532,13 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
             TextField(controller: altPhone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'رقم آخر للتواصل (اختياري)', hintText: '01xxxxxxxxx أو +966…')),
             if (own) ...[
               const SizedBox(height: 8),
-              TextField(controller: phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم الهاتف')),
-              const SizedBox(height: 8),
-              TextField(controller: whatsapp, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم الواتساب (إن كان مختلفًا)')),
+              TextField(controller: phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم الاتصال')),
             ],
             const SizedBox(height: 8),
-            Text(own ? 'هذا ${Session.terms.lead} أضفته بنفسك، فيمكنك تصحيح رقمه أو حذفه.' : 'الرقم الأساسي يُعدَّل من لوحة التحكم فقط.', style: TextStyle(color: Pal.muted, fontSize: 12)),
+            // Any lead: the client may chat on a different number than the one they answer calls on.
+            TextField(controller: whatsapp, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم الواتساب (اختياري)', hintText: 'سيبه فاضي لو نفس رقم الاتصال', helperText: 'الواتساب والرسائل تروح عليه، والاتصال يفضل على الرقم الأساسي', helperMaxLines: 2)),
+            const SizedBox(height: 8),
+            Text(own ? 'هذا ${Session.terms.lead} أضفته بنفسك، فيمكنك تصحيح رقمه أو حذفه.' : 'رقم الاتصال الأساسي يُعدَّل من لوحة التحكم فقط.', style: TextStyle(color: Pal.muted, fontSize: 12)),
           ]),
         ),
         actions: [
@@ -558,7 +559,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
         'altName': alt.text.trim(),
         'altPhone': altPhone.text.trim(),
         if (own && phone.text.trim() != l.phone) 'phone': phone.text.trim(),
-        if (own && whatsapp.text.trim() != (l.whatsappPhone ?? '')) 'whatsappPhone': whatsapp.text.trim(),
+        if (whatsapp.text.trim() != (l.whatsappPhone ?? '')) 'whatsappPhone': whatsapp.text.trim(),
       });
       if (mounted) toast(context, 'حُدّثت البيانات ✓');
       _load();
@@ -661,6 +662,15 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                               if (l.nextAction != null && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: l.lastStep ? Pal.whatsapp : Pal.warn),
                             ]),
                           ),
+                        if (l.whatsappPhone != null) Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Row(children: [
+                            const Icon(Icons.chat_rounded, color: Pal.whatsapp, size: 18),
+                            const SizedBox(width: 6),
+                            Expanded(child: Text('واتساب: ${l.whatsappPhone}', textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: TextStyle(color: Pal.muted))),
+                            IconButton(onPressed: () => openWhatsapp(context, l.whatsappPhone!), icon: const Icon(Icons.chat, color: Pal.whatsapp)),
+                          ]),
+                        ),
                         if (l.altPhone != null) Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Row(children: [
