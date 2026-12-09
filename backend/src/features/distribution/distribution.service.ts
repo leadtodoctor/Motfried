@@ -9,6 +9,7 @@ import { FRESH_POOL_SQL, PULLABLE_POOL_SQL, WORKED_SINCE_CLAIM_SQL } from '../..
 import { CallPolicyDto, RedistributeDto, ReturnToPoolDto, WORKLOAD_KINDS, WorkloadKind } from './dto/distribution.dto';
 import { CALL_POLICY_KEY, CALL_POLICY_LIMITS, CALL_RETENTION_KEY, CALL_RETENTION_LIMITS, callPolicyError, DEFAULT_CALL_POLICY, loadCallPolicy, loadCallRetentionDays } from '../../modules/mobile/lifecycle/call-policy';
 import { CLAIM_CLOSE_KEY, CLAIM_OPEN_KEY, DEFAULT_CLAIM_CLOSE_HOUR, DEFAULT_CLAIM_OPEN_HOUR } from '../../modules/mobile/claim/claim.constants';
+import { liveUser } from '../../common/users/live-user';
 
 /** Everything a rep may still be working: the statuses that are not a final answer. */
 export const OPEN_LEAD_STATUSES = ['new', 'no_answer', 'interested', 'very_interested', 'follow_up', 'booked'];
@@ -46,7 +47,7 @@ export class DistributionService {
        LEFT JOIN user_doctors ud ON ud.company_id = cm.company_id AND ud.user_id = u.id AND ud.\`rank\` = 'primary'
        LEFT JOIN doctors pd ON pd.company_id = ud.company_id AND pd.id = ud.doctor_id
        LEFT JOIN campaigns pc ON pc.company_id = ud.company_id AND pc.id = ud.campaign_id
-       WHERE cm.company_id = ? AND cm.role = 'sales'${t.sql}
+       WHERE cm.company_id = ? AND cm.role = 'sales' AND ${liveUser('u')}${t.sql}
          AND (cm.status = 'active' OR EXISTS (SELECT 1 FROM leads l WHERE l.company_id = cm.company_id AND l.owner_user_id = u.id AND l.status IN (${open})))
        ORDER BY (cm.status = 'active') DESC, cm.team_id, u.name`,
       [...OPEN_LEAD_STATUSES, start, end, s.companyId, ...t.params, ...OPEN_LEAD_STATUSES],
@@ -98,7 +99,7 @@ export class DistributionService {
       ? await this.ds.query(
           `SELECT ud.campaign_id AS campaignId, ud.doctor_id AS doctorId, ud.\`rank\` AS userRank, u.id AS userId, u.name FROM user_doctors ud
            JOIN company_memberships cm ON cm.company_id = ud.company_id AND cm.user_id = ud.user_id AND cm.status = 'active'
-           JOIN users u ON u.id = ud.user_id WHERE ud.company_id = ? ORDER BY ud.\`rank\`, u.name`,
+           JOIN users u ON u.id = ud.user_id WHERE ud.company_id = ? AND ${liveUser('u')} ORDER BY ud.\`rank\`, u.name`,
           [s.companyId],
         )
       : [];
@@ -206,7 +207,7 @@ export class DistributionService {
     const reps: any[] = await this.ds.query(
       `SELECT u.id, u.name, cm.team_id AS teamId, COUNT(l.id) AS uncalled, MIN(l.claimed_at) AS oldestClaimedAt
        FROM company_memberships cm JOIN users u ON u.id = cm.user_id JOIN leads l ON l.company_id = cm.company_id AND l.owner_user_id = u.id
-       WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active'${t.sql}
+       WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active' AND ${liveUser('u')}${t.sql}
          AND l.claimed_at >= ? AND l.claimed_at < ? AND l.status IN ('new','no_answer') AND NOT ${WORKED_SINCE_CLAIM_SQL}
        GROUP BY u.id, u.name, cm.team_id ORDER BY uncalled DESC`,
       [s.companyId, ...t.params, start, end],

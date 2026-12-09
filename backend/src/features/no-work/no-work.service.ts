@@ -4,6 +4,7 @@ import { DataSource } from 'typeorm';
 import { cairoDay, cairoDayRange, sqlStamp } from '../../common/clock/cairo-clock';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { NO_WORK_REQUIRED } from '../../modules/mobile/claim/claim.constants';
+import { liveUser } from '../../common/users/live-user';
 
 const STAMP_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/;
 
@@ -28,7 +29,7 @@ export class NoWorkService {
        FROM claim_attempts a
        JOIN company_memberships cm ON cm.company_id = a.company_id AND cm.user_id = a.user_id
        JOIN users u ON u.id = a.user_id
-       WHERE a.company_id = ? AND a.result = 'no_work' AND a.created_at > ?${team.sql}
+       WHERE a.company_id = ? AND a.result = 'no_work' AND a.created_at > ? AND ${liveUser('u')}${team.sql}
        ORDER BY a.created_at DESC LIMIT 50`,
       [companyId, since, ...team.params],
     );

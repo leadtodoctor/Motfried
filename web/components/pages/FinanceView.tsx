@@ -61,10 +61,11 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
   }, [month, q, doctorId, employeeId, plan, flagged, tick]);
 
   // with a unit picked, only the Setters who work it (linked to it, or credited with one of its cases)
+  // stopped staff never show in the filter (the server leaves them out too)
   const staffOpts = useMemo(() => {
-    if (!doctorId) return staff;
+    if (!doctorId) return staff.filter((e) => e.status === 'active');
     const id = Number(doctorId);
-    return staff.filter((e) => (e.doctorIds ?? []).includes(id));
+    return staff.filter((e) => e.status === 'active' && (e.doctorIds ?? []).includes(id));
   }, [staff, doctorId]);
 
   const summary = useMemo(() => {
@@ -99,7 +100,7 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
           <label><span>الموظف</span>
             <Select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
               <option value="">{doctorId ? `كل موظفي ${withAl(t.place)}` : 'كل الموظفين'}</option>
-              {staffOpts.map((e) => <option key={e.id} value={e.id}>{e.name}{e.status !== 'active' ? ' (متوقف)' : ''}</option>)}
+              {staffOpts.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
             </Select>
           </label>
           <label><span>{planWord}</span>

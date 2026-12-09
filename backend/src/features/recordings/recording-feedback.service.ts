@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { liveUserId } from '../../common/users/live-user';
 
 export const FEEDBACK_MAX = 2000;
 export const SEEN_NOTE_MAX = 500;
@@ -126,7 +127,7 @@ export class RecordingFeedbackService {
          FROM recording_alerts a
          LEFT JOIN users u ON u.id = a.user_id
          LEFT JOIN leads l ON l.company_id = a.company_id AND l.id = a.lead_id
-        WHERE a.company_id = ? AND a.seen_at IS NULL
+        WHERE a.company_id = ? AND a.seen_at IS NULL AND ${liveUserId('a.user_id')}
         ORDER BY a.occurred_at DESC LIMIT 300`,
       [companyId],
     );

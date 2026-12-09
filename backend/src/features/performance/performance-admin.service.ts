@@ -8,6 +8,7 @@ import { NO_WORK_REQUIRED } from '../../modules/mobile/claim/claim.constants';
 import { isWeeklyOff } from '../../modules/mobile/lifecycle/lifecycle';
 import { AttendanceDto, BadgeOverrideDto, MONTH_RE, TargetDto, TIME_RE } from './dto/performance.dto';
 import { ISO_DATE_RE, parseTargetValue, PerformanceService, TARGET_MAX_CALLS, TARGET_MAX_MINUTES } from './performance.service';
+import { liveUser } from '../../common/users/live-user';
 
 interface Rep { id: string; name: string; teamId: number | null }
 
@@ -29,7 +30,7 @@ export class PerformanceAdminService {
     if (!s.all && s.teamId === null) return [];
     const rows = await this.ds.query(
       `SELECT u.id, u.name, cm.team_id AS teamId FROM company_memberships cm JOIN users u ON u.id = cm.user_id
-       WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active'${s.all ? '' : ' AND cm.team_id = ?'} ORDER BY cm.team_id, u.name`,
+       WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active' AND ${liveUser('u')}${s.all ? '' : ' AND cm.team_id = ?'} ORDER BY cm.team_id, u.name`,
       s.all ? [s.companyId] : [s.companyId, s.teamId],
     );
     return rows.map((r: any) => ({ id: r.id, name: r.name, teamId: r.teamId === null ? null : Number(r.teamId) }));

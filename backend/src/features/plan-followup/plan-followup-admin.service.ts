@@ -82,7 +82,7 @@ export class PlanFollowupAdminService {
     const s = this.scope(user);
     await this.core.assertEnabled(s.companyId);
     const [target] = await this.ds.query(
-      "SELECT u.id, u.name, cm.team_id AS teamId FROM company_memberships cm JOIN users u ON u.id = cm.user_id WHERE cm.company_id = ? AND cm.user_id = ? AND cm.role = 'sales' AND cm.status = 'active'",
+      "SELECT u.id, u.name, cm.team_id AS teamId FROM company_memberships cm JOIN users u ON u.id = cm.user_id WHERE cm.company_id = ? AND cm.user_id = ? AND cm.role = 'sales' AND cm.status = 'active' AND u.status IN ('active','pending')",
       [s.companyId, String(body?.toUserId ?? '')],
     );
     if (!target) throw new BadRequestException('اختر موظف مبيعات نشطًا');

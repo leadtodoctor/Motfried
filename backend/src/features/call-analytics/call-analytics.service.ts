@@ -3,6 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { addDays, cairoDateTime, cairoDay, cairoParts } from '../../common/clock/cairo-clock';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
+import { liveUser, liveUserId } from '../../common/users/live-user';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_DAYS = 366;
@@ -55,7 +56,8 @@ export class CallAnalyticsService {
 
   private scope(user: TenantPrincipal, q: AnalyticsQuery) {
     const companyId = tenantScope(user) as string;
-    const where: string[] = ['e.company_id = ?'];
+    // stopped staff are left out of the per-rep numbers and the rep filter
+    const where: string[] = ['e.company_id = ?', liveUserId('e.user_id')];
     const params: unknown[] = [companyId];
     if (!hasPermission(user, 'scope.all_teams')) {
       if (user.team_id == null) where.push('1 = 0');
@@ -114,7 +116,7 @@ export class CallAnalyticsService {
     if (truncated) rows.length = MAX_ROWS;
 
     // bookings in the period, by who booked them (same company/team/rep scope)
-    const bWhere = ['b.company_id = ?', 'b.created_at >= ?', 'b.created_at < ?'];
+    const bWhere = ['b.company_id = ?', 'b.created_at >= ?', 'b.created_at < ?', liveUserId('b.booked_by_user_id')];
     const bParams: unknown[] = [s.companyId, r.start, r.end];
     if (!hasPermission(user, 'scope.all_teams')) {
       if (user.team_id == null) bWhere.push('1 = 0');
@@ -276,7 +278,7 @@ export class CallAnalyticsService {
    */
   private async funnel(user: TenantPrincipal, q: AnalyticsQuery, companyId: string, start: Date, end: Date) {
     const scoped = (userCol: string) => {
-      const where: string[] = [];
+      const where: string[] = [liveUserId(userCol)];
       const params: unknown[] = [];
       if (!hasPermission(user, 'scope.all_teams')) {
         if (user.team_id == null) where.push('1 = 0');
@@ -374,7 +376,7 @@ export class CallAnalyticsService {
   /** Every active rep with their phone's last report and a state that is never green without a report. */
   async devices(user: TenantPrincipal) {
     const companyId = tenantScope(user) as string;
-    const where = ["cm.company_id = ?", "cm.role = 'sales'", "cm.status = 'active'"];
+    const where = ["cm.company_id = ?", "cm.role = 'sales'", "cm.status = 'active'", liveUser('u')];
     const params: unknown[] = [companyId];
     if (!hasPermission(user, 'scope.all_teams')) {
       if (user.team_id == null) where.push('1 = 0');

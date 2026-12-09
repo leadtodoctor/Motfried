@@ -4,6 +4,7 @@ import * as ExcelJS from 'exceljs';
 import { DataSource } from 'typeorm';
 import { addDays, cairoDay, cairoDateTime, cairoWallStamp } from '../../common/clock/cairo-clock';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
+import { liveUser } from '../../common/users/live-user';
 import { MAX_EXPORT_ROWS } from '../leads/leads-bulk.service';
 import { companyTerms, outcomeLabelsOf } from '../../common/terms/company-wording';
 
@@ -53,7 +54,8 @@ export class CallLogService {
     const kind = String(q.type || '');
     if (kind && !KIND_SQL[kind]) throw new BadRequestException('نوع المكالمة غير معروف');
     const companyId = tenantScope(user) as string;
-    const clauses = ['e.company_id = ?', 'e.occurred_at >= ?', 'e.occurred_at < ?'];
+    // stopped staff (and their calls) are left out of the log, its per-rep table and its rep filter
+    const clauses = ['e.company_id = ?', 'e.occurred_at >= ?', 'e.occurred_at < ?', liveUser('u')];
     const params: any[] = [companyId, cairoDateTime(from, '00:00').getTime(), cairoDateTime(addDays(to, 1), '00:00').getTime()];
     if (q.repId) { clauses.push('e.user_id = ?'); params.push(q.repId); }
     if (!hasPermission(user, 'scope.all_teams')) {

@@ -5,6 +5,7 @@ import { callPhoneKey } from '../../common/phone/call-phone';
 import { detectAudio } from './audio-type';
 import { BucketConfig, bucketConfig, deleteObject, headObject, presign, readHead } from './bucket';
 import { AUDIO_EXTS, isOwnKey, newKey } from './recordings-storage';
+import { liveUserId } from '../../common/users/live-user';
 
 export const MAX_RECORDING_BYTES = 60 * 1024 * 1024;
 const UPLOAD_LINK_SECONDS = 900;
@@ -161,6 +162,8 @@ export class RecordingsService {
     if (f.from) { where.push('r.occurred_at >= ?'); args.push(f.from); }
     if (f.to) { where.push('r.occurred_at < ?'); args.push(f.to); }
     if (f.leadId) { where.push('r.lead_id = ?'); args.push(f.leadId); }
+    // the recordings page leaves stopped staff out; a lead's own recordings keep every call
+    else where.push(liveUserId('r.user_id'));
     if (f.phone) { where.push('r.phone_number LIKE ?'); args.push(`%${f.phone.replace(/[%_\\]/g, '')}%`); }
     const limit = Math.min(Math.max(f.limit ?? 200, 1), 500);
     const offset = Math.max(f.offset ?? 0, 0);

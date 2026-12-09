@@ -10,6 +10,7 @@ import { CompanySetting } from '../../modules/company-settings/entities/company-
 import {
   addFlag, DAY_RE, FLAG_LABELS, MONTH_RE, nameKey, nextMonth, num, phonesOfCase, proratedSalary, round2, SETTING_DEFAULTS, SETTING_KEYS, str,
 } from './finance.logic';
+import { liveUser } from '../../common/users/live-user';
 
 const stampOf = (v: unknown) => (v ? sqlStamp(new Date(v as any)) : null);
 const bool = (v: unknown) => v === true || v === 1 || v === '1' || v === 'true';
@@ -239,7 +240,7 @@ export class FinanceService {
     await this.syncCases(companyId);
     const unlinked: any[] = await this.ds.query(
       `SELECT u.id, u.name FROM company_memberships cm JOIN users u ON u.id = cm.user_id
-       WHERE cm.company_id = ? AND cm.role = 'sales' AND NOT EXISTS (SELECT 1 FROM fin_employees e WHERE e.company_id = cm.company_id AND e.user_id = cm.user_id) ORDER BY u.name`,
+       WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active' AND ${liveUser('u')} AND NOT EXISTS (SELECT 1 FROM fin_employees e WHERE e.company_id = cm.company_id AND e.user_id = cm.user_id) ORDER BY u.name`,
       [companyId],
     );
     const settings = await this.settings(companyId);
@@ -255,7 +256,11 @@ export class FinanceService {
        UNION SELECT c.employee_id AS emp, c.doctor_id AS doc FROM fin_cases c WHERE c.company_id = ? AND c.employee_id IS NOT NULL AND c.doctor_id IS NOT NULL`,
       [companyId, companyId],
     )) addUnit(Number(r.emp), Number(r.doc));
-    const employees = (await this.employeeRows(companyId)).map((e) => ({
+    // stopped staff (finance record not active, or their account stopped) are left out of the employee filter
+    const stopped = new Set((await this.ds.query(
+      `SELECT e.id FROM fin_employees e JOIN users u ON u.id = e.user_id WHERE e.company_id = ? AND NOT ${liveUser('u')}`, [companyId],
+    )).map((r: any) => Number(r.id)));
+    const employees = (await this.employeeRows(companyId)).filter((e) => e.status === 'active' && !stopped.has(e.id)).map((e) => ({
       ...e, bonus: e.bonusPerCase ?? settings.bonusPerCase, planStartedThisMonth: startedNow.get(e.id) || 0, deletable: !used.has(e.id), needsData: e.salary == null || !e.joinedOn,
       doctorIds: [...(unitsOf.get(e.id) ?? [])],
     }));

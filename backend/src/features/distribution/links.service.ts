@@ -7,6 +7,7 @@ import { UserDoctor } from '../../domain/core/user-doctor.entity';
 import { permissionMinutes } from '../performance/performance.service';
 import { SetLinksDto } from './dto/distribution.dto';
 import { PULLABLE_POOL_SQL } from '../../modules/mobile/claim/claim.constants';
+import { liveUser, liveUserId } from '../../common/users/live-user';
 
 export const PERFORMANCE_WINDOW_DAYS = 7;
 export const SUGGEST_WINDOW_DAYS = 28;
@@ -49,7 +50,7 @@ export class LinksService {
          MAX(CASE WHEN ud.\`rank\` = 'tertiary' THEN ud.campaign_id END) AS tec
        FROM company_memberships cm JOIN users u ON u.id = cm.user_id
        LEFT JOIN user_doctors ud ON ud.company_id = cm.company_id AND ud.user_id = cm.user_id
-       WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active'${teamId === null ? '' : ' AND cm.team_id = ?'}
+       WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active' AND ${liveUser('u')}${teamId === null ? '' : ' AND cm.team_id = ?'}
        GROUP BY u.id, u.name, u.phone, cm.team_id ORDER BY cm.team_id, u.name, u.id`,
       teamId === null ? [companyId] : [companyId, teamId],
     );
@@ -171,7 +172,7 @@ export class LinksService {
         `SELECT c.name,
                 (SELECT COUNT(*) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id AND ${PULLABLE_POOL_SQL}) AS unowned,
                 (SELECT COUNT(*) FROM user_doctors ud JOIN company_memberships cm ON cm.company_id = ud.company_id AND cm.user_id = ud.user_id AND cm.status = 'active'
-                  WHERE ud.company_id = c.company_id AND (ud.campaign_id = c.id OR (ud.campaign_id IS NULL AND ud.doctor_id = c.doctor_id))) AS linked
+                  WHERE ud.company_id = c.company_id AND ${liveUserId('ud.user_id')} AND (ud.campaign_id = c.id OR (ud.campaign_id IS NULL AND ud.doctor_id = c.doctor_id))) AS linked
            FROM campaigns c WHERE c.company_id = ? AND c.id = ?`,
         [s.companyId, campaignId],
       );

@@ -11,6 +11,7 @@ import {
   CLOSE_REASON_LABELS, daysBetween, DATED_OUTCOMES, DOUBLE_TAP_MS, EVERY_DAYS, FIRST_AFTER_DAYS, GUARDED_OUTCOMES, MAX_AHEAD_DAYS, MAX_NOTE,
   MAX_TRIES, NO_ANSWER_AFTER_DAYS, OUTCOME_LABELS, OUTCOMES, REP_CLOSE_REASONS, REP_TABS, searchDigits, TRY_OUTCOMES,
 } from './plan-followup.logic';
+import { liveUserId } from '../../common/users/live-user';
 
 export const TRIES_SQL = `(SELECT COUNT(*) FROM fin_case_followups f WHERE f.company_id = c.company_id AND f.case_id = c.id
      AND f.outcome IN ('will_start', 'undecided', 'no_answer') AND (c.followup_reopened_at IS NULL OR f.created_at > c.followup_reopened_at))`;
@@ -39,7 +40,7 @@ export const CASE_SELECT = `
   LEFT JOIN leads ld ON ld.company_id = c.company_id AND ld.id = b.lead_id
   LEFT JOIN campaigns cg ON cg.company_id = ld.company_id AND cg.id = ld.campaign_id
   LEFT JOIN company_memberships om ON om.company_id = c.company_id AND om.user_id = COALESCE(c.followup_user_id, e.user_id, b.booked_by_user_id)
-       AND om.role = 'sales' AND om.status = 'active'
+       AND om.role = 'sales' AND om.status = 'active' AND ${liveUserId('om.user_id')}
   LEFT JOIN users u ON u.id = om.user_id
   LEFT JOIN users pr ON pr.id = c.plan_reported_by
   LEFT JOIN company_memberships prm ON prm.company_id = c.company_id AND prm.user_id = c.plan_reported_by`;
@@ -162,7 +163,7 @@ export class PlanFollowupService {
        LEFT JOIN fin_employees e ON e.company_id = c.company_id AND e.id = c.employee_id
        LEFT JOIN bookings b ON b.company_id = c.company_id AND b.id = c.booking_id
        LEFT JOIN company_memberships om ON om.company_id = c.company_id AND om.user_id = COALESCE(c.followup_user_id, e.user_id, b.booked_by_user_id)
-            AND om.role = 'sales' AND om.status = 'active'
+            AND om.role = 'sales' AND om.status = 'active' AND ${liveUserId('om.user_id')}
        LEFT JOIN users u ON u.id = om.user_id
        WHERE c.company_id = ? AND c.arrived = 1 AND ${PENDING_HERS_TO_CHASE} AND (u.id = ? OR e.user_id = ?)`,
       [companyId, userId, userId],

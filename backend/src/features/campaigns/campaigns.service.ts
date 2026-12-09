@@ -14,6 +14,7 @@ import { UserDoctor } from '../../domain/core/user-doctor.entity';
 import { PLACEHOLDER_KEYS, unknownPlaceholders } from '../../modules/mobile/messages/templates';
 import { PATH_SLUG_MAX, RESERVED_TOP, englishSlug, freeSlug, inList, likeArg, renewAlias, typedSlug, withPrev } from '../../common/slug/path-slug';
 import { CampaignDoctorsDto, CampaignFormDto, CampaignFormPathDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto, CampaignActiveDto } from './campaigns.dto';
+import { liveUser } from '../../common/users/live-user';
 
 const RANKS = ['primary', 'secondary', 'tertiary'] as const;
 const TOKEN_TTL = '30d';
@@ -399,7 +400,7 @@ export class CampaignsService {
       `SELECT u.id, u.name, u.phone, COUNT(ud.id) AS slots
          FROM company_memberships cm JOIN users u ON u.id = cm.user_id
          LEFT JOIN user_doctors ud ON ud.company_id = cm.company_id AND ud.user_id = cm.user_id
-        WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active'
+        WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active' AND ${liveUser('u')}
         GROUP BY u.id, u.name, u.phone ORDER BY u.name`,
       [companyId],
     );

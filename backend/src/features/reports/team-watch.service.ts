@@ -7,6 +7,7 @@ import { CLAIM_CLOSE_KEY, CLAIM_OPEN_KEY, DEFAULT_CLAIM_CLOSE_HOUR, DEFAULT_CLAI
 import { isWeeklyOff, parseWeeklyOffDays, previousWorkingDay, WEEKLY_OFF_KEY } from '../../modules/mobile/lifecycle/lifecycle';
 import { PerformanceService } from '../performance/performance.service';
 import { idOrNull, isoDateOrNull, reportScope, teamClause } from './scope';
+import { liveUser } from '../../common/users/live-user';
 
 /** A new lead must have its first call within this many working minutes of arriving. */
 export const PICKUP_LIMIT_MINUTES = 120;
@@ -118,7 +119,7 @@ export class TeamWatchService {
     const linkRows: any[] = await this.ds.query(
       `SELECT ud.doctor_id AS doctorId, ud.user_id AS userId, ud.\`rank\` AS rnk, u.name FROM user_doctors ud
        JOIN company_memberships cm ON cm.company_id = ud.company_id AND cm.user_id = ud.user_id AND cm.status = 'active' AND cm.role = 'sales'
-       JOIN users u ON u.id = ud.user_id WHERE ud.company_id = ?`,
+       JOIN users u ON u.id = ud.user_id WHERE ud.company_id = ? AND ${liveUser('u')}`,
       [companyId],
     );
     const order = ['primary', 'secondary', 'tertiary'];
@@ -312,6 +313,14 @@ export class TeamWatchService {
         p.total += w.count;
         people.set(k.key, p);
       }
+    }
+    // stopped staff get no row of their own (nor a place in the person filter)
+    const blamed = [...people.values()].filter((p) => p.kind === 'rep').map((p) => p.key.slice(4));
+    if (blamed.length) {
+      const stopped: any[] = await this.ds.query(
+        `SELECT u.id FROM users u WHERE u.id IN (${blamed.map(() => '?').join(',')}) AND NOT ${liveUser('u')}`, blamed,
+      );
+      for (const r of stopped) people.delete(`rep:${r.id}`);
     }
     const repIds = [...people.values()].filter((p) => p.kind === 'rep').map((p) => p.key.slice(4));
     if (repIds.length) {

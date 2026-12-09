@@ -6,6 +6,7 @@ import { TenantPrincipal } from '../../common/tenant/tenant-scope';
 import { RepTodoService } from '../../modules/mobile/claim/rep-todo.service';
 import { PerformanceAdminService } from '../performance/performance-admin.service';
 import { idOrNull, isoDateOrNull, n, reportScope, ReportScope, teamClause } from './scope';
+import { liveUserId } from '../../common/users/live-user';
 
 /** How few outbound phone calls in a day reads as "barely worked" on the overview. */
 export const LOW_WORK_CALLS = 20;
@@ -62,7 +63,7 @@ export class OverviewService {
       repCount = n(r.count);
     } else {
       const t = teamClause(s, 'cm.team_id');
-      const [r] = await this.ds.query(`SELECT COUNT(*) AS count FROM company_memberships cm WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active'${t.sql}`, [s.companyId, ...t.params]);
+      const [r] = await this.ds.query(`SELECT COUNT(*) AS count FROM company_memberships cm WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active' AND ${liveUserId('cm.user_id')}${t.sql}`, [s.companyId, ...t.params]);
       repCount = n(r.count);
     }
     const counts = statusCounts.map((r) => ({ status: r.status, count: n(r.count) }));
