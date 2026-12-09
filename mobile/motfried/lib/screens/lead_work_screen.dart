@@ -612,6 +612,35 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     }
   }
 
+  /// The bottom bar is shown in an auto-dial session and once a result is recorded: the rep can always see it without
+  /// scrolling, to close the lead (the session then moves on to the next one) or to move on.
+  bool get _actionBar => widget.autoDial || _hasResult;
+
+  Widget _bottomBar() => SafeArea(
+        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: Row(children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: _closing || _busy ? null : _closeLead,
+              style: OutlinedButton.styleFrom(foregroundColor: Pal.error, side: BorderSide(color: Pal.error.withValues(alpha: 0.6))),
+              icon: const Icon(Icons.block_rounded),
+              label: Text(_closing ? 'جارٍ الإغلاق…' : Session.terms['act_close']),
+            ),
+          ),
+          if (_hasResult) ...[
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _busy || _closing ? null : _next,
+                style: FilledButton.styleFrom(backgroundColor: Pal.teal, foregroundColor: Colors.black),
+                icon: const Icon(Icons.arrow_forward_rounded),
+                label: const Text('التالي'),
+              ),
+            ),
+          ],
+        ]),
+      );
+
   /// The lead has a live booking: the visit's time, and once it has passed, whether the client came.
   Widget _bookedBanner(Lead l) {
     final at = l.activeBookingAt == null ? null : parseWall(l.activeBookingAt!);
@@ -664,6 +693,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
         title: Text(widget.position == null ? (l?.displayName ?? '${Terms.al(Session.terms.lead)}') : '${l?.displayName ?? '${Terms.al(Session.terms.lead)}'} · ${widget.position}'),
         actions: [if (l != null) IconButton(onPressed: _edit, icon: const Icon(Icons.edit_outlined))],
       ),
+      bottomNavigationBar: _actionBar && l != null ? _bottomBar() : null,
       body: _error != null
           ? ErrorBox(_error!, _load)
           : l == null
@@ -840,16 +870,12 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                         ),
                       ),
                     ]),
-                    const SizedBox(height: 8),
-                    FilledButton.icon(
-                      onPressed: _busy || _closing ? null : _next,
-                      style: FilledButton.styleFrom(backgroundColor: Pal.teal, foregroundColor: Colors.black),
-                      icon: const Icon(Icons.arrow_forward_rounded),
-                      label: const Text('التالي'),
-                    ),
                   ],
-                  const SizedBox(height: 8),
-                  TextButton(onPressed: _closing ? null : _closeLead, child: Text(_closing ? 'جارٍ الإغلاق…' : Session.terms['act_close'], style: TextStyle(color: Pal.error))),
+                  // in an auto-dial session, or once a result is in, «قفل» and «التالي» sit in the bar at the bottom
+                  if (!_actionBar) ...[
+                    const SizedBox(height: 8),
+                    TextButton(onPressed: _closing ? null : _closeLead, child: Text(_closing ? 'جارٍ الإغلاق…' : Session.terms['act_close'], style: TextStyle(color: Pal.error))),
+                  ],
 
                   if (_events.isNotEmpty || _phoneCalls.isNotEmpty) ...[
                     const SectionTitle('السجل'),
