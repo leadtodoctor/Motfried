@@ -9,6 +9,7 @@ import { Service } from '../../../domain/core/service.entity';
 import { UserDoctor } from '../../../domain/core/user-doctor.entity';
 import { Booking } from '../../../domain/history/booking.entity';
 import { CallResult } from '../../../domain/history/call-result.entity';
+import { LeadHandover } from '../../../domain/history/lead-handover.entity';
 import { UserStatus } from '../../users/entities/user.entity';
 import { MobileCallLogService } from '../call-log/mobile-call-log.service';
 import { POOL_LEAD_STATUSES, WORKED_SINCE_CLAIM_SQL } from '../claim/claim.constants';
@@ -17,7 +18,7 @@ import { loadAttemptHistory } from '../lifecycle/attempt-history';
 import { loadCallPolicy } from '../lifecycle/call-policy';
 import {
   HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LiveBooking, TERMINAL_LEAD_STATUSES, isWorkNow,
-  isDoneForToday, orderForCalling, stamp, toWireLead, toWirePhoneCall,
+  isDoneForToday, orderForCalling, stamp, toWireLead, toWirePhoneCall, wallTime,
 } from './mobile-lead.wire';
 
 const DOCTOR_SLOT_ORDER = ['primary', 'secondary', 'tertiary'];
@@ -28,6 +29,13 @@ export const ACTIVITY_OUTCOME_LABELS: Record<string, string> = {
   unreachable: 'مغلق - لا يرد', reminder_confirmed: 'تأكيد حضور', reminder_no_answer: 'تذكير - لم يرد',
   reminder_cancelled: 'تذكير - إلغاء', reminder_rescheduled: 'تذكير - تأجيل',
 };
+/** Why a lead went back to the pool, as the rep reads it in the lead's story. */
+const HANDOVER_BACK_LABELS: Record<string, string> = {
+  returned: 'رجع للمخزون', day_done: 'رجع للمخزون (خلصت مكالمات اليوم)', idle_day: 'رجع للمخزون (يوم من غير شغل)',
+  two_calls: 'رجع للمخزون (بعد مكالمتين)', promise_back: 'رجع للمخزون (وعد يرجع يكلمنا)', no_show: 'رجع للمخزون (محضرش)',
+  recycled: 'رجع للمخزون (إعادة توزيع)', redistributed: 'اتسحب منه',
+};
+const BOOKING_STATUS_SUFFIX: Record<string, string> = { examined: ' (اتكشف)', no_show: ' (محضرش)', cancelled: ' (اتلغى)' };
 const WRITTEN_CONTACT_LABELS: Record<string, string> = {
   whatsapp: 'العميل رد على واتساب', callback: 'اتصل بنا العميل', second_number: 'أعطانا العميل رقمًا آخر',
 };
@@ -292,6 +300,44 @@ export class MobileLeadsService {
         label: `${WRITTEN_CONTACT_LABELS[lead.client_contact_via ?? ''] || 'العميل تواصل معانا'}${lead.client_contact_note ? ` — ${lead.client_contact_note}` : ''}`,
         repName: null,
       });
+    }
+    // Who had it when: pulled from the pool, handed to a colleague, sent back.
+    const handovers = await this.dataSource
+      .getRepository(LeadHandover)
+      .createQueryBuilder('h')
+      .leftJoinAndSelect('h.from', 'fm')
+      .leftJoinAndSelect('fm.user', 'fu')
+      .leftJoinAndSelect('h.to', 'tm')
+      .leftJoinAndSelect('tm.user', 'tu')
+      .where('h.company_id = :companyId AND h.lead_id = :id', { companyId, id: lead.id })
+      .orderBy('h.id', 'ASC')
+      .take(100)
+      .getMany();
+    for (const h of handovers) {
+      const from = h.from?.user?.name ?? null;
+      const to = h.to?.user?.name ?? null;
+      const label = h.to_user_id && !h.from_user_id ? 'استلمه من المخزون'
+        : h.to_user_id && h.from_user_id ? `اتحوّل${from ? ` من ${from}` : ''}${to ? ` لـ ${to}` : ''}`
+        : HANDOVER_BACK_LABELS[h.reason] || 'رجع للمخزون';
+      events.push({ type: 'handover', time: stamp(h.created_at), label, repName: to ?? from });
+    }
+    // The bookings: the service and the appointment, what became of it, and the note written with it.
+    const bookings = await this.dataSource
+      .getRepository(Booking)
+      .createQueryBuilder('b')
+      .leftJoinAndSelect('b.service', 's')
+      .leftJoinAndSelect('b.booked_by', 'bm')
+      .leftJoinAndSelect('bm.user', 'bu')
+      .where('b.company_id = :companyId AND b.lead_id = :id', { companyId, id: lead.id })
+      .orderBy('b.id', 'ASC')
+      .take(50)
+      .getMany();
+    for (const b of bookings) {
+      const what = b.service?.name || b.case_name || '';
+      const label = `حجز: ${what ? `${what} — ` : ''}${wallTime(b.scheduled_for) ?? ''}${BOOKING_STATUS_SUFFIX[b.status] ?? ''}`;
+      const repName = b.booked_by?.user?.name ?? null;
+      events.push({ type: 'booking', time: stamp(b.contacted_at ?? b.created_at), label, repName });
+      if (b.notes?.trim()) events.push({ type: 'note', time: stamp(b.contacted_at ?? b.created_at), label: `ملاحظة: ${b.notes.trim()}`, repName });
     }
     const phoneCalls = (await this.callLog.phoneCallsFor(companyId, lead)).map((e) =>
       toWirePhoneCall({ id: Number(e.id), phoneNumber: e.phone_number, direction: e.direction, durationSeconds: e.duration_seconds, occurredAt: Number(e.occurred_at), repName: e.user?.user?.name ?? null, leadId: e.lead_id }),

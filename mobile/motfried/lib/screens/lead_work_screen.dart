@@ -34,6 +34,7 @@ class LeadWorkScreen extends StatefulWidget {
 class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObserver {
   Lead? _lead;
   List<LeadEvent> _events = [];
+  List<LeadPhoneCall> _phoneCalls = [];
   List<Map<String, dynamic>> _messages = [];
   String? _error;
   String? _outcome;
@@ -154,7 +155,12 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
         _call(lead.phone);
       }
       Api.get('/leads/${widget.leadId}/activity').then((a) {
-        if (mounted) setState(() => _events = ((a['events'] as List?) ?? const []).map((e) => LeadEvent(Map<String, dynamic>.from(e as Map))).toList().reversed.toList());
+        if (mounted) {
+          setState(() {
+            _events = ((a['events'] as List?) ?? const []).map((e) => LeadEvent(Map<String, dynamic>.from(e as Map))).toList().reversed.toList();
+            _phoneCalls = ((a['phoneCalls'] as List?) ?? const []).map((e) => LeadPhoneCall(Map<String, dynamic>.from(e as Map))).toList();
+          });
+        }
       }).catchError((_) {});
       Api.get('/leads/${widget.leadId}/doctor-messages').then((m) {
         if (mounted) setState(() => _messages = ((m['messages'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList());
@@ -845,19 +851,93 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                   const SizedBox(height: 8),
                   TextButton(onPressed: _closing ? null : _closeLead, child: Text(_closing ? 'جارٍ الإغلاق…' : Session.terms['act_close'], style: TextStyle(color: Pal.error))),
 
-                  if (_events.isNotEmpty) ...[
+                  if (_events.isNotEmpty || _phoneCalls.isNotEmpty) ...[
                     const SectionTitle('السجل'),
-                    for (final e in _events)
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.circle, size: 8, color: Pal.primary),
-                        title: Text(e.label),
-                        subtitle: Text([e.time, e.repName].whereType<String>().join(' • '), style: TextStyle(color: Pal.muted, fontSize: 12)),
+                    for (final e in _events) _EventRow(e),
+                    if (_phoneCalls.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12, bottom: 4),
+                        child: Text('مكالمات التليفون', style: TextStyle(color: Pal.muted, fontWeight: FontWeight.w700, fontSize: 13)),
                       ),
+                      // enough to answer "when did anyone last get through", not the whole log
+                      for (final c in _phoneCalls.take(8)) _PhoneCallRow(c),
+                    ],
                   ],
                 ]),
       ),
+    );
+  }
+}
+
+/// "07/11 · 9:49 م" in the phone's own time (the server sends UTC).
+String _when(DateTime d) {
+  final l = d.toLocal(), now = DateTime.now();
+  final h = l.hour % 12 == 0 ? 12 : l.hour % 12;
+  final t = '$h:${l.minute.toString().padLeft(2, '0')} ${l.hour >= 12 ? 'م' : 'ص'}';
+  final day = DateTime(l.year, l.month, l.day), today = DateTime(now.year, now.month, now.day);
+  if (day == today) return 'النهاردة · $t';
+  if (day == today.subtract(const Duration(days: 1))) return 'امبارح · $t';
+  final date = '${l.day.toString().padLeft(2, '0')}/${l.month.toString().padLeft(2, '0')}';
+  return '${l.year == now.year ? date : '$date/${l.year}'} · $t';
+}
+
+DateTime? _utc(String? s) => s == null || s.isEmpty ? null : DateTime.tryParse('${s.replaceFirst(' ', 'T').replaceAll('Z', '')}Z');
+
+/// One line of the lead's story: an icon for what kind of thing happened, what it was, when and by whom.
+class _EventRow extends StatelessWidget {
+  const _EventRow(this.e);
+  final LeadEvent e;
+
+  static (IconData, Color) _look(LeadEvent e) => switch (e.type) {
+        'booking' => (Icons.event_available_rounded, Pal.teal),
+        'note' => (Icons.sticky_note_2_outlined, Pal.muted),
+        'handover' => (Icons.swap_horiz_rounded, Pal.primary),
+        'whatsapp' => (Icons.chat_rounded, const Color(0xFF25D366)),
+        'written_contact' => (Icons.edit_note_rounded, Pal.primary),
+        'inbound_call' => (e.label.contains('محدش') ? Icons.phone_missed_rounded : Icons.phone_callback_rounded, e.label.contains('محدش') ? Pal.warn : Pal.teal),
+        'reminder_call' => (Icons.alarm_rounded, Pal.primary),
+        'status_update' => (Icons.flag_outlined, Pal.primary),
+        _ => (e.label.contains('لم يرد') || e.label.contains('مغلق') ? Icons.phone_missed_rounded : Icons.phone_rounded, e.label.contains('لم يرد') || e.label.contains('مغلق') ? Pal.warn : Pal.primary),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, color) = _look(e);
+    final at = _utc(e.time);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(padding: const EdgeInsets.only(top: 2), child: Icon(icon, size: 18, color: color)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(e.label, style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text([if (at != null) _when(at) else if (e.time != null) e.time!, if (e.repName != null) e.repName!].join(' — '),
+                style: TextStyle(color: Pal.muted, fontSize: 12)),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// One call from the phone's log: direction, length, when, whose phone.
+class _PhoneCallRow extends StatelessWidget {
+  const _PhoneCallRow(this.c);
+  final LeadPhoneCall c;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = c.seconds;
+    final length = s <= 0 ? 'مردّش' : s < 60 ? '$s ثانية' : '${s ~/ 60} دقيقة';
+    final parts = [c.directionLabel, length, if (c.at != null) _when(c.at!), if (c.repName != null) c.repName!, if (!c.matched) 'قبل ما الليد يدخل السيستم'];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(children: [
+        Icon(Icons.smartphone_rounded, size: 15, color: Pal.muted),
+        const SizedBox(width: 8),
+        Expanded(child: Text(parts.join(' · '), style: TextStyle(color: Pal.muted, fontSize: 12))),
+      ]),
     );
   }
 }

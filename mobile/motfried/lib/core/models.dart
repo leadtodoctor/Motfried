@@ -325,12 +325,31 @@ class MessageText {
 
 class LeadEvent {
   LeadEvent(Map<String, dynamic> j)
-      : label = '${j['label'] ?? ''}',
+      : type = '${j['type'] ?? ''}',
+        label = '${j['label'] ?? ''}',
         time = _s(j['time']),
         repName = _s(j['repName']);
+  /// call, reminder_call, status_update, booking, note, handover, whatsapp, written_contact, inbound_call
+  final String type;
   final String label;
+  /// UTC "yyyy-MM-dd HH:mm:ss".
   final String? time;
   final String? repName;
+}
+
+/// A call from the phone's own log on this lead's number (any rep's phone).
+class LeadPhoneCall {
+  LeadPhoneCall(Map<String, dynamic> j)
+      : directionLabel = '${j['directionLabel'] ?? j['direction'] ?? ''}',
+        seconds = _i(j['durationSeconds']),
+        at = j['occurredAt'] is num ? DateTime.fromMillisecondsSinceEpoch((j['occurredAt'] as num).toInt()) : null,
+        repName = _s(j['repName']),
+        matched = j['matched'] != false;
+  final String directionLabel;
+  final int seconds;
+  final DateTime? at;
+  final String? repName;
+  final bool matched;
 }
 
 class Target {
