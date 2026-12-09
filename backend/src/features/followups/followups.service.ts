@@ -269,7 +269,7 @@ export class FollowupsService {
       const id = Number(r.lead_id);
       const h = history.get(id)!;
       const tries = summarizeAttempts({ results: h.results, dials: h.dials, starts: h.starts, firstClaimedAt: r.first_claimed_at }, now);
-      out.set(id, nextAction({ createdAt: r.claimed_at, status: r.status, whatsappSentAt: r.whatsapp_sent_at, attemptsToday: tries.today, attemptDays: tries.days, now, policy })?.label ?? null);
+      out.set(id, nextAction({ createdAt: r.claimed_at, status: r.status, whatsappSentAt: r.whatsapp_sent_at, attemptsToday: tries.today, attemptDays: tries.days, attemptsTotal: tries.total, now, policy })?.label ?? null);
     }
     return out;
   }

@@ -35,6 +35,18 @@ describe('nextAction (the follow-up cadence)', () => {
     expect(at('2026-08-20', 'no_answer', 0, '2026-08-23 10:00', 2)!.action).toBe('close');
   });
 
+  it('counted: the chase ends on its calls, not its days (one call on each of two days is two of four)', () => {
+    const n = (attemptsToday: number, attemptDays: number, attemptsTotal: number, whatsappSentAt: string | null = null) =>
+      lifecycle.nextAction({ createdAt: '2026-08-20', status: 'no_answer', attemptsToday, attemptDays, attemptsTotal, whatsappSentAt, now: NOW })!;
+    expect(n(0, 2, 2).action).toBe('call');
+    expect(n(0, 2, 2).callsLeftToday).toBe(2);
+    expect(n(0, 2, 3).callsLeftToday).toBe(1); // only one call of the chase is left
+    expect(n(1, 3, 3).action).toBe('call');
+    expect(n(1, 3, 4).action).toBe('whatsapp');
+    expect(n(2, 1, 2).action).toBe('wait_tomorrow');
+    expect(n(0, 2, 4, '2026-08-22 10:00').action).toBe('close');
+  });
+
   it('a day nobody rang is not a day of the chase spent', () => {
     expect(at('2026-08-20', 'no_answer', 0, null, 0)!.action).toBe('call');
     expect(at('2026-08-20', 'no_answer', 0, null, 0)!.dayIndex).toBe(0);

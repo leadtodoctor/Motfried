@@ -241,6 +241,7 @@ export function buildWorksheet(
       whatsappSentAt: lead.whatsapp_sent_at,
       attemptsToday: tries.today,
       attemptDays: tries.days,
+      attemptsTotal: tries.total,
       now,
       policy,
     });

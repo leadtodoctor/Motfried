@@ -111,6 +111,12 @@ export interface NextActionInput {
   whatsappSentAt?: Stamp;
   attemptsToday: number;
   attemptDays?: number;
+  /**
+   * Calls over the whole chase. When given, the chase ends on the number of calls (calls a day × days: «محاولة n من m»
+   * reaching m), not on the number of days rung: two calls on two different days are two of four, not the end (the
+   * person's rule, 2026-12-09). Absent: the original's day count.
+   */
+  attemptsTotal?: number;
   now?: Date;
   /** The company's rules; the original's (2 calls a day, 2 days, then close) when absent. */
   policy?: CallPolicy;
@@ -122,17 +128,21 @@ export interface NextActionInput {
  * the distinct days this lead has been rung on by anyone, so a day nobody called is not a day of the
  * chase spent. `dayIndex` is the number of those days before today.
  */
-export function nextAction({ createdAt, status, whatsappSentAt, attemptsToday, attemptDays = 0, policy = DEFAULT_CALL_POLICY }: NextActionInput): NextAction | null {
+export function nextAction({ createdAt, status, whatsappSentAt, attemptsToday, attemptDays = 0, attemptsTotal, policy = DEFAULT_CALL_POLICY }: NextActionInput): NextAction | null {
   if (!LIFECYCLE_STATUSES.includes(status)) return null;
   if (!createdAt) return null;
 
   const daysWithCalls = Math.max(0, attemptDays || 0);
   // Today is one of the counted days only once something was dialled on it.
   const dayIndex = attemptsToday > 0 ? Math.max(0, daysWithCalls - 1) : daysWithCalls;
-  const callsLeftToday = Math.max(0, policy.callsPerDay - (attemptsToday || 0));
-  // Two full days of calls are behind the lead: either two earlier days, or one earlier day plus
-  // today's quota spent.
-  const windowElapsed = dayIndex >= policy.windowDays || (dayIndex === policy.windowDays - 1 && callsLeftToday === 0);
+  const max = policy.callsPerDay * policy.windowDays;
+  const byCount = attemptsTotal !== undefined && attemptsTotal !== null;
+  const leftInChase = byCount ? Math.max(0, max - (attemptsTotal || 0)) : Infinity;
+  const callsLeftToday = Math.min(leftInChase, Math.max(0, policy.callsPerDay - (attemptsToday || 0)));
+  // The chase is over once every call of it is made (counted), or, without a count, after the window's days of calls.
+  const windowElapsed = byCount
+    ? leftInChase === 0
+    : dayIndex >= policy.windowDays || (dayIndex === policy.windowDays - 1 && callsLeftToday === 0);
 
   // The WhatsApp message is the last step of the chase, so it closes the lead, but only once the
   // calling window has actually elapsed: a message sent on day one is recorded and does not stand in
@@ -288,6 +298,7 @@ export function decorateLeads<T extends LeadLike>(leads: T[], historyById: Map<T
         whatsappSentAt: lead.whatsapp_sent_at,
         attemptsToday: a.today,
         attemptDays: a.days,
+        attemptsTotal: a.total,
         now,
         policy,
       }),
