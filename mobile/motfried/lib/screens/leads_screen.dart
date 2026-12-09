@@ -443,7 +443,9 @@ class LeadsScreenState extends State<LeadsScreen> {
           if (i < top.length) return top[i];
           final n = i - top.length;
           final l = list[n];
-          final card = Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(l, onTap: () => _open(l), onClose: () => _closeUnreachable(l), onCounted: _load));
+          final card = Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(l, onTap: () => _open(l), onClose: () => _closeUnreachable(l), onCounted: _load, onReturn: () async {
+            if (await returnLeadToPool(context, l)) _load();
+          }));
           // only the first cards rise in; the rest just appear as the list scrolls
           return n < 10 ? Reveal(key: ValueKey(l.id), delay: staggerDelay(n), child: card) : KeyedSubtree(key: ValueKey(l.id), child: card);
         },
@@ -451,7 +453,9 @@ class LeadsScreenState extends State<LeadsScreen> {
 }
 
 class _LeadCard extends StatelessWidget {
-  const _LeadCard(this.l, {required this.onTap, this.onClose, this.onCounted});
+  const _LeadCard(this.l, {required this.onTap, this.onClose, this.onCounted, this.onReturn});
+  /// «إرجاع للنظام», for a lead whose calls today are used up.
+  final VoidCallback? onReturn;
   /// The server counted (or refused) a call from this card: the list reads again, so «محاولة n من m» moves at once.
   final VoidCallback? onCounted;
   final Lead l;
@@ -537,6 +541,10 @@ class _LeadCard extends StatelessWidget {
                           tooltip: l.nextAction?.action == 'close' ? 'واتساب مرة أخرى' : 'واتساب',
                           onTap: () => whatsappByStatus(context, l),
                         ),
+                      if (onReturn != null && l.canReturnToPool) ...[
+                        const SizedBox(height: 8),
+                        _RoundAction(icon: Icons.assignment_return_rounded, color: Pal.warn, tooltip: 'إرجاع للنظام', onTap: onReturn!),
+                      ],
                       if (onClose != null && l.activeBookingId == null) ...[
                         const SizedBox(height: 8),
                         _RoundAction(icon: Icons.done_all_rounded, color: Pal.error, tooltip: 'أغلق ${Terms.al(Session.terms.lead)}', onTap: onClose!),

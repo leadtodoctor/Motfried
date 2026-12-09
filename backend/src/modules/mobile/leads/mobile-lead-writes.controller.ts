@@ -56,6 +56,13 @@ export class MobileLeadWritesController {
     return this.service.startCall(tenantScope(user) as string, user.id, id, dto);
   }
 
+  /** «إرجاع للنظام»: a silent lead whose calls today are used up, with days of its chase still ahead, goes back to the pool. */
+  @Post('leads/:id/return-to-pool')
+  @HttpCode(200)
+  returnToPool(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {
+    return this.service.returnToPool(tenantScope(user) as string, user.id, id);
+  }
+
   @Post('leads/:id/whatsapp-sent')
   @HttpCode(200)
   whatsappSent(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {

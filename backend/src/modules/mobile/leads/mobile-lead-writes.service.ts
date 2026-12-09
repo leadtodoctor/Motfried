@@ -395,6 +395,42 @@ export class MobileLeadWritesService {
     return { ok: true, lead: await this.leadView(companyId, userId, leadId) };
   }
 
+  /**
+   * «إرجاع للنظام»: the rep hands a silent lead back to the pool. Nothing returns a called lead on its own any more (the
+   * person's rule, 2026-12-09): it stays with its rep until they press this, and only once its calls today are used up
+   * with days of the chase still ahead (a lead on its last step is closed, not returned). Its chase and history stay with
+   * it (first_claimed_at kept), so whoever pulls it next sees «محاولة n من m» where it was.
+   */
+  async returnToPool(companyId: string, userId: string, leadId: number) {
+    let attempts = 0;
+    await this.dataSource.transaction(async (em) => {
+      const held: any[] = await em.query('SELECT id FROM leads WHERE company_id = ? AND id = ? AND owner_user_id = ? FOR UPDATE', [companyId, leadId, userId]);
+      if (!held.length) throw new NotFoundException(LEAD_GONE_MESSAGE);
+      const row = await this.reads.ownLead(companyId, userId, leadId, false, em);
+      const [lead] = await this.reads.decorate(companyId, [row], em);
+      const action = lead.nextAction?.action;
+      if (action !== 'wait_tomorrow') {
+        throw new ConflictException({
+          message: action === 'call'
+            ? 'لسه فيه محاولات النهارده لهذا العميل؛ يُرجَع للنظام بعد ما تخلص محاولات اليوم'
+            : action
+              ? 'انتهت كل محاولات هذا العميل؛ أرسل له واتساب ثم اقفله بدل إرجاعه'
+              : 'يُرجَع للنظام العميل اللي لم يرد فقط',
+          code: 'CANNOT_RETURN',
+        });
+      }
+      const live = await em.getRepository(Booking).count({ where: { company_id: companyId, lead_id: leadId, status: 'scheduled' } });
+      if (live) throw new ConflictException({ message: 'لدى العميل حجز نشط فلا يُرجَع للنظام', code: 'CANNOT_RETURN' });
+      attempts = Number(lead.attemptsTotal) || 0;
+      await em.query(
+        'UPDATE leads SET first_claimed_at = COALESCE(first_claimed_at, claimed_at), owner_user_id = NULL, claimed_at = NULL WHERE company_id = ? AND id = ? AND owner_user_id = ?',
+        [companyId, leadId, userId],
+      );
+      await em.query('INSERT INTO lead_handovers (company_id, lead_id, from_user_id, to_user_id, reason, attempts) VALUES (?,?,?,NULL,?,?)', [companyId, leadId, userId, 'returned', attempts]);
+    });
+    return { ok: true, leadId, attempts };
+  }
+
   async whatsappSent(companyId: string, userId: string, leadId: number) {
     const lead = await this.reads.ownLead(companyId, userId, leadId);
     const now = new Date();

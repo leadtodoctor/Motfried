@@ -142,6 +142,9 @@ class Lead {
 
   /// Every call of the policy is made and the client never answered (the WhatsApp step, or the close after it): the lead
   /// stays in the list, greyed, with its call button locked and the reason said.
+  /// Today's calls are used up and days of the chase are still ahead: the lead stays with the rep (greyed for today) until
+  /// they hand it back with «إرجاع للنظام» (the person's rule; nothing returns it on its own).
+  bool get canReturnToPool => chasing && nextAction?.action == 'wait_tomorrow' && activeBookingId == null;
   bool get callsDone => locked || (chasing && const ['whatsapp', 'close', 'release'].contains(nextAction?.action));
 
   /// Why the call button is locked for this lead now, or null when it may be rung: every call already made, outside the
@@ -151,7 +154,7 @@ class Lead {
     if (callsDone) return lastStep ? 'انتهت كل محاولات الاتصال ولم يرد؛ أرسل له واتساب ثم اقفله' : 'انتهت كل محاولات الاتصال بهذا العميل';
     if (!Session.callOpen) return Session.closedHoursText;
     if (chasing && nextAction != null && nextAction!.action != 'call') {
-      return nextAction!.action == 'wait_tomorrow' ? 'استنفدت محاولات اليوم لهذا العميل؛ اتصل به غدًا' : 'انتهت محاولات الاتصال بهذا العميل';
+      return nextAction!.action == 'wait_tomorrow' ? 'استنفدت محاولات اليوم لهذا العميل؛ اتصل به غدًا أو ارجعه للنظام' : 'انتهت محاولات الاتصال بهذا العميل';
     }
     return null;
   }

@@ -19,7 +19,7 @@ import { loadAttemptHistory } from '../lifecycle/attempt-history';
 import { loadCallPolicy } from '../lifecycle/call-policy';
 import {
   HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LiveBooking, TERMINAL_LEAD_STATUSES, isWorkNow,
-  isDoneForToday, orderForCalling, stamp, toWireLead, toWirePhoneCall, wallTime,
+  orderForCalling, stamp, toWireLead, toWirePhoneCall, wallTime,
 } from './mobile-lead.wire';
 
 const DOCTOR_SLOT_ORDER = ['primary', 'secondary', 'tertiary'];
@@ -135,7 +135,9 @@ export class MobileLeadsService {
     const uncalled = await this.uncalledHeld(companyId, userId);
     // a lead brought back from the history («إعادة») waits at the top of the work list until the rep records something on it
     const reopened = all.filter((l) => back.has(Number(l.id)));
-    const rest = all.filter((l) => !back.has(Number(l.id)) && !(isDoneForToday(l) && !uncalled.has(Number(l.id))));
+    // A silent lead whose calls today are used up stays with its rep (the person's rule, 2026-12-09): greyed with the
+    // reason, callable again tomorrow, and it goes back to the pool only when the rep presses «إرجاع للنظام».
+    const rest = all.filter((l) => !back.has(Number(l.id)));
     // owed something now (a call, the WhatsApp, the close, or not called yet) first, then the rest with their status
     const owed = (l: (typeof rest)[number]) => isWorkNow(l) || uncalled.has(Number(l.id)) || l.locked;
     const now = rest.filter(owed);

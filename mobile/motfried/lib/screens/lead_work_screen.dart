@@ -771,6 +771,18 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                         Expanded(child: Text(l.callBlock!, style: TextStyle(color: Pal.warn, fontWeight: FontWeight.w600))),
                       ]),
                     ),
+                  // today's calls used up, days still ahead: the lead stays here until the rep hands it back (the person's rule)
+                  if (l.canReturnToPool)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          if (await returnLeadToPool(context, l) && context.mounted) Navigator.pop(context);
+                        },
+                        icon: const Icon(Icons.assignment_return_rounded),
+                        label: const Text('إرجاع للنظام'),
+                      ),
+                    ),
                   // The call button is always here, whatever the lead's status. Being chased: calls only. Calls used up: the
                   // last try is WhatsApp, and the call button stays beside it. Answered: either.
                   if (l.lastStep)

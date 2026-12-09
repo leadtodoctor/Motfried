@@ -40,11 +40,8 @@ export class PoolReturnService {
     const marker = await settings.findOne({ where: { company_id: companyId, key: POOL_RETURN_LAST_DAY_KEY } });
     if (!force && marker?.value === today) return { day: null, returned: 0, idle: 0, skipped: true };
 
-    const policy = await loadCallPolicy(this.ds, companyId);
-    const CALLS_PER_DAY = policy.callsPerDay;
     const day = addDays(today, -1);
     const y = cairoDayRange(day);
-    const t = cairoDayRange(today);
     const candidates: any[] = await this.ds.query(
       `SELECT l.id, l.owner_user_id AS rep, l.claimed_at AS claimedAt, l.first_claimed_at AS firstClaimedAt
        FROM leads l
@@ -65,9 +62,10 @@ export class PoolReturnService {
       const calls = summarizeAttempts(all, yesterdayNoon).today;
       const held = summarizeAttempts({ ...all, firstClaimedAt: claimed }, now).total;
       let why: 'day_done' | 'two_calls' | 'idle_day' | null = null;
-      if (calls >= CALLS_PER_DAY) why = 'day_done';
-      else if (held >= CALLS_PER_DAY) why = 'two_calls';
-      else if (calls === 0 && c.claimedAt && new Date(c.claimedAt).getTime() < y.start.getTime()) why = 'idle_day';
+      // A lead that was called stays with its rep whatever its calls (the person's rule, 2026-12-09): it goes back to the
+      // pool only when the rep presses «إرجاع للنظام». Only a lead held a whole day without a single call comes back here.
+      if (calls > 0 || held > 0) return [];
+      if (c.claimedAt && new Date(c.claimedAt).getTime() < y.start.getTime()) why = 'idle_day';
       if (!why) return [];
       const attempts = summarizeAttempts({ ...all, firstClaimedAt: c.firstClaimedAt ? toInstant(c.firstClaimedAt) ?? undefined : undefined }, now).total;
       return [{ id: Number(c.id), rep: c.rep as string, why, attempts }];
@@ -122,14 +120,17 @@ export class PoolReturnService {
         ...(h.starts ?? []).map((x) => toInstant(x.at)?.getTime() ?? 0),
       ];
       const last = Math.max(0, ...stamps);
-      return last > 0 && cairoDay(new Date(last)) <= cutoff;
+      // `releaseAfterDays` whole quiet days must pass after the day of the last call: never the same night as that call
+      // (the sweep runs just after midnight, so `<=` released a lead a few hours after its last ring, with a fresh 0 of 4)
+      return last > 0 && cairoDay(new Date(last)) < cutoff;
     });
     if (!due.length) return 0;
     return this.ds.transaction(async (em) => {
       let released = 0;
       for (const c of due) {
         const res: any = await em.query(
-          'UPDATE leads SET owner_user_id = NULL, claimed_at = NULL, first_claimed_at = NULL, whatsapp_sent_at = NULL WHERE company_id = ? AND id = ? AND status IN (\'new\',\'no_answer\')',
+          // a fresh chase starts from «لم يُتصل به بعد», not the old chase's «لم يرد» beside «محاولة 0 من 4»; its calls stay in its story
+          "UPDATE leads SET owner_user_id = NULL, claimed_at = NULL, first_claimed_at = NULL, whatsapp_sent_at = NULL, status = 'new', status_id = NULL WHERE company_id = ? AND id = ? AND status IN ('new','no_answer')",
           [companyId, c.id],
         );
         if (!(res.affectedRows ?? res.changedRows)) continue;

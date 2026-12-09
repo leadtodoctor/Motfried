@@ -139,6 +139,20 @@ Future<bool> dialLead(BuildContext context, int leadId, String phone, {void Func
   return true;
 }
 
+/// «إرجاع للنظام»: after asking, hands a lead whose calls today are used up back to the pool (its history and count go
+/// with it). True when it left the rep's list.
+Future<bool> returnLeadToPool(BuildContext context, Lead l) async {
+  if (!await confirm(context, 'إرجاع للنظام', 'هيرجع ${l.displayName} للنظام بمحاولاته (${l.attemptsLabel})، ويقدر أي حد يسحبه ويكمل عليه.', yes: 'إرجاع')) return false;
+  try {
+    await Api.post('/leads/${l.id}/return-to-pool');
+    if (context.mounted) toast(context, 'رجع ${l.displayName} للنظام');
+    return true;
+  } catch (e) {
+    if (context.mounted) toast(context, errorText(e, 'تعذّر الإرجاع للنظام'));
+    return false;
+  }
+}
+
 /// Egyptian mobile numbers go to WhatsApp in international form.
 String waNumber(String phone) {
   var d = digits(phone).replaceAll('+', '');
