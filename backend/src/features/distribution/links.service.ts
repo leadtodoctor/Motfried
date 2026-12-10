@@ -6,7 +6,7 @@ import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant
 import { UserDoctor } from '../../domain/core/user-doctor.entity';
 import { permissionMinutes } from '../performance/performance.service';
 import { SetLinksDto } from './dto/distribution.dto';
-import { PULLABLE_POOL_SQL } from '../../modules/mobile/claim/claim.constants';
+import { pullablePoolSql } from '../../modules/mobile/claim/claim.constants';
 import { liveUser, liveUserId } from '../../common/users/live-user';
 
 export const PERFORMANCE_WINDOW_DAYS = 7;
@@ -61,7 +61,7 @@ export class LinksService {
   private async campaigns(companyId: string): Promise<CampaignRow[]> {
     return (await this.ds.query(
       `SELECT c.id, c.name, c.doctor_id AS doctorId, d.name AS doctorName,
-              (SELECT COUNT(*) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id AND ${PULLABLE_POOL_SQL}) AS waiting
+              (SELECT COUNT(*) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id AND ${pullablePoolSql()}) AS waiting
          FROM campaigns c LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
         WHERE c.company_id = ? AND (c.doctor_id IS NULL OR d.active = 1) ORDER BY c.id DESC`,
       [companyId],
@@ -170,7 +170,7 @@ export class LinksService {
     for (const campaignId of [...before].filter((id) => !after.has(id))) {
       const [row] = await this.ds.query(
         `SELECT c.name,
-                (SELECT COUNT(*) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id AND ${PULLABLE_POOL_SQL}) AS unowned,
+                (SELECT COUNT(*) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id AND ${pullablePoolSql()}) AS unowned,
                 (SELECT COUNT(*) FROM user_doctors ud JOIN company_memberships cm ON cm.company_id = ud.company_id AND cm.user_id = ud.user_id AND cm.status = 'active'
                   WHERE ud.company_id = c.company_id AND ${liveUserId('ud.user_id')} AND (ud.campaign_id = c.id OR (ud.campaign_id IS NULL AND ud.doctor_id = c.doctor_id))) AS linked
            FROM campaigns c WHERE c.company_id = ? AND c.id = ?`,

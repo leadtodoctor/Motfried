@@ -24,6 +24,7 @@ import { LEAD_GONE_MESSAGE, TERMINAL_LEAD_STATUSES, stamp, wallTime } from './mo
 import { leadDoctor } from '../../../domain/core/lead-doctor';
 import { CampaignMessage } from '../../../domain/core/campaign-extras.entity';
 import { unlockLead } from '../lifecycle/lead-lock';
+import { REP_RETURN_REASON } from '../claim/claim.constants';
 
 const MAX_LEAD_NOTES = 2000;
 export const MAX_CONTACT_NOTE = 300;
@@ -400,7 +401,8 @@ export class MobileLeadWritesService {
    * «إرجاع للنظام»: the rep hands a silent lead back to the pool. Nothing returns a called lead on its own any more (the
    * person's rule, 2026-12-09): it stays with its rep until they press this, and only once its calls today are used up
    * with days of the chase still ahead (a lead on its last step is closed, not returned). Its chase and history stay with
-   * it (first_claimed_at kept), so whoever pulls it next sees «محاولة n من m» where it was.
+   * it (first_claimed_at kept), so whoever pulls it next sees «محاولة n من m» where it was. The hand-over is written as
+   * REP_RETURN_REASON ('day_done'), which keeps it out of every pull until the next Cairo day (pullablePoolSql).
    */
   async returnToPool(companyId: string, userId: string, leadId: number) {
     let attempts = 0;
@@ -427,7 +429,7 @@ export class MobileLeadWritesService {
         'UPDATE leads SET first_claimed_at = COALESCE(first_claimed_at, claimed_at), owner_user_id = NULL, claimed_at = NULL WHERE company_id = ? AND id = ? AND owner_user_id = ?',
         [companyId, leadId, userId],
       );
-      await em.query('INSERT INTO lead_handovers (company_id, lead_id, from_user_id, to_user_id, reason, attempts) VALUES (?,?,?,NULL,?,?)', [companyId, leadId, userId, 'returned', attempts]);
+      await em.query('INSERT INTO lead_handovers (company_id, lead_id, from_user_id, to_user_id, reason, attempts) VALUES (?,?,?,NULL,?,?)', [companyId, leadId, userId, REP_RETURN_REASON, attempts]);
     });
     return { ok: true, leadId, attempts };
   }

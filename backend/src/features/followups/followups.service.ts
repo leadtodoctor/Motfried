@@ -17,6 +17,7 @@ import {
 import { FollowupKind, FollowupQuery, TransferDto } from './dto/followups.dto';
 import { loadAttemptHistory } from '../../modules/mobile/lifecycle/attempt-history';
 import { loadCallPolicy } from '../../modules/mobile/lifecycle/call-policy';
+import { WORKED_SINCE_CLAIM_SQL as WORKED_SINCE_CLAIM } from '../../modules/mobile/claim/claim.constants';
 
 /** Rows one tab answers at most. */
 export const FOLLOWUP_LIMIT = 500;
@@ -28,8 +29,6 @@ const wall = (v: unknown) => {
   return at ? cairoWallStamp(at).slice(0, 16) : null;
 };
 
-/** A lead with at least one 'lead' call since its current claim. */
-const WORKED_SINCE_CLAIM = "EXISTS (SELECT 1 FROM call_results cw WHERE cw.company_id = l.company_id AND cw.lead_id = l.id AND cw.kind = 'lead' AND cw.created_at >= l.claimed_at)";
 
 const SKIP_MESSAGES: Record<string, string> = {
   missing: 'غير موجود أو خارج نطاقك',

@@ -5,7 +5,7 @@ import { cairoDay, cairoDayRange } from '../../common/clock/cairo-clock';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { CompanySetting } from '../../modules/company-settings/entities/company-setting.entity';
 import { DEFAULT_WEEKLY_OFF, parseWeeklyOffDays, WEEKLY_OFF_KEY } from '../../modules/mobile/lifecycle/lifecycle';
-import { FRESH_POOL_SQL, PULLABLE_POOL_SQL, WORKED_SINCE_CLAIM_SQL } from '../../modules/mobile/claim/claim.constants';
+import { FRESH_POOL_SQL, pullablePoolSql, WORKED_SINCE_CLAIM_SQL } from '../../modules/mobile/claim/claim.constants';
 import { CallPolicyDto, RedistributeDto, ReturnToPoolDto, WORKLOAD_KINDS, WorkloadKind } from './dto/distribution.dto';
 import { CALL_POLICY_KEY, CALL_POLICY_LIMITS, CALL_RETENTION_KEY, CALL_RETENTION_LIMITS, callPolicyError, DEFAULT_CALL_POLICY, loadCallPolicy, loadCallRetentionDays } from '../../modules/mobile/lifecycle/call-policy';
 import { CLAIM_CLOSE_KEY, CLAIM_OPEN_KEY, DEFAULT_CLAIM_CLOSE_HOUR, DEFAULT_CLAIM_OPEN_HOUR } from '../../modules/mobile/claim/claim.constants';
@@ -81,11 +81,11 @@ export class DistributionService {
   async pool(user: TenantPrincipal) {
     const s = this.scope(user);
     const team = s.all ? { sql: '', params: [] as any[] } : s.teamId === null ? { sql: ' AND 1 = 0', params: [] as any[] } : { sql: ' AND d.team_id = ?', params: [s.teamId] };
-    // What the app can pull is the same rule as the app's own pull (PULLABLE_POOL_SQL), so the numbers here and on the
+    // What the app can pull is the same rule as the app's own pull (pullablePoolSql), so the numbers here and on the
     // phone agree: `unowned` is all of it, `returned` the part already called that came back to be followed up.
     const inCampaign = 'l.company_id = c.company_id AND l.campaign_id = c.id';
-    const waiting = `${inCampaign} AND ${PULLABLE_POOL_SQL}`;
-    const returned = `${inCampaign} AND ${PULLABLE_POOL_SQL} AND NOT (${FRESH_POOL_SQL})`;
+    const waiting = `${inCampaign} AND ${pullablePoolSql()}`;
+    const returned = `${inCampaign} AND ${pullablePoolSql()} AND NOT (${FRESH_POOL_SQL})`;
     const campaigns: any[] = await this.ds.query(
       `SELECT c.id, c.name, c.doctor_id AS doctorId, d.name AS doctorName, d.team_id AS teamId,
          (SELECT COUNT(*) FROM leads l WHERE ${waiting}) AS unowned,

@@ -12,6 +12,7 @@ import { Lead } from '../core/lead.entity';
 @Unique('UQ_call_log_device', ['company_id', 'user_id', 'device_call_id'])
 @Index('IDX_call_log_lookup', ['company_id', 'user_id', 'phone_number', 'occurred_at'])
 @Index('IDX_call_log_user_time', ['company_id', 'user_id', 'occurred_at'])
+@Index('IDX_call_log_lead', ['company_id', 'lead_id', 'occurred_at'])
 export class CallLogEntry {
   @IdPk()
   id: number;

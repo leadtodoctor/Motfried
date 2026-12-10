@@ -231,6 +231,55 @@ describe('Mobile claim engine', () => {
     expect(await repo(LeadHandover).count({ where: { company_id: ids.A, reason: 'claimed' } as any })).toBeGreaterThanOrEqual(5);
   });
 
+  it('«إرجاع للنظام» after today\'s calls: nobody pulls it again today, its rep included; tomorrow it goes out first, chase kept', async () => {
+    const dr = await (async () => {
+      const d = (await h.post('owner_A', '/doctors', { name: 'Dr Return', team_id: ids.team })).body.id;
+      return { d, c: (await h.post('owner_A', `/doctors/${d}/campaigns`, { name: 'C Return' })).body.id };
+    })();
+    ids.ret = (await h.mkUser('ret', 'ret@claim.test', ids.A, 'sales')).id;
+    h.tokenFor('ret', ids.ret);
+    await link(ids.ret, dr.d, 'primary');
+    const [lead] = await pool(dr.c, 1);
+    expect((await claim('ret', 5)).body.claimed).toBe(1);
+    await repo(Lead).update({ id: lead } as any, { status: 'no_answer' } as any);
+    await worked([lead, lead], ids.ret); // two silent calls: today's calls are used up
+    const back = await h.post('ret', `/mobile/leads/${lead}/return-to-pool`);
+    expect(back.status).toBe(200);
+    expect(await repo(LeadHandover).findOne({ where: { company_id: ids.A, lead_id: lead, reason: 'day_done' } as any })).toBeTruthy();
+
+    // the same day: not offered, not pulled, and nothing held back
+    const s = await status('ret');
+    expect(s.body).toMatchObject({ uncalledHeld: 0, uncalledIds: [], totalAvailable: 0 });
+    expect((await claim('ret', 5)).status).toBe(400);
+    expect((await repo(Lead).findOneByOrFail({ id: lead })).owner_user_id).toBeNull();
+
+    // the next day: the return and the calls are yesterday's, so it is pulled again with its chase kept (2 of 4)
+    await h.db.query("UPDATE lead_handovers SET created_at = DATE_SUB(created_at, INTERVAL 1 DAY) WHERE company_id = ? AND lead_id = ? AND reason = 'day_done'", [ids.A, lead]);
+    await h.db.query('UPDATE call_results SET created_at = DATE_SUB(created_at, INTERVAL 1 DAY) WHERE company_id = ? AND lead_id = ?', [ids.A, lead]);
+    expect((await claim('ret', 5)).body.claimed).toBe(1);
+    const row = await repo(Lead).findOneByOrFail({ id: lead });
+    expect(row.owner_user_id).toBe(ids.ret);
+    expect(row.status).toBe('no_answer');
+  });
+
+  it('a lead rung from the phone (its call log) counts as called and does not hold the next pull back', async () => {
+    const d = (await h.post('owner_A', '/doctors', { name: 'Dr Dial', team_id: ids.team })).body.id;
+    const c = (await h.post('owner_A', `/doctors/${d}/campaigns`, { name: 'C Dial' })).body.id;
+    ids.dial = (await h.mkUser('dial', 'dial@claim.test', ids.A, 'sales')).id;
+    h.tokenFor('dial', ids.dial);
+    await link(ids.dial, d, 'primary');
+    const [lead] = await pool(c, 2);
+    expect((await claim('dial', 5)).body.claimed).toBe(2);
+    expect((await status('dial')).body.uncalledHeld).toBe(2);
+    await h.db.query(
+      "INSERT INTO call_log_entries (company_id, user_id, phone_number, lead_id, direction, duration_seconds, occurred_at) VALUES (?, ?, '01000000000', ?, 'outbound', 0, ?)",
+      [ids.A, ids.dial, lead, Date.now() + 1000],
+    );
+    const s = await status('dial');
+    expect(s.body.uncalledHeld).toBe(1);
+    expect(s.body.uncalledIds).not.toContain(lead);
+  });
+
   it('isolation: another company\'s rep sees none of this pool, and the surface needs a login', async () => {
     const s = await status('repB');
     expect(s.body).toMatchObject({ totalAvailable: 0, tiers: [] });
