@@ -328,7 +328,10 @@ export class MobileLeadWritesService {
         { id: lead.id, company_id: companyId },
         {
           owner_user_id: userId,
-          claimed_at: now,
+          // A lead the rep already holds keeps its claim: the client calling back is not a new pull, so the results the
+          // rep already recorded on it still count and it never turns into «لم تتصل بهم». Taken from the pool or a
+          // colleague, it is a new hand-over and starts a new claim.
+          claimed_at: mine && lead.claimed_at ? lead.claimed_at : now,
           first_claimed_at: lead.first_claimed_at ?? lead.claimed_at ?? now,
           client_contact_at: now,
           client_contact_via: 'callback',

@@ -262,7 +262,7 @@ describe('Mobile claim engine', () => {
     expect(row.status).toBe('no_answer');
   });
 
-  it('a lead rung from the phone (its call log) counts as called and does not hold the next pull back', async () => {
+  it('a call alone (the phone\'s log) still holds the next pull back; the result the rep records releases it', async () => {
     const d = (await h.post('owner_A', '/doctors', { name: 'Dr Dial', team_id: ids.team })).body.id;
     const c = (await h.post('owner_A', `/doctors/${d}/campaigns`, { name: 'C Dial' })).body.id;
     ids.dial = (await h.mkUser('dial', 'dial@claim.test', ids.A, 'sales')).id;
@@ -275,9 +275,12 @@ describe('Mobile claim engine', () => {
       "INSERT INTO call_log_entries (company_id, user_id, phone_number, lead_id, direction, duration_seconds, occurred_at) VALUES (?, ?, '01000000000', ?, 'outbound', 0, ?)",
       [ids.A, ids.dial, lead, Date.now() + 1000],
     );
+    expect((await status('dial')).body.uncalledHeld).toBe(2);
+    await worked([lead], ids.dial);
     const s = await status('dial');
     expect(s.body.uncalledHeld).toBe(1);
     expect(s.body.uncalledIds).not.toContain(lead);
+    expect((await claim('dial', 5)).status).toBe(400); // the other one still needs its result
   });
 
   it('isolation: another company\'s rep sees none of this pool, and the surface needs a login', async () => {

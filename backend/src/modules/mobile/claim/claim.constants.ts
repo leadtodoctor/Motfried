@@ -57,16 +57,11 @@ export const REMINDER_HORIZON_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The one definition of "this lead has been worked since it landed on this rep", shared by the hold limit, the badge,
- * the «لم تتصل بهم» filter and the unworked-claims report: any call on it at or after claimed_at - a recorded outcome
- * ('lead'), a call started from the app (call_attempts), the phone's own log of an outbound or inbound call on it
- * (call_log_entries, epoch ms) - or the client calling back and the rep bringing it back for that («إعادة» restamps
- * claimed_at). A manual close is not work, and a call from before this rep received the lead belongs to whoever had it
- * then (claimed_at is restamped on every hand-over). Counting recorded outcomes alone let a lead the rep had rung from the
- * phone, or reopened when the client rang back, count as never called and hold every pull back.
+ * the «لم تتصل بهم» filter and the unworked-claims report: a result the rep recorded on it (a 'lead' call result) at or
+ * after claimed_at. A call alone is not enough (the person's rule): a rep pulls a batch, calls each lead and sets its
+ * result, and only then pulls again. A manual close is not work, and a result from before this rep received the lead
+ * belongs to whoever had it then (claimed_at is restamped on every hand-over, but not when the rep reopens a lead they
+ * already hold, so a client calling back does not make a worked lead look new).
  */
 export const WORKED_SINCE_CLAIM_SQL =
-  "(EXISTS (SELECT 1 FROM call_results cw WHERE cw.company_id = l.company_id AND cw.lead_id = l.id AND cw.kind = 'lead' AND cw.created_at >= l.claimed_at)" +
-  ' OR EXISTS (SELECT 1 FROM call_attempts ca WHERE ca.company_id = l.company_id AND ca.lead_id = l.id AND ca.started_at >= l.claimed_at)' +
-  " OR EXISTS (SELECT 1 FROM call_log_entries ce WHERE ce.company_id = l.company_id AND ce.lead_id = l.id AND ce.direction IN ('outbound','inbound')" +
-  " AND ce.occurred_at >= TIMESTAMPDIFF(MICROSECOND, '1970-01-01', l.claimed_at) DIV 1000)" +
-  " OR (l.client_contact_via = 'callback' AND l.client_contact_at >= l.claimed_at))";
+  "EXISTS (SELECT 1 FROM call_results cw WHERE cw.company_id = l.company_id AND cw.lead_id = l.id AND cw.kind = 'lead' AND cw.created_at >= l.claimed_at)";

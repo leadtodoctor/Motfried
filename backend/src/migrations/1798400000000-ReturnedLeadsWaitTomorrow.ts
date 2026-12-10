@@ -6,8 +6,8 @@ import { REP_RETURN_REASON, WORKED_SINCE_CLAIM_SQL } from '../modules/mobile/cla
  * «إرجاع للنظام» put a silent lead back in the pool with nothing to keep it there for the day, so the next pull handed it
  * straight back (mid-chase leads go first), to the rep who had just returned it, as a lead "not called yet" that held
  * every later pull back («لديك 1 ليد لم تتصل بهم»). The rep's return is now a 'day_done' hand-over and keeps the lead out
- * of every pull until the next Cairo day (pullablePoolSql); "called" now counts every call since the claim, not only the
- * recorded outcomes (WORKED_SINCE_CLAIM_SQL). This migration:
+ * of every pull until the next Cairo day (pullablePoolSql). "Worked" is a result the rep recorded since the claim
+ * (WORKED_SINCE_CLAIM_SQL). This migration:
  *
  *  1. indexes call_log_entries by lead, which the new "called" rule reads per held lead;
  *  2. renames the earlier «إرجاع للنظام» hand-overs ('returned' with the lead's attempts, from a rep to the pool; a
