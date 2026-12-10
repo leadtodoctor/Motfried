@@ -15,6 +15,7 @@ import { PLACEHOLDER_KEYS, unknownPlaceholders } from '../../modules/mobile/mess
 import { PATH_SLUG_MAX, RESERVED_TOP, englishSlug, freeSlug, inList, likeArg, renewAlias, typedSlug, withPrev } from '../../common/slug/path-slug';
 import { CampaignDoctorsDto, CampaignFormDto, CampaignFormPathDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto, CampaignActiveDto } from './campaigns.dto';
 import { liveUser } from '../../common/users/live-user';
+import { PlanLimitsService } from '../../modules/subscriptions/plan-limits.service';
 
 const RANKS = ['primary', 'secondary', 'tertiary'] as const;
 const TOKEN_TTL = '30d';
@@ -41,6 +42,7 @@ export class CampaignsService {
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
     private readonly jwt: JwtService,
+    private readonly limits: PlanLimitsService,
   ) {}
 
   private webBase() {
@@ -154,6 +156,7 @@ export class CampaignsService {
     const companyId = tenantScope(user) as string;
     const name = dto.name.trim();
     if (!name) throw new BadRequestException('يُرجى إدخال اسم الحملة');
+    await this.limits.assertRoom(companyId, 'campaigns', user); // the plan's max_campaigns
     const id = await this.ds.transaction(async (em) => {
       const serviceId = await this.resolveService(em, companyId, dto.serviceId, dto.newServiceName);
       const repo = em.getRepository(Campaign);

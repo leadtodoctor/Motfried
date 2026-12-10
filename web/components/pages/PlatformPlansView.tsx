@@ -7,15 +7,12 @@ import { slugFor } from '../../lib/platform';
 import { useDialogs, type DialogField, type DialogValues } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 
-/** The limits a plan can set, as the billing page names them; empty means no limit. */
+/** The limits a plan can set, as the billing page names them; empty means no limit. Each is enforced by the server (PlanLimitsService). */
 const LIMIT_FIELDS: { key: string; label: string }[] = [
   { key: 'max_users', label: 'أقصى عدد مستخدمين (الحسابات)' },
   { key: 'max_doctors', label: 'أقصى عدد أطباء' },
   { key: 'max_campaigns', label: 'أقصى عدد حملات' },
   { key: 'max_sheet_links', label: 'أقصى عدد ربط Google Sheet' },
-  { key: 'max_lead_sources', label: 'أقصى عدد مصادر عملاء محتملين' },
-  { key: 'max_calls_per_month', label: 'مكالمات في الشهر' },
-  { key: 'max_contacts_per_month', label: 'عملاء جداد في الشهر' },
 ];
 
 const digits = /^\d*$/;

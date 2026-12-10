@@ -4,12 +4,13 @@ import { Subscription } from './entities/subscription.entity';
 import { Company } from '../companies/entities/company.entity';
 import { EntitlementService } from './entitlement.service';
 import { SubscriptionLifecycleService } from './subscription-lifecycle.service';
+import { PlanLimitsService } from './plan-limits.service';
 
-/** Global so the SubscriptionGuard can be used by any controller without per-module wiring. */
+/** Global so the SubscriptionGuard and the plan caps (PlanLimitsService) can be used anywhere without per-module wiring. */
 @Global()
 @Module({
   imports: [TypeOrmModule.forFeature([Subscription, Company])],
-  providers: [EntitlementService, SubscriptionLifecycleService],
-  exports: [EntitlementService, SubscriptionLifecycleService],
+  providers: [EntitlementService, SubscriptionLifecycleService, PlanLimitsService],
+  exports: [EntitlementService, SubscriptionLifecycleService, PlanLimitsService],
 })
 export class EntitlementModule {}

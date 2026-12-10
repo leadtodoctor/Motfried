@@ -14,6 +14,7 @@ import { Service } from '../../domain/core/service.entity';
 import { CreateSheetDto, UpdateSheetDto } from './dto/sheets.dto';
 import { SheetSource } from './sheet-source';
 import { commitLeadBatch, knownPhoneKeys } from './uploads.service';
+import { PlanLimitsService } from '../../modules/subscriptions/plan-limits.service';
 
 const POLL_TICK_MS = 60 * 1000;
 /** The longest one sheet may hold the poller: a read that hangs (a dead DB connection, a stuck download) is left behind. */
@@ -39,6 +40,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
     private readonly source: SheetSource,
+    private readonly limits: PlanLimitsService,
     @Optional() private readonly live?: LiveService,
   ) {}
 
@@ -109,6 +111,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
 
   async create(user: TenantPrincipal, doctorId: number, dto: CreateSheetDto) {
     const { companyId, doctor } = await this.doctorFor(user, doctorId);
+    await this.limits.assertRoom(companyId, 'sheets', user); // the plan's max_sheet_links
     const bytes = await this.source.fetch(dto.sheetUrl);
     const sheet = await parseLeadSheet(bytes, GOOGLE_CSV_DELIMITER);
     const map = this.mapOf(dto.columns);
@@ -137,6 +140,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     const campaign = await this.ds.getRepository(Campaign).findOne({ where: { id: campaignId, company_id: companyId } });
     if (!campaign) throw new NotFoundException('الحملة غير موجودة');
     if (campaign.doctor_id != null) await this.doctorFor(user, Number(campaign.doctor_id));
+    await this.limits.assertRoom(companyId, 'sheets', user); // the plan's max_sheet_links
     const bytes = await this.source.fetch(dto.sheetUrl);
     const sheet = await parseLeadSheet(bytes, GOOGLE_CSV_DELIMITER);
     const map = this.mapOf(dto.columns);

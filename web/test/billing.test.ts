@@ -19,10 +19,9 @@ describe('billing wording', () => {
     expect(formatDate({} as any)).toBe('—'); // what the API used to send for every date
   });
 
-  it('plan limits in plain words; unknown keys still shown', () => {
-    expect(featureLines({ max_users: 20, max_calls_per_month: 25000, custom_reports: true, sla: '24h', off: false })).toEqual([
+  it('plan limits in plain words; unknown keys still shown; limits the server never applied are hidden', () => {
+    expect(featureLines({ max_users: 20, max_calls_per_month: 25000, max_lead_sources: 3, max_contacts_per_month: 900, custom_reports: true, sla: '24h', off: false })).toEqual([
       'حتى 20 مستخدم',
-      '25,000 مكالمة في الشهر',
       'custom_reports',
       'sla: 24h',
     ]);
@@ -85,9 +84,9 @@ describe('pricing cards', () => {
   });
 
   it('comparison rows only for limits some plan sets; unset means no limit', () => {
-    const rows = comparisonRows([mk('a', 1, null, { max_users: 5 }), mk('b', 2, null, { max_users: 50, max_calls_per_month: 1000 }), mk('c', 3, null, { max_users: -1 })]);
-    expect(rows.map((r) => r.key)).toEqual(['max_users', 'max_calls_per_month']);
+    const rows = comparisonRows([mk('a', 1, null, { max_users: 5 }), mk('b', 2, null, { max_users: 50, max_doctors: 10, max_calls_per_month: 1000 }), mk('c', 3, null, { max_users: -1 })]);
+    expect(rows.map((r) => r.key)).toEqual(['max_users', 'max_doctors']);
     expect(rows[0].cells).toEqual(['5', '50', 'دون حد']);
-    expect(rows[1].cells).toEqual(['دون حد', '1,000', 'دون حد']);
+    expect(rows[1].cells).toEqual(['دون حد', '10', 'دون حد']);
   });
 });

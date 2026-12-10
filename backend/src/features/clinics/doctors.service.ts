@@ -7,6 +7,7 @@ import { Team } from '../../domain/core/team.entity';
 import { normaliseSlug, slugError, suggestSlug } from '../../common/slug/public-slug';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { CampaignNameDto, CreateDoctorDto, UpdateDoctorDto } from './dto/clinics.dto';
+import { PlanLimitsService } from '../../modules/subscriptions/plan-limits.service';
 
 const isDuplicate = (e: any) => (e?.code ?? e?.driverError?.code) === 'ER_DUP_ENTRY';
 
@@ -25,6 +26,7 @@ export class DoctorsService {
     @InjectRepository(Doctor) private readonly doctors: Repository<Doctor>,
     @InjectRepository(Team) private readonly teams: Repository<Team>,
     @InjectRepository(Campaign) private readonly campaigns: Repository<Campaign>,
+    private readonly limits: PlanLimitsService,
   ) {}
 
   private scope(user: TenantPrincipal): Scope {
@@ -119,6 +121,7 @@ export class DoctorsService {
     const slug = this.slugChange(dto.slug);
     const values: Partial<Doctor> = { company_id: companyId, name: dto.name, team_id, slug: slug.value, active: dto.active ?? true };
     for (const f of FIELDS) if (f !== 'name' && f !== 'active' && dto[f] !== undefined) (values as any)[f] = dto[f];
+    if (values.active) await this.limits.assertRoom(companyId, 'doctors', user); // the plan's max_doctors
     try {
       const saved = await this.doctors.save(this.doctors.create(values));
       return this.view(saved);
@@ -134,6 +137,8 @@ export class DoctorsService {
     const slug = this.slugChange(dto.slug);
     if (slug.set) changes.slug = slug.value;
     for (const f of FIELDS) if (dto[f] !== undefined) (changes as any)[f] = dto[f];
+    // An inactive doctor frees its place in the plan; switching it back on needs room again.
+    if (changes.active === true && !current.active) await this.limits.assertRoom(current.company_id, 'doctors', user);
     if (Object.keys(changes).length) {
       try {
         await this.doctors.update({ id, company_id: current.company_id }, changes);
@@ -165,6 +170,7 @@ export class DoctorsService {
 
   async createCampaign(user: TenantPrincipal, doctorId: number, dto: CampaignNameDto) {
     const d = await this.findInScope(user, doctorId);
+    await this.limits.assertRoom(d.company_id, 'campaigns', user); // the plan's max_campaigns
     const saved = await this.campaigns.save(this.campaigns.create({ company_id: d.company_id, doctor_id: d.id, name: dto.name }));
     return this.campaignView(saved);
   }

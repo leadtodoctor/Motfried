@@ -135,16 +135,19 @@ const LIMITS: Record<string, (n: string) => string> = {
   max_doctors: (n) => `حتى ${n} طبيب`,
   max_campaigns: (n) => `حتى ${n} حملة`,
   max_sheet_links: (n) => `حتى ${n} ربط Google Sheet`,
-  max_lead_sources: (n) => `حتى ${n} مصدر عملاء محتملين`,
-  max_calls_per_month: (n) => `${n} مكالمة في الشهر`,
-  max_contacts_per_month: (n) => `${n} عميل في الشهر`,
 };
+
+/**
+ * Limits older plans may still carry that the server never applied (lead sources, calls and new clients a month). They
+ * were taken off the plan form (Dec 2026) and are never shown, so no company is promised a cap that does not exist.
+ */
+const RETIRED_LIMITS = new Set(['max_lead_sources', 'max_calls_per_month', 'max_contacts_per_month']);
 
 /** A plan's limits as short lines a customer understands; unknown keys are shown as they are. */
 export function featureLines(features: Record<string, unknown> | null | undefined): string[] {
   if (!features) return [];
   return Object.entries(features)
-    .filter(([k, v]) => !k.startsWith('_') && v !== null && v !== undefined && v !== false)
+    .filter(([k, v]) => !k.startsWith('_') && !RETIRED_LIMITS.has(k) && v !== null && v !== undefined && v !== false)
     .map(([k, v]) => {
       const n = typeof v === 'number' ? v.toLocaleString('en-US') : String(v);
       if (v === -1 || v === 'unlimited') return `${LIMITS[k]?.('∞') ?? k} (دون حد)`;
@@ -250,7 +253,4 @@ const LIMIT_LABELS: Record<string, string> = {
   max_doctors: 'عدد الأطباء',
   max_campaigns: 'عدد الحملات',
   max_sheet_links: 'ربط Google Sheet',
-  max_lead_sources: 'مصادر العملاء المحتملين',
-  max_calls_per_month: 'المكالمات في الشهر',
-  max_contacts_per_month: 'العملاء الجدد في الشهر',
 };

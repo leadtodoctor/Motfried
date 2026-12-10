@@ -7,10 +7,11 @@ import { verifyPassword } from '../../common/password/verify-password';
 import { User, UserStatus } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { CompanyMembership } from '../company-memberships/entities/company-membership.entity';
+import { CompanyMembership, MembershipStatus } from '../company-memberships/entities/company-membership.entity';
 import { LIVE_STATUSES, assertPhoneFree, phoneFields, rethrowPhoneConflict } from '../../common/phone/user-phone';
 import { PLATFORM_ADMIN, TenantPrincipal, hasPermission, isPlatformAdmin, tenantScope } from '../../common/tenant/tenant-scope';
 import { RbacService } from '../rbac/rbac.service';
+import { PlanLimitsService } from '../subscriptions/plan-limits.service';
 
 /** Profile fields a user may change on themselves (their password has its own change-password route). */
 const PROFILE_FIELDS = ['name', 'phone', 'address', 'social_links', 'whatsapp_phone'];
@@ -23,6 +24,7 @@ export class UsersService {
     @InjectRepository(User) private repo: Repository<User>,
     @InjectRepository(CompanyMembership) private memberships: Repository<CompanyMembership>,
     private readonly rbac: RbacService,
+    private readonly limits: PlanLimitsService,
   ) {}
 
   /**
@@ -55,6 +57,8 @@ export class UsersService {
     const phone = rest.phone ? phoneFields(rest.phone) : {};
     const status = dto.status || UserStatus.ACTIVE;
     if ((phone as any).phone_key && LIVE_STATUSES.includes(status)) await assertPhoneFree(this.repo, (phone as any).phone_key);
+    // A new live account takes one of the plan's seats (max_users); a stopped one takes none until it is turned on.
+    if (company_id && LIVE_STATUSES.includes(status)) await this.limits.assertRoom(company_id, 'users', actor);
     const user = await this.repo
       // an account an admin creates is vouched for by that admin: only self sign-ups confirm their address first
       .save(this.repo.create({ ...rest, ...phone, company_id, password_hash, status, email_verified_at: new Date() }) as any)
@@ -179,6 +183,11 @@ export class UsersService {
     }
     // Re-activating must not create a second active user with the same phone.
     if (LIVE_STATUSES.includes(status) && target.phone_key) await assertPhoneFree(this.repo, target.phone_key, id);
+    // A stopped employee frees their seat; turning them back on needs a free seat in the plan again.
+    if (LIVE_STATUSES.includes(status) && !LIVE_STATUSES.includes(target.status)) {
+      const companyIds = (await this.memberships.find({ where: { user_id: id, status: MembershipStatus.ACTIVE } })).map((m) => m.company_id);
+      for (const companyId of companyIds) await this.limits.assertRoom(companyId, 'users', actor);
+    }
     await this.repo.update(id, { status }).catch(rethrowPhoneConflict);
     return this.findOne(id);
   }

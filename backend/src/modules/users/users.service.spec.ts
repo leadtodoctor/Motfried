@@ -12,6 +12,7 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { CompanyMembership } from '../company-memberships/entities/company-membership.entity';
 import { RbacService } from '../rbac/rbac.service';
+import { PlanLimitsService, PlanLimitReached } from '../subscriptions/plan-limits.service';
 import { BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
 
 // argon2 is a native module; hashing is not what these tests check.
@@ -49,7 +50,8 @@ describe('UsersService', () => {
     manager: { query: jest.fn().mockResolvedValue([]) },
   };
 
-  const mockMemberships = { create: jest.fn((v) => v), save: jest.fn() };
+  const mockMemberships = { create: jest.fn((v) => v), save: jest.fn(), find: jest.fn().mockResolvedValue([]) };
+  const mockLimits = { assertRoom: jest.fn().mockResolvedValue(undefined) };
   const admin = { id: 'admin-id', platform_role: 'platform_admin' };
 
   beforeEach(async () => {
@@ -59,6 +61,7 @@ describe('UsersService', () => {
         { provide: getRepositoryToken(User), useValue: mockRepo },
         { provide: getRepositoryToken(CompanyMembership), useValue: mockMemberships },
         { provide: RbacService, useValue: { assertCanAssign: jest.fn().mockResolvedValue(undefined), assertMediaBuyerFree: jest.fn().mockResolvedValue(undefined) } },
+        { provide: PlanLimitsService, useValue: mockLimits },
       ],
     }).compile();
 
@@ -99,6 +102,46 @@ describe('UsersService', () => {
       mockRepo.findOne.mockResolvedValue(mockUser);
 
       await expect(service.create(createDto)).rejects.toThrow(ConflictException);
+    });
+
+    it("checks the plan's seat limit before adding a live account, and saves nothing when it is full", async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      mockLimits.assertRoom.mockRejectedValueOnce(new PlanLimitReached('users', 3, 3));
+
+      await expect(service.create(createDto)).rejects.toThrow(/الأقصى/);
+      expect(mockLimits.assertRoom).toHaveBeenCalledWith('test-company-id', 'users', undefined);
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('does not count an account created stopped', async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      mockRepo.create.mockReturnValue(mockUser);
+      mockRepo.save.mockResolvedValue(mockUser);
+
+      await service.create({ ...createDto, status: UserStatus.INACTIVE } as CreateUserDto);
+      expect(mockLimits.assertRoom).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('changeStatus', () => {
+    const actor = { id: 'ceo-id', company_id: 'test-company-id', permissions: ['accounts.admin'] } as any;
+
+    it('turning a stopped employee back on needs a free seat', async () => {
+      mockRepo.findOne.mockResolvedValue({ ...mockUser, platform_role: null, status: UserStatus.INACTIVE, phone_key: null });
+      mockMemberships.find.mockResolvedValueOnce([{ company_id: 'test-company-id' }]);
+      mockLimits.assertRoom.mockRejectedValueOnce(new PlanLimitReached('users', 2, 2));
+
+      await expect(service.changeStatus('test-user-id', UserStatus.ACTIVE, actor)).rejects.toThrow(/الأقصى/);
+      expect(mockRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('stopping an employee needs no seat check', async () => {
+      mockRepo.findOne.mockResolvedValue({ ...mockUser, platform_role: null, status: UserStatus.ACTIVE, phone_key: null });
+
+      mockRepo.update.mockResolvedValueOnce({ affected: 1 });
+      await service.changeStatus('test-user-id', UserStatus.INACTIVE, actor);
+      expect(mockLimits.assertRoom).not.toHaveBeenCalled();
+      expect(mockRepo.update).toHaveBeenCalledWith('test-user-id', { status: UserStatus.INACTIVE });
     });
   });
 
