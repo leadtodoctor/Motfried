@@ -333,12 +333,13 @@ export class MobileLeadWritesService {
           client_contact_via: 'callback',
           client_contact_note: null,
           whatsapp_sent_at: null,
-          status: reopened ? 'follow_up' : lead.status,
+          // The status is never touched (the person's rule): bringing a lead back, or opening it from the history, is not
+          // a «متابعة لاحقة». Only the rep's own choice, or a visit that passed and was marked no-show, makes it one.
         },
       );
       await unlockLead(em, companyId, leadId);
-      // On the timeline as its own event, not as a call the rep made.
-      await em.getRepository(CallResult).insert({ company_id: companyId, lead_id: leadId, user_id: userId, outcome: 'follow_up', kind: 'manual' });
+      // On the timeline as its own event ('reopened'), not as a call the rep made and not as a follow-up result.
+      await em.getRepository(CallResult).insert({ company_id: companyId, lead_id: leadId, user_id: userId, outcome: 'reopened', kind: 'manual' });
     });
     return { ok: true, reopened, previousStatus: lead.status, lead: await this.leadView(companyId, userId, leadId) };
   }

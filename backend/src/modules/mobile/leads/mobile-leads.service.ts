@@ -27,7 +27,7 @@ const DOCTOR_SLOT_ORDER = ['primary', 'secondary', 'tertiary'];
 export const ACTIVITY_OUTCOME_LABELS: Record<string, string> = {
   no_answer: 'لم يرد', very_interested: 'مهتم جداً', interested: 'مهتم', not_interested: 'غير مهتم',
   booked: 'تم الحجز', examined: 'تم الكشف', no_show: 'لم يحضر', follow_up: 'متابعة لاحقة',
-  unreachable: 'مغلق - لا يرد', reminder_confirmed: 'تأكيد حضور', reminder_no_answer: 'تذكير - لم يرد',
+  unreachable: 'مغلق - لا يرد', reopened: 'أُعيد إلى قائمة العمل', reminder_confirmed: 'تأكيد حضور', reminder_no_answer: 'تذكير - لم يرد',
   reminder_cancelled: 'تذكير - إلغاء', reminder_rescheduled: 'تذكير - تأجيل',
 };
 /** Why a lead went back to the pool, as the rep reads it in the lead's story. */
@@ -169,10 +169,12 @@ export class MobileLeadsService {
     const rows: { id: number }[] = await this.dataSource.query(
       `SELECT l.id FROM leads l
         WHERE l.company_id = ? AND l.owner_user_id = ? AND l.client_contact_via = 'callback' AND l.client_contact_at IS NOT NULL
-          AND l.status NOT IN (${[...TERMINAL_LEAD_STATUSES, 'booked'].map(() => '?').join(',')})
+          AND l.status NOT IN ('booked', 'archived')
           AND NOT EXISTS (SELECT 1 FROM call_results cr WHERE cr.company_id = l.company_id AND cr.lead_id = l.id
-                          AND cr.created_at > DATE_ADD(l.client_contact_at, INTERVAL 5 SECOND))`,
-      [companyId, userId, ...TERMINAL_LEAD_STATUSES, 'booked'],
+                          AND cr.created_at > DATE_ADD(l.client_contact_at, INTERVAL 5 SECOND))
+          AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id
+                          AND b.created_at > DATE_ADD(l.client_contact_at, INTERVAL 5 SECOND))`,
+      [companyId, userId],
     );
     return new Set(rows.map((r) => Number(r.id)));
   }
@@ -180,7 +182,8 @@ export class MobileLeadsService {
   /** Every lead the rep holds that is still open (not closed, not booked), decorated with its attempts and next action. */
   private async held(companyId: string, userId: string) {
     // and the ones locked by their last «لم يرد», until the rep closes them (lead-lock.ts)
-    const locked = [...(await lockedHeldIds(this.dataSource, companyId, userId))];
+    // and the ones brought back from the history: they keep their status (examined, closed…), so they are let in by id
+    const locked = [...new Set([...(await lockedHeldIds(this.dataSource, companyId, userId)), ...(await this.reopenedUntouched(companyId, userId))])];
     const rows = await this.baseQuery()
       .where('l.company_id = :companyId AND l.owner_user_id = :userId AND l.claimed_at IS NOT NULL', { companyId, userId })
       .andWhere(locked.length ? '(l.status NOT IN (:...done) OR l.id IN (:...locked))' : 'l.status NOT IN (:...done)', { done: [...TERMINAL_LEAD_STATUSES, 'booked'], locked })

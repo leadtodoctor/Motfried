@@ -701,16 +701,15 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
       toast(context, '${l.displayName} مع ${l.ownerName} الآن');
       return;
     }
-    // «إعادة»: the lead goes back to the top of the work list, whatever its status, until a call or a status is recorded
-    // on it. A lead of someone else's, or a closed one, must be brought back to be opened; one still in hand can just be looked at.
-    // a lead locked by its last «لم يرد» is still in hand (for the WhatsApp and the close): opened as it is
-    final closed = !l.mine || (!l.locked && const ['not_interested', 'unreachable', 'examined', 'no_show', 'won', 'archived'].contains(l.status));
-    if (l.status != 'booked' && l.activeBookingId == null) {
-      if (closed && !requireWork(context)) return;
+    // «إعادة»: the lead goes back to the top of the work list, whatever its status, until a call or a status is recorded on it.
+    // Opening a lead never changes it (the person's rule): one in the rep's hands opens as it is, its status kept, and
+    // only a lead of nobody's must be brought back first. Bringing it back keeps its status too (never «متابعة لاحقة»).
+    if (l.status != 'booked' && l.activeBookingId == null && !l.mine) {
+      if (!requireWork(context)) return;
       final back = await confirm(
         context,
         'إرجاع ${l.displayName} إلى قائمة العمل؟',
-        'يعود في أعلى قائمة العمل بكل تاريخه، لتتصل به مرة أخرى أو تحدد حالته.',
+        'يعود في أعلى قائمة العمل بكل تاريخه وبحالته كما هي، لتتصل به مرة أخرى أو تحدد حالته.',
         yes: 'أرجعه',
       );
       if (!mounted) return;
@@ -722,7 +721,7 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
           if (mounted) toast(context, errorText(e, 'تعذّر إرجاع ${Terms.al(Session.terms.lead)}'));
           return;
         }
-      } else if (closed) {
+      } else {
         return;
       }
     }

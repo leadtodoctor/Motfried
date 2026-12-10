@@ -128,6 +128,7 @@ export function eventText(e: LeadEvent, t: Terms): string {
     case 'created':
       return `سُجِّل${e.source ? ` (${SOURCE_LABEL[e.source] ?? e.source})` : ''}`;
     case 'call_result':
+      if (e.outcome === 'reopened') return `أُعيد إلى قائمة العمل${e.by ? ` — ${e.by}` : ''}`;
       return `نتيجة مكالمة: ${statusLabel(e.outcome ?? '', t)}${e.by ? ` — ${e.by}` : ''}`;
     case 'handover':
       return e.to ? `نُقل ${e.from ? `من ${e.from} ` : ''}لـ${e.to}` : `رجع للمخزون${e.from ? ` من ${e.from}` : ''}`;

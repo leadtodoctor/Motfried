@@ -322,17 +322,17 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
 
   // ───────────────────────────── POST /leads/:id/reopen ─────────────────────────────
   describe('POST /leads/:id/reopen', () => {
-    it('brings my own finished lead back as a follow-up, keeping the start of the chase', async () => {
+    it('brings my own finished lead back with its status kept (never a follow-up), keeping the start of the chase', async () => {
       const before = await row('terminal');
       const res = await api.post('repA1', `/leads/${mob.terminal}/reopen`);
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({ ok: true, reopened: true, previousStatus: 'not_interested' });
-      expect(res.body.lead).toMatchObject({ id: mob.terminal, status: 'follow_up', clientContactVia: 'callback' });
+      expect(res.body.lead).toMatchObject({ id: mob.terminal, status: 'not_interested', clientContactVia: 'callback' });
       expect(res.body.lead.whatsapp_sent_at).toBeNull();
       const after = await row('terminal');
       expect(after.first_claimed_at!.getTime()).toBe(before.first_claimed_at!.getTime()); // COALESCE: the chase started earlier
       expect(after.claimed_at!.getTime()).toBeGreaterThan(before.claimed_at!.getTime());
-      const manual = await repo(CallResult).findBy({ lead_id: ids.terminal, kind: 'manual', outcome: 'follow_up' });
+      const manual = await repo(CallResult).findBy({ lead_id: ids.terminal, kind: 'manual', outcome: 'reopened' });
       expect(manual).toHaveLength(1);
     });
 
