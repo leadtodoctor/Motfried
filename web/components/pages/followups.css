@@ -18,7 +18,11 @@
 
 /* The reason is a sentence, not a word: give it room so it wraps on word breaks instead
    of stacking one or two words per line in a squeezed column. */
-#followups-table .fu-reason { min-width: 210px; max-width: 300px; line-height: 1.7; white-space: normal; overflow-wrap: normal; word-break: normal; }
+/* Columns never shrink below a short name, so a name or status is not stacked one word per line. */
+#followups-table th { min-width: 96px; }
+/* The overdue badge sits under the follow-up time, so that column does not take the reason's room. */
+#followups-table .fu-badge { display: table; margin: 4px 0 0; }
+#followups-table .fu-reason { min-width: 210px; max-width: 300px; line-height: 1.7; white-space: normal; overflow-wrap: normal; word-break: normal; text-wrap: pretty; }
 
 @media (max-width: 560px) {
   .fu-range { width: 100%; }

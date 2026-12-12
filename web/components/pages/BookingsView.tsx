@@ -444,7 +444,9 @@ export function BookingsView({
                       {reminder.due && (
                         <div className={`cell-sub${reminder.tone === 'late' ? ' bk-late' : ''}`}>
                           {reminder.tone === 'late' ? '⚠ تأخّر - كان ' : 'التذكير: '}
-                          <span dir="ltr">{reminder.due.date}</span> {reminder.due.time}
+                          <span className="bk-when">
+                            <span dir="ltr">{reminder.due.date}</span> {reminder.due.time}
+                          </span>
                         </div>
                       )}
                     </td>

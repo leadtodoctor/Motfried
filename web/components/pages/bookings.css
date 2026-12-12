@@ -33,7 +33,10 @@
 /* The reminder cell is a short status plus a date and time: it gets its own width, the
    status and the time wrap on word breaks, and the date (a Latin number) never splits at its hyphens. */
 #bookings-table .bk-remind { min-width: 150px; line-height: 1.6; white-space: normal; }
-#bookings-table .bk-remind .cell-sub span[dir="ltr"] { white-space: nowrap; }
+#bookings-table .bk-remind .bk-when { white-space: nowrap; }
+/* Columns never shrink below a short name; Latin dates and times anywhere in the table stay whole. */
+#bookings-table th { min-width: 88px; }
+#bookings-table [dir="ltr"] { white-space: nowrap; }
 
 /* A visit past the grace with no result from the clinic: the row is the alarm (the original's warn-row). */
 tbody tr.warn-row, tbody tr.warn-row:nth-child(even) { background: var(--warning-soft); }
