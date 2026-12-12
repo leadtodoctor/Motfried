@@ -11,6 +11,7 @@ import { UserDoctor } from '../../src/domain/core/user-doctor.entity';
 import { CallResult } from '../../src/domain/history/call-result.entity';
 import { ClaimAttempt } from '../../src/domain/history/claim-attempt.entity';
 import { LeadHandover } from '../../src/domain/history/lead-handover.entity';
+import { PoolReturnService } from '../../src/features/distribution/pool-return.service';
 
 describe('Mobile claim engine', () => {
   let h: Awaited<ReturnType<typeof bootstrap>>;
@@ -231,7 +232,7 @@ describe('Mobile claim engine', () => {
     expect(await repo(LeadHandover).count({ where: { company_id: ids.A, reason: 'claimed' } as any })).toBeGreaterThanOrEqual(5);
   });
 
-  it('«إرجاع للنظام» after today\'s calls: nobody pulls it again today, its rep included; tomorrow it goes out first, chase kept', async () => {
+  it('closing time hands a silent lead back by itself (the rep cannot): nobody pulls it again today; tomorrow it goes out, chase kept', async () => {
     const dr = await (async () => {
       const d = (await h.post('owner_A', '/doctors', { name: 'Dr Return', team_id: ids.team })).body.id;
       return { d, c: (await h.post('owner_A', `/doctors/${d}/campaigns`, { name: 'C Return' })).body.id };
@@ -242,10 +243,14 @@ describe('Mobile claim engine', () => {
     const [lead] = await pool(dr.c, 1);
     expect((await claim('ret', 5)).body.claimed).toBe(1);
     await repo(Lead).update({ id: lead } as any, { status: 'no_answer' } as any);
-    await worked([lead, lead], ids.ret); // two silent calls: today's calls are used up
-    const back = await h.post('ret', `/mobile/leads/${lead}/return-to-pool`);
-    expect(back.status).toBe(200);
-    expect(await repo(LeadHandover).findOne({ where: { company_id: ids.A, lead_id: lead, reason: 'day_done' } as any })).toBeTruthy();
+    await worked([lead], ids.ret); // one silent call: calls are still left today
+    // the rep's button is gone: the old endpoint refuses
+    expect((await h.post('ret', `/mobile/leads/${lead}/return-to-pool`)).status).toBe(409);
+    expect((await repo(Lead).findOneByOrFail({ id: lead })).owner_user_id).toBe(ids.ret);
+
+    const sweeper = h.app.get(PoolReturnService);
+    expect((await sweeper.workEnd(ids.A, new Date(), true)).returned).toBeGreaterThanOrEqual(1);
+    expect(await repo(LeadHandover).findOne({ where: { company_id: ids.A, lead_id: lead, reason: 'work_end' } as any })).toBeTruthy();
 
     // the same day: not offered, not pulled, and nothing held back
     const s = await status('ret');
@@ -253,13 +258,16 @@ describe('Mobile claim engine', () => {
     expect((await claim('ret', 5)).status).toBe(400);
     expect((await repo(Lead).findOneByOrFail({ id: lead })).owner_user_id).toBeNull();
 
-    // the next day: the return and the calls are yesterday's, so it is pulled again with its chase kept (2 of 4)
-    await h.db.query("UPDATE lead_handovers SET created_at = DATE_SUB(created_at, INTERVAL 1 DAY) WHERE company_id = ? AND lead_id = ? AND reason = 'day_done'", [ids.A, lead]);
+    // the next day: the return and the call are yesterday's, so it is pulled again with its chase kept, and on its last
+    // day it gets every call it has left (3 of 4)
+    await h.db.query("UPDATE lead_handovers SET created_at = DATE_SUB(created_at, INTERVAL 1 DAY) WHERE company_id = ? AND lead_id = ? AND reason = 'work_end'", [ids.A, lead]);
     await h.db.query('UPDATE call_results SET created_at = DATE_SUB(created_at, INTERVAL 1 DAY) WHERE company_id = ? AND lead_id = ?', [ids.A, lead]);
     expect((await claim('ret', 5)).body.claimed).toBe(1);
     const row = await repo(Lead).findOneByOrFail({ id: lead });
     expect(row.owner_user_id).toBe(ids.ret);
     expect(row.status).toBe('no_answer');
+    const mine = (await h.get('ret', '/mobile/leads')).body.leads.find((l: any) => Number(l.id) === lead);
+    expect(mine.nextAction).toMatchObject({ action: 'call', callsLeftToday: 3 });
   });
 
   it('a call alone (the phone\'s log) still holds the next pull back; the result the rep records releases it', async () => {

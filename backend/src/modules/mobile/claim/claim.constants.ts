@@ -20,23 +20,27 @@ export const POOL_LEAD_STATUSES = ['new', 'no_answer'];
 export const FRESH_POOL_SQL =
   "l.owner_user_id IS NULL AND l.status = 'new' AND NOT EXISTS (SELECT 1 FROM call_results cr WHERE cr.company_id = l.company_id AND cr.lead_id = l.id AND cr.kind = 'lead')";
 
-/** The hand-over reason «إرجاع للنظام» writes: the rep's calls on the lead today are used up («رجع للمخزون (خلصت مكالمات اليوم)»). */
+/** The hand-over reason the old «إرجاع للنظام» wrote (rep's calls on the lead today used up). Still read: such a return keeps the lead out of that day's pulls. */
 export const REP_RETURN_REASON = 'day_done';
+/** The hand-over reason of the system's return at the end of the working hours («رجع للمخزون (انتهى موعد العمل)»). */
+export const WORK_END_REASON = 'work_end';
+/** Returns that keep a lead out of every pull until the next Cairo day. */
+export const SAME_DAY_BLOCK_REASONS = [REP_RETURN_REASON, WORK_END_REASON];
 
 /**
- * What a pull hands out: every unowned lead still being chased. A lead that did not answer and whose calls today are used
- * up is handed back by its rep («إرجاع للنظام», a 'day_done' hand-over) and waits in the pool until the next Cairo day:
- * nobody, its own rep included, pulls it again the same day (it used to come straight back to the rep who had just
- * returned it, at the head of every pull, as a lead "not called yet" that held the next pull back). The next day it is
- * pulled alongside the new ones, with its call history kept, so the next rep gets the company's calls-per-day on it again
- * until the follow-up days are used up. A lead whose WhatsApp step is already done is not handed out: it is waiting to be
- * closed, or (policy `release`) to be recycled by the sweep.
+ * What a pull hands out: every unowned lead still being chased. A lead still being chased (silent, with calls of its chase
+ * left) goes back to the pool when the working hours end (PoolReturnService.workEnd, a 'work_end' hand-over; the rep no
+ * longer returns it, the person's rule 2026-12-12) and waits there until the next Cairo day: nobody, its own rep included,
+ * pulls it again the same day. The next day it is pulled alongside the new ones, with its call history kept, and gets the
+ * calls left in its chase (on its last day all of them). A lead whose WhatsApp step is already done is not handed out:
+ * it is waiting to be closed, or (policy `release`) to be recycled by the sweep.
  */
 export function pullablePoolSql(now: Date = new Date()): string {
   const todayStart = sqlStamp(cairoDayRange(cairoDay(now)).start);
+  const reasons = SAME_DAY_BLOCK_REASONS.map((r) => `'${r}'`).join(',');
   return (
     "l.owner_user_id IS NULL AND l.status IN ('new','no_answer') AND l.whatsapp_sent_at IS NULL" +
-    ` AND NOT EXISTS (SELECT 1 FROM lead_handovers rh WHERE rh.company_id = l.company_id AND rh.lead_id = l.id AND rh.reason = '${REP_RETURN_REASON}' AND rh.created_at >= '${todayStart}')`
+    ` AND NOT EXISTS (SELECT 1 FROM lead_handovers rh WHERE rh.company_id = l.company_id AND rh.lead_id = l.id AND rh.reason IN (${reasons}) AND rh.created_at >= '${todayStart}')`
   );
 }
 

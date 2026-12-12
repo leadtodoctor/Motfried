@@ -47,6 +47,18 @@ describe('nextAction (the follow-up cadence)', () => {
     expect(n(0, 2, 4, '2026-08-22 10:00').action).toBe('close');
   });
 
+  it('counted, last day: every call left in the chase may be made that day, not just the day\'s share', () => {
+    const n = (attemptsToday: number, attemptDays: number, attemptsTotal: number) =>
+      lifecycle.nextAction({ createdAt: '2026-08-20', status: 'no_answer', attemptsToday, attemptDays, attemptsTotal, now: NOW })!;
+    // one silent call yesterday (1 of 4), back to the pool at closing time: today is its last day, with three calls left
+    expect(n(0, 1, 1)).toMatchObject({ action: 'call', callsLeftToday: 3 });
+    expect(n(2, 2, 3)).toMatchObject({ action: 'call', callsLeftToday: 1 });
+    expect(n(3, 2, 4).action).toBe('whatsapp');
+    // the first day still stops at the day's share
+    expect(n(1, 1, 1)).toMatchObject({ action: 'call', callsLeftToday: 1 });
+    expect(n(2, 1, 2).action).toBe('wait_tomorrow');
+  });
+
   it('a day nobody rang is not a day of the chase spent', () => {
     expect(at('2026-08-20', 'no_answer', 0, null, 0)!.action).toBe('call');
     expect(at('2026-08-20', 'no_answer', 0, null, 0)!.dayIndex).toBe(0);

@@ -2,13 +2,19 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { LiveService } from '../live/live.service';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { addDays, cairoDay, cairoDayRange, toInstant } from '../../common/clock/cairo-clock';
+import { addDays, cairoDay, cairoDayRange, cairoHour, toInstant } from '../../common/clock/cairo-clock';
 import { CompanySetting } from '../../modules/company-settings/entities/company-setting.entity';
 import { summarizeAttempts } from '../../modules/mobile/lifecycle/lifecycle';
 import { loadAttemptHistory } from '../../modules/mobile/lifecycle/attempt-history';
-import { loadCallPolicy, maxAttempts } from '../../modules/mobile/lifecycle/call-policy';
+import { CallPolicy, loadCallPolicy, maxAttempts } from '../../modules/mobile/lifecycle/call-policy';
+import { nextAction } from '../../modules/mobile/lifecycle/lifecycle';
+import { LOCKED_WAITING_SQL, lockLead } from '../../modules/mobile/lifecycle/lead-lock';
+import { WORK_END_REASON } from '../../modules/mobile/claim/claim.constants';
+import { WORK_HOURS_GRACE_MS, loadWorkWindow } from '../../modules/mobile/claim/work-window';
 
 export const POOL_RETURN_LAST_DAY_KEY = 'pool_return_last_day';
+/** The Cairo day the end-of-hours return last ran, per company, so a restart does not run it twice. */
+export const POOL_RETURN_WORK_END_KEY = 'pool_return_work_end_day';
 
 export interface PoolReturnResult { day: string | null; returned: number; idle: number; released?: number; skipped?: boolean }
 
@@ -31,7 +37,101 @@ export class PoolReturnService {
     const companies: { id: string }[] = await this.ds.query('SELECT id FROM companies');
     for (const c of companies) {
       try { await this.sweep(c.id, now); } catch (err: any) { this.log.error(`company ${c.id}: ${err.message}`); }
+      try { await this.workEnd(c.id, now); } catch (err: any) { this.log.error(`company ${c.id} (work end): ${err.message}`); }
     }
+  }
+
+  /**
+   * The end of the working hours (the person's rule, 2026-12-12): the rep no longer hands a silent lead back. Half an hour
+   * after closing time (the grace for writing up a last call), the silent leads a rep holds leave them by themselves
+   * (returnChased): all day long they stayed in the rep's «لم يرد» list, callable. One with calls left waits in the pool
+   * until the next Cairo day (a 'work_end' hand-over, pullablePoolSql) and is pulled then with the new leads and the calls
+   * it has left; one with every call made is closed and never pulled again. Once a day per company; a company open until
+   * midnight is handled by the night sweep instead.
+   */
+  async workEnd(companyId: string, now = new Date(), force = false): Promise<{ day: string | null; returned: number; skipped?: boolean }> {
+    const today = cairoDay(now);
+    const w = await loadWorkWindow(this.ds, companyId, now);
+    const past = new Date(now.getTime() - WORK_HOURS_GRACE_MS);
+    const due = cairoDay(past) === today && cairoHour(past) >= w.closeHour;
+    if (!force && !due) return { day: null, returned: 0, skipped: true };
+    const settings = this.ds.getRepository(CompanySetting);
+    const marker = await settings.findOne({ where: { company_id: companyId, key: POOL_RETURN_WORK_END_KEY } });
+    if (!force && marker?.value === today) return { day: null, returned: 0, skipped: true };
+
+    const returned = await this.returnChased(companyId, now, cairoDayRange(today).start, now);
+    await settings.save(marker ? Object.assign(marker, { value: today }) : settings.create({ company_id: companyId, key: POOL_RETURN_WORK_END_KEY, value: today }));
+    if (returned) {
+      this.log.log(`${companyId} ${today}: ${returned} lead(s) back in the pool at the end of the working hours`);
+      this.live?.leadsChanged(companyId, 'pool-return');
+    }
+    return { day: today, returned };
+  }
+
+  /**
+   * Hands back what a rep holds of the chase at the end of the day (the person's rule, 2026-12-12): every lead still being
+   * chased, status «لم يرد» (or still «جديد» but already rung). One with calls of its chase left goes back to the pool, to be
+   * pulled again from the next day with the calls it has left. One whose calls are all made is never pulled again: it is
+   * closed as unreachable (as the last «لم يرد» closes it) and leaves the rep, as does one already closed that way and
+   * still waiting on the rep's «إغلاق». Left alone: a live booking, a follow-up promise of its holder from `dayStart` on,
+   * an unrestricted account, and (policy `release`) a finished lead, which the release sweep recycles. `stamp` is the
+   * hand-over's time: the day it belongs to.
+   */
+  private async returnChased(companyId: string, now: Date, dayStart: Date, stamp: Date): Promise<number> {
+    const policy: CallPolicy = await loadCallPolicy(this.ds, companyId);
+    const held = (where: string) =>
+      this.ds.query(
+        `SELECT l.id, l.owner_user_id AS rep, l.status, l.claimed_at AS claimedAt, l.first_claimed_at AS firstClaimedAt, l.whatsapp_sent_at AS whatsappSentAt
+         FROM leads l
+         JOIN company_memberships cm ON cm.company_id = l.company_id AND cm.user_id = l.owner_user_id
+         WHERE l.company_id = ? AND l.owner_user_id IS NOT NULL AND l.claimed_at IS NOT NULL AND cm.unrestricted = 0 AND ${where}
+           AND NOT EXISTS (SELECT 1 FROM reminders hp WHERE hp.company_id = l.company_id AND hp.lead_id = l.id AND hp.user_id = l.owner_user_id AND hp.remind_at >= ?)
+           AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id AND b.status = 'scheduled')`,
+        [companyId, dayStart],
+      ) as Promise<any[]>;
+    const candidates = await held("l.status IN ('new','no_answer')");
+    let lockedWaiting: any[] = [];
+    try {
+      lockedWaiting = await held(LOCKED_WAITING_SQL);
+    } catch (e: any) {
+      if (!(e?.code === 'ER_BAD_FIELD_ERROR' || e?.errno === 1054)) throw e; // before the locked_at migration
+    }
+    const history = await loadAttemptHistory(
+      this.ds,
+      companyId,
+      candidates.map((c) => Number(c.id)),
+      new Map(candidates.map((c) => [Number(c.id), c.firstClaimedAt ?? undefined])),
+    );
+    const back: { id: number; rep: string; attempts: number; close: boolean }[] = [];
+    for (const c of candidates) {
+      const a = summarizeAttempts(history.get(Number(c.id))!, now);
+      // a lead pulled and never rung is not this rule's: the night sweep hands it back after a whole idle day
+      if (c.status === 'new' && a.total === 0) continue;
+      const next = nextAction({ createdAt: c.claimedAt, status: c.status, whatsappSentAt: c.whatsappSentAt, attemptsToday: a.today, attemptDays: a.days, attemptsTotal: a.total, now, policy });
+      if (!next) continue;
+      if (next.action === 'call' || next.action === 'wait_tomorrow') back.push({ id: Number(c.id), rep: c.rep, attempts: a.total, close: false });
+      else if (policy.finalAction === 'unreachable') back.push({ id: Number(c.id), rep: c.rep, attempts: a.total, close: true });
+    }
+    for (const c of lockedWaiting) back.push({ id: Number(c.id), rep: c.rep, attempts: 0, close: false });
+    if (!back.length) return 0;
+    const closedId = back.some((r) => r.close)
+      ? ((await this.ds.query("SELECT id FROM lead_statuses WHERE company_id = ? AND kind = 'unreachable' AND active = 1 ORDER BY sort_order ASC, id ASC LIMIT 1", [companyId])) as any[])[0]?.id ?? null
+      : null;
+    return this.ds.transaction(async (em) => {
+      let n = 0;
+      for (const r of back) {
+        // every call made: closed as unreachable first, so the pool never hands it out again
+        if (r.close && !(await lockLead(em, companyId, r.id, closedId, now))) continue;
+        const res: any = await em.query(
+          'UPDATE leads SET first_claimed_at = COALESCE(first_claimed_at, claimed_at), owner_user_id = NULL, claimed_at = NULL WHERE company_id = ? AND id = ? AND owner_user_id = ?',
+          [companyId, r.id, r.rep],
+        );
+        if (!(res.affectedRows ?? res.changedRows)) continue;
+        await em.query('INSERT INTO lead_handovers (company_id, lead_id, from_user_id, to_user_id, reason, attempts, created_at) VALUES (?,?,?,NULL,?,?,?)', [companyId, r.id, r.rep, WORK_END_REASON, r.attempts, stamp]);
+        n += 1;
+      }
+      return n;
+    });
   }
 
   async sweep(companyId: string, now = new Date(), force = false): Promise<PoolReturnResult> {
@@ -62,8 +162,8 @@ export class PoolReturnService {
       const calls = summarizeAttempts(all, yesterdayNoon).today;
       const held = summarizeAttempts({ ...all, firstClaimedAt: claimed }, now).total;
       let why: 'day_done' | 'two_calls' | 'idle_day' | null = null;
-      // A lead that was called stays with its rep whatever its calls (the person's rule, 2026-12-09): it goes back to the
-      // pool only when the rep presses «إرجاع للنظام». Only a lead held a whole day without a single call comes back here.
+      // A lead that was called goes back at the end of the working hours (workEnd, the person's rule 2026-12-12), not here:
+      // only a lead held a whole day without a single call comes back here.
       if (calls > 0 || held > 0) return [];
       if (c.claimedAt && new Date(c.claimedAt).getTime() < y.start.getTime()) why = 'idle_day';
       if (!why) return [];
@@ -88,6 +188,13 @@ export class PoolReturnService {
       if (returned) this.log.log(`${companyId} ${day}: ${returned} lead(s) back in the pool (${idle} untouched all day)`);
       return { day, returned, idle };
     });
+    // the end-of-hours return missed (the server was down, or the hours run to midnight): done now for yesterday, the
+    // hand-over dated in yesterday so the leads can be pulled today
+    const missed = await this.returnChased(companyId, now, y.start, new Date(y.end.getTime() - 1000));
+    if (missed) {
+      result.returned += missed;
+      this.log.log(`${companyId} ${day}: ${missed} lead(s) back in the pool (end of hours, caught up at night)`);
+    }
     const released = await this.release(companyId, now);
     // the leads are back in the pool: the call center's counts go up without a refresh
     if (result.returned || released) this.live?.leadsChanged(companyId, 'pool-return');

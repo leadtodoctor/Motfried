@@ -32,7 +32,7 @@ export const ACTIVITY_OUTCOME_LABELS: Record<string, string> = {
 };
 /** Why a lead went back to the pool, as the rep reads it in the lead's story. */
 const HANDOVER_BACK_LABELS: Record<string, string> = {
-  returned: 'رجع للمخزون', day_done: 'رجع للمخزون (خلصت مكالمات اليوم)', idle_day: 'رجع للمخزون (يوم من غير شغل)',
+  returned: 'رجع للمخزون', day_done: 'رجع للمخزون (خلصت مكالمات اليوم)', work_end: 'رجع للمخزون (انتهى موعد العمل)', idle_day: 'رجع للمخزون (يوم من غير شغل)',
   two_calls: 'رجع للمخزون (بعد مكالمتين)', promise_back: 'رجع للمخزون (وعد يرجع يكلمنا)', no_show: 'رجع للمخزون (محضرش)',
   recycled: 'رجع للمخزون (إعادة توزيع)', redistributed: 'اتسحب منه',
 };
@@ -135,8 +135,8 @@ export class MobileLeadsService {
     const uncalled = await this.uncalledHeld(companyId, userId);
     // a lead brought back from the history («إعادة») waits at the top of the work list until the rep records something on it
     const reopened = all.filter((l) => back.has(Number(l.id)));
-    // A silent lead whose calls today are used up stays with its rep (the person's rule, 2026-12-09): greyed with the
-    // reason, callable again tomorrow, and it goes back to the pool only when the rep presses «إرجاع للنظام».
+    // A silent lead stays with its rep for the rest of the working day (callable, the auto-dial included) and goes back to
+    // the pool on its own when the hours end (PoolReturnService.workEnd; the person's rule, 2026-12-12).
     const rest = all.filter((l) => !back.has(Number(l.id)));
     // owed something now (a call, the WhatsApp, the close, or not called yet) first, then the rest with their status
     const owed = (l: (typeof rest)[number]) => isWorkNow(l) || uncalled.has(Number(l.id)) || l.locked;

@@ -56,7 +56,7 @@ export class MobileLeadWritesController {
     return this.service.startCall(tenantScope(user) as string, user.id, id, dto);
   }
 
-  /** «إرجاع للنظام»: a silent lead whose calls today are used up, with days of its chase still ahead, goes back to the pool. */
+  /** «إرجاع للنظام», retired 2026-12-12: always refused (the system returns leads at closing time); kept for older apps. */
   @Post('leads/:id/return-to-pool')
   @HttpCode(200)
   returnToPool(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {

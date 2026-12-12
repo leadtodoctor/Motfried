@@ -443,9 +443,7 @@ class LeadsScreenState extends State<LeadsScreen> {
           if (i < top.length) return top[i];
           final n = i - top.length;
           final l = list[n];
-          final card = Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(l, onTap: () => _open(l), onClose: () => _closeUnreachable(l), onCounted: _load, onReturn: () async {
-            if (await returnLeadToPool(context, l)) _load();
-          }));
+          final card = Padding(padding: const EdgeInsets.only(bottom: 10), child: _LeadCard(l, onTap: () => _open(l), onClose: () => _closeUnreachable(l), onCounted: _load));
           // only the first cards rise in; the rest just appear as the list scrolls
           return n < 10 ? Reveal(key: ValueKey(l.id), delay: staggerDelay(n), child: card) : KeyedSubtree(key: ValueKey(l.id), child: card);
         },
@@ -453,9 +451,7 @@ class LeadsScreenState extends State<LeadsScreen> {
 }
 
 class _LeadCard extends StatelessWidget {
-  const _LeadCard(this.l, {required this.onTap, this.onClose, this.onCounted, this.onReturn});
-  /// «إرجاع للنظام», for a lead whose calls today are used up.
-  final VoidCallback? onReturn;
+  const _LeadCard(this.l, {required this.onTap, this.onClose, this.onCounted});
   /// The server counted (or refused) a call from this card: the list reads again, so «محاولة n من m» moves at once.
   final VoidCallback? onCounted;
   final Lead l;
@@ -467,7 +463,7 @@ class _LeadCard extends StatelessWidget {
     final stripe = statusColor(l.status);
     return Material(
       // every call made and no answer: the card goes grey
-      color: l.callsDone ? Color.alphaBlend(Pal.muted.withValues(alpha: 0.18), Pal.card) : Pal.card,
+      color: Pal.card,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -478,7 +474,7 @@ class _LeadCard extends StatelessWidget {
             border: Border.all(color: Pal.border),
           ),
           child: Stack(children: [
-              PositionedDirectional(start: 0, top: 0, bottom: 0, child: Container(width: 5, color: l.callsDone ? Pal.muted : stripe)),
+              PositionedDirectional(start: 0, top: 0, bottom: 0, child: Container(width: 5, color: stripe)),
               Padding(
                   padding: const EdgeInsetsDirectional.fromSTEB(17, 12, 10, 12),
                   child: Row(children: [
@@ -509,22 +505,13 @@ class _LeadCard extends StatelessWidget {
                           StatusChip(l.status, label: l.statusLabel),
                           if (l.whatsappCount > 0) Chip2(l.whatsappCount > 1 ? 'واتساب ✓${l.whatsappCount}' : 'واتساب ✓', color: Pal.whatsapp),
                           if (l.chasing) Chip2(l.attemptsLabel, color: Pal.muted),
-                          if (l.nextAction != null && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: l.lastStep ? Pal.whatsapp : Pal.warn),
+                          // only «اتصل»: no «انتهت المحاولات / أرسل واتساب» note any more (the person's rule, 2026-12-12)
+                          if (l.nextAction?.action == 'call' && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: Pal.warn),
                         ]),
-                        // every call made and no answer: the lead is locked for calls, and says why
-                        if (l.callsDone)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Row(children: [
-                              Icon(Icons.lock_rounded, size: 14, color: Pal.muted),
-                              const SizedBox(width: 4),
-                              Expanded(child: Text(l.callBlock!, style: TextStyle(color: Pal.muted, fontSize: 12, fontWeight: FontWeight.w700))),
-                            ]),
-                          ),
                       ]),
                     ),
                     // The call button is always here, whatever the lead's status (the person's rule): when calling is locked now
-                    // (outside working hours, today's tries used up) it stays, greyed, and says why. WhatsApp joins it once the
+                    // (outside working hours only) it stays, greyed, and says why. WhatsApp joins it once the
                     // lead was answered, or its calls are used up.
                     Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                       _RoundAction(
@@ -541,10 +528,6 @@ class _LeadCard extends StatelessWidget {
                           tooltip: l.nextAction?.action == 'close' ? 'واتساب مرة أخرى' : 'واتساب',
                           onTap: () => whatsappByStatus(context, l),
                         ),
-                      if (onReturn != null && l.canReturnToPool) ...[
-                        const SizedBox(height: 8),
-                        _RoundAction(icon: Icons.assignment_return_rounded, color: Pal.warn, tooltip: 'إرجاع للنظام', onTap: onReturn!),
-                      ],
                       if (onClose != null && l.activeBookingId == null) ...[
                         const SizedBox(height: 8),
                         _RoundAction(icon: Icons.done_all_rounded, color: Pal.error, tooltip: 'أغلق ${Terms.al(Session.terms.lead)}', onTap: onClose!),

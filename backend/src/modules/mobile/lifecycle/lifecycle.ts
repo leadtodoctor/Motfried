@@ -138,7 +138,11 @@ export function nextAction({ createdAt, status, whatsappSentAt, attemptsToday, a
   const max = policy.callsPerDay * policy.windowDays;
   const byCount = attemptsTotal !== undefined && attemptsTotal !== null;
   const leftInChase = byCount ? Math.max(0, max - (attemptsTotal || 0)) : Infinity;
-  const callsLeftToday = Math.min(leftInChase, Math.max(0, policy.callsPerDay - (attemptsToday || 0)));
+  // The lead's last day (its days with calls before today reach the window's last one): every call left in the chase
+  // may be made today, not just the day's share (the person's rule, 2026-12-12). A lead rung once yesterday and handed
+  // back to the pool at closing time comes back today with the three calls it still has, not two of them.
+  const lastDay = byCount && dayIndex >= policy.windowDays - 1;
+  const callsLeftToday = lastDay ? leftInChase : Math.min(leftInChase, Math.max(0, policy.callsPerDay - (attemptsToday || 0)));
   // The chase is over once every call of it is made (counted), or, without a count, after the window's days of calls.
   const windowElapsed = byCount
     ? leftInChase === 0

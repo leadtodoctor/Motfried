@@ -734,7 +734,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                             padding: const EdgeInsets.only(top: 8),
                             child: Wrap(spacing: 6, runSpacing: 4, children: [
                               if (l.chasing) Chip2(l.attemptsLabel, color: Pal.muted),
-                              if (l.nextAction != null && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: l.lastStep ? Pal.whatsapp : Pal.warn),
+                              if (l.nextAction?.action == 'call' && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: Pal.warn),
                             ]),
                           ),
                         if (l.whatsappPhone != null) Padding(
@@ -759,7 +759,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                   ),
                   const SizedBox(height: 12),
                   if (l.activeBookingId != null) _bookedBanner(l),
-                  // Outside the working hours, or today's calls used up: the call button is locked and says why.
+                  // Outside the working hours (the only lock left): the call button is locked and says why.
                   if (l.callBlock != null)
                     Container(
                       margin: const EdgeInsets.only(bottom: 10),
@@ -770,18 +770,6 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                         const SizedBox(width: 10),
                         Expanded(child: Text(l.callBlock!, style: TextStyle(color: Pal.warn, fontWeight: FontWeight.w600))),
                       ]),
-                    ),
-                  // today's calls used up, days still ahead: the lead stays here until the rep hands it back (the person's rule)
-                  if (l.canReturnToPool)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          if (await returnLeadToPool(context, l) && context.mounted) Navigator.pop(context);
-                        },
-                        icon: const Icon(Icons.assignment_return_rounded),
-                        label: const Text('إرجاع للنظام'),
-                      ),
                     ),
                   // The call button is always here, whatever the lead's status. Being chased: calls only. Calls used up: the
                   // last try is WhatsApp, and the call button stays beside it. Answered: either.

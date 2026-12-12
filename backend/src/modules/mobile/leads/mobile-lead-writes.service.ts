@@ -24,7 +24,6 @@ import { LEAD_GONE_MESSAGE, TERMINAL_LEAD_STATUSES, stamp, wallTime } from './mo
 import { leadDoctor } from '../../../domain/core/lead-doctor';
 import { CampaignMessage } from '../../../domain/core/campaign-extras.entity';
 import { unlockLead } from '../lifecycle/lead-lock';
-import { REP_RETURN_REASON } from '../claim/claim.constants';
 
 const MAX_LEAD_NOTES = 2000;
 export const MAX_CONTACT_NOTE = 300;
@@ -367,28 +366,16 @@ export class MobileLeadWritesService {
   }
 
   /**
-   * «اتصل» tapped on one of the rep's leads. Under a lock on the lead, its attempts are counted (every caller's, the app's
-   * starts included) and, while it is being chased, a call is only let through when the call policy still owes one
-   * today: otherwise 409 with the reason and the lead as it stands, and nothing is written. A let-through call is
-   * written at once (call_attempts), so «محاولة n من m» moves before the phone even rings, for this rep and, through the
-   * live channel, everybody else. A lead that answered is not chased: its calls are written and never refused.
+   * «اتصل» tapped on one of the rep's leads. The call is written at once (call_attempts), so «محاولة n من m» moves before
+   * the phone even rings, for this rep and, through the live channel, everybody else. It is never refused for the number
+   * of calls already made (the person's rule, 2026-12-12): the attempts the policy asks for are a target, not a cap.
    */
   async startCall(companyId: string, userId: string, leadId: number, dto: StartCallDto = {}) {
     await this.dataSource.transaction(async (em) => {
       const held: any[] = await em.query('SELECT id FROM leads WHERE company_id = ? AND id = ? AND owner_user_id = ? FOR UPDATE', [companyId, leadId, userId]);
       if (!held.length) throw new NotFoundException(LEAD_GONE_MESSAGE);
-      const row = await this.reads.ownLead(companyId, userId, leadId, false, em);
-      const [lead] = await this.reads.decorate(companyId, [row], em);
-      const action = lead.nextAction?.action;
-      if (lead.locked) {
-        throw new ConflictException({ message: 'أُغلق هذا الليد بعد آخر محاولة ولم يرد؛ أرسل له واتساب ثم اقفله', code: 'CALLS_USED_UP', lead });
-      }
-      if (action && action !== 'call') {
-        const message = action === 'wait_tomorrow'
-          ? 'استنفدت محاولات اليوم لهذا العميل (' + lead.attemptsToday + ' مكالمة اليوم)؛ يرجع غدًا'
-          : 'انتهت كل محاولات الاتصال بهذا العميل (' + lead.attemptsTotal + ' من ' + lead.maxAttempts + ')';
-        throw new ConflictException({ message, code: 'CALLS_USED_UP', lead });
-      }
+      // A call is never refused for its count (the person's rule, 2026-12-12): once the attempts the policy asks for are
+      // made, the rep may still ring the lead as often as they like; the call is written all the same, so it is counted.
       const phone = String(dto.phone ?? '').replace(/[^\d+]/g, '').slice(0, 30) || null;
       try {
         await em.query('INSERT INTO call_attempts (company_id, lead_id, user_id, phone_number, started_at) VALUES (?,?,?,?,?)', [companyId, leadId, userId, phone, new Date()]);
@@ -401,40 +388,12 @@ export class MobileLeadWritesService {
   }
 
   /**
-   * «إرجاع للنظام»: the rep hands a silent lead back to the pool. Nothing returns a called lead on its own any more (the
-   * person's rule, 2026-12-09): it stays with its rep until they press this, and only once its calls today are used up
-   * with days of the chase still ahead (a lead on its last step is closed, not returned). Its chase and history stay with
-   * it (first_claimed_at kept), so whoever pulls it next sees «محاولة n من m» where it was. The hand-over is written as
-   * REP_RETURN_REASON ('day_done'), which keeps it out of every pull until the next Cairo day (pullablePoolSql).
+   * «إرجاع للنظام» is gone (the person's rule, 2026-12-12): the rep no longer hands a silent lead back. Every lead still
+   * being chased goes back to the pool on its own when the working hours end (PoolReturnService.workEnd). Kept so an
+   * older app that still shows the button is told why nothing happened.
    */
-  async returnToPool(companyId: string, userId: string, leadId: number) {
-    let attempts = 0;
-    await this.dataSource.transaction(async (em) => {
-      const held: any[] = await em.query('SELECT id FROM leads WHERE company_id = ? AND id = ? AND owner_user_id = ? FOR UPDATE', [companyId, leadId, userId]);
-      if (!held.length) throw new NotFoundException(LEAD_GONE_MESSAGE);
-      const row = await this.reads.ownLead(companyId, userId, leadId, false, em);
-      const [lead] = await this.reads.decorate(companyId, [row], em);
-      const action = lead.nextAction?.action;
-      if (action !== 'wait_tomorrow') {
-        throw new ConflictException({
-          message: action === 'call'
-            ? 'لسه فيه محاولات النهارده لهذا العميل؛ يُرجَع للنظام بعد ما تخلص محاولات اليوم'
-            : action
-              ? 'انتهت كل محاولات هذا العميل؛ أرسل له واتساب ثم اقفله بدل إرجاعه'
-              : 'يُرجَع للنظام العميل اللي لم يرد فقط',
-          code: 'CANNOT_RETURN',
-        });
-      }
-      const live = await em.getRepository(Booking).count({ where: { company_id: companyId, lead_id: leadId, status: 'scheduled' } });
-      if (live) throw new ConflictException({ message: 'لدى العميل حجز نشط فلا يُرجَع للنظام', code: 'CANNOT_RETURN' });
-      attempts = Number(lead.attemptsTotal) || 0;
-      await em.query(
-        'UPDATE leads SET first_claimed_at = COALESCE(first_claimed_at, claimed_at), owner_user_id = NULL, claimed_at = NULL WHERE company_id = ? AND id = ? AND owner_user_id = ?',
-        [companyId, leadId, userId],
-      );
-      await em.query('INSERT INTO lead_handovers (company_id, lead_id, from_user_id, to_user_id, reason, attempts) VALUES (?,?,?,NULL,?,?)', [companyId, leadId, userId, REP_RETURN_REASON, attempts]);
-    });
-    return { ok: true, leadId, attempts };
+  async returnToPool(_companyId: string, _userId: string, _leadId: number): Promise<never> {
+    throw new ConflictException({ message: 'الليد بيرجع للنظام لوحده بعد انتهاء موعد العمل؛ حدّث التطبيق', code: 'CANNOT_RETURN' });
   }
 
   async whatsappSent(companyId: string, userId: string, leadId: number) {
