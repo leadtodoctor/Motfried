@@ -162,7 +162,7 @@ export function FollowupsView({
             <When at={it.at} />
             {it.overdue && <span className="badge tone-warning fu-badge">فات موعده</span>}
           </td>
-          <td>{reasonLabel(it.reason, t)}</td>
+          <td className="fu-reason">{reasonLabel(it.reason, t)}</td>
           <td>{it.case_name || '—'}</td>
           <td>{statusLabel(it.status, t)}</td>
         </>
@@ -334,7 +334,7 @@ export function FollowupsView({
                   <th>{withAl(t.service)}</th>
                   <th>ملاحظات</th>
                   {extraHeads[kind].map((h) => (
-                    <th key={h}>{h}</th>
+                    <th key={h} className={h === 'السبب' ? 'fu-reason' : undefined}>{h}</th>
                   ))}
                   <th>{withAl(t.rep)} المسؤول</th>
                 </tr>

@@ -16,6 +16,10 @@
 #followups-table tbody tr.warn-row .fu-name { background: var(--warning-soft); }
 #followups-table .fu-notes { min-width: 140px; max-width: 260px; display: table-cell; }
 
+/* The reason is a sentence, not a word: give it room so it wraps on word breaks instead
+   of stacking one or two words per line in a squeezed column. */
+#followups-table .fu-reason { min-width: 210px; max-width: 300px; line-height: 1.7; white-space: normal; overflow-wrap: normal; word-break: normal; }
+
 @media (max-width: 560px) {
   .fu-range { width: 100%; }
   #followups-table .fu-name { min-width: 130px; max-width: 46vw; }
