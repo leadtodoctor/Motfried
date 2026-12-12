@@ -10,6 +10,7 @@ import '../core/terms.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
+import '../widgets/work_end_banner.dart';
 import 'add_lead_screen.dart';
 import 'auto_dialer_screen.dart';
 import 'lead_work_screen.dart';
@@ -384,6 +385,8 @@ class LeadsScreenState extends State<LeadsScreen> {
               ),
             ]),
           ),
+          // the countdown to closing time, when the «لم يرد» leads go back to the pool
+          const WorkEndBanner(),
           if (_claim != null) Reveal(child: _claimCard(_claim!)),
           if (queue.isNotEmpty) ...[
             const SizedBox(height: 10),

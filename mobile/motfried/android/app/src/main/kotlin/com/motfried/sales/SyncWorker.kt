@@ -402,6 +402,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         fun cancel(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE)
             FollowUpAlarms.clear(context)
+            WorkEndAlarm.clear(context)
         }
 
         /** One quick run that only rebuilds the follow-up alarms. */

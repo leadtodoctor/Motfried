@@ -13,6 +13,7 @@ import '../core/terms.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
+import '../widgets/work_end_banner.dart';
 import '../core/recording_uploader.dart';
 import '../core/result_outbox.dart';
 import '../core/phone_setup.dart';
@@ -398,6 +399,8 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ]),
             ),
           ]),
+          // the countdown to closing time (nothing outside the last minutes)
+          const WorkEndBanner(padding: EdgeInsets.only(top: 12)),
           const SizedBox(height: 18),
           if (_error != null) ErrorBox(_error!, _load),
           if (_queued > 0)

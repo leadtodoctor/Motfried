@@ -139,6 +139,10 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != "android.intent.action.QUICKBOOT_POWERON") return
         try {
+            WorkEndAlarm.rearm(context) // today's warning before closing time, kept on the phone
+        } catch (e: Exception) {
+        }
+        try {
             WorkManager.getInstance(context).enqueue(OneTimeWorkRequest.Builder(SyncWorker::class.java).build())
         } catch (e: Exception) {
             // the periodic run (restored by WorkManager) rebuilds them anyway

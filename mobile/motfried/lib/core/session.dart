@@ -5,6 +5,7 @@ import 'dart:math';
 import 'api.dart';
 import 'models.dart';
 import 'terms.dart';
+import 'work_end.dart';
 
 /// What the phone remembers between launches: the token, the rep's name, and the chosen work line.
 class Session {
@@ -39,6 +40,7 @@ class Session {
     _callOpen = j['open'] != false;
     _callFrom = '${j['from'] ?? ''}';
     _callTo = '${j['to'] ?? ''}';
+    WorkEnd.update(j); // the countdown and the alarm before closing time
   }
 
   // The company's words ---------------

@@ -248,6 +248,16 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                // the warning before the end of the working hours (WorkEndAlarm.kt); "at" 0 removes it
+                "workEndAlarm" -> {
+                    try {
+                        val at = call.argument<Number>("at")?.toLong() ?: 0L
+                        val close = call.argument<Number>("close")?.toLong() ?: 0L
+                        WorkEndAlarm.set(applicationContext, at, close, call.argument<String>("title").orEmpty(), call.argument<String>("body").orEmpty())
+                    } catch (e: Exception) {
+                    }
+                    result.success(true)
+                }
                 "takeLaunchLead" -> {
                     result.success(pendingLead)
                     pendingLead = null

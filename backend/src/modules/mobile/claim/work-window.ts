@@ -1,5 +1,5 @@
 import { DataSource, EntityManager } from 'typeorm';
-import { cairoHour } from '../../../common/clock/cairo-clock';
+import { cairoDateTime, cairoDay, cairoHour } from '../../../common/clock/cairo-clock';
 import { CLAIM_CLOSE_KEY, CLAIM_OPEN_KEY, DEFAULT_CLAIM_CLOSE_HOUR, DEFAULT_CLAIM_OPEN_HOUR } from './claim.constants';
 
 /**
@@ -52,11 +52,17 @@ export async function isUnrestrictedMember(db: DataSource | EntityManager, compa
   return !!Number(rows[0]?.unrestricted ?? 0);
 }
 
-/** What the app is told: the hours, and whether this Setter may call now (always, for an unrestricted account). */
+/**
+ * What the app is told: the hours, and whether this Setter may call now (always, for an unrestricted account).
+ * `closesAt` is today's closing instant (ISO, UTC) and `serverNow` the server's clock, so the app can count down to the
+ * close (and warn the rep before their «لم يرد» leads go back to the pool) without trusting the phone's clock or zone.
+ * An unrestricted account has no close to count down to.
+ */
 export async function callWindowFor(db: DataSource | EntityManager, companyId: string, userId: string, now: Date = new Date()) {
   const w = await loadWorkWindow(db, companyId, now);
   const free = await isUnrestrictedMember(db, companyId, userId);
-  return { open: free || w.open, from: w.from, to: w.to, unrestricted: free };
+  const closesAt = free ? null : cairoDateTime(cairoDay(now), hh(w.closeHour)).toISOString();
+  return { open: free || w.open, from: w.from, to: w.to, unrestricted: free, closesAt, serverNow: now.toISOString() };
 }
 
 /**

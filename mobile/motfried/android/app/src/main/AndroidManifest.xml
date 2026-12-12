@@ -63,6 +63,8 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
         </provider>
         <receiver android:name=".FollowUpAlarmReceiver" android:exported="false" />
+        <!-- the warning a few minutes before the end of the working hours (WorkEndAlarm.kt) -->
+        <receiver android:name=".WorkEndAlarmReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
