@@ -433,7 +433,7 @@ export function BookingsView({
                         ))}
                       </Select>
                     </td>
-                    <td>
+                    <td className="bk-remind">
                       <span className={`bk-reminder ${reminder.tone}`}>{reminder.head}</span>
                       {b.reminder_message_at && (
                         <span title="رسالة التذكير أُرسلت" aria-label="رسالة التذكير أُرسلت">
