@@ -757,6 +757,14 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
                 title: Text(l.displayName, style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   CopyPhone(l.phone),
+                  // the doctor the lead belongs to (or that the doctor is chosen at booking), as on the work list
+                  if (l.doctorName != null)
+                    Padding(padding: const EdgeInsets.only(top: 2), child: _Where(Icons.medical_services_rounded, l.doctorName!))
+                  else if (l.needsDoctor)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: _Where(Icons.medical_services_rounded, '${Terms.al(Session.terms.unit)} يُحدَّد عند ${Terms.al(Session.terms.booking)}'),
+                    ),
                   const SizedBox(height: 4),
                   Text(
                     l.mine ? 'في قائمتك — افتحه' : (l.ownerName != null ? 'مع ${l.ownerName} الآن' : 'ليس مع أحد — اضغط لإرجاعه إلى عملك'),
