@@ -428,16 +428,12 @@ Future<bool> closeLeadFlow(BuildContext context, Lead l, {String? notes}) async 
 }
 
 
-/// A new appointment day and time, in the future only (a time already gone by today is refused and asked again).
-Future<DateTime?> pickFutureSlot(BuildContext context, {String? title}) async {
+/// A new appointment day and time: any day, even one gone by (the call center may move a visit after the fact).
+Future<DateTime?> pickSlot(BuildContext context, {String? title}) async {
   final now = DateTime.now();
-  final d = await showDatePicker(context: context, helpText: title, initialDate: now.add(const Duration(days: 1)), firstDate: DateTime(now.year, now.month, now.day), lastDate: now.add(const Duration(days: 180)));
+  final d = await showDatePicker(context: context, helpText: title, initialDate: now.add(const Duration(days: 1)), firstDate: now.subtract(const Duration(days: 3 * 365)), lastDate: now.add(const Duration(days: 365)));
   if (d == null || !context.mounted) return null;
-  while (true) {
-    final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 12, minute: 0));
-    if (t == null || !context.mounted) return null;
-    final at = DateTime(d.year, d.month, d.day, t.hour, t.minute);
-    if (at.isAfter(DateTime.now())) return at;
-    toast(context, 'اختر وقتًا لم يأتِ بعد');
-  }
+  final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 12, minute: 0));
+  if (t == null || !context.mounted) return null;
+  return DateTime(d.year, d.month, d.day, t.hour, t.minute);
 }

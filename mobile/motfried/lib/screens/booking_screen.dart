@@ -71,8 +71,10 @@ class _BookingScreenState extends State<BookingScreen> {
     final d = await showDatePicker(
       context: context,
       initialDate: now,
-      firstDate: past ? now.subtract(const Duration(days: 3 * 365)) : now.subtract(const Duration(days: 1)),
-      lastDate: past ? now : now.add(const Duration(days: 180)),
+      // a booking may be taken for any day, even one gone by (the call center books after the fact); after saving a
+      // past one the rep is asked whether the client came, and nothing marks it «لم يحضر» on its own
+      firstDate: now.subtract(const Duration(days: 3 * 365)),
+      lastDate: past ? now : now.add(const Duration(days: 365)),
       helpText: past ? 'تاريخ ${Terms.al(Session.terms.visit)} اللي فات' : null,
     );
     if (d == null || !mounted) return;
