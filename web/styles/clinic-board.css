@@ -18,7 +18,7 @@
 
 /* state colours, shared by the chips, the time and the card's edge */
 .kc .s-pending { --s: var(--warning, #b45309); } .kc .s-confirmed { --s: var(--good, #047857); } .kc .s-moved { --s: var(--violet, #7c3aed); }
-.kc .s-unreached { --s: #64748b; } .kc .s-overdue { --s: var(--critical, #b91c1c); } .kc .s-attended { --s: var(--teal, #059669); }
+.kc .s-braces { --s: var(--blue, #1d4ed8); } .kc .s-unreached { --s: #64748b; } .kc .s-overdue { --s: var(--critical, #b91c1c); } .kc .s-attended { --s: var(--teal, #059669); }
 .kc .s-no_show { --s: var(--critical, #b91c1c); } .kc .s-cancelled { --s: #94a3b8; }
 
 /* header */
@@ -93,6 +93,7 @@
 .kc-meta a { color: var(--kc-ink); font-weight: 600; text-decoration: none; }
 .kc-meta a:hover { color: var(--kc-accent); }
 .kc-meta .kc-wa { color: var(--good, #047857); }
+.kc-meta .kc-braces { color: var(--blue, #1d4ed8); font-weight: 700; }
 .kc-note { font-size: 13px; line-height: 1.7; color: var(--kc-muted); padding: 8px 10px; border-radius: 10px; background: var(--kc-soft); }
 .kc .kc-link { justify-self: start; height: auto; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--kc-accent); cursor: pointer; }
 .kc .kc-link:hover { background: none; text-decoration: underline; }

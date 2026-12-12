@@ -9,6 +9,8 @@ export interface ClinicEvent { kind: string; detail: any; at: string | null; byN
 export interface ClinicBooking {
   id: number; state: string; status: string; scheduledFor: string; leadName: string | null; caseName?: string | null; leadPhone: string | null; whatsappPhone?: string | null;
   serviceName: string | null; notes?: string | null; bookedByName: string | null; bookedAt?: string | null; campaignName?: string | null; fromCases?: boolean; events: ClinicEvent[];
+  /** The case of this visit started its plan in the accounts (for a dental clinic: fitted the braces). */
+  planStarted?: boolean;
 }
 export interface ClinicLead {
   id: number; name: string | null; phone: string | null; arrivedOn: string; serviceName: string | null; result: string;
@@ -16,6 +18,8 @@ export interface ClinicLead {
 }
 export interface ClinicData {
   clinic: { name: string; city: string | null };
+  /** The company is a dental clinic: the page adds «ركّب التقويم». */
+  dental?: boolean;
   today: string;
   generatedAt: string;
   leadDays?: number;
@@ -39,6 +43,8 @@ export const STATES: Record<string, { label: string; hint: string }> = {
   no_show: { label: 'لم يحضر', hint: 'لم يحضر في موعده' },
   cancelled: { label: 'ملغى', hint: 'أُلغي الحجز' },
 };
+/** Not a booking state: the dental clinic's filter for the visits whose client fitted the braces (plan started). */
+const BRACES = { key: 'braces', label: 'ركّب التقويم', hint: 'بدأ خطة العلاج وركّب التقويم' };
 const EVENTS: Record<string, string> = {
   booked: 'حُجز',
   rescheduled: 'تغيّر الموعد',
@@ -161,7 +167,8 @@ export function ClinicBoard({ data, onRefresh, busy, onWindow }: { data: ClinicD
 
   const counts: Record<string, number> = {};
   for (const b of visible) counts[b.state] = (counts[b.state] ?? 0) + 1;
-  const shown = visible.filter((b) => !state || b.state === state);
+  const braces = visible.filter((b) => b.planStarted).length;
+  const shown = visible.filter((b) => !state || (state === BRACES.key ? b.planStarted : b.state === state));
   // the coming days read forwards (the next visit first); the past reads backwards
   const forwards = range !== 'past' && range !== 'all' && range !== 'custom';
   const ordered = [...shown].sort((a, b) => (forwards ? 1 : -1) * a.scheduledFor.localeCompare(b.scheduledFor) || a.id - b.id);
@@ -232,7 +239,7 @@ export function ClinicBoard({ data, onRefresh, busy, onWindow }: { data: ClinicD
         </div>
       )}
 
-      {Object.keys(STATES).some((k) => counts[k] || state === k) && (
+      {(data.dental || Object.keys(STATES).some((k) => counts[k] || state === k)) && (
         <div className="kc-chips">
           {Object.entries(STATES).map(([k, s]) =>
             counts[k] || state === k ? (
@@ -240,6 +247,11 @@ export function ClinicBoard({ data, onRefresh, busy, onWindow }: { data: ClinicD
                 <i aria-hidden="true" />{s.label}<b>{counts[k] ?? 0}</b>
               </button>
             ) : null,
+          )}
+          {data.dental && (
+            <button type="button" title={BRACES.hint} className={`kc-chip s-braces${state === BRACES.key ? ' on' : ''}`} aria-pressed={state === BRACES.key} onClick={() => setState(state === BRACES.key ? null : BRACES.key)}>
+              <i aria-hidden="true" />{BRACES.label}<b>{braces}</b>
+            </button>
           )}
         </div>
       )}
@@ -280,6 +292,7 @@ export function ClinicBoard({ data, onRefresh, busy, onWindow }: { data: ClinicD
                           <div className="kc-meta">
                             {b.serviceName && <span>{b.serviceName}</span>}
                             {b.fromCases && <span>مسجّلة في الحالات</span>}
+                            {data.dental && b.planStarted && <span className="kc-braces">{BRACES.label}</span>}
                             {phone && <a href={`tel:${digits(phone)}`} dir="ltr">{phone}</a>}
                             {phone && <a className="kc-wa" href={wa(b.whatsappPhone || phone)} target="_blank" rel="noreferrer">واتساب</a>}
                           </div>

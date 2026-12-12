@@ -217,7 +217,8 @@ export class ClinicPortalService {
       `SELECT b.id, b.lead_id AS leadId, b.status, b.scheduled_for AS scheduledFor, b.contacted_at AS contactedAt, b.created_at AS bookedAt,
               b.reminder_call_at AS reminderCallAt, b.reminder_outcome AS reminderOutcome, b.reminder_message_at AS reminderMessageAt, b.notes, b.case_name AS caseName,
               l.name AS leadName, l.phone AS leadPhone, l.whatsapp_phone AS whatsappPhone,
-              s.name AS serviceName, u.name AS bookedByName, c.name AS campaignName
+              s.name AS serviceName, u.name AS bookedByName, c.name AS campaignName,
+              EXISTS (SELECT 1 FROM fin_cases f WHERE f.company_id = b.company_id AND f.booking_id = b.id AND f.plan_started = 1) AS planStarted
        FROM bookings b
        JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id
        JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
@@ -246,7 +247,7 @@ export class ClinicPortalService {
     // The examinations the accounts hold with no booking behind them (typed in by hand): they are what the clinic is billed
     // for, so the clinic sees them as attended visits on their own day. The accounts' notes stay out: they are about bonuses.
     const caseRows: any[] = await this.ds.query(
-      `SELECT c.id, c.day, c.case_name AS caseName, c.phone, COALESCE(e.name, c.employee_name) AS employeeName
+      `SELECT c.id, c.day, c.case_name AS caseName, c.phone, c.plan_started AS planStarted, COALESCE(e.name, c.employee_name) AS employeeName
        FROM fin_cases c LEFT JOIN fin_employees e ON e.company_id = c.company_id AND e.id = c.employee_id
        WHERE c.company_id = ? AND c.doctor_id = ? AND c.booking_id IS NULL AND c.arrived = 1`,
       [companyId, doctorId],
@@ -254,13 +255,13 @@ export class ClinicPortalService {
     const own = rows.map((b) => {
       const scheduledFor = wall(b.scheduledFor)!;
       return {
-        ...b, id: Number(b.id), scheduledFor, contactedAt: wall(b.contactedAt), bookedAt: wall(b.bookedAt),
+        ...b, id: Number(b.id), scheduledFor, planStarted: Boolean(Number(b.planStarted)), contactedAt: wall(b.contactedAt), bookedAt: wall(b.bookedAt),
         reminderCallAt: wall(b.reminderCallAt), reminderMessageAt: wall(b.reminderMessageAt),
         state: clinicStateOf({ status: b.status, scheduledFor, reminderOutcome: b.reminderOutcome }, today), events: byBooking.get(Number(b.id)) ?? [],
       };
     });
     const fromCases = caseRows.map((c) => ({
-      id: -Number(c.id), status: 'examined', state: 'attended', fromCases: true, scheduledFor: c.day, caseName: c.caseName, leadName: c.caseName,
+      id: -Number(c.id), status: 'examined', state: 'attended', fromCases: true, planStarted: Boolean(Number(c.planStarted)), scheduledFor: c.day, caseName: c.caseName, leadName: c.caseName,
       leadPhone: String(c.phone || '').split(/[\n,،/]+/)[0].trim() || null, whatsappPhone: null, serviceName: null, notes: null, bookedByName: c.employeeName, events: [],
     }));
     // Every lead the campaign brought in the last months, and what became of it: its live booking when it has one
@@ -299,9 +300,12 @@ export class ClinicPortalService {
     const fromDay = asked ? day(range.from) : addDays(today, -29);
     const toDay = day(range.to) ?? today;
     const cStart = fromDay ? sqlStamp(cairoDayRange(fromDay).start) : '2000-01-01 00:00:00';
+    // A dental clinic (sign-up specialty) also reads «ركّب التقويم»: the visit whose case started its plan in the accounts.
+    const [co] = await this.ds.query('SELECT specialty FROM companies WHERE id = ?', [companyId]);
+    const dental = co?.specialty === 'dentistry';
     const campaigns = await doctorCampaignBreakdown(this.ds, companyId, doctorId, cStart, sqlStamp(cairoDayRange(toDay).end));
     return {
-      clinic: { name: clinic.name, city: clinic.city }, today, generatedAt: new Date().toISOString(), leadDays: LEAD_DAYS, leads, bookings: [...own, ...fromCases],
+      clinic: { name: clinic.name, city: clinic.city }, dental, today, generatedAt: new Date().toISOString(), leadDays: LEAD_DAYS, leads, bookings: [...own, ...fromCases],
       campaigns, campaignRange: { from: fromDay, to: toDay },
     };
   }
