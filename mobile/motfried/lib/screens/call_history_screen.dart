@@ -86,13 +86,31 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
       final tasks = await RecordingQueue.tasks();
       final server = <int, _Server>{};
       var offline = false;
+      // A call the rep didn't place from the app (a client ringing the work line) reaches the server only with the
+      // background sync, every 15 minutes, so it showed here as a bare number. Sending it now brings it back named.
+      if (perm) {
+        try {
+          await DeviceCalls.sync().timeout(const Duration(seconds: 8));
+        } catch (_) {}
+      }
+      // The lead each number belongs to, from the calls the server already matched: the name for a call not synced yet.
+      final byNumber = <String, _Server>{};
       try {
         final res = await Api.get('/call-log/recent?limit=100');
         for (final e in (res['entries'] as List? ?? const [])) {
           final m = e as Map;
           final id = (m['deviceCallId'] as num?)?.toInt() ?? (m['occurredAt'] as num?)?.toInt();
           if (id == null) continue;
-          server[id] = _Server(m['leadName'] as String?, m['leadId'] != null, m['note'] as String?, (m['leadId'] as num?)?.toInt());
+          final leadId = (m['leadId'] as num?)?.toInt();
+          server[id] = _Server(m['leadName'] as String?, leadId != null, m['note'] as String?, leadId);
+          final k = _numberKey(m['phoneNumber'] as String?);
+          if (leadId != null && k != null) byNumber.putIfAbsent(k, () => _Server(m['leadName'] as String?, true, null, leadId));
+        }
+        for (final r in rows) {
+          final ts = r.timestamp;
+          if (ts == null || server.containsKey(ts)) continue;
+          final known = byNumber[_numberKey(r.number)];
+          if (known != null) server[ts] = known;
         }
       } catch (_) {
         offline = true;
@@ -122,6 +140,14 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
     final ok = await DeviceCalls.request();
     if (!ok && mounted) toast(context, 'لم يُمنح الإذن. فعّله من إعدادات الهاتف');
     _load();
+  }
+
+  /// A number's last ten digits, the way the server matches calls to leads: 01228490808, +201228490808 and
+  /// 00201228490808 are one number.
+  static String? _numberKey(String? n) {
+    final d = (n ?? '').replaceAll(RegExp(r'\D'), '');
+    if (d.length < 7) return null;
+    return d.length > 10 ? d.substring(d.length - 10) : d;
   }
 
   bool _isPrivate(CallLogEntry e) => _privCalls.contains(e.timestamp) || _privNumbers.contains(CallPrivacy.key(e.number));
