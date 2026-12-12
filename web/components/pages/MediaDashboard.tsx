@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useTerms } from '../shell/TermsProvider';
-import { withAl } from '../../lib/terms';
+import { withAl, withoutAl } from '../../lib/terms';
 import { downloadFile } from '../../lib/download';
 import { ApiError, apiRequest } from '../../lib/http';
 import { Select } from '../ui/Select';
@@ -15,6 +15,7 @@ interface Tally { leads: number; bookings: number; examined: number }
 interface VerdictRow { key: keyof Tally; value: number; average: number; change: number | null }
 export interface MediaDashboardData {
   doctor: { id: number; name: string } | null;
+  campaign: { id: number; name: string } | null;
   from: string;
   to: string;
   today: string;
@@ -28,6 +29,16 @@ export interface MediaDashboardData {
   daily: (Tally & { day: string })[];
 }
 interface Share { n: number; pct: number }
+interface CampaignRates { reached: number; booked: number; examined: number; showUp: number; plans: number }
+interface CampaignCounts {
+  leads: number; called: number; reached: number; calls: number; waiting: number; interested: number; notInterested: number;
+  unreached: number; booked: number; examined: number; noShow: number; plans: number; rates: CampaignRates;
+}
+export interface CampaignPerformance extends CampaignCounts {
+  id: number; name: string; active: boolean; doctorName: string | null; allDoctors: boolean; doctorCount: number;
+  service: string | null; sheets: number; form: boolean; firstLeadDay: string | null; lastLeadDay: string | null;
+}
+export interface MediaCampaignsData { from: string; to: string; today: string; rows: CampaignPerformance[]; totals: CampaignCounts }
 export interface WeeklyData {
   doctor: { id: number; name: string } | null;
   month: string;
@@ -155,7 +166,7 @@ function AreaChart({ points, xTitle, label, compact = false }: { points: (Tally 
 }
 
 /** The weekly report: the month in four weeks, each with the leads that arrived in it and what became of them by today. */
-function WeeklyReport({ doctorId, doctorName, onClose }: { doctorId: string; doctorName: string; onClose: () => void }) {
+function WeeklyReport({ doctorId, campaignId, doctorName, onClose }: { doctorId: string; campaignId: string; doctorName: string; onClose: () => void }) {
   const t = useTerms();
   const [month, setMonth] = useState('');
   const [data, setData] = useState<WeeklyData | null>(null);
@@ -163,9 +174,9 @@ function WeeklyReport({ doctorId, doctorName, onClose }: { doctorId: string; doc
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
-    const q = new URLSearchParams({ doctor_id: doctorId, ...(month && { month }) });
+    const q = new URLSearchParams({ doctor_id: doctorId, ...(campaignId && { campaign_id: campaignId }), ...(month && { month }) });
     apiRequest<WeeklyData>(`/media/weekly?${q}`).then((d) => { setData(d); setError(null); }).catch((e) => setError(errText(e)));
-  }, [doctorId, month]);
+  }, [doctorId, campaignId, month]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -176,7 +187,7 @@ function WeeklyReport({ doctorId, doctorName, onClose }: { doctorId: string; doc
   async function exportWeek(from: string, to: string) {
     setBusy(from);
     try {
-      await downloadFile(`/media/export?${new URLSearchParams({ doctor_id: doctorId, from, to, kind: 'all' })}`, `leads-${from}-${to}.xlsx`);
+      await downloadFile(`/media/export?${new URLSearchParams({ doctor_id: doctorId, ...(campaignId && { campaign_id: campaignId }), from, to, kind: 'all' })}`, `leads-${from}-${to}.xlsx`);
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -264,12 +275,106 @@ function WeeklyReport({ doctorId, doctorName, onClose }: { doctorId: string; doc
   );
 }
 
+/** Who a campaign books for, in the company's words. */
+function campaignDoctors(c: CampaignPerformance, unit: string, units: string): string {
+  if (c.doctorName) return c.doctorName;
+  if (c.allDoctors) return `كل ${units}`;
+  return c.doctorCount ? `${c.doctorCount} ${withoutAl(units)}` : `بدون ${unit}`;
+}
+
+/**
+ * «الحملات ونتائجها»: every campaign over the dashboard's period, with what became of the leads it brought by today.
+ * Read-only; a row opens that campaign in the charts below.
+ */
+function CampaignsTable({ data, selected, onPick, loading }: { data: MediaCampaignsData; selected: string; onPick: (id: string) => void; loading: boolean }) {
+  const t = useTerms();
+  const r = (n: number) => <span className="md-pct">{fmt(n)}%</span>;
+  const row = (c: CampaignCounts) => (
+    <>
+      <td><b>{c.leads}</b></td>
+      <td>{c.called} <span className="md-pct">{c.leads ? Math.round((c.called / c.leads) * 100) : 0}%</span></td>
+      <td>{c.reached} {r(c.rates.reached)}</td>
+      <td>{c.calls}</td>
+      <td>{c.interested}</td>
+      <td>{c.notInterested}</td>
+      <td>{c.unreached}</td>
+      <td>{c.waiting}</td>
+      <td><b className="md-good">{c.booked}</b> {r(c.rates.booked)}</td>
+      <td><b className="md-red">{c.examined}</b> {r(c.rates.examined)}</td>
+      <td>{r(c.rates.showUp)}</td>
+      <td>{c.noShow}</td>
+      <td>{c.plans}</td>
+    </>
+  );
+  return (
+    <section className={`md-card md-campaigns${loading ? ' md-loading' : ''}`}>
+      <h3>{t.campaigns} ونتائجها</h3>
+      <p className="md-hint md-top-hint">
+        {withAl(t.leads)} اللي دخلت من {dm(data.from)} لـ {dm(data.to)}، وحصل معاهم إيه لحد النهارده. دوس على {withAl(t.campaign)} عشان تشوف رسوماتها وتقريرها تحت.
+      </p>
+      <div className="md-table-wrap">
+        <table className="md-table md-camp-table">
+          <thead>
+            <tr>
+              <th>{withAl(t.campaign)}</th>
+              <th>{t.leads}</th>
+              <th>اتكلّمنا معاهم</th>
+              <th>ردّوا</th>
+              <th>المكالمات</th>
+              <th>{t.status_interested}</th>
+              <th>{t.status_not_interested}</th>
+              <th>{t.status_no_answer} / مغلق</th>
+              <th>{t.status_new}</th>
+              <th>{t.bookings}</th>
+              <th>{t.visits}</th>
+              <th>نسبة الحضور</th>
+              <th>{t.status_no_show}</th>
+              <th>بدأوا {t.plan}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.rows.length === 0 && <tr><td colSpan={14} className="md-hint">مفيش {t.campaigns} في الفترة دي.</td></tr>}
+            {data.rows.map((c) => (
+              <tr key={c.id} className={`md-camp-row${String(c.id) === selected ? ' on' : ''}`} onClick={() => onPick(String(c.id) === selected ? '' : String(c.id))}>
+                <td>
+                  <button type="button" className="md-camp-name" aria-pressed={String(c.id) === selected}>{c.name}</button>
+                  <div className="md-camp-meta">
+                    <span className={c.active ? 'md-pill good' : 'md-pill'}>{c.active ? 'نشطة' : 'متوقفة'}</span>
+                    <span>{campaignDoctors(c, t.unit, t.units)}</span>
+                    {c.service && <span>· {c.service}</span>}
+                    {c.sheets > 0 && <span>· {c.sheets === 1 ? 'شيت' : `${c.sheets} شيت`}</span>}
+                    {c.form && <span>· فورم</span>}
+                    {c.lastLeadDay && <span>· آخر {t.lead} {dm(c.lastLeadDay)}</span>}
+                  </div>
+                </td>
+                {row(c)}
+              </tr>
+            ))}
+          </tbody>
+          {data.rows.length > 1 && (
+            <tfoot>
+              <tr className="md-camp-total"><td><b>الإجمالي</b></td>{row(data.totals)}</tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+      <p className="md-foot">
+        كل الأرقام عن {withAl(t.leads)} اللي دخلت في الفترة: «ردّوا» = اتوصلنا لهم أو حجزوا، نسبة {withAl(t.bookings)} و{withAl(t.visits)} من {withAl(t.leads)}،
+        ونسبة الحضور = {withAl(t.visits)} من {withAl(t.bookings)}. «المكالمات» = كل المكالمات اللي اتعملت عليهم. مصاريف الإعلانات مش متسجلة في السيستم فمش ظاهرة هنا.
+      </p>
+    </section>
+  );
+}
+
 /** The old LeadToDoctor "داشبورد الميديا": one doctor's leads, bookings and visits over a period, for the media buyer. */
 export function MediaDashboard({ userName, backHref, embedded = false }: { userName: string; backHref: string | null; embedded?: boolean }) {
   const t = useTerms();
   const router = useRouter();
   const [doctors, setDoctors] = useState<MediaDoctor[] | null>(null);
   const [doctorId, setDoctorId] = useState('');
+  const [campaignId, setCampaignId] = useState('');
+  const [campaigns, setCampaigns] = useState<MediaCampaignsData | null>(null);
+  const [campaignsLoading, setCampaignsLoading] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [data, setData] = useState<MediaDashboardData | null>(null);
@@ -291,7 +396,7 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
   useEffect(() => {
     if (!doctorId) return;
     setLoading(true);
-    const q = new URLSearchParams({ doctor_id: doctorId, ...(from && { from }), ...(to && { to }) });
+    const q = new URLSearchParams({ doctor_id: doctorId, ...(campaignId && { campaign_id: campaignId }), ...(from && { from }), ...(to && { to }) });
     apiRequest<MediaDashboardData>(`/media/dashboard?${q}`)
       .then((d) => {
         setData(d);
@@ -303,24 +408,46 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
       .finally(() => setLoading(false));
     // from/to are written back from the answer; only a change by the user should refetch
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doctorId, from, to]);
+  }, [doctorId, campaignId, from, to]);
+
+  // the campaigns table follows the period the dashboard settled on (and the doctor), never the campaign picked in it
+  const period = data ? `${data.from}|${data.to}` : '';
+  useEffect(() => {
+    if (!doctorId || !data) return;
+    setCampaignsLoading(true);
+    apiRequest<MediaCampaignsData>(`/media/campaigns?${new URLSearchParams({ doctor_id: doctorId, from: data.from, to: data.to })}`)
+      .then((d) => setCampaigns(d))
+      .catch((e) => setError(errText(e)))
+      .finally(() => setCampaignsLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doctorId, period]);
 
   const doctor = doctors?.find((d) => String(d.id) === doctorId) ?? null;
   const today = data?.today ?? new Date().toISOString().slice(0, 10);
-  const first = doctor?.firstLeadDay ?? data?.firstLeadDay ?? null;
+  // one campaign starts at its own first lead; otherwise the doctor's (or the company's)
+  const first = campaignId ? data?.firstLeadDay ?? null : doctor?.firstLeadDay ?? data?.firstLeadDay ?? null;
+  const campaignName = campaigns?.rows.find((c) => String(c.id) === campaignId)?.name ?? data?.campaign?.name ?? '';
+  const scopeName = [doctorId === 'all' ? `كل ${t.units}` : doctor?.name ?? '', campaignName].filter(Boolean).join(' · ');
   const clamp = (d: string) => (first && d < first ? first : d);
 
   function pickDoctor(id: string) {
     setDoctorId(id);
+    setCampaignId('');
+    setCampaigns(null);
     setFrom('');
     setTo('');
+  }
+
+  /** A campaign from the table or the list: the charts, the weekly report and the export follow it; the period stays. */
+  function pickCampaign(id: string) {
+    setCampaignId(id);
   }
 
   async function exportKind(kind: 'all' | 'examined' | 'plan') {
     if (!data) return;
     setExporting(kind);
     try {
-      await downloadFile(`/media/export?${new URLSearchParams({ doctor_id: doctorId, from: data.from, to: data.to, kind })}`, `${kind}-${data.from}-${data.to}.xlsx`);
+      await downloadFile(`/media/export?${new URLSearchParams({ doctor_id: doctorId, ...(campaignId && { campaign_id: campaignId }), from: data.from, to: data.to, kind })}`, `${kind}-${data.from}-${data.to}.xlsx`);
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -346,7 +473,7 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
         <div className="page-head">
           <div>
             <h1>لوحة الميديا</h1>
-            <p className="sub">{t.leads} و{t.bookings} و{t.visits} لكل {t.unit}، والتقرير الأسبوعي.</p>
+            <p className="sub">{t.campaigns} ونتائجها، و{t.leads} و{t.bookings} و{t.visits} لكل {t.unit} أو {t.campaign}، والتقرير الأسبوعي.</p>
           </div>
         </div>
       ) : (
@@ -367,7 +494,16 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
               <span>{withAl(t.unit)}</span>
               <Select value={doctorId} onChange={(e) => pickDoctor(e.target.value)}>
                 {!doctors && <option>جاري التحميل…</option>}
+                {doctors && doctors.length > 0 && <option value="all">كل {t.units}</option>}
                 {doctors?.map((d) => <option key={d.id} value={d.id}>{d.name}{d.active ? '' : ' (متوقف)'}</option>)}
+              </Select>
+            </label>
+            <label className="md-field">
+              <span>{withAl(t.campaign)}</span>
+              <Select value={campaignId} onChange={(e) => pickCampaign(e.target.value)}>
+                <option value="">كل {t.campaigns}</option>
+                {campaignId && !campaigns?.rows.some((c) => String(c.id) === campaignId) && <option value={campaignId}>{campaignName || '…'}</option>}
+                {campaigns?.rows.map((c) => <option key={c.id} value={c.id}>{c.name}{c.active ? '' : ' (متوقفة)'}</option>)}
               </Select>
             </label>
             <label className="md-field">
@@ -392,14 +528,22 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
             <button type="button" className="md-btn" disabled={!data || !!exporting} onClick={() => exportKind('examined')}>{exporting === 'examined' ? '…' : `${t.status_examined} منهم`}</button>
             <button type="button" className="md-btn" disabled={!data || !!exporting} onClick={() => exportKind('plan')}>{exporting === 'plan' ? '…' : 'من بدأوا الخطة العلاجية'}</button>
           </div>
-          {first && <p className="md-hint">أول {t.lead} وصل إلى {withAl(t.unit)} كان يوم {first.split('-').reverse().join('-')}، ولا يمكن اختيار ما قبله.</p>}
+          {first && <p className="md-hint">أول {t.lead} وصل {campaignId ? `من ${withAl(t.campaign)}` : `إلى ${withAl(t.unit)}`} كان يوم {first.split('-').reverse().join('-')}، ولا يمكن اختيار ما قبله.</p>}
         </section>
 
         {error && <p className="md-error" role="alert">{error}</p>}
         {doctors && doctors.length === 0 && <p className="md-hint md-card">لا يوجد أطباء بعد.</p>}
 
+        {campaigns && <CampaignsTable data={campaigns} selected={campaignId} onPick={pickCampaign} loading={campaignsLoading} />}
+
         {data && (
           <div className={loading ? 'md-loading' : undefined}>
+            {campaignId && (
+              <div className="md-scope">
+                <span>تعرض الآن: <b>{scopeName}</b></span>
+                <button type="button" className="md-btn" onClick={() => pickCampaign('')}>كل {t.campaigns}</button>
+              </div>
+            )}
             {data.verdict && (
               <section className={`md-verdict ${data.verdict.level}`}>
                 <h3>آخر أسبوع ({dm(data.verdict.from)} - {dm(data.verdict.to)}) {data.verdict.label}</h3>
@@ -475,7 +619,7 @@ export function MediaDashboard({ userName, backHref, embedded = false }: { userN
         )}
       </main>
 
-      {weekly && doctorId && <WeeklyReport doctorId={doctorId} doctorName={doctor?.name ?? ''} onClose={() => setWeekly(false)} />}
+      {weekly && doctorId && <WeeklyReport doctorId={doctorId} campaignId={campaignId} doctorName={scopeName} onClose={() => setWeekly(false)} />}
     </div>
   );
 }

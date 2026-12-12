@@ -123,3 +123,19 @@
   .md-field { flex: 1 1 140px; }
   .md-field .mf-select { min-width: 0; width: 100%; }
 }
+
+/* «الحملات ونتائجها»: every campaign with its results; a row opens that campaign in the charts */
+.md-top-hint { margin: -6px 0 12px; }
+.md-camp-table td, .md-camp-table th { text-align: center; }
+.md-camp-table td:first-child, .md-camp-table th:first-child { text-align: start; position: sticky; inset-inline-start: 0; background: var(--md-card); z-index: 1; min-width: 210px; white-space: normal; }
+.md-camp-table th:first-child { background: var(--surface-2); z-index: 2; }
+.md-camp-row { cursor: pointer; }
+.md-camp-row:hover td { background: var(--surface-2); }
+.md-camp-row.on td { background: var(--surface-3); }
+.md-camp-name { font: inherit; font-weight: 700; font-size: 14px; color: var(--heading); background: none; border: 0; padding: 0; cursor: pointer; text-align: start; box-shadow: none; }
+.md-camp-name:hover { color: var(--brand-ink); text-decoration: underline; }
+.md-camp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--md-muted); margin-top: 4px; }
+.md-camp-total td { border-top: 2px solid var(--border-strong); background: var(--surface-2); font-weight: 600; }
+.md-good { color: var(--teal); }
+.md-red { color: var(--critical); }
+.md-scope { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; font-size: 14px; }

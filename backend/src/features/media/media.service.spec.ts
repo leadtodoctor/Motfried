@@ -79,4 +79,32 @@ describe('MediaService', () => {
     expect(r.verdict?.rows[0].change).toBeGreaterThan(0);
     expect(r.statuses.find((s) => s.status === 'new')?.n).toBe(21);
   });
+
+  it('lists every campaign with its results, keeps active ones with no leads, hides idle inactive ones, and stays in the company', async () => {
+    const seen: { sql: string; args: unknown[] }[] = [];
+    const ds = {
+      query: async (sql: string, args: unknown[] = []) => {
+        seen.push({ sql, args });
+        if (sql.includes('FROM campaigns c\n')) {
+          return [
+            { id: 1, name: 'Botox', active: 1, doctorId: 1, allDoctors: 0, doctorName: 'DAMAS', serviceName: null, formSlug: 'x', formEnabled: 1, doctorCount: 0, sheets: 2, firstAt: '2026-11-01 08:00:00', lastAt: '2026-11-17 08:00:00' },
+            { id: 2, name: 'Quiet', active: 1, doctorId: null, allDoctors: 1, doctorName: null, serviceName: null, formSlug: null, formEnabled: 0, doctorCount: 0, sheets: 0, firstAt: null, lastAt: null },
+            { id: 3, name: 'Old', active: 0, doctorId: null, allDoctors: 0, doctorName: null, serviceName: null, formSlug: null, formEnabled: 0, doctorCount: 3, sheets: 0, firstAt: null, lastAt: null },
+          ];
+        }
+        if (sql.includes('AS calls')) return [{ campaignId: 1, calls: 25 }];
+        if (sql.includes('GROUP BY l.campaign_id')) {
+          return [{ campaignId: 1, leads: 10, called: 8, reached: 6, waiting: 2, interested: 2, notInterested: 1, unreached: 2, booked: 4, examined: 2, noShow: 1, plans: 1 }];
+        }
+        throw new Error(`unexpected query: ${sql}`);
+      },
+    } as any;
+    const r = await new MediaService(ds).campaigns('co', { from: '2026-11-01', to: '2026-11-30' });
+    expect(r.to).toBe('2026-11-18'); // never past today
+    expect(r.rows.map((x) => x.id)).toEqual([1, 2]);
+    expect(r.rows[0]).toMatchObject({ leads: 10, calls: 25, booked: 4, form: true, sheets: 2, rates: { reached: 60, booked: 40, examined: 20, showUp: 50, plans: 50 } });
+    expect(r.rows[1]).toMatchObject({ leads: 0, allDoctors: true, rates: { booked: 0 } });
+    expect(r.totals).toMatchObject({ leads: 10, calls: 25, booked: 4 });
+    expect(seen.every((q) => q.args[0] === 'co')).toBe(true);
+  });
 });

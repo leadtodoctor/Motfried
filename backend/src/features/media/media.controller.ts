@@ -23,6 +23,12 @@ export class MediaController {
     return this.service.dashboard(tenantScope(u) as string, q);
   }
 
+  /** Every campaign with its results over a period (read-only, the company's own campaigns). */
+  @Get('campaigns')
+  campaigns(@Query() q: Record<string, string>, @Tenant() u: TenantPrincipal) {
+    return this.service.campaigns(tenantScope(u) as string, q);
+  }
+
   @Get('weekly')
   weekly(@Query() q: Record<string, string>, @Tenant() u: TenantPrincipal) {
     return this.service.weekly(tenantScope(u) as string, q);

@@ -24,6 +24,50 @@ export interface Tally {
 
 export type ExportKind = 'all' | 'examined' | 'plan';
 
+/** Which leads a figure covers: one doctor's, one campaign's, both, or the whole company's (null = no limit). */
+export interface MediaScope {
+  doctorId: number | null;
+  campaignId: number | null;
+}
+
+/** The SQL that limits leads `l` (joined to their campaign `c`) to a scope, and its arguments in order. */
+const scopeSql = (s: MediaScope) => ({
+  sql: `${s.doctorId ? ' AND COALESCE(l.doctor_id, c.doctor_id) = ?' : ''}${s.campaignId ? ' AND l.campaign_id = ?' : ''}`,
+  args: [...(s.doctorId ? [s.doctorId] : []), ...(s.campaignId ? [s.campaignId] : [])] as unknown[],
+});
+
+/** The statuses that mean a call got through to the person (as on the campaign's results page). */
+const REACHED_STATUSES = ['interested', 'very_interested', 'follow_up', 'not_interested', 'booked', 'examined', 'no_show', 'won'];
+
+/** One campaign's results over a period: what became of the leads that arrived in it. */
+export interface CampaignPerformance {
+  id: number;
+  name: string;
+  active: boolean;
+  /** Its one doctor's name; otherwise it covers every doctor (allDoctors) or doctorCount of them. */
+  doctorName: string | null;
+  allDoctors: boolean;
+  doctorCount: number;
+  service: string | null;
+  sheets: number;
+  form: boolean;
+  firstLeadDay: string | null;
+  lastLeadDay: string | null;
+  leads: number;
+  called: number;
+  reached: number;
+  calls: number;
+  waiting: number;
+  interested: number;
+  notInterested: number;
+  unreached: number;
+  booked: number;
+  examined: number;
+  noShow: number;
+  plans: number;
+  rates: { reached: number; booked: number; examined: number; showUp: number; plans: number };
+}
+
 const isDay = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && addDays(s, 0) === s;
 const isMonth = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -74,17 +118,35 @@ export class MediaService {
     return { id: Number(d.id), name: d.name };
   }
 
-  private async firstLeadDay(companyId: string, doctorId: number | null): Promise<string | null> {
+  private async campaignOf(companyId: string, raw: unknown): Promise<{ id: number; name: string } | null> {
+    if (raw === undefined || raw === null || raw === '' || raw === 'all') return null;
+    const id = Number(raw);
+    if (!Number.isInteger(id) || id < 1) throw new BadRequestException('معرّف الحملة غير صحيح');
+    const [c] = await this.ds.query('SELECT id, name FROM campaigns WHERE company_id = ? AND id = ?', [companyId, id]);
+    if (!c) throw new NotFoundException('الحملة غير موجودة');
+    return { id: Number(c.id), name: c.name };
+  }
+
+  /** The doctor and campaign a request asks for (each optional), checked to be the company's own. */
+  private async scopeOf(companyId: string, q: { doctor_id?: unknown; campaign_id?: unknown }) {
+    const doctor = await this.doctorOf(companyId, q.doctor_id);
+    const campaign = await this.campaignOf(companyId, q.campaign_id);
+    return { doctor, campaign, scope: { doctorId: doctor?.id ?? null, campaignId: campaign?.id ?? null } as MediaScope };
+  }
+
+  private async firstLeadDay(companyId: string, scope: MediaScope): Promise<string | null> {
+    const w = scopeSql(scope);
     const [r] = await this.ds.query(
       `SELECT MIN(l.created_at) AS firstAt FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
-        WHERE l.company_id = ?${doctorId ? ' AND COALESCE(l.doctor_id, c.doctor_id) = ?' : ''}`,
-      doctorId ? [companyId, doctorId] : [companyId],
+        WHERE l.company_id = ?${w.sql}`,
+      [companyId, ...w.args],
     );
     return r?.firstAt ? cairoDayOfStamp(r.firstAt) : null;
   }
 
   /** Leads that arrived in [from, to], each with its status now and whether it ever booked, was examined, started a plan. */
-  private async leadFacts(companyId: string, doctorId: number | null, from: string, to: string): Promise<LeadFact[]> {
+  private async leadFacts(companyId: string, scope: MediaScope, from: string, to: string): Promise<LeadFact[]> {
+    const w = scopeSql(scope);
     const rows = await this.ds.query(
       `SELECT l.id, l.created_at AS at, l.status,
               EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id AND b.status <> 'cancelled') AS booked,
@@ -92,8 +154,8 @@ export class MediaService {
               EXISTS (SELECT 1 FROM fin_cases f JOIN bookings b ON b.company_id = f.company_id AND b.id = f.booking_id
                        WHERE f.company_id = l.company_id AND b.lead_id = l.id AND f.plan_started = 1) AS plan
          FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
-        WHERE l.company_id = ?${doctorId ? ' AND COALESCE(l.doctor_id, c.doctor_id) = ?' : ''} AND l.created_at >= ? AND l.created_at < ?`,
-      [companyId, ...(doctorId ? [doctorId] : []), sqlStamp(cairoDayRange(from).start), sqlStamp(cairoDayRange(to).end)],
+        WHERE l.company_id = ?${w.sql} AND l.created_at >= ? AND l.created_at < ?`,
+      [companyId, ...w.args, sqlStamp(cairoDayRange(from).start), sqlStamp(cairoDayRange(to).end)],
     );
     return rows.map((r: any) => ({
       id: Number(r.id),
@@ -106,11 +168,12 @@ export class MediaService {
   }
 
   /** Per Cairo day in [from, to]: leads that arrived, bookings made, visits that ended examined (on the visit's day). */
-  private async daily(companyId: string, doctorId: number | null, from: string, to: string): Promise<Map<string, Tally>> {
+  private async daily(companyId: string, scope: MediaScope, from: string, to: string): Promise<Map<string, Tally>> {
     const start = sqlStamp(cairoDayRange(from).start);
     const end = sqlStamp(cairoDayRange(to).end);
-    const doc = doctorId ? ' AND COALESCE(l.doctor_id, c.doctor_id) = ?' : '';
-    const args = (extra: unknown[] = []) => [companyId, ...(doctorId ? [doctorId] : []), start, end, ...extra];
+    const w = scopeSql(scope);
+    const doc = w.sql;
+    const args = (extra: unknown[] = []) => [companyId, ...w.args, start, end, ...extra];
     const join = 'JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id';
     const [leads, made, visits] = await Promise.all([
       this.ds.query(`SELECT l.created_at AS at FROM leads l ${join} WHERE l.company_id = ?${doc} AND l.created_at >= ? AND l.created_at < ?`, args()),
@@ -153,11 +216,10 @@ export class MediaService {
    * first lead. The last week is the seven days ending yesterday, judged against the average of up to eight full weeks
    * before it (only weeks after the first lead count).
    */
-  async dashboard(companyId: string, q: { doctor_id?: unknown; from?: unknown; to?: unknown }) {
-    const doctor = await this.doctorOf(companyId, q.doctor_id);
-    const doctorId = doctor?.id ?? null;
+  async dashboard(companyId: string, q: { doctor_id?: unknown; campaign_id?: unknown; from?: unknown; to?: unknown }) {
+    const { doctor, campaign, scope } = await this.scopeOf(companyId, q);
     const today = cairoDay();
-    const first = await this.firstLeadDay(companyId, doctorId);
+    const first = await this.firstLeadDay(companyId, scope);
     let from = isDay(q.from) ? q.from : first ?? addDays(today, -29);
     const to = isDay(q.to) && q.to <= today ? q.to : today;
     if (first && from < first) from = first;
@@ -168,7 +230,7 @@ export class MediaService {
     const baseWeeks = 8;
     const weeks12From = addDays(to, -83);
     const fetchFrom = [from, weeks12From, addDays(lastWeekFrom, -7 * baseWeeks)].sort()[0];
-    const days = await this.daily(companyId, doctorId, fetchFrom, today);
+    const days = await this.daily(companyId, scope, fetchFrom, today);
 
     // the period
     const totals = MediaService.sum(days, from, to);
@@ -176,7 +238,7 @@ export class MediaService {
     const perWeek = (n: number) => round1((n / span) * 7);
 
     // what became of the leads that arrived in it
-    const facts = await this.leadFacts(companyId, doctorId, from, to);
+    const facts = await this.leadFacts(companyId, scope, from, to);
     const statuses: Record<string, number> = Object.fromEntries(MEDIA_STATUS_ORDER.map((s) => [s, 0]));
     for (const f of facts) statuses[f.status] = (statuses[f.status] ?? 0) + 1;
     const interest = {
@@ -220,6 +282,7 @@ export class MediaService {
     const labels = outcomeLabelsOf(await companyTerms(this.ds, companyId));
     return {
       doctor,
+      campaign,
       from,
       to,
       today,
@@ -240,12 +303,11 @@ export class MediaService {
    * them by today. A week's results show three days after it ends, so late bookings catch up; before that only its
    * lead count shows.
    */
-  async weekly(companyId: string, q: { doctor_id?: unknown; month?: unknown }) {
-    const doctor = await this.doctorOf(companyId, q.doctor_id);
-    const doctorId = doctor?.id ?? null;
+  async weekly(companyId: string, q: { doctor_id?: unknown; campaign_id?: unknown; month?: unknown }) {
+    const { doctor, campaign, scope } = await this.scopeOf(companyId, q);
     const today = cairoDay();
     const month = isMonth(q.month) ? q.month : today.slice(0, 7);
-    const first = await this.firstLeadDay(companyId, doctorId);
+    const first = await this.firstLeadDay(companyId, scope);
     const months: string[] = [];
     if (first) for (let m = first.slice(0, 7); m <= today.slice(0, 7); m = addDays(lastDayOfMonth(m), 1).slice(0, 7)) months.unshift(m);
     if (!months.includes(month)) months.unshift(month);
@@ -257,7 +319,7 @@ export class MediaService {
       [`${month}-15`, `${month}-21`],
       [`${month}-22`, end],
     ];
-    const facts = bounds[0][0] <= today ? await this.leadFacts(companyId, doctorId, bounds[0][0], end < today ? end : today) : [];
+    const facts = bounds[0][0] <= today ? await this.leadFacts(companyId, scope, bounds[0][0], end < today ? end : today) : [];
     const names = ['الأسبوع الأول', 'الأسبوع الثاني', 'الأسبوع الثالث', 'الأسبوع الرابع'];
     const weeks = bounds.map(([from, to], i) => {
       const readyOn = addDays(to, 3);
@@ -281,18 +343,118 @@ export class MediaService {
         },
       };
     });
-    return { doctor, month, months, today, weeks };
+    return { doctor, campaign, month, months, today, weeks };
+  }
+
+  /**
+   * Every campaign of the company over [from, to] (default the last 30 days), each with what became of the leads that
+   * arrived in it by today: called, reached, interested, booked, examined, no-show, plan started, and how many calls
+   * were made on them. With a doctor, only that doctor's leads and the campaigns that can bring him leads. A campaign
+   * with no leads in the period still shows while it is marked active, so a campaign that stopped bringing leads is seen.
+   */
+  async campaigns(companyId: string, q: { doctor_id?: unknown; from?: unknown; to?: unknown }) {
+    const doctor = await this.doctorOf(companyId, q.doctor_id);
+    const doctorId = doctor?.id ?? null;
+    const today = cairoDay();
+    const to = isDay(q.to) && q.to <= today ? q.to : today;
+    const from = isDay(q.from) ? q.from : addDays(to, -29);
+    if (from > to) throw new BadRequestException('من لازم تكون قبل لـ');
+    const range = [sqlStamp(cairoDayRange(from).start), sqlStamp(cairoDayRange(to).end)];
+    const w = scopeSql({ doctorId, campaignId: null });
+
+    const list: any[] = await this.ds.query(
+      `SELECT c.id, c.name, c.active, c.doctor_id AS doctorId, c.all_doctors AS allDoctors, d.name AS doctorName, s.name AS serviceName,
+              c.form_slug AS formSlug, c.form_enabled AS formEnabled,
+              (SELECT COUNT(*) FROM campaign_doctors cd WHERE cd.company_id = c.company_id AND cd.campaign_id = c.id) AS doctorCount,
+              (SELECT COUNT(*) FROM doctor_sheets x WHERE x.company_id = c.company_id AND x.campaign_id = c.id) AS sheets,
+              (SELECT MIN(l.created_at) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id) AS firstAt,
+              (SELECT MAX(l.created_at) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id) AS lastAt
+         FROM campaigns c
+         LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
+         LEFT JOIN services s ON s.company_id = c.company_id AND s.id = c.service_id
+        WHERE c.company_id = ?${doctorId ? ` AND (c.doctor_id = ? OR c.all_doctors = 1
+              OR EXISTS (SELECT 1 FROM campaign_doctors cd WHERE cd.company_id = c.company_id AND cd.campaign_id = c.id AND cd.doctor_id = ?))` : ''}`,
+      doctorId ? [companyId, doctorId, doctorId] : [companyId],
+    );
+    const reached = REACHED_STATUSES.map((x) => `'${x}'`).join(',');
+    const anyBooking = (extra = '') => `EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id${extra})`;
+    const [facts, calls]: any[][] = await Promise.all([
+      this.ds.query(
+        `SELECT l.campaign_id AS campaignId, COUNT(*) AS leads,
+                SUM(EXISTS (SELECT 1 FROM call_results r WHERE r.company_id = l.company_id AND r.lead_id = l.id AND r.kind = 'lead')) AS called,
+                SUM(l.status IN (${reached}) OR ${anyBooking()}) AS reached,
+                SUM(l.status = 'new') AS waiting,
+                SUM(l.status IN ('very_interested', 'interested', 'follow_up')) AS interested,
+                SUM(l.status = 'not_interested') AS notInterested,
+                SUM(l.status IN ('no_answer', 'unreachable')) AS unreached,
+                SUM(${anyBooking(" AND b.status <> 'cancelled'")}) AS booked,
+                SUM(${anyBooking(" AND b.status = 'examined'")}) AS examined,
+                SUM(${anyBooking(" AND b.status = 'no_show'")}) AS noShow,
+                SUM(EXISTS (SELECT 1 FROM fin_cases f JOIN bookings b ON b.company_id = f.company_id AND b.id = f.booking_id
+                             WHERE f.company_id = l.company_id AND b.lead_id = l.id AND f.plan_started = 1)) AS plans
+           FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+          WHERE l.company_id = ?${w.sql} AND l.created_at >= ? AND l.created_at < ?
+          GROUP BY l.campaign_id`,
+        [companyId, ...w.args, ...range],
+      ),
+      this.ds.query(
+        `SELECT l.campaign_id AS campaignId, COUNT(*) AS calls
+           FROM call_results r
+           JOIN leads l ON l.company_id = r.company_id AND l.id = r.lead_id
+           JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+          WHERE r.company_id = ? AND r.kind = 'lead'${w.sql} AND l.created_at >= ? AND l.created_at < ?
+          GROUP BY l.campaign_id`,
+        [companyId, ...w.args, ...range],
+      ),
+    ]);
+    const num = (v: unknown) => Number(v ?? 0) || 0;
+    const byCampaign = new Map(facts.map((f) => [Number(f.campaignId), f]));
+    const callsOf = new Map(calls.map((r) => [Number(r.campaignId), num(r.calls)]));
+    const rate = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0);
+    const rates = (r: { leads: number; reached: number; booked: number; examined: number; plans: number }) => ({
+      reached: rate(r.reached, r.leads),
+      booked: rate(r.booked, r.leads),
+      examined: rate(r.examined, r.leads),
+      showUp: rate(r.examined, r.booked),
+      plans: rate(r.plans, r.examined),
+    });
+    const keys = ['leads', 'called', 'reached', 'waiting', 'interested', 'notInterested', 'unreached', 'booked', 'examined', 'noShow', 'plans'] as const;
+    const rows: CampaignPerformance[] = list
+      .map((c) => {
+        const id = Number(c.id);
+        const f = byCampaign.get(id) ?? {};
+        const counts = Object.fromEntries(keys.map((k) => [k, num(f[k])])) as Record<(typeof keys)[number], number>;
+        return {
+          id,
+          name: c.name,
+          active: c.active == null ? true : !!Number(c.active),
+          doctorName: c.doctorName ?? null,
+          allDoctors: !!Number(c.allDoctors),
+          doctorCount: c.doctorId != null ? 1 : num(c.doctorCount),
+          service: c.serviceName ?? null,
+          sheets: num(c.sheets),
+          form: !!c.formSlug && !!Number(c.formEnabled),
+          firstLeadDay: c.firstAt ? cairoDayOfStamp(c.firstAt) : null,
+          lastLeadDay: c.lastAt ? cairoDayOfStamp(c.lastAt) : null,
+          ...counts,
+          calls: callsOf.get(id) ?? 0,
+          rates: rates(counts),
+        };
+      })
+      .filter((r) => r.leads > 0 || r.active)
+      .sort((a, b) => b.leads - a.leads || b.booked - a.booked || b.id - a.id);
+    const totals = Object.fromEntries([...keys, 'calls'].map((k) => [k, rows.reduce((t, r) => t + (r as any)[k], 0)])) as Record<(typeof keys)[number] | 'calls', number>;
+    return { doctor, from, to, today, rows, totals: { ...totals, rates: rates(totals) } };
   }
 
   /** The leads that arrived in [from, to] as a workbook: all of them, the ones examined, or the ones who started their plan. */
-  async export(companyId: string, q: { doctor_id?: unknown; from?: unknown; to?: unknown; kind?: unknown }): Promise<{ file: Buffer; name: string }> {
-    const doctor = await this.doctorOf(companyId, q.doctor_id);
-    const doctorId = doctor?.id ?? null;
+  async export(companyId: string, q: { doctor_id?: unknown; campaign_id?: unknown; from?: unknown; to?: unknown; kind?: unknown }): Promise<{ file: Buffer; name: string }> {
+    const { scope } = await this.scopeOf(companyId, q);
     const today = cairoDay();
     if (!isDay(q.from) || !isDay(q.to) || q.from > q.to) throw new BadRequestException('اختار فترة مظبوطة');
     const to = q.to > today ? today : q.to;
     const kind: ExportKind = q.kind === 'examined' || q.kind === 'plan' ? q.kind : 'all';
-    const facts = (await this.leadFacts(companyId, doctorId, q.from, to)).filter((f) => kind === 'all' || (kind === 'examined' ? f.examined : f.plan));
+    const facts = (await this.leadFacts(companyId, scope, q.from, to)).filter((f) => kind === 'all' || (kind === 'examined' ? f.examined : f.plan));
     const ids = facts.map((f) => f.id);
     const detail = new Map<number, any>();
     for (let i = 0; i < ids.length; i += 1000) {
