@@ -60,6 +60,18 @@
 .ca-heat-note { margin: 8px 0 0; font-size: 12px; color: var(--text-muted); min-height: 18px; }
 
 .ca-rank { font-family: var(--font-mono); color: var(--text-muted); }
+/* Performance table: every metric once, headers wrap on word breaks with room between
+   lines (Arabic dots need it), numbers and «10 س 58 د» durations stay on one line. */
+.ca-perf th { line-height: 1.6; padding: 12px 14px; vertical-align: bottom; min-width: 84px; text-wrap: balance; }
+.ca-perf th.wide { min-width: 132px; }
+.ca-perf td { padding: 12px 14px; }
+.ca-perf .ca-num { white-space: nowrap; }
+.ca-perf th.ca-num { white-space: normal; }
+.ca-perf .ca-name { min-width: 120px; white-space: nowrap; }
+.ca-perf .ca-rank { width: 36px; min-width: 0; }
+.ca-perf .ca-sorted { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.ca-perf th.ca-sorted::after { content: " ↓"; }
+.ca-perf th.ca-sorted { color: var(--brand-ink, var(--brand)); background: color-mix(in srgb, var(--accent) 12%, var(--surface-2)); }
 .ca-states { display: flex; flex-wrap: wrap; gap: 8px; }
 .ca-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--surface-3); color: var(--text-secondary); }
 .ca-pill.good { background: var(--good-soft, #dcf3e6); color: var(--good, #15803d); }

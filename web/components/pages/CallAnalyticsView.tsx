@@ -30,18 +30,38 @@ function dur(sec: number) {
 const shift = (day: string, n: number) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const ANDROID: Record<number, string> = { 26: '8.0', 27: '8.1', 28: '9', 29: '10', 30: '11', 31: '12', 32: '12L', 33: '13', 34: '14', 35: '15', 36: '16' };
 
-const RANKS: { key: keyof SetterRow; label: string; fmt: (r: SetterRow) => string }[] = [
-  { key: 'total', label: 'عدد المكالمات', fmt: (r) => num(r.total) },
-  { key: 'answerRate', label: 'نسبة الرد', fmt: (r) => `${r.answerRate}%` },
-  { key: 'bookings', label: 'الحجوزات', fmt: (r) => num(r.bookings) },
-  { key: 'conversion', label: 'التحويل إلى حجز', fmt: (r) => `${r.conversion}%` },
-  { key: 'talkSeconds', label: 'مدة المكالمات', fmt: (r) => dur(r.talkSeconds) },
-  { key: 'uniqueLeads', label: 'ليدز تحدّث معها', fmt: (r) => num(r.uniqueLeads) },
-  { key: 'leadsReceived', label: 'الليدز المستلمة', fmt: (r) => num(r.leadsReceived) },
-  { key: 'leadsBooked', label: 'الليدز التي حجزت', fmt: (r) => num(r.leadsBooked) },
-  { key: 'leadsExamined', label: 'الليدز التي حضرت الكشف', fmt: (r) => num(r.leadsExamined) },
-  { key: 'leadsPlanStarted', label: 'الليدز التي بدأت الخطة العلاجية', fmt: (r) => num(r.leadsPlanStarted) },
-  { key: 'examToPlan', label: 'نسبة التحويل من الكشف إلى الخطة العلاجية', fmt: (r) => `${r.examToPlan ?? 0}%` },
+const RANKS: { key: keyof SetterRow; label: string }[] = [
+  { key: 'total', label: 'عدد المكالمات' },
+  { key: 'answerRate', label: 'نسبة الرد' },
+  { key: 'bookings', label: 'الحجوزات' },
+  { key: 'conversion', label: 'التحويل إلى حجز' },
+  { key: 'talkSeconds', label: 'مدة المكالمات' },
+  { key: 'uniqueLeads', label: 'ليدز تحدّث معها' },
+  { key: 'leadsReceived', label: 'الليدز المستلمة' },
+  { key: 'leadsBooked', label: 'الليدز التي حجزت' },
+  { key: 'leadsExamined', label: 'الليدز التي حضرت الكشف' },
+  { key: 'leadsPlanStarted', label: 'الليدز التي بدأت الخطة العلاجية' },
+  { key: 'examToPlan', label: 'نسبة التحويل من الكشف إلى الخطة العلاجية' },
+];
+
+/** The performance table's columns, in order. Each metric shows once: the column the
+ *  table is sorted by is tinted instead of being repeated as an extra column. */
+const PERF_COLS: { key: string; label: string; sort?: keyof SetterRow; wide?: boolean; cell: (r: SetterRow) => string }[] = [
+  { key: 'total', label: 'عدد المكالمات', sort: 'total', cell: (r) => num(r.total) },
+  { key: 'answered', label: 'مُجابة', cell: (r) => num(r.answered) },
+  { key: 'answerRate', label: 'نسبة الرد', sort: 'answerRate', cell: (r) => `${r.answerRate}%` },
+  { key: 'talkSeconds', label: 'مدة المكالمات', sort: 'talkSeconds', cell: (r) => dur(r.talkSeconds) },
+  { key: 'avgDuration', label: 'المتوسط', cell: (r) => dur(r.avgDuration) },
+  { key: 'callsPerActiveHour', label: 'مكالمات/ساعة عمل', cell: (r) => String(r.callsPerActiveHour) },
+  { key: 'uniqueLeads', label: 'ليدز تحدّث معها', sort: 'uniqueLeads', cell: (r) => num(r.uniqueLeads) },
+  { key: 'bookings', label: 'الحجوزات', sort: 'bookings', cell: (r) => num(r.bookings) },
+  { key: 'conversion', label: 'التحويل', sort: 'conversion', cell: (r) => `${r.conversion}%` },
+  { key: 'recordingCoverage', label: 'تغطية التسجيل', cell: (r) => `${r.recordingCoverage}%` },
+  { key: 'leadsReceived', label: 'الليدز المستلمة', sort: 'leadsReceived', cell: (r) => num(r.leadsReceived ?? 0) },
+  { key: 'leadsBooked', label: 'الليدز التي حجزت', sort: 'leadsBooked', cell: (r) => num(r.leadsBooked ?? 0) },
+  { key: 'leadsExamined', label: 'الليدز التي حضرت الكشف', sort: 'leadsExamined', wide: true, cell: (r) => num(r.leadsExamined ?? 0) },
+  { key: 'leadsPlanStarted', label: 'الليدز التي بدأت الخطة العلاجية', sort: 'leadsPlanStarted', wide: true, cell: (r) => num(r.leadsPlanStarted ?? 0) },
+  { key: 'examToPlan', label: 'نسبة التحويل من الكشف إلى الخطة العلاجية', sort: 'examToPlan', wide: true, cell: (r) => `${r.examToPlan ?? 0}%` },
 ];
 
 const STATE: Record<string, { label: string; tone: string }> = {
@@ -233,7 +253,6 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
 
   const k = data?.kpi;
   const ranked = useMemo(() => (data ? [...data.setters].sort((a, b) => Number(b[rank]) - Number(a[rank])) : []), [data, rank]);
-  const rankDef = RANKS.find((r) => r.key === rank)!;
   const tiles: { label: string; value: string; sub?: string; tone: string; def?: string; key?: keyof Kpi; good?: 'up' | 'down' }[] = k ? [
     { label: 'كل المكالمات', value: num(k.total), sub: `${num(k.uniqueNumbers)} رقم مختلف`, tone: 'brand', def: 'total', key: 'total', good: 'up' },
     { label: 'صادرة', value: num(k.outgoing), sub: `${num(k.unanswered)} دون رد`, tone: 'brand', key: 'outgoing', good: 'up' },
@@ -370,29 +389,14 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
                 <p className="hint" style={{ margin: '0 0 10px' }}>لا يدل عدد المكالمات أو طولها وحده على جودة العمل؛ قارن نسبة الرد والتحويل إلى {withAl(t.booking)} معًا.</p>
                 {ranked.length === 0 ? <p className="hint">لا توجد بيانات.</p> : (
                   <div className="table-wrap">
-                    <table>
-                      <thead><tr><th>#</th><th>الـ Call Center</th><th>{rankDef.label}</th><th>المكالمات</th><th>مُجابة</th><th>نسبة الرد</th><th>مدة المكالمات</th><th>المتوسط</th><th>مكالمات/ساعة عمل</th><th>ليدز تحدّث معها</th><th>{t.bookings}</th><th>التحويل</th><th>تغطية التسجيل</th><th>الليدز المستلمة</th><th>الليدز التي حجزت</th><th>الليدز التي حضرت الكشف</th><th>الليدز التي بدأت الخطة العلاجية</th><th>نسبة التحويل من الكشف إلى الخطة العلاجية</th></tr></thead>
+                    <table className="ca-perf">
+                      <thead><tr><th className="ca-rank">#</th><th className="ca-name">الـ Call Center</th>{PERF_COLS.map((c) => <th key={c.key} className={`ca-num${c.wide ? ' wide' : ''}${c.sort === rank ? ' ca-sorted' : ''}`} aria-sort={c.sort === rank ? 'descending' : undefined}>{c.key === 'bookings' ? t.bookings : c.label}</th>)}</tr></thead>
                       <tbody>
                         {ranked.map((s, i) => (
                           <tr key={s.userId}>
                             <td className="ca-rank">{i + 1}</td>
-                            <td><b>{s.name}</b></td>
-                            <td><b>{rankDef.fmt(s)}</b></td>
-                            <td>{num(s.total)}</td>
-                            <td>{num(s.answered)}</td>
-                            <td>{s.answerRate}%</td>
-                            <td>{dur(s.talkSeconds)}</td>
-                            <td>{dur(s.avgDuration)}</td>
-                            <td>{s.callsPerActiveHour}</td>
-                            <td>{num(s.uniqueLeads)}</td>
-                            <td>{num(s.bookings)}</td>
-                            <td>{s.conversion}%</td>
-                            <td>{s.recordingCoverage}%</td>
-                            <td>{num(s.leadsReceived ?? 0)}</td>
-                            <td>{num(s.leadsBooked ?? 0)}</td>
-                            <td>{num(s.leadsExamined ?? 0)}</td>
-                            <td>{num(s.leadsPlanStarted ?? 0)}</td>
-                            <td>{s.examToPlan ?? 0}%</td>
+                            <td className="ca-name"><b>{s.name}</b></td>
+                            {PERF_COLS.map((c) => <td key={c.key} className={`ca-num${c.sort === rank ? ' ca-sorted' : ''}`}>{c.sort === rank ? <b>{c.cell(s)}</b> : c.cell(s)}</td>)}
                           </tr>
                         ))}
                       </tbody>
