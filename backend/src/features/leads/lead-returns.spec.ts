@@ -2,7 +2,7 @@ import { recordReturn, REOPEN_AFTER_DAYS, rowKey, rowRegisteredAt } from './lead
 
 const DAY = 24 * 3600 * 1000;
 
-/** A fake manager: answers the lead lookup and records every write. */
+/** A fake manager: answers the lookups and records every write. */
 function fakeEm(lead: Record<string, unknown>, seen = false) {
   const writes: { sql: string; params: unknown[] }[] = [];
   return {
@@ -10,10 +10,12 @@ function fakeEm(lead: Record<string, unknown>, seen = false) {
     em: {
       query: async (sql: string, params: unknown[] = []) => {
         if (/source_key = \?/.test(sql) && /^SELECT/.test(sql.trim())) return seen ? [{ x: 1 }] : [];
-        if (/FROM leads l JOIN campaigns/.test(sql)) return [lead];
-        if (/SELECT doctor_id AS doctorId FROM campaigns/.test(sql)) return [{ doctorId: 2 }];
+        if (/FOR UPDATE/.test(sql)) return [lead];
+        if (/COALESCE\(l\.root_lead_id, l\.id\) AS root/.test(sql)) return [{ id: 7, name: 'Ali', phone: '010', whatsapp: null, altPhone: null, version: lead.version ?? 1, root: 7, campaignName: 'A' }];
+        if (/SELECT MAX\(version\)/.test(sql)) return [{ n: lead.version ?? 1 }];
+        if (/SELECT doctor_id AS doctorId, service_id AS serviceId FROM campaigns/.test(sql)) return [{ doctorId: 2, serviceId: 5 }];
         writes.push({ sql, params });
-        return { affectedRows: 1 };
+        return /^\s*INSERT INTO leads/.test(sql) ? { insertId: 99 } : { affectedRows: 1 };
       },
     },
   };
@@ -21,42 +23,43 @@ function fakeEm(lead: Record<string, unknown>, seen = false) {
 
 const base = { companyId: 'co', leadId: 7, campaignId: 20, doctorId: 2, serviceId: null, source: 'sheet' as const, sourceKey: 'k1' };
 const lead = (over: Record<string, unknown> = {}) => ({
-  id: 7, status: 'interested', campaignId: 10, leadDoctor: null, campaignDoctor: 1, owner: 'rep1',
+  id: 7, status: 'interested', campaignId: 10, leadDoctor: null, campaignDoctor: 1,
   createdAt: new Date(Date.now() - 5 * DAY), lastReturn: null, hasBooking: 0, ...over,
 });
+const madeLead = (f: ReturnType<typeof fakeEm>) => f.writes.find((w) => /^\s*INSERT INTO leads/.test(w.sql));
 
 describe('recordReturn', () => {
-  it('moves a lead to the doctor the person registered for, back to new in the pool', async () => {
+  it('another campaign: a new lead, v2, in that campaign; the first stays as it is and the numbers move to v2', async () => {
     const f = fakeEm(lead());
-    expect(await recordReturn(f.em as any, { ...base, registeredAt: new Date() })).toBe('moved');
-    const upd = f.writes.find((w) => /UPDATE leads SET campaign_id/.test(w.sql))!;
-    expect(upd.sql).toMatch(/status = 'new'/);
-    expect(upd.sql).toMatch(/owner_user_id = NULL/);
-    expect(upd.params.slice(0, 2)).toEqual([20, null]); // the campaign's own doctor: none on the lead
-    expect(f.writes.some((w) => /lead_handovers/.test(w.sql))).toBe(true);
+    expect(await recordReturn(f.em as any, { ...base, registeredAt: new Date() })).toBe('version');
+    const ins = madeLead(f)!;
+    expect(ins.params[1]).toBe(20); // campaign
+    expect(ins.params[2]).toBeNull(); // the campaign's own doctor: none on the lead
+    expect(ins.params.slice(-3, -1)).toEqual([2, 7]); // version, root
+    expect(f.writes.some((w) => /UPDATE leads/.test(w.sql))).toBe(false);
+    expect(f.writes.find((w) => /UPDATE lead_phones/.test(w.sql))!.params.slice(0, 1)).toEqual([99]);
+    expect(f.writes.find((w) => /INSERT INTO lead_returns/.test(w.sql))!.params.at(-1)).toBe(99);
   });
 
-  it('keeps a lead with a booking where it is, so its bookings stay with their doctor', async () => {
-    const f = fakeEm(lead({ hasBooking: 1 }));
-    expect(await recordReturn(f.em as any, { ...base, registeredAt: new Date() })).toBe('held');
-    expect(f.writes.some((w) => /UPDATE leads SET campaign_id/.test(w.sql))).toBe(false);
-    expect(f.writes.some((w) => /UPDATE leads SET notes/.test(w.sql))).toBe(true);
+  it('booked, even in the same campaign: a new version', async () => {
+    const f = fakeEm(lead({ campaignId: 20, hasBooking: 1, version: 2 }));
+    expect(await recordReturn(f.em as any, { ...base, registeredAt: new Date() })).toBe('version');
+    expect(madeLead(f)!.params.slice(-3, -1)).toEqual([3, 7]);
   });
 
-  it('same doctor within the days: only counted; after them: reopened', async () => {
-    const same = { campaignDoctor: 2, campaignId: 20 };
-    const a = fakeEm(lead(same));
+  it('same campaign, still open: only counted; after the days: a new version', async () => {
+    const a = fakeEm(lead({ campaignId: 20 }));
     expect(await recordReturn(a.em as any, { ...base, registeredAt: new Date() })).toBe('repeat');
-    expect(a.writes.filter((w) => /UPDATE leads/.test(w.sql))).toHaveLength(0);
-    const b = fakeEm(lead({ ...same, createdAt: new Date(Date.now() - (REOPEN_AFTER_DAYS + 1) * DAY) }));
-    expect(await recordReturn(b.em as any, { ...base, registeredAt: new Date() })).toBe('reopened');
+    expect(madeLead(a)).toBeUndefined();
+    const b = fakeEm(lead({ campaignId: 20, createdAt: new Date(Date.now() - (REOPEN_AFTER_DAYS + 1) * DAY) }));
+    expect(await recordReturn(b.em as any, { ...base, registeredAt: new Date() })).toBe('version');
   });
 
-  it('a registration already kept is skipped, and record-only never touches the lead', async () => {
+  it('a registration already kept is skipped, and record-only makes no lead', async () => {
     expect(await recordReturn(fakeEm(lead(), true).em as any, { ...base, registeredAt: new Date() })).toBeNull();
     const f = fakeEm(lead());
     expect(await recordReturn(f.em as any, { ...base, registeredAt: new Date(), recordOnly: true })).toBe('repeat');
-    expect(f.writes.filter((w) => /UPDATE leads/.test(w.sql))).toHaveLength(0);
+    expect(madeLead(f)).toBeUndefined();
   });
 });
 

@@ -375,7 +375,10 @@ export function LeadsView({
                   </td>
                   <td>{lead.owner_name ?? <span style={{ color: 'var(--text-muted)' }}>في {t.pool}</span>}</td>
                   <td>{lead.doctor_name}</td>
-                  <td>{lead.campaign_name}</td>
+                  <td>
+                    {lead.campaign_name}
+                    {(lead.version ?? 1) > 1 && <span className="lead-version" title={`التسجيل رقم ${lead.version} لنفس الشخص: نسخه السابقة في حملات أخرى أو قبل ذلك`}>v{lead.version}</span>}
+                  </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <button type="button" title="سجل النشاط" aria-label={`سجل نشاط ${lead.name}`} onClick={() => openHistory(lead)}>
                       🕘

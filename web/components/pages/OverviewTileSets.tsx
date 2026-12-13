@@ -165,8 +165,8 @@ export function OverviewTileSets({ day, doctorId, campaignId, onPickDoctor, onPi
     upload: `${t.leads} جاءت من ملف Excel رفعته الإدارة.`,
     import: `${t.leads} استُوردت من النظام القديم.`,
     manual: `${t.leads} أضافتها الإدارة من لوحة التحكم.`,
-    returned: `ناس ملوا الفورم تاني ورقمهم موجود في النظام من قبل، فما اتعملش لهم ${t.lead} جديد. لو سجّلوا لـ${t.unit} تاني أو بعد 30 يوم بيرجعوا «جديد» عشان يتكلموا، ولو عليهم حجز بيفضلوا مكانهم.`,
-    registrations: `كل اللي ملوا الفورم في الفترة: الجديد واللي رجعوا سجّلوا. ده الرقم اللي يقرب من عدد الإعلانات.`,
+    returned: `أشخاص سجّلوا مجددًا وأرقامهم موجودة في النظام من قبل. إذا سجّلوا في حملة أخرى، أو في الحملة نفسها بعد حجز أو إغلاق أو بعد 30 يومًا، يُنشأ لهم ${t.lead} جديد برقم نسخة (v2، v3…) في حملة التسجيل، وتبقى نسخهم السابقة في مكانها. وما عدا ذلك يُحسب التسجيل فقط.`,
+    registrations: `كل من سجّل في الفترة: الجديد والمسترجع. وهذا هو الرقم الأقرب إلى عدد الإعلانات.`,
   };
   const arrivalDescribe = (side: 'rep' | 'unit', g: Group) => {
     if (side === 'rep') {
@@ -184,7 +184,7 @@ export function OverviewTileSets({ day, doctorId, campaignId, onPickDoctor, onPi
   const arrivals: Def[] = [];
   if (returned) arrivals.push(arrivalDef('registrations', lt.total + returned, 'إجمالي التسجيلات', 'var(--heading)', null, null));
   arrivals.push(arrivalDef('total', lt.total, 'إجمالي الجديد', 'var(--heading)', arrivalRows, returned ? pctOf(lt.total, lt.total + returned) : null));
-  if (returned) arrivals.push(arrivalDef('returned', returned, 'رجعوا يسجّلوا', 'var(--warning)', null, pctOf(returned, lt.total + returned)));
+  if (returned) arrivals.push(arrivalDef('returned', returned, 'مسترجع', 'var(--warning)', null, pctOf(returned, lt.total + returned)));
   for (const k of [...SOURCE_ALWAYS, ...SOURCE_MORE]) {
     const n = lt.bySource[k] || 0;
     if (!SOURCE_ALWAYS.includes(k) && !n) continue;
@@ -266,7 +266,7 @@ export function OverviewTileSets({ day, doctorId, campaignId, onPickDoctor, onPi
               <button key={c.id} type="button" aria-pressed={c.active} className={`ov-chip${c.active ? ' active' : ''}`}
                 onClick={() => (showCampaigns ? onPickCampaign(c.active ? '' : c.id) : onPickDoctor(c.id))}>
                 <span>{c.name}</span><b>{c.n + c.back}</b>
-                {c.back > 0 && <small className="ov-chip-back-n" title={`${c.n} جديد و${c.back} رجعوا سجّلوا`}>{c.n} جديد · {c.back} رجعوا</small>}
+                {c.back > 0 && <small className="ov-chip-back-n" title={`${c.n} جديد و${c.back} مسترجع`}>{c.n} جديد · {c.back} مسترجع</small>}
               </button>
             ))}
           </div>

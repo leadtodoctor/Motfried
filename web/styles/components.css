@@ -254,3 +254,6 @@ td button { padding: 4px 8px; font-size: 12.5px; }
 .rec-alert-pop-actions button { height: auto; padding: 6px 12px; font-size: 13px; }
 .rec-alert-pop-close { flex: none; height: auto; padding: 2px; background: transparent; border: 0; color: var(--text-muted); }
 .rec-alert-pop-close:hover { color: var(--text-primary); }
+
+/* A person's later registration (v2, v3…): a lead of its own beside the earlier ones */
+.lead-version { display: inline-block; margin-inline-start: 6px; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 18px; color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); vertical-align: middle; }

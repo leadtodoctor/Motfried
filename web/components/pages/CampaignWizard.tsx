@@ -985,7 +985,7 @@ function SheetRow({ sheet, onChange, campaignId }: { sheet: CampaignSheet; onCha
   }
   /** Takes the sheet off the campaign for good: no more reads. The leads it brought in stay where they are. */
   async function unlink() {
-    if (!(await askConfirm(`فصل الشيت «${sheet.label}» عن الحملة؟`, { sub: 'الشيت مش هيتقري تاني ومش هتدخل منه ليدز. الليدز اللي دخلت منه قبل كده بتفضل مكانها زي ما هي. تقدر تربطه تاني بعدين لو احتجت.', confirmLabel: 'فصل الشيت' }))) return;
+    if (!(await askConfirm(`فصل الشيت «${sheet.label}» عن الحملة؟`, { sub: 'لن يُقرأ الشيت بعد الآن ولن تدخل منه ليدز. تبقى الليدز التي دخلت منه سابقًا في مكانها كما هي، ويمكنك ربطه مجددًا لاحقًا عند الحاجة.', confirmLabel: 'فصل الشيت' }))) return;
     setBusy(true);
     setNote(null);
     try {

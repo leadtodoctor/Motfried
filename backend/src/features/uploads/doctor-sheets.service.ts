@@ -290,7 +290,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
         return 0;
       });
       const parts = [`في الشيت ${rows.length} صف`, `أُضيف ${added}`];
-      if (returned) parts.push(`${returned} رجعوا سجّلوا تاني`);
+      if (returned) parts.push(`${returned} مسترجع (رقم موجود سجّل مجددًا)`);
       if (cleaned.duplicateCount) parts.push(`${cleaned.duplicateCount} رقم موجود في النظام من قبل فلم يُضف${rowsFor('مكرر')}`);
       if (cleaned.invalidCount) parts.push(`${cleaned.invalidCount} صف بلا رقم صالح${rowsFor('رقم غير صحيح')}`);
       message = parts.join('، ').slice(0, 500);
@@ -380,9 +380,9 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
       const action = await this.ds.transaction((em) => recordReturn(em, {
         companyId: sheet.company_id, leadId: lead.id, campaignId: Number(sheet.campaign_id), doctorId,
         serviceId: sheet.service_id != null ? Number(sheet.service_id) : c?.serviceId != null ? Number(c.serviceId) : null,
-        source: 'sheet', sheetId: Number(sheet.id), sourceKey: x.key, registeredAt: x.at ?? now, recordOnly, seenOnly,
+        source: 'sheet', sheetId: Number(sheet.id), sheetRow: x.row, sourceKey: x.key, registeredAt: x.at ?? now, recordOnly, seenOnly,
         campaignName: c?.name ?? null, doctorName,
-      }));
+      })).catch((e) => (e?.alreadyKept ? null : Promise.reject(e)));
       if (action && action !== 'seen') kept++;
     }
     if (firstRead) await this.ds.getRepository(DoctorSheet).update({ id: sheet.id }, { returns_since: now } as any);

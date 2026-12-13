@@ -123,6 +123,16 @@ export class Lead {
   @Column({ type: 'enum', enum: LEAD_SOURCES, nullable: true })
   source: LeadSource | null;
 
+  /**
+   * The person's registration this lead is: 1 for the first, 2, 3… for each later one that became a lead of its own
+   * (lead-returns.ts). `root_lead_id` is the person's first lead (v1); NULL on v1 itself.
+   */
+  @Column({ type: 'int', unsigned: true, default: 1 })
+  version: number;
+
+  @IdRef('root_lead_id', true)
+  root_lead_id: number | null;
+
   /** The Google Sheet (doctor_sheets.id) and the row in it this lead was pulled from; the row is where its state is written back. */
   @IdRef('source_sheet_id', true)
   source_sheet_id: number | null;

@@ -4,7 +4,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * A person registers again (a sheet row or a doctor's form) with a number the company already has. A number stays one
  * lead, so no lead is made; each such registration is kept here instead: when it was made, for which campaign and
  * doctor, and what it did to the lead (moved to the new doctor, reopened as new, held because of a booking, or nothing
- * for a repeat). The dashboard and the doctor's report count these as «رجعوا يسجّلوا» next to the new leads.
+ * for a repeat). The dashboard and the doctor's report count these as «مسترجع» next to the new leads.
  *
  * `source_key` identifies a sheet row across reads (the sheet is read whole every time), so a row counts once.
  * `doctor_sheets.returns_since` marks the first read after this change: rows older than a few days found on that read

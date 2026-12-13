@@ -154,7 +154,7 @@ export class PublicFormService {
     const dup = await this.ds.getRepository(LeadPhone).createQueryBuilder('p').where('p.company_id = :c AND p.phone_key IN (:...k)', { c: companyId, k: keys }).getOne();
     const campaignId = await campaign();
     if (dup) {
-      // a number the company has: no new lead, the registration is kept on that lead (and may move or reopen it)
+      // a number the company has: the registration is kept, and may make the person's next version (lead-returns.ts)
       try {
         const [c] = await this.ds.query(
           'SELECT c.name, c.doctor_id AS doctorId, c.service_id AS serviceId, d.name AS doctorName FROM campaigns c LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id WHERE c.company_id = ? AND c.id = ?',
@@ -163,8 +163,8 @@ export class PublicFormService {
         const action = await this.ds.transaction((em) => recordReturn(em, {
           companyId, leadId: Number(dup.lead_id), campaignId, doctorId: c?.doctorId != null ? Number(c.doctorId) : null,
           serviceId: serviceId ?? (c?.serviceId != null ? Number(c.serviceId) : null), source: 'public_form', registeredAt: new Date(),
-          campaignName: c?.name ?? null, doctorName: c?.doctorName ?? null,
-        }));
+          name, note: note || null, campaignName: c?.name ?? null, doctorName: c?.doctorName ?? null,
+        })).catch((e) => (e?.alreadyKept ? null : Promise.reject(e)));
         this.log.log(`lead ${dup.lead_id} registered again on ${where}: ${action}`);
         if (action) this.live?.leadsChanged(companyId, 'public-form');
       } catch (e: any) {

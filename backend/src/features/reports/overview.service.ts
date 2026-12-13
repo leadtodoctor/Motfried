@@ -100,7 +100,7 @@ export class OverviewService {
     if (from) { where.push('l.created_at >= ?'); params.push(cairoDayRange(from).start); }
     if (to) { where.push('l.created_at < ?'); params.push(cairoDayRange(to).end); }
     const rows: any[] = await this.ds.query(
-      `SELECT l.source, d.id AS doctorId, d.name AS doctorName, c.id AS campaignId, c.name AS campaignName, l.owner_user_id AS repId, u.name AS repName, COUNT(*) AS n,
+      `SELECT l.source, d.id AS doctorId, d.name AS doctorName, c.id AS campaignId, c.name AS campaignName, l.owner_user_id AS repId, u.name AS repName, COUNT(*) AS n, COALESCE(SUM(l.version > 1), 0) AS again,
               COALESCE(SUM(EXISTS (SELECT 1 FROM call_results cr WHERE cr.company_id = l.company_id AND cr.lead_id = l.id AND cr.kind = 'lead')), 0) AS called
        FROM leads l ${LEAD_JOIN} LEFT JOIN users u ON u.id = l.owner_user_id
        WHERE ${where.join(' AND ')} GROUP BY l.source, d.id, d.name, c.id, c.name, l.owner_user_id, u.name`,
@@ -112,7 +112,9 @@ export class OverviewService {
     const byCampaign = new Map<number, { campaignId: number; campaignName: string; doctorId: number | null; doctorName: string | null; n: number; returned: number }>();
     const detail = rows.map((r) => {
       const kind = SOURCE_KIND[r.source] ?? 'manual';
-      const count = n(r.n);
+      // a later version of a person is counted with «مسترجع» below (its lead_returns row), not as a new lead; a rep's
+      // own view has no «مسترجع», so there it stays a lead of theirs
+      const count = n(r.n) - (f.repId ? 0 : n(r.again));
       bySource[kind] += count;
       const d = byDoctor.get(Number(r.doctorId)) ?? { doctorId: Number(r.doctorId), doctorName: r.doctorName, n: 0, returned: 0 };
       d.n += count;

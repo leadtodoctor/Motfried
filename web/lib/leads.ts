@@ -58,6 +58,8 @@ export interface LeadRow {
   owner_name: string | null;
   campaign_id: number;
   campaign_name: string;
+  /** The person's registration this lead is: 1 for the first, 2, 3… for each later one (a lead of its own). */
+  version?: number;
   doctor_id: number;
   doctor_name: string;
   service_id: number | null;
