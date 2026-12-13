@@ -983,6 +983,19 @@ function SheetRow({ sheet, onChange, campaignId }: { sheet: CampaignSheet; onCha
       setBusy(false);
     }
   }
+  /** Takes the sheet off the campaign for good: no more reads. The leads it brought in stay where they are. */
+  async function unlink() {
+    if (!(await askConfirm(`فصل الشيت «${sheet.label}» عن الحملة؟`, { sub: 'الشيت مش هيتقري تاني ومش هتدخل منه ليدز. الليدز اللي دخلت منه قبل كده بتفضل مكانها زي ما هي. تقدر تربطه تاني بعدين لو احتجت.', confirmLabel: 'فصل الشيت' }))) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      await apiRequest(`/sheets/${sheet.id}`, { method: 'DELETE' });
+      onChange();
+    } catch (e) {
+      setNote({ text: errText(e), bad: true });
+      setBusy(false);
+    }
+  }
   async function changeInterval(m: number) {
     setIntervalMin(m);
     if (m < 10 || m > 1440) return;
@@ -1023,6 +1036,7 @@ function SheetRow({ sheet, onChange, campaignId }: { sheet: CampaignSheet; onCha
         </motion.button>
         <button type="button" className={sheet.enabled ? 'cw-btn-ghost' : 'primary'} onClick={toggle} disabled={busy}>{sheet.enabled ? 'إيقاف السحب التلقائي' : 'تشغيل السحب التلقائي'}</button>
         <button type="button" onClick={openMove} disabled={busy} aria-expanded={!!targets}>نقل إلى حملة أخرى</button>
+        <button type="button" className="cw-btn-ghost" style={{ color: 'var(--critical)' }} onClick={unlink} disabled={busy}>فصل الشيت</button>
       </div>
       {targets && (
         <div className="cw-move-inner">
