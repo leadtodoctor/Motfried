@@ -76,6 +76,20 @@ export class ClinicsController {
     return this.doctors.createCampaign(user, id, dto);
   }
 
+  /** What deleting this campaign for good would do (leads archived, sheets stopped). CRM Admin only. */
+  @Get('campaigns/:id/delete-preview')
+  @RequirePermission('doctors.manage')
+  campaignDeletePreview(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {
+    return this.doctorDelete.campaignPreview(user, id);
+  }
+
+  /** Deletes the campaign for good even with leads, sheets or doctors on it; the body repeats its name. CRM Admin only. */
+  @Delete('campaigns/:id/force')
+  @RequirePermission('doctors.manage')
+  forceDeleteCampaign(@Param('id', ParseIntPipe) id: number, @Body() body: DeleteDoctorDto, @Tenant() user: TenantPrincipal) {
+    return this.doctorDelete.removeCampaign(user, id, body?.confirmName);
+  }
+
   @Patch('campaigns/:id')
   @RequirePermission('doctors.manage')
   renameCampaign(@Param('id', ParseIntPipe) id: number, @Body() dto: CampaignNameDto, @Tenant() user: TenantPrincipal) {

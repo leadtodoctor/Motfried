@@ -45,9 +45,9 @@ export class DoctorDeleteService {
   /** Only the company's CRM Admin (owner), inside their own company. */
   private companyOf(user: TenantPrincipal): string {
     const companyId = tenantScope(user);
-    if (!companyId || user.view_as) throw new ForbiddenException('حذف الطبيب نهائيًا متاح لمدير الشركة فقط');
+    if (!companyId || user.view_as) throw new ForbiddenException('الحذف النهائي متاح لمدير الشركة فقط');
     if (user.role !== OWNER_KEY || !hasPermission(user, 'doctors.manage')) {
-      throw new ForbiddenException({ message: 'حذف الطبيب نهائيًا متاح لمدير الشركة (CRM Admin) فقط', code: 'OWNER_ONLY' });
+      throw new ForbiddenException({ message: 'الحذف النهائي متاح لمدير الشركة (CRM Admin) فقط', code: 'OWNER_ONLY' });
     }
     return companyId;
   }
@@ -197,6 +197,48 @@ export class DoctorDeleteService {
       return { ok: true, doctor: plan.doctor, deleted: plan.deleted, kept: plan.kept, archivedLeads: archived + mine.length };
     });
     return result;
+  }
+
+  // ---- one campaign, whatever hangs on it ----
+
+  /** What deleting this one campaign for good would do: its leads (archived), bookings, sheets, doctors and Call Center links. */
+  async campaignPreview(user: TenantPrincipal, campaignId: number) {
+    const companyId = this.companyOf(user);
+    return this.campaignPlan(this.ds, companyId, campaignId);
+  }
+
+  private async campaignPlan(q: Q, companyId: string, campaignId: number, lock = false) {
+    const [c] = await q.query(`SELECT id, name FROM campaigns WHERE company_id = ? AND id = ?${lock ? ' FOR UPDATE' : ''}`, [companyId, campaignId]);
+    if (!c) throw new NotFoundException('الحملة غير موجودة');
+    if (GENERAL_NAMES.includes(String(c.name))) throw new BadRequestException('لا يمكن حذف حملة الليدز العامة');
+    const args = [companyId, campaignId];
+    const [{ n: leads }] = await q.query('SELECT COUNT(*) AS n FROM leads WHERE company_id = ? AND campaign_id = ?', args);
+    const [{ n: bookings }] = await q.query('SELECT COUNT(*) AS n FROM bookings b JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id WHERE l.company_id = ? AND l.campaign_id = ?', args);
+    const [{ n: sheets }] = await q.query('SELECT COUNT(*) AS n FROM doctor_sheets WHERE company_id = ? AND campaign_id = ?', args);
+    const [{ n: links }] = await q.query('SELECT COUNT(*) AS n FROM user_doctors WHERE company_id = ? AND campaign_id = ?', args);
+    const doctors: string[] = (await q.query(
+      `SELECT DISTINCT d.name FROM doctors d WHERE d.company_id = ? AND (d.id = (SELECT doctor_id FROM campaigns WHERE company_id = ? AND id = ?)
+         OR d.id IN (SELECT doctor_id FROM campaign_doctors WHERE company_id = ? AND campaign_id = ?)) ORDER BY d.name`,
+      [companyId, companyId, campaignId, companyId, campaignId])).map((r: any) => String(r.name));
+    return { campaign: { id: Number(c.id), name: String(c.name) }, leads: n(leads), bookings: n(bookings), sheets: n(sheets), setterLinks: n(links), doctors };
+  }
+
+  /**
+   * Deletes one campaign for good even with leads, sheets or doctors on it; the body repeats its name as confirmation.
+   * As with a doctor: the leads are archived into «ليدز عامة» with their calls, bookings and recordings (restorable),
+   * the sheets stop and go, the doctors stay (only their link to this campaign goes).
+   */
+  async removeCampaign(user: TenantPrincipal, campaignId: number, confirmName: string | undefined) {
+    const companyId = this.companyOf(user);
+    return this.ds.transaction(async (em) => {
+      const plan = await this.campaignPlan(em, companyId, campaignId, true);
+      if ((confirmName ?? '').trim() !== plan.campaign.name.trim()) {
+        throw new BadRequestException({ message: 'اكتب اسم الحملة كما هو بالضبط لتأكيد الحذف', code: 'CONFIRM_NAME' });
+      }
+      const archived = await this.deleteCampaigns(em, companyId, [campaignId], user.id);
+      this.log.log(`company ${companyId}: campaign ${campaignId} «${plan.campaign.name}» force-deleted by ${user.id}; leads archived ${archived}, sheets ${plan.sheets}`);
+      return { ok: true, campaign: plan.campaign, archivedLeads: archived, sheets: plan.sheets };
+    });
   }
 
   /**

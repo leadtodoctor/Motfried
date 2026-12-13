@@ -8,6 +8,7 @@ import type { CampaignRow } from '../../lib/campaigns';
 import { apiRequest } from '../../lib/http';
 import { withAl, type Terms } from '../../lib/terms';
 import { askConfirm } from '../ui/ConfirmHost';
+import { CampaignForceDelete } from './CampaignForceDelete';
 import { Select } from '../ui/Select';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
@@ -42,6 +43,8 @@ export function CampaignsView({ terms: t, rows, canManage }: { terms: Terms; row
   const [note, setNote] = useState<{ id: number; text: string; bad?: boolean } | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [toggling, setToggling] = useState<number | null>(null);
+  const [forcing, setForcing] = useState<CampaignRow | null>(null);
+  const [deleted, setDeleted] = useState<string | null>(null);
 
   async function toggleActive(c: CampaignRow) {
     setToggling(c.id);
@@ -58,8 +61,10 @@ export function CampaignsView({ terms: t, rows, canManage }: { terms: Terms; row
   const shown = rows.filter((FILTERS.find(([k]) => k === filter) ?? FILTERS[0])[2]);
 
   async function remove(c: CampaignRow) {
+    // leads or sheets still on it: the forced delete, confirmed by typing the campaign's name
     if (c.leads > 0 || c.sheets > 0) {
-      setNote({ id: c.id, bad: true, text: `لا يمكن حذف ${withAl(t.campaign)} وفيها ${c.leads} ليد و${c.sheets} شيت. انقلها إلى ${t.campaign} أخرى أولًا من «نقل».` });
+      setNote(null);
+      setForcing(c);
       return;
     }
     if (!(await askConfirm(`حذف «${c.name}»؟`, { sub: `تُحذف ${withAl(t.campaign)} ورسائلها ورابط نتائجها وربط موظفي الـ Call Center بها. لا يمكن التراجع.`, confirmLabel: 'حذف' }))) return;
@@ -75,6 +80,11 @@ export function CampaignsView({ terms: t, rows, canManage }: { terms: Terms; row
   const doctorsOf = (c: CampaignRow) => (c.allDoctors ? `جميع ${withAl(t.units)}` : c.doctorName ? c.doctorName : `${c.doctorCount} ${c.doctorCount > 2 ? t.units : t.unit}`);
   return (
     <section>
+      {forcing && (
+        <CampaignForceDelete campaignId={forcing.id} word={t.campaign} onClose={() => setForcing(null)}
+          onDone={(text) => { setForcing(null); setDeleted(text); router.refresh(); }} />
+      )}
+      {deleted && <p className="hint" role="status" style={{ color: 'var(--good)' }}>{deleted}</p>}
       <div className="section-head">
         <h3>{t.campaigns}</h3>
         {canManage && (
