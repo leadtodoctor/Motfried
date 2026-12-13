@@ -904,6 +904,14 @@ const PullIcon = () => (
   </svg>
 );
 
+const ExternalIcon = () => (
+  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M15 3h6v6" />
+    <path d="M10 14 21 3" />
+    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+  </svg>
+);
+
 function SheetRow({ sheet, onChange, campaignId }: { sheet: CampaignSheet; onChange: () => void; campaignId?: number }) {
   const [busy, setBusy] = useState(false);
   const [targets, setTargets] = useState<{ id: number; name: string }[] | null>(null);
@@ -977,7 +985,14 @@ function SheetRow({ sheet, onChange, campaignId }: { sheet: CampaignSheet; onCha
       <div className="cw-sheet-main">
         <span className={`cw-dot ${!sheet.enabled ? 'off' : sheet.lastStatus === 'error' ? 'bad' : 'good'}`} aria-hidden="true" />
         <div>
-          <b>{sheet.label}</b>
+          {/^https?:\/\//i.test(sheet.sheetUrl ?? '') ? (
+            <a className="cw-sheet-link" href={sheet.sheetUrl} target="_blank" rel="noopener noreferrer" title="فتح الشيت في تبويب جديد">
+              <b>{sheet.label}</b>
+              <ExternalIcon />
+            </a>
+          ) : (
+            <b>{sheet.label}</b>
+          )}
           {!sheet.enabled && <small className="cw-sheet-err">السحب التلقائي متوقف: الليدز مش هتتسحب لوحدها لحد ما تشغّله</small>}
           <small>
             {sheet.enabled ? `يُسحب ${syncLabel(sheet.intervalMinutes)} · ` : ''}إجمالي ما سُحب: {sheet.totalAdded}
