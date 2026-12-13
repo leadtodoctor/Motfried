@@ -227,6 +227,58 @@ void toast(BuildContext context, String msg) {
     ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating, backgroundColor: Pal.high));
 }
 
+OverlayEntry? _topToastEntry;
+Timer? _topToastTimer;
+
+/// Same look as [toast], but shown at the very top of the screen (under the status bar), so it never covers
+/// the bottom of the page. It sits on the root overlay, so it outlives the screen that showed it.
+void topToast(BuildContext context, String msg, {Duration duration = const Duration(seconds: 4)}) {
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return toast(context, msg);
+  final theme = Theme.of(context).snackBarTheme;
+  final dir = Directionality.maybeOf(context) ?? TextDirection.rtl;
+  _topToastTimer?.cancel();
+  _topToastEntry?.remove();
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (ctx) => Positioned(
+      top: MediaQuery.of(ctx).padding.top + 8,
+      left: 12,
+      right: 12,
+      child: Directionality(
+        textDirection: dir,
+        child: Material(
+          color: theme.backgroundColor ?? Pal.high,
+          elevation: 6,
+          shape: theme.shape ?? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () {
+              if (_topToastEntry == entry) {
+                _topToastTimer?.cancel();
+                entry.remove();
+                _topToastEntry = null;
+              }
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Text(msg, style: theme.contentTextStyle),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  _topToastEntry = entry;
+  overlay.insert(entry);
+  _topToastTimer = Timer(duration, () {
+    if (_topToastEntry == entry) {
+      entry.remove();
+      _topToastEntry = null;
+    }
+  });
+}
+
 Future<void> copy(BuildContext context, String text) async {
   await Clipboard.setData(ClipboardData(text: text));
   if (context.mounted) toast(context, 'تم النسخ ✓');

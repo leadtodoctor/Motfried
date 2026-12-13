@@ -423,7 +423,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       if (outcome == 'follow_up') PhoneSetup.refreshAlarms();
       if (!mounted) return;
       setState(() => _recorded = true);
-      toast(context, 'تم التسجيل ✓');
+      topToast(context, 'تم التسجيل ✓');
       // the result is recorded; attaching the call's recording is offered after it and can always be skipped
       await RecordingSheet.maybeShow(context, leadId: l.id, phone: l.phone, openedAt: _openedAt);
       if (!mounted) return;
@@ -436,7 +436,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
             await Api.post('/call-results', {...body, 'contactedVia': w.$1, 'contactNote': w.$2});
             if (!mounted) return;
             setState(() => _recorded = true);
-            toast(context, 'تم التسجيل ✓');
+            topToast(context, 'تم التسجيل ✓');
             await _finish(outcome, picked.label);
             return;
           } catch (e2) {
