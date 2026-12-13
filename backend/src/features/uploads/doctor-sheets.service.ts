@@ -109,6 +109,25 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     return Number(found.id);
   }
 
+  /**
+   * One Google Sheet feeds one doctor. The same sheet linked again to another doctor's campaign split its rows between
+   * the doctors (whichever link read first took the lead), so a doctor's report missed leads that were his.
+   * Links of the same doctor are fine (the second just finds every number known); stopped links do not count.
+   */
+  private async assertSheetFree(companyId: string, sheetUrl: string, doctorId: number | null, exceptId?: number) {
+    const key = /\/d\/([A-Za-z0-9_-]{10,})/.exec(sheetUrl)?.[1] ?? sheetUrl.trim();
+    const rows = await this.ds.query(
+      `SELECT s.id, s.doctor_id AS doctorId, c.name AS campaign, d.name AS doctor FROM doctor_sheets s
+       LEFT JOIN campaigns c ON c.company_id = s.company_id AND c.id = s.campaign_id
+       LEFT JOIN doctors d ON d.company_id = s.company_id AND d.id = s.doctor_id
+       WHERE s.company_id = ? AND s.enabled = 1 AND s.id <> ? AND s.sheet_url LIKE ?`,
+      [companyId, exceptId ?? 0, `%${key.replace(/[\\%_]/g, (m) => `\\${m}`)}%`]);
+    const other = rows.find((r: any) => (r.doctorId == null ? null : Number(r.doctorId)) !== doctorId);
+    if (other) {
+      throw new BadRequestException(`الشيت ده مربوط بالفعل على حملة «${other.campaign ?? ''}»${other.doctor ? ` للدكتور ${other.doctor}` : ''}، ومينفعش نفس الشيت يتربط على دكتور تاني. أوقف الربط القديم الأول.`);
+    }
+  }
+
   async create(user: TenantPrincipal, doctorId: number, dto: CreateSheetDto) {
     const { companyId, doctor } = await this.doctorFor(user, doctorId);
     await this.limits.assertRoom(companyId, 'sheets', user); // the plan's max_sheet_links
@@ -116,6 +135,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     const sheet = await parseLeadSheet(bytes, GOOGLE_CSV_DELIMITER);
     const map = this.mapOf(dto.columns);
     await this.checkColumns(companyId, map, dto.serviceId, sheet.headers);
+    await this.assertSheetFree(companyId, dto.sheetUrl, doctorId);
     const repo = this.ds.getRepository(DoctorSheet);
     const saved = await repo.save(
       repo.create({
@@ -146,6 +166,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     const map = this.mapOf(dto.columns);
     const serviceId = dto.serviceId ?? (campaign.service_id == null ? null : Number(campaign.service_id));
     await this.checkColumns(companyId, map, serviceId, sheet.headers);
+    await this.assertSheetFree(companyId, dto.sheetUrl, campaign.doctor_id == null ? null : Number(campaign.doctor_id));
     const repo = this.ds.getRepository(DoctorSheet);
     const saved = await repo.save(
       repo.create({
@@ -175,6 +196,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
       sheet.next_poll_at = new Date((sheet.last_polled_at ?? new Date()).getTime() + dto.intervalMinutes * 60000);
     }
     if (dto.enabled !== undefined) {
+      if (dto.enabled && !sheet.enabled) await this.assertSheetFree(sheet.company_id, sheet.sheet_url, sheet.doctor_id == null ? null : Number(sheet.doctor_id), Number(sheet.id));
       sheet.enabled = dto.enabled;
       if (dto.enabled) sheet.next_poll_at = new Date();
     }
@@ -196,6 +218,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     const to = await this.ds.getRepository(Campaign).findOne({ where: { id: toId, company_id: sheet.company_id } });
     if (!to) throw new NotFoundException('الحملة غير موجودة');
     if (to.doctor_id != null) await this.doctorFor(user, Number(to.doctor_id));
+    if (sheet.enabled) await this.assertSheetFree(sheet.company_id, sheet.sheet_url, to.doctor_id == null ? null : Number(to.doctor_id), Number(sheet.id));
     await this.ds.getRepository(DoctorSheet).update({ company_id: sheet.company_id, id }, { campaign_id: toId, doctor_id: to.doctor_id == null ? null : Number(to.doctor_id) } as any);
     return { ...view(await this.ds.getRepository(DoctorSheet).findOneByOrFail({ id })), campaignName: to.name };
   }
