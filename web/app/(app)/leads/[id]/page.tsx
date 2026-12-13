@@ -4,6 +4,7 @@ import { LeadRecordings } from '../../../../components/pages/LeadRecordings';
 import type { RecordingRow } from '../../../../components/pages/RecordingsView';
 import { CopyPhone } from '../../../../components/ui/CopyPhone';
 import { LeadStatusEditor } from '../../../../components/pages/LeadStatusEditor';
+import { PlanLeadButton, type PlanLead } from '../../../../components/pages/PlanLeadStarter';
 import { formatDate } from '../../../../lib/billing';
 import { SOURCE_LABEL, STATUS_COLOR, statusLabel, type LeadRow } from '../../../../lib/leads';
 import { abilities, serverGet } from '../../../../lib/server-api';
@@ -43,10 +44,12 @@ export default async function LeadProfilePage({ params }: { params: { id: string
   if (!Number.isInteger(id) || id < 1) notFound();
   const ab = await abilities();
   const canHear = !!ab?.has('recordings.manage');
-  const [lead, activity, recordings] = await Promise.all([
+  const [lead, activity, recordings, plan] = await Promise.all([
     serverGet<LeadRow & { whatsapp_count?: number }>(`/leads/${id}`),
     serverGet<ActivityEvent[]>(`/leads/${id}/activity`),
     canHear ? serverGet<{ items: RecordingRow[] }>(`/recordings?lead_id=${id}`) : Promise.resolve(null),
+    // «بدأ الخطة العلاجية» on any lead: the server answers allowed only for a clinic's CRM Admin
+    ab?.has('leads.manage') ? serverGet<{ allowed: boolean; lead: PlanLead | null }>(`/plan-leads/${id}`) : Promise.resolve(null),
   ]);
   if (!lead.ok) {
     if (lead.status === 404) notFound();
@@ -90,6 +93,12 @@ export default async function LeadProfilePage({ params }: { params: { id: string
             <LeadStatusEditor id={l.id} status={l.status} notes={l.notes ?? ''} terms={terms} />
           ) : (
             <p className="hint">{l.notes || 'لا يوجد ملاحظات.'}</p>
+          )}
+          {plan?.ok && plan.data.allowed && plan.data.lead && ab!.canWrite && (
+            <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--gridline)', display: 'grid', gap: 6 }}>
+              <span className="hint">{terms.plan}</span>
+              <PlanLeadButton lead={plan.data.lead} planWord={terms.plan} />
+            </div>
           )}
         </section>
       </div>

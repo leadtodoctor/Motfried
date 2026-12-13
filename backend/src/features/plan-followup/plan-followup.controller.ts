@@ -4,13 +4,14 @@ import { RequirePermission } from '../../common/decorators/require-permission.de
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
 import { PlanFollowupAdminService } from './plan-followup-admin.service';
+import { PlanLeadsService } from './plan-leads.service';
 
 /** The dashboard side of the post-visit chase. Team leads work their own team; admins and owners see every team. */
 @Controller()
 @TenantApi()
 @RequirePermission('leads.manage')
 export class PlanFollowupController {
-  constructor(private readonly admin: PlanFollowupAdminService) {}
+  constructor(private readonly admin: PlanFollowupAdminService, private readonly leads: PlanLeadsService) {}
 
   @Get('plan-followups')
   list(@Query() q: Record<string, any>, @Tenant() u: TenantPrincipal) { return this.admin.list(u, q); }
@@ -29,4 +30,14 @@ export class PlanFollowupController {
 
   @Post('plan-cases/:id/started') @HttpCode(200)
   started(@Param('id', ParseIntPipe) id: number, @Body() b: Record<string, any>, @Tenant() u: TenantPrincipal) { return this.admin.setStarted(u, id, b?.started); }
+
+  /** «بدأ الخطة العلاجية» on any lead: a clinic's CRM Admin only (the service says who; others get allowed: false). */
+  @Get('plan-leads')
+  searchLeads(@Query('q') q: string, @Tenant() u: TenantPrincipal) { return this.leads.search(u, q); }
+
+  @Get('plan-leads/:leadId')
+  lead(@Param('leadId', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.leads.one(u, id); }
+
+  @Post('plan-leads/:leadId/started') @HttpCode(200)
+  leadStarted(@Param('leadId', ParseIntPipe) id: number, @Body() b: Record<string, any>, @Tenant() u: TenantPrincipal) { return this.leads.setStarted(u, id, b?.started); }
 }

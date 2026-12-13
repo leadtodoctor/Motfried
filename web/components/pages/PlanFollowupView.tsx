@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../../lib/http';
 import { Select } from '../ui/Select';
+import { PlanLeadSearch } from './PlanLeadStarter';
 
 interface PlanCase {
   caseId: number; caseName: string | null; leadName?: string | null; phone: string | null; leadId: number | null; state: string; due: boolean;
@@ -51,6 +52,7 @@ export function PlanFollowupView({ planWord }: { planWord: string }) {
   const s = data?.summary;
   return (
     <div style={{ display: 'grid', gap: 16 }}>
+      <PlanLeadSearch planWord={planWord} leadWord={t.lead} unitWord={t.unit} />
       {s && (
         <div className="tiles">
           <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">{t.status_examined}</div><div className="value">{s.examined}</div></div>
