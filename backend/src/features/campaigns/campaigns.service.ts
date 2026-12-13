@@ -16,6 +16,7 @@ import { PATH_SLUG_MAX, RESERVED_TOP, englishSlug, freeSlug, inList, likeArg, re
 import { CampaignDoctorsDto, CampaignFormDto, CampaignFormPathDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto, CampaignActiveDto } from './campaigns.dto';
 import { liveUser } from '../../common/users/live-user';
 import { PlanLimitsService } from '../../modules/subscriptions/plan-limits.service';
+import { assertWorkHours } from '../../domain/work-hours';
 
 const RANKS = ['primary', 'secondary', 'tertiary'] as const;
 const TOKEN_TTL = '30d';
@@ -121,6 +122,7 @@ export class CampaignsService {
       id: Number(c.id), name: c.name, createdAt: iso(c.created_at),
       service: service ? { id: Number(service.id), name: service.name } : null,
       allDoctors: !!c.all_doctors, doctorIds,
+      workStart: c.work_start ?? null, workEnd: c.work_end ?? null,
       messages: messages.map((m) => ({ id: Number(m.id), title: m.title, body: m.body })),
       doctorMessages: [...perDoctor.entries()].map(([doctorId, list]) => ({ doctorId, messages: list })),
       form: await this.formView(c),
@@ -156,12 +158,13 @@ export class CampaignsService {
     const companyId = tenantScope(user) as string;
     const name = dto.name.trim();
     if (!name) throw new BadRequestException('يُرجى إدخال اسم الحملة');
+    assertWorkHours(dto.workStart, dto.workEnd);
     await this.limits.assertRoom(companyId, 'campaigns', user); // the plan's max_campaigns
     const id = await this.ds.transaction(async (em) => {
       const serviceId = await this.resolveService(em, companyId, dto.serviceId, dto.newServiceName);
       const repo = em.getRepository(Campaign);
       // no doctor yet: the doctors step decides between one doctor of its own and several
-      const saved = await repo.save(repo.create({ company_id: companyId, doctor_id: null, name, service_id: serviceId ?? null, all_doctors: false }));
+      const saved = await repo.save(repo.create({ company_id: companyId, doctor_id: null, name, service_id: serviceId ?? null, all_doctors: false, work_start: dto.workStart ?? null, work_end: dto.workEnd ?? null }));
       return Number(saved.id);
     });
     return this.detail(user, id);
@@ -178,6 +181,9 @@ export class CampaignsService {
         patch.name = dto.name.trim();
       }
       if (serviceId !== undefined) patch.service_id = serviceId;
+      if (dto.workStart !== undefined) patch.work_start = dto.workStart;
+      if (dto.workEnd !== undefined) patch.work_end = dto.workEnd;
+      assertWorkHours(patch.work_start !== undefined ? patch.work_start : c.work_start, patch.work_end !== undefined ? patch.work_end : c.work_end);
       if (Object.keys(patch).length) await em.getRepository(Campaign).update({ company_id: companyId, id: c.id }, patch);
     });
     return this.detail(user, id);

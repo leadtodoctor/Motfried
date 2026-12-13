@@ -11,6 +11,7 @@ import 'models.dart';
 import 'theme.dart';
 import 'session.dart';
 import 'terms.dart';
+import '../widgets/booking_slot_picker.dart';
 
 String digits(String s) => s.replaceAll(RegExp(r'[^0-9+]'), '');
 
@@ -480,12 +481,7 @@ Future<bool> closeLeadFlow(BuildContext context, Lead l, {String? notes}) async 
 }
 
 
-/// A new appointment day and time: any day, even one gone by (the call center may move a visit after the fact).
-Future<DateTime?> pickSlot(BuildContext context, {String? title}) async {
-  final now = DateTime.now();
-  final d = await showDatePicker(context: context, helpText: title, initialDate: now.add(const Duration(days: 1)), firstDate: now.subtract(const Duration(days: 3 * 365)), lastDate: now.add(const Duration(days: 365)));
-  if (d == null || !context.mounted) return null;
-  final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 12, minute: 0));
-  if (t == null || !context.mounted) return null;
-  return DateTime(d.year, d.month, d.day, t.hour, t.minute);
-}
+/// A new appointment day and time: any day, even one gone by (the call center may move a visit after the fact). With
+/// [leadId] the day buttons and the 10-minute reel show the bookings its doctor already has.
+Future<DateTime?> pickSlot(BuildContext context, {String? title, int? leadId}) =>
+    pickBookingSlot(context, title: title, leadId: leadId, initial: null);

@@ -4,6 +4,9 @@ export interface Campaign {
   id: number;
   doctor_id: number;
   name: string;
+  /** This campaign's own working hours ('HH:mm'); null = the doctor's. */
+  work_start?: string | null;
+  work_end?: string | null;
   created_at: string;
 }
 
@@ -20,6 +23,9 @@ export interface Doctor {
   address: string | null;
   maps_url?: string | null;
   hours?: string | null;
+  /** Working hours ('HH:mm'): the app's booking time reel lists 10-minute slots between them. */
+  work_start?: string | null;
+  work_end?: string | null;
   facebook_url?: string | null;
   instagram_url?: string | null;
   notes?: string | null;

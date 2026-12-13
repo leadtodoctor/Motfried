@@ -7,6 +7,7 @@ import { Team } from '../../domain/core/team.entity';
 import { normaliseSlug, slugError, suggestSlug } from '../../common/slug/public-slug';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { CampaignNameDto, CreateDoctorDto, UpdateDoctorDto } from './dto/clinics.dto';
+import { assertWorkHours } from '../../domain/work-hours';
 import { PlanLimitsService } from '../../modules/subscriptions/plan-limits.service';
 
 const isDuplicate = (e: any) => (e?.code ?? e?.driverError?.code) === 'ER_DUP_ENTRY';
@@ -18,7 +19,7 @@ interface Scope {
   teamId: number | null;
 }
 
-const FIELDS = ['name', 'city', 'specialty', 'experience', 'bio', 'phone', 'whatsapp', 'address', 'maps_url', 'hours', 'facebook_url', 'instagram_url', 'notes', 'active'] as const;
+const FIELDS = ['name', 'city', 'specialty', 'experience', 'bio', 'phone', 'whatsapp', 'address', 'maps_url', 'hours', 'work_start', 'work_end', 'facebook_url', 'instagram_url', 'notes', 'active'] as const;
 
 @Injectable()
 export class DoctorsService {
@@ -52,6 +53,7 @@ export class DoctorsService {
     return {
       id: d.id, company_id: d.company_id, name: d.name, team_id: d.team_id, team: team ? { id: team.id, code: team.code, name: team.name } : null,
       city: d.city, specialty: d.specialty, experience: d.experience, bio: d.bio, phone: d.phone, whatsapp: d.whatsapp, address: d.address, maps_url: d.maps_url, hours: d.hours,
+      work_start: d.work_start ?? null, work_end: d.work_end ?? null,
       facebook_url: d.facebook_url, instagram_url: d.instagram_url, notes: d.notes, active: d.active, slug: d.slug, created_at: d.created_at,
       ...(extra.campaigns_count !== undefined && { campaigns_count: extra.campaigns_count }),
       ...(extra.campaigns && { campaigns: extra.campaigns }),
@@ -59,7 +61,7 @@ export class DoctorsService {
   }
 
   private campaignView(c: Campaign) {
-    return { id: c.id, company_id: c.company_id, doctor_id: c.doctor_id, name: c.name, created_at: c.created_at };
+    return { id: c.id, company_id: c.company_id, doctor_id: c.doctor_id, name: c.name, work_start: c.work_start ?? null, work_end: c.work_end ?? null, created_at: c.created_at };
   }
 
   async list(user: TenantPrincipal, opts: { active?: boolean } = {}) {
@@ -121,6 +123,7 @@ export class DoctorsService {
     const slug = this.slugChange(dto.slug);
     const values: Partial<Doctor> = { company_id: companyId, name: dto.name, team_id, slug: slug.value, active: dto.active ?? true };
     for (const f of FIELDS) if (f !== 'name' && f !== 'active' && dto[f] !== undefined) (values as any)[f] = dto[f];
+    assertWorkHours(values.work_start, values.work_end);
     if (values.active) await this.limits.assertRoom(companyId, 'doctors', user); // the plan's max_doctors
     try {
       const saved = await this.doctors.save(this.doctors.create(values));
@@ -137,6 +140,7 @@ export class DoctorsService {
     const slug = this.slugChange(dto.slug);
     if (slug.set) changes.slug = slug.value;
     for (const f of FIELDS) if (dto[f] !== undefined) (changes as any)[f] = dto[f];
+    assertWorkHours(changes.work_start !== undefined ? changes.work_start : current.work_start, changes.work_end !== undefined ? changes.work_end : current.work_end);
     // An inactive doctor frees its place in the plan; switching it back on needs room again.
     if (changes.active === true && !current.active) await this.limits.assertRoom(current.company_id, 'doctors', user);
     if (Object.keys(changes).length) {

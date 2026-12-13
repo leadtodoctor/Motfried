@@ -314,7 +314,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   Future<void> _postpone() async {
     final l = _lead!;
     if (!requireWork(context) || l.activeBookingId == null) return;
-    final at = await pickSlot(context, title: 'الموعد الجديد');
+    final at = await pickSlot(context, title: 'الموعد الجديد', leadId: l.id);
     if (at == null || !mounted) return;
     final body = {'outcome': 'reminder_rescheduled', 'rescheduledTo': wall(at)};
     try {

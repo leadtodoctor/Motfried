@@ -5,6 +5,7 @@ import '../core/helpers.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
+import '../widgets/booking_slot_picker.dart';
 import '../widgets/common.dart';
 
 /// Recording a booking: service, visit time, case name, notes. The server returns the summary to copy.
@@ -66,23 +67,21 @@ class _BookingScreenState extends State<BookingScreen> {
 
   Future<void> _pick() async {
     if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
-    final now = DateTime.now();
     final past = widget.pastVisit;
-    final d = await showDatePicker(
-      context: context,
-      initialDate: now,
-      // a booking may be taken for any day, even one gone by (the call center books after the fact); after saving a
-      // past one the rep is asked whether the client came, and nothing marks it «لم يحضر» on its own
-      firstDate: now.subtract(const Duration(days: 3 * 365)),
-      lastDate: past ? now : now.add(const Duration(days: 365)),
-      helpText: past ? 'تاريخ ${Terms.al(Session.terms.visit)} اللي فات' : null,
+    // day buttons with the doctor's bookings on each, then a 10-minute time reel (no calendar, no clock); any day, even
+    // one gone by, stays possible through «يوم آخر» (the call center books after the fact); after saving a past one the
+    // rep is asked whether the client came, and nothing marks it «لم يحضر» on its own
+    final when = await pickBookingSlot(
+      context,
+      leadId: widget.lead.id,
+      doctorId: _doctor,
+      pastOnly: past,
+      initial: _when,
+      title: past ? 'تاريخ ${Terms.al(Session.terms.visit)} اللي فات' : null,
     );
-    if (d == null || !mounted) return;
-    final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 12, minute: 0));
-    if (t == null) return;
-    final when = DateTime(d.year, d.month, d.day, t.hour, t.minute);
+    if (when == null || !mounted) return;
     if (past && when.isAfter(DateTime.now())) {
-      if (mounted) toast(context, 'الوقت ده لسه ماجاش؛ اختار وقت فات');
+      toast(context, 'الوقت ده لسه ماجاش؛ اختار وقت فات');
       return;
     }
     setState(() => _when = when);

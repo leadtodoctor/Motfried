@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { emptyToNull, HHMM_MESSAGE, HHMM_RE } from '../../../domain/work-hours';
 
 import { IsHttpUrl, IsPhone } from '../../../common/validation/validators';
 
@@ -22,6 +23,9 @@ export class CreateDoctorDto {
   @IsOptional() @IsString() @MaxLength(2000) address?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) @IsHttpUrl('رابط الخريطة') maps_url?: string | null;
   @IsOptional() @IsString() @MaxLength(2000) hours?: string | null;
+  /** Working hours 'HH:mm' (the app's booking reel); null or '' clears. */
+  @IsOptional() @Transform(emptyToNull) @Matches(HHMM_RE, { message: HHMM_MESSAGE }) work_start?: string | null;
+  @IsOptional() @Transform(emptyToNull) @Matches(HHMM_RE, { message: HHMM_MESSAGE }) work_end?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) @IsHttpUrl('رابط فيسبوك') facebook_url?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) @IsHttpUrl('رابط إنستجرام') instagram_url?: string | null;
   @IsOptional() @IsString() @MaxLength(5000) notes?: string | null;
@@ -48,6 +52,9 @@ export class UpdateDoctorDto {
   @IsOptional() @IsString() @MaxLength(2000) address?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) @IsHttpUrl('رابط الخريطة') maps_url?: string | null;
   @IsOptional() @IsString() @MaxLength(2000) hours?: string | null;
+  /** Working hours 'HH:mm' (the app's booking reel); null or '' clears. */
+  @IsOptional() @Transform(emptyToNull) @Matches(HHMM_RE, { message: HHMM_MESSAGE }) work_start?: string | null;
+  @IsOptional() @Transform(emptyToNull) @Matches(HHMM_RE, { message: HHMM_MESSAGE }) work_end?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) @IsHttpUrl('رابط فيسبوك') facebook_url?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) @IsHttpUrl('رابط إنستجرام') instagram_url?: string | null;
   @IsOptional() @IsString() @MaxLength(5000) notes?: string | null;

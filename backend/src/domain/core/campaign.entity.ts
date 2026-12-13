@@ -59,6 +59,13 @@ export class Campaign {
   @Column({ type: 'varchar', length: 80, nullable: true })
   path_slug: string | null;
 
+  /** Working hours for this campaign's bookings, 'HH:mm'; NULL = the doctor's own. */
+  @Column({ type: 'varchar', length: 5, nullable: true })
+  work_start: string | null;
+
+  @Column({ type: 'varchar', length: 5, nullable: true })
+  work_end: string | null;
+
   @UtcNow('created_at')
   created_at: Date;
 }

@@ -63,6 +63,13 @@ export class Doctor {
   @Column({ type: 'text', nullable: true })
   hours: string | null;
 
+  /** Working hours, 'HH:mm' Cairo wall time (the app's booking time reel); NULL = not set. */
+  @Column({ type: 'varchar', length: 5, nullable: true })
+  work_start: string | null;
+
+  @Column({ type: 'varchar', length: 5, nullable: true })
+  work_end: string | null;
+
   @Column({ type: 'varchar', length: 1000, nullable: true })
   facebook_url: string | null;
 

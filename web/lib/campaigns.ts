@@ -33,6 +33,9 @@ export interface CampaignDetail {
   service: { id: number; name: string } | null;
   allDoctors: boolean;
   doctorIds: number[];
+  /** The campaign's own working hours for bookings ('HH:mm'); null = each doctor's. */
+  workStart?: string | null;
+  workEnd?: string | null;
   messages: CampaignMessageDraft[];
   /** A doctor's own messages for this campaign (instead of the general ones above). */
   doctorMessages?: { doctorId: number; messages: CampaignMessageDraft[] }[];

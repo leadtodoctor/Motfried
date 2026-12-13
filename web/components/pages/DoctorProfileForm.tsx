@@ -12,8 +12,8 @@ import { nameError, phoneError, urlError } from '../../lib/validate';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 
-type Key = 'name' | 'specialty' | 'experience' | 'bio' | 'phone' | 'whatsapp' | 'city' | 'address' | 'maps_url' | 'hours' | 'facebook_url' | 'instagram_url';
-const KEYS: Key[] = ['name', 'specialty', 'experience', 'bio', 'phone', 'whatsapp', 'city', 'address', 'maps_url', 'hours', 'facebook_url', 'instagram_url'];
+type Key = 'name' | 'specialty' | 'experience' | 'bio' | 'phone' | 'whatsapp' | 'city' | 'address' | 'maps_url' | 'hours' | 'work_start' | 'work_end' | 'facebook_url' | 'instagram_url';
+const KEYS: Key[] = ['name', 'specialty', 'experience', 'bio', 'phone', 'whatsapp', 'city', 'address', 'maps_url', 'hours', 'work_start', 'work_end', 'facebook_url', 'instagram_url'];
 
 
 /**
@@ -52,6 +52,7 @@ export function DoctorProfileForm({ doctor, terms: t, industry, canEdit }: { doc
     put('facebook_url', urlError(v.facebook_url, { label: 'رابط فيسبوك' }));
     put('instagram_url', urlError(v.instagram_url, { label: 'رابط إنستجرام' }));
     put('maps_url', urlError(v.maps_url, { label: 'رابط الخريطة' }));
+    if (v.work_start && v.work_end && v.work_start >= v.work_end) put('work_end', 'وقت النهاية يجب أن يكون بعد وقت البداية');
     setErrors(found);
     if (Object.keys(found).length) {
       setError('راجع الحقول المظللة بالأحمر');
@@ -151,6 +152,8 @@ export function DoctorProfileForm({ doctor, terms: t, industry, canEdit }: { doc
           {field('address', 'العنوان', { placeholder: 'العنوان بالتفصيل' })}
           {field('maps_url', 'رابط الخريطة', { dir: 'ltr', placeholder: 'https://maps.google.com/…' })}
           {field('hours', 'مواعيد العمل', { placeholder: 'مثال: يوميًا من 4 م إلى 10 م عدا الجمعة' })}
+          {field('work_start', 'مواعيد الشغل: من', { type: 'time', dir: 'ltr', hint: 'أوقات الحجز في التطبيق تبدأ من هنا (كل 10 دقائق)' })}
+          {field('work_end', 'مواعيد الشغل: إلى', { type: 'time', dir: 'ltr', hint: 'إن تُركت فارغة: من 9 ص إلى 11 م' })}
         </>
       ))}
 

@@ -1,5 +1,6 @@
-import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { emptyToNull, HHMM_MESSAGE, HHMM_RE } from '../../domain/work-hours';
 
 export class CreateCampaignDto {
   @IsString() @IsNotEmpty() @MaxLength(255)
@@ -12,6 +13,12 @@ export class CreateCampaignDto {
   /** …or a new one typed by hand ("another service"): created with the company's services when it does not exist yet. */
   @IsOptional() @IsString() @MaxLength(255)
   newServiceName?: string;
+
+  @IsOptional() @Transform(emptyToNull) @Matches(HHMM_RE, { message: HHMM_MESSAGE })
+  workStart?: string | null;
+
+  @IsOptional() @Transform(emptyToNull) @Matches(HHMM_RE, { message: HHMM_MESSAGE })
+  workEnd?: string | null;
 }
 
 export class UpdateCampaignDto {
@@ -23,6 +30,13 @@ export class UpdateCampaignDto {
 
   @IsOptional() @IsString() @MaxLength(255)
   newServiceName?: string;
+
+  /** This campaign's own working hours 'HH:mm' for bookings; null or '' = use the doctor's. */
+  @IsOptional() @Transform(emptyToNull) @Matches(HHMM_RE, { message: HHMM_MESSAGE })
+  workStart?: string | null;
+
+  @IsOptional() @Transform(emptyToNull) @Matches(HHMM_RE, { message: HHMM_MESSAGE })
+  workEnd?: string | null;
 }
 
 export class CampaignDoctorsDto {

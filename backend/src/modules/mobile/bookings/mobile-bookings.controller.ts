@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Patch, Post, UseFilters } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query, UseFilters } from '@nestjs/common';
 import { Tenant } from '../../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../../common/decorators/require-permission.decorator';
 import { TenantApi } from '../../../common/decorators/tenant-api.decorator';
@@ -30,6 +30,26 @@ export class MobileBookingsController {
   @Get('leads/:id/booking-doctors')
   bookingDoctors(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {
     return this.service.doctorsForLead(tenantScope(user) as string, user.id, id);
+  }
+
+  /** One doctor's bookings per day and per 10-minute slot, with the working hours that apply: the booking form's day buttons and time reel. */
+  @Get('doctors/:doctorId/booking-load')
+  bookingLoad(
+    @Param('doctorId', ParseIntPipe) doctorId: number,
+    @Query() q: { from?: string; to?: string; campaignId?: string; excludeLeadId?: string },
+    @Tenant() user: TenantPrincipal,
+  ) {
+    return this.service.bookingLoad(tenantScope(user) as string, doctorId, q);
+  }
+
+  /** The same for a lead's doctor (?doctorId= for a several-doctor campaign) and its campaign's hours; its own booking is left out. */
+  @Get('leads/:id/booking-load')
+  leadBookingLoad(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() q: { from?: string; to?: string; doctorId?: string },
+    @Tenant() user: TenantPrincipal,
+  ) {
+    return this.service.bookingLoad(tenantScope(user) as string, null, q, id);
   }
 
   @Get('bookings/today')

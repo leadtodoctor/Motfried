@@ -228,6 +228,8 @@ function BasicsStep({ t, campaign, services, onServices, onSaved }: { t: Terms; 
   const [name, setName] = useState(campaign?.name ?? '');
   const [serviceId, setServiceId] = useState(campaign?.service ? String(campaign.service.id) : '');
   const [newService, setNewService] = useState('');
+  const [workStart, setWorkStart] = useState(campaign?.workStart ?? '');
+  const [workEnd, setWorkEnd] = useState(campaign?.workEnd ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const active = services.filter((s) => s.active);
@@ -242,10 +244,11 @@ function BasicsStep({ t, campaign, services, onServices, onSaved }: { t: Terms; 
       const svc = nameError(newService, { required: true, label: `اسم ${withAl(t.service)}`, max: 255 });
       if (svc) return setError(svc);
     }
+    if (workStart && workEnd && workStart >= workEnd) return setError('وقت نهاية الشغل يجب أن يكون بعد وقت البداية');
     setBusy(true);
     setError(null);
     try {
-      const body = { name: name.trim(), ...(other ? { newServiceName: newService.trim() } : { serviceId: Number(serviceId) }) };
+      const body = { name: name.trim(), ...(other ? { newServiceName: newService.trim() } : { serviceId: Number(serviceId) }), workStart: workStart || null, workEnd: workEnd || null };
       const c = campaign
         ? await apiRequest<CampaignDetail>(`/campaigns/${campaign.id}/info`, { method: 'PATCH', body })
         : await apiRequest<CampaignDetail>('/campaigns', { method: 'POST', body });
@@ -286,6 +289,17 @@ function BasicsStep({ t, campaign, services, onServices, onSaved }: { t: Terms; 
           <p className="cw-note">ستُضاف إلى قائمة {t.services} في الشركة إن لم تكن موجودة من قبل.</p>
         </div>
       </Reveal>
+      <div className="cw-grid-2">
+        <div className="field">
+          <label htmlFor="cw-work-start">مواعيد الشغل: من <small className="cw-note" style={{ display: 'inline' }}>(اختياري)</small></label>
+          <input id="cw-work-start" type="time" dir="ltr" value={workStart} onChange={(e) => setWorkStart(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="cw-work-end">مواعيد الشغل: إلى <small className="cw-note" style={{ display: 'inline' }}>(اختياري)</small></label>
+          <input id="cw-work-end" type="time" dir="ltr" value={workEnd} onChange={(e) => setWorkEnd(e.target.value)} />
+        </div>
+      </div>
+      <p className="cw-note">اتركها فارغة لتُستخدم مواعيد {withAl(t.unit)} نفسه في حجز التطبيق.</p>
       <ErrorLine text={error} />
       <Footer primary={campaign ? 'حفظ ومتابعة' : `إنشاء ${withAl(t.campaign)} ومتابعة`} busy={busy} />
     </form>

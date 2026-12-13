@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
 import { g, withAl, withoutAl, type Terms } from '../../lib/terms';
 import type { Doctor } from '../../lib/types';
+import { workHoursText } from '../../lib/work-hours';
 import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 import { guideSignal } from '../../lib/guide-signal';
@@ -159,11 +160,12 @@ export function DoctorsView({ terms: t, initial, canManage, industry = 'clinic' 
                     {off ? <span className="dl-pill off">{gu('متوقف', 'متوقفة')}</span> : <span className="dl-pill">{d.campaigns_count ?? 0} {t.campaign}</span>}
                   </div>
 
-                  {(d.phone || d.whatsapp || d.city) && (
+                  {(d.phone || d.whatsapp || d.city || d.work_start || d.work_end) && (
                     <div className="dl-meta">
                       {d.phone && <span dir="ltr"><PhoneIcon />{d.phone}</span>}
                       {d.whatsapp && d.whatsapp !== d.phone && <span dir="ltr"><ChatIcon />{d.whatsapp}</span>}
                       {d.city && <span>{d.city}</span>}
+                      {(d.work_start || d.work_end) && <span title="مواعيد الشغل">الشغل {workHoursText(d.work_start, d.work_end)}</span>}
                     </div>
                   )}
 

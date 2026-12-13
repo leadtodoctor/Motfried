@@ -21,6 +21,7 @@ import { companyTemplate } from '../messages/company-templates';
 import { AttendanceDto, BookingDto, CaseNameDto, PastVisitDto, ReminderCallDto } from './dto/mobile-booking.dto';
 import { leadDoctor } from '../../../domain/core/lead-doctor';
 import { Campaign } from '../../../domain/core/campaign.entity';
+import { effectiveWorkHours } from '../../../domain/work-hours';
 
 /** The reminder-call outcomes that only make sense if the client picked up. "No answer" is exactly what nobody answering reports. */
 const REMINDER_OUTCOMES_NEEDING_A_CALL = ['reminder_confirmed', 'reminder_cancelled', 'reminder_rescheduled'];
@@ -231,6 +232,71 @@ export class MobileBookingsService {
             [companyId, lead.campaign_id],
           );
     return { needsDoctor: campaign?.doctor_id == null && lead.doctor_id == null, currentDoctorId: lead.doctor_id ?? campaign?.doctor_id ?? null, doctors: rows.map((d) => ({ id: Number(d.id), name: d.name, city: d.city ?? null })) };
+  }
+
+  // ───────────────────────────── GET /mobile/doctors/:id/booking-load ─────────────────────────────
+  /**
+   * How booked one doctor already is, for the app's day buttons and 10-minute time reel: the working hours that apply
+   * (the campaign's own when it has them, else the doctor's, else 09:00–23:00) and the doctor's bookings per Cairo day
+   * and per 10-minute slot, between `from` and `to` (Cairo days, at most 92). A booking is the doctor's by its lead
+   * (COALESCE(l.doctor_id, c.doctor_id)); cancelled ones do not count. Nothing here blocks a booking: it only informs.
+   */
+  async bookingLoad(companyId: string, doctorIdIn: number | null, q: { from?: string; to?: string; campaignId?: string; excludeLeadId?: string; doctorId?: string }, leadId?: number) {
+    const DAY = /^\d{4}-\d{2}-\d{2}$/;
+    const from = q.from && DAY.test(q.from) ? q.from : cairoDay();
+    let to = q.to && DAY.test(q.to) ? q.to : addDays(from, 30);
+    if (to < from) to = from;
+    if (addDays(from, 92) < to) to = addDays(from, 92);
+    // by lead: its doctor (the one chosen at booking, else its campaign's; ?doctorId= for a several-doctor campaign) and
+    // its campaign's hours; its own booking is left out (moving it should not count against itself)
+    let campaignId = Number(q.campaignId);
+    let doctorId = doctorIdIn;
+    if (leadId != null) {
+      const [lead] = await this.dataSource.query(
+        'SELECT l.id, l.campaign_id, COALESCE(l.doctor_id, c.doctor_id) AS doctor_id FROM leads l LEFT JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id WHERE l.company_id = ? AND l.id = ?',
+        [companyId, leadId],
+      );
+      if (!lead) throw new NotFoundException('Lead not found');
+      campaignId = Number(lead.campaign_id);
+      const asked = Number(q.doctorId);
+      doctorId = Number.isInteger(asked) && asked > 0 ? asked : lead.doctor_id == null ? null : Number(lead.doctor_id);
+      q = { ...q, excludeLeadId: String(leadId) };
+    }
+    const [doctor] = doctorId == null ? [] : await this.dataSource.query('SELECT id, work_start, work_end FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId]);
+    if (doctorId != null && !doctor) throw new NotFoundException('Doctor not found');
+    const [campaign] = Number.isInteger(campaignId) && campaignId > 0
+      ? await this.dataSource.query('SELECT work_start, work_end FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId])
+      : [];
+    const hours = effectiveWorkHours(doctor, campaign);
+    const excludeLead = Number(q.excludeLeadId);
+    const rows: { scheduled_for: Date }[] = !doctor ? [] : await this.dataSource.query(
+      `SELECT b.scheduled_for FROM bookings b
+         JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id
+         LEFT JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+        WHERE b.company_id = ? AND b.status <> 'cancelled' AND COALESCE(l.doctor_id, c.doctor_id) = ?
+          AND b.scheduled_for >= ? AND b.scheduled_for < ?${Number.isInteger(excludeLead) && excludeLead > 0 ? ' AND b.lead_id <> ?' : ''}`,
+      [companyId, doctorId, cairoDateTime(from, '00:00'), cairoDateTime(addDays(to, 1), '00:00'), ...(Number.isInteger(excludeLead) && excludeLead > 0 ? [excludeLead] : [])],
+    );
+    const days = new Map<string, number>();
+    const slots = new Map<string, number>();
+    for (const r of rows) {
+      const wall = wallTime(r.scheduled_for); // 'YYYY-MM-DD HH:MM', Cairo
+      if (!wall) continue;
+      const date = wall.slice(0, 10);
+      const h = wall.slice(11, 13);
+      const m = Math.floor(Number(wall.slice(14, 16)) / 10) * 10;
+      const key = `${date} ${h}:${String(m).padStart(2, '0')}`;
+      days.set(date, (days.get(date) ?? 0) + 1);
+      slots.set(key, (slots.get(key) ?? 0) + 1);
+    }
+    const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    const slotsPerDay = Math.max(1, Math.ceil((toMin(hours.workEnd) - toMin(hours.workStart)) / 10));
+    return {
+      doctorId: doctor ? Number(doctor.id) : null, from, to,
+      workStart: hours.workStart, workEnd: hours.workEnd, hoursSource: hours.source, slotMinutes: 10, slotsPerDay,
+      days: [...days.entries()].sort().map(([date, count]) => ({ date, count })),
+      slots: [...slots.entries()].sort().map(([k, count]) => ({ date: k.slice(0, 10), time: k.slice(11), count })),
+    };
   }
 
   /** null when the campaign has its own doctor; otherwise the chosen doctor, checked against the campaign's list. */

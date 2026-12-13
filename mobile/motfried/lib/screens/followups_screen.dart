@@ -406,7 +406,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     if (!requireWork(context) || f.bookingId == null) return;
     String? resched;
     if (outcome == 'reminder_rescheduled') {
-      final at = await pickSlot(context, title: 'الموعد الجديد');
+      final at = await pickSlot(context, title: 'الموعد الجديد', leadId: f.leadId);
       if (at == null || !mounted) return;
       resched = wall(at);
     }
