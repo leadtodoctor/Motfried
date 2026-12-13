@@ -152,7 +152,12 @@ class LeadsScreenState extends State<LeadsScreen> {
   Widget _filters() {
     final c = _claim;
     final statuses = <String, String>{};
+    var noAnswer = 0;
     for (final l in _leads) {
+      if (l.status == _noAnswer) {
+        noAnswer++;
+        continue; // its own fixed pill below, never twice
+      }
       statuses.putIfAbsent(l.status, () => l.statusLabel);
     }
     Widget pill(String label, bool selected, VoidCallback onTap, {int? count}) => Padding(
@@ -168,10 +173,14 @@ class LeadsScreenState extends State<LeadsScreen> {
                 _filter = 'all';
                 _statusFilter = null;
               })),
+          // always there while the rep holds a silent lead, as «مهم» was in the old app: the auto-dial then rings only these
+          if (noAnswer > 0)
+            pill(Session.terms.outcome(_noAnswer), _statusFilter == _noAnswer,
+                () => setState(() => _statusFilter = _statusFilter == _noAnswer ? null : _noAnswer), count: noAnswer),
           if (c != null && c.uncalledIds.isNotEmpty)
             pill('لم تتصل بهم', _filter == 'uncalled', () => setState(() => _filter = _filter == 'uncalled' ? 'all' : 'uncalled'), count: c.uncalledIds.length),
           if (c != null && c.lastBatchIds.isNotEmpty) pill('آخر سحبة', _filter == 'batch', () => setState(() => _filter = _filter == 'batch' ? 'all' : 'batch')),
-          if (statuses.length > 1)
+          if (statuses.length + (noAnswer > 0 ? 1 : 0) > 1)
             for (final e in statuses.entries) pill(e.value, _statusFilter == e.key, () => setState(() => _statusFilter = _statusFilter == e.key ? null : e.key)),
         ]),
       ),
@@ -185,7 +194,13 @@ class LeadsScreenState extends State<LeadsScreen> {
     ]);
   }
 
-  bool get _filtered => _filter != 'all' || _statusFilter != null || _daysFilter != null || _q.trim().isNotEmpty;
+  /// The stored status of a silent lead («لم يرد»), which has its own fixed filter.
+  static const _noAnswer = 'no_answer';
+
+  /// Only the «لم يرد» filter is on: the auto-dial button says so (it rings those with calls left; the rest are skipped).
+  bool get _onlyNoAnswer => _statusFilter == _noAnswer && _filter == 'all' && _daysFilter == null && _q.trim().isEmpty;
+
+  bool get _filtered =>_filter != 'all' || _statusFilter != null || _daysFilter != null || _q.trim().isNotEmpty;
 
   /// Closes a lead whose chase is over (calls and WhatsApp done) as unreachable, after asking.
   /// Closing from the card, as from inside the lead: the rep gives the reason and it leaves the list.
@@ -396,7 +411,9 @@ class LeadsScreenState extends State<LeadsScreen> {
                 onPressed: () => _autoDial(queue),
                 style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), foregroundColor: Pal.teal, side: BorderSide(color: Pal.teal.withValues(alpha: 0.5))),
                 icon: const Icon(Icons.phone_forwarded_rounded),
-                label: Text(_filtered ? 'اتصال تلقائي على هذه القائمة (${queue.length})' : 'اتصال تلقائي (${queue.length})'),
+                label: Text(_onlyNoAnswer
+                    ? 'اتصال تلقائي على ${Session.terms.outcome(_noAnswer)} (${queue.length})'
+                    : _filtered ? 'اتصال تلقائي على هذه القائمة (${queue.length})' : 'اتصال تلقائي (${queue.length})'),
               ),
             ),
           ],
