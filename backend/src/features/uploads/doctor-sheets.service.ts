@@ -15,6 +15,7 @@ import { CreateSheetDto, UpdateSheetDto } from './dto/sheets.dto';
 import { SheetSource } from './sheet-source';
 import { commitLeadBatch, knownPhoneKeys } from './uploads.service';
 import { PlanLimitsService } from '../../modules/subscriptions/plan-limits.service';
+import { FIRST_READ_ACTS_ON_DAYS, recordReturn, rowKey, rowRegisteredAt } from '../leads/lead-returns';
 
 const POLL_TICK_MS = 60 * 1000;
 /** The longest one sheet may hold the poller: a read that hangs (a dead DB connection, a stuck download) is left behind. */
@@ -283,7 +284,13 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
         const rs = cleaned.rejected.filter((x) => x.reason === reason).map((x) => x.row);
         return ` (صفوف ${rs.slice(0, 10).join(' ')}${rs.length > 10 ? ' …' : ''})`;
       };
+      // a repeat registration that cannot be kept must not fail the read that added the new leads
+      const returned = await this.keepReturns(sheet, rows, rowNumbers, cleaned.rejected, known, now).catch((e) => {
+        this.log.error(`sheet ${sheet.id}: repeat registrations not kept: ${e?.message ?? e}`);
+        return 0;
+      });
       const parts = [`في الشيت ${rows.length} صف`, `أُضيف ${added}`];
+      if (returned) parts.push(`${returned} رجعوا سجّلوا تاني`);
       if (cleaned.duplicateCount) parts.push(`${cleaned.duplicateCount} رقم موجود في النظام من قبل فلم يُضف${rowsFor('مكرر')}`);
       if (cleaned.invalidCount) parts.push(`${cleaned.invalidCount} صف بلا رقم صالح${rowsFor('رقم غير صحيح')}`);
       message = parts.join('، ').slice(0, 500);
@@ -301,6 +308,86 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     );
     if (added > 0) this.live?.leadsChanged(sheet.company_id, 'sheet');
     return { status, added, message };
+  }
+
+  /**
+   * Rows whose number the company already has: a person registering again. Each row is kept once in lead_returns (by
+   * the ad platform's lead id, or its number and time) and acts on the lead (recordReturn). A row older than its lead
+   * is that lead's own registration, or one before it, and is skipped. On a sheet's first read with this feature, rows
+   * older than FIRST_READ_ACTS_ON_DAYS are counted on their own day without touching their leads, and rows with no
+   * date are only remembered. Returns how many registrations were kept now.
+   */
+  private async keepReturns(sheet: DoctorSheet, rows: Record<string, string>[], rowNumbers: number[] | undefined, rejected: { row: number; phone: string; reason: string }[], known: Set<string>, now: Date) {
+    const dups = rejected.filter((x) => x.reason === 'مكرر' && known.has(x.phone));
+    const firstRead = !sheet.returns_since;
+    if (!dups.length) {
+      if (firstRead) await this.ds.getRepository(DoctorSheet).update({ id: sheet.id }, { returns_since: now } as any);
+      return 0;
+    }
+    const spreadsheet = /\/d\/([A-Za-z0-9_-]+)/.exec(sheet.sheet_url)?.[1] ?? `s${sheet.id}`;
+    const byRow = new Map<number, Record<string, string>>();
+    rows.forEach((r, i) => byRow.set(rowNumbers?.[i] ?? i + 2, r));
+    const items = dups.map((d) => {
+      const row = byRow.get(d.row) ?? {};
+      return { ...d, at: rowRegisteredAt(row), key: rowKey(spreadsheet, row, d.phone, d.row) };
+    });
+    const seen = new Set<string>();
+    for (let i = 0; i < items.length; i += 500) {
+      const part = items.slice(i, i + 500);
+      for (const r of await this.ds.query(`SELECT source_key AS k FROM lead_returns WHERE company_id = ? AND source_key IN (${part.map(() => '?').join(',')})`, [sheet.company_id, ...part.map((x) => x.key)])) seen.add(r.k);
+    }
+    const fresh = items.filter((x) => !seen.has(x.key));
+    if (!fresh.length) {
+      if (firstRead) await this.ds.getRepository(DoctorSheet).update({ id: sheet.id }, { returns_since: now } as any);
+      return 0;
+    }
+    const leads = new Map<string, { id: number; createdAt: number; sheetId: number | null; row: number | null; sheetUrl: string | null }>();
+    for (let i = 0; i < fresh.length; i += 500) {
+      const part = fresh.slice(i, i + 500);
+      const found: any[] = await this.ds.query(
+        `SELECT p.phone_key AS k, l.id, l.created_at AS createdAt, l.source_sheet_id AS sheetId, l.source_sheet_row AS rowNo, s.sheet_url AS sheetUrl
+           FROM lead_phones p JOIN leads l ON l.company_id = p.company_id AND l.id = p.lead_id
+           LEFT JOIN doctor_sheets s ON s.company_id = l.company_id AND s.id = l.source_sheet_id
+          WHERE p.company_id = ? AND p.phone_key IN (${part.map(() => '?').join(',')})`,
+        [sheet.company_id, ...part.map((x) => x.phone)],
+      );
+      for (const f of found) {
+        const created = f.createdAt instanceof Date ? f.createdAt : new Date(String(f.createdAt).replace(' ', 'T') + 'Z');
+        leads.set(f.k, { id: Number(f.id), createdAt: created.getTime(), sheetId: f.sheetId == null ? null : Number(f.sheetId), row: f.rowNo == null ? null : Number(f.rowNo), sheetUrl: f.sheetUrl });
+      }
+    }
+    const [c] = await this.ds.query(
+      'SELECT c.name, c.doctor_id AS doctorId, c.service_id AS serviceId, d.name AS doctorName FROM campaigns c LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = ? WHERE c.company_id = ? AND c.id = ?',
+      [sheet.doctor_id ?? null, sheet.company_id, sheet.campaign_id],
+    );
+    const doctorId = sheet.doctor_id != null ? Number(sheet.doctor_id) : c?.doctorId != null ? Number(c.doctorId) : null;
+    let doctorName: string | null = c?.doctorName ?? null;
+    if (!doctorName && doctorId != null) {
+      const [d] = await this.ds.query('SELECT name FROM doctors WHERE company_id = ? AND id = ?', [sheet.company_id, doctorId]);
+      doctorName = d?.name ?? null;
+    }
+    const actsFrom = now.getTime() - FIRST_READ_ACTS_ON_DAYS * 24 * 3600 * 1000;
+    let kept = 0;
+    for (const x of fresh) {
+      const lead = leads.get(x.phone);
+      if (!lead) continue;
+      // the lead's own row (read from this sheet, or from another link of the same sheet)
+      if (lead.row === x.row && (lead.sheetId === Number(sheet.id) || (lead.sheetUrl ?? '').includes(spreadsheet))) continue;
+      // a row filled in before the lead existed is its first registration (or one before it), not a return
+      if (x.at && x.at.getTime() <= lead.createdAt) continue;
+      const seenOnly = !x.at && firstRead;
+      const recordOnly = firstRead && !!x.at && x.at.getTime() < actsFrom;
+      const action = await this.ds.transaction((em) => recordReturn(em, {
+        companyId: sheet.company_id, leadId: lead.id, campaignId: Number(sheet.campaign_id), doctorId,
+        serviceId: sheet.service_id != null ? Number(sheet.service_id) : c?.serviceId != null ? Number(c.serviceId) : null,
+        source: 'sheet', sheetId: Number(sheet.id), sourceKey: x.key, registeredAt: x.at ?? now, recordOnly, seenOnly,
+        campaignName: c?.name ?? null, doctorName,
+      }));
+      if (action && action !== 'seen') kept++;
+    }
+    if (firstRead) await this.ds.getRepository(DoctorSheet).update({ id: sheet.id }, { returns_since: now } as any);
+    if (kept) this.live?.leadsChanged(sheet.company_id, 'sheet');
+    return kept;
   }
 
   /** Polls every enabled sheet that is due, one at a time. A second tick never overlaps a running one. */

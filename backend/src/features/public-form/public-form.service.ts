@@ -6,6 +6,7 @@ import { Campaign } from '../../domain/core/campaign.entity';
 import { Doctor } from '../../domain/core/doctor.entity';
 import { Lead } from '../../domain/core/lead.entity';
 import { LeadPhone } from '../../domain/core/lead-phone.entity';
+import { recordReturn } from '../leads/lead-returns';
 import { botSignal, validateSubmission } from './public-form.rules';
 
 const NOT_FOUND = 'الرابط غير موجود';
@@ -151,11 +152,26 @@ export class PublicFormService {
     const { name, phone, whatsapp, note } = (checked as Extract<typeof checked, { ok: true }>).values;
     const keys = [...new Set([phone, whatsapp])];
     const dup = await this.ds.getRepository(LeadPhone).createQueryBuilder('p').where('p.company_id = :c AND p.phone_key IN (:...k)', { c: companyId, k: keys }).getOne();
+    const campaignId = await campaign();
     if (dup) {
-      this.log.log(`duplicate of lead ${dup.lead_id} on ${where}`);
+      // a number the company has: no new lead, the registration is kept on that lead (and may move or reopen it)
+      try {
+        const [c] = await this.ds.query(
+          'SELECT c.name, c.doctor_id AS doctorId, c.service_id AS serviceId, d.name AS doctorName FROM campaigns c LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id WHERE c.company_id = ? AND c.id = ?',
+          [companyId, campaignId],
+        );
+        const action = await this.ds.transaction((em) => recordReturn(em, {
+          companyId, leadId: Number(dup.lead_id), campaignId, doctorId: c?.doctorId != null ? Number(c.doctorId) : null,
+          serviceId: serviceId ?? (c?.serviceId != null ? Number(c.serviceId) : null), source: 'public_form', registeredAt: new Date(),
+          campaignName: c?.name ?? null, doctorName: c?.doctorName ?? null,
+        }));
+        this.log.log(`lead ${dup.lead_id} registered again on ${where}: ${action}`);
+        if (action) this.live?.leadsChanged(companyId, 'public-form');
+      } catch (e: any) {
+        this.log.error(`lead ${dup.lead_id} registered again on ${where}, not kept: ${e?.message ?? e}`);
+      }
       return {};
     }
-    const campaignId = await campaign();
     try {
       await this.ds.transaction(async (em) => {
         const lead = await em.getRepository(Lead).save(

@@ -12,7 +12,7 @@ import { DateField } from '../ui/DatePicker';
 interface Report {
   period: { from: string; to: string };
   doctor: { name: string; city: string | null };
-  leads: { total: number; allTime: number; byStatus: { status: string; label: string; n: number; pct: number }[]; interested: number; veryInterested?: number; interestedOnly?: number; notInterested: number; bySource: { source?: string; label?: string; n: number }[] };
+  leads: { total: number; allTime: number; returned?: number; registrations?: number; byStatus: { status: string; label: string; n: number; pct: number }[]; interested: number; veryInterested?: number; interestedOnly?: number; notInterested: number; bySource: { source?: string; label?: string; n: number }[] };
   bookings: { made: number; madeCancelled: number; visits: { total: number; examined: number; noShow?: number; cancelled?: number } };
   cases: { examined: number; started: number; startedList?: StartedCase[] };
   funnel: { bookedPct: number; examinedPct: number; startedPct: number };
@@ -88,6 +88,9 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
           </header>
           <div className="tiles">
             <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">{t.clients} في المدة</div><div className="value">{r.leads.total}</div><div className="pct">من {r.leads.allTime} إجمالي</div></div>
+            {(r.leads.returned ?? 0) > 0 && (
+              <div className="tile" title="ملوا الفورم تاني ورقمهم موجود في النظام من قبل"><span className="bar" style={{ background: 'var(--warning)' }} /><div className="label">رجعوا يسجّلوا</div><div className="value">{r.leads.returned}</div><div className="pct">إجمالي التسجيلات {r.leads.registrations ?? r.leads.total + (r.leads.returned ?? 0)}</div></div>
+            )}
             <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">{t.status_very_interested ?? 'مهتم جدًا'}</div><div className="value">{r.leads.veryInterested ?? 0}</div><div className="pct">{pctOf(r.leads.veryInterested ?? 0, r.leads.total)}% من {t.clients}</div></div>
             <div className="tile"><span className="bar" style={{ background: 'var(--good)' }} /><div className="label">{t.status_interested}</div><div className="value">{r.leads.interestedOnly ?? r.leads.interested}</div><div className="pct">{pctOf(r.leads.interestedOnly ?? r.leads.interested, r.leads.total)}% من {t.clients}</div></div>
             <div className="tile"><span className="bar" style={{ background: 'var(--text-muted)' }} /><div className="label">{t.status_not_interested ?? 'غير مهتم'}</div><div className="value">{r.leads.notInterested}</div><div className="pct">{pctOf(r.leads.notInterested, r.leads.total)}% من {t.clients}</div></div>

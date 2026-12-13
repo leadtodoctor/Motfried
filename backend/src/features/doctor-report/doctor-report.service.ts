@@ -8,6 +8,7 @@ import { effectiveProfile, statusLabelsOf } from '../../modules/companies/indust
 import { ReportAi } from './report-ai';
 import { summariseNotes } from './report-notes';
 import { doctorCampaignBreakdown } from '../campaigns/doctor-campaigns';
+import { COUNTED_RETURNS } from '../leads/lead-returns';
 
 export const REPORT_STATUS_LABELS: Record<string, string> = {
   new: 'جديد', no_answer: 'لم يرد', very_interested: 'مهتم جداً', interested: 'مهتم', not_interested: 'غير مهتم',
@@ -62,6 +63,13 @@ export class DoctorReportService {
     const byStatus: Record<string, number> = Object.fromEntries(REPORT_STATUS_ORDER.map((s) => [s, 0]));
     let total = 0;
     for (const r of statusRows) { byStatus[r.status] = (byStatus[r.status] || 0) + Number(r.n); total += Number(r.n); }
+    // people who registered again for this doctor in the period with a number the company already had
+    const [back] = await this.ds.query(
+      `SELECT COUNT(*) AS n FROM lead_returns r JOIN campaigns c ON c.company_id = r.company_id AND c.id = r.campaign_id
+        WHERE r.company_id = ? AND COALESCE(r.doctor_id, c.doctor_id) = ? AND r.action IN (${COUNTED_RETURNS.map(() => '?').join(',')})
+          AND r.registered_at >= ? AND r.registered_at < ?`,
+      [companyId, doctorId, ...COUNTED_RETURNS, start, end]);
+    const returned = Number(back?.n ?? 0);
     const bySource = (await this.ds.query(
       `SELECT COALESCE(l.source, 'unknown') AS kind, COUNT(*) AS n FROM leads l ${scope}
        WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY 1`, [doctorId, companyId, start, end]))
@@ -164,7 +172,7 @@ export class DoctorReportService {
       period,
       doctor: { id: Number(d.id), name: d.name, city: d.city, phone: d.phone, whatsapp: d.whatsapp, address: d.address, hours: d.hours, active: Boolean(Number(d.active)), services: offered },
       leads: {
-        total, allTime: Number(all.n),
+        total, allTime: Number(all.n), returned, registrations: total + returned,
         byStatus: REPORT_STATUS_ORDER.map((s) => ({ status: s, label: statusLabels[s] ?? REPORT_STATUS_LABELS[s], n: byStatus[s] || 0, pct: pct(byStatus[s] || 0, total) })),
         interested: (byStatus.interested || 0) + (byStatus.very_interested || 0),
         veryInterested: byStatus.very_interested || 0,

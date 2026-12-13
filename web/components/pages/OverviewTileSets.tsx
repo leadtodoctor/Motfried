@@ -14,8 +14,10 @@ export interface DetailRow {
 export interface DaySets {
   leadsToday: {
     total: number; bySource: Record<string, number>;
-    byDoctor: { doctorId: number; doctorName: string; n: number }[];
-    byCampaign?: { campaignId: number; campaignName: string; doctorId: number | null; doctorName: string | null; n: number }[];
+    /** People who registered again with a number already in the system (no new lead): counted beside the new ones. */
+    returned?: number;
+    byDoctor: { doctorId: number; doctorName: string; n: number; returned?: number }[];
+    byCampaign?: { campaignId: number; campaignName: string; doctorId: number | null; doctorName: string | null; n: number; returned?: number }[];
     period?: { from: string | null; to: string | null; isRange: boolean };
     detail?: DetailRow[];
   };
@@ -163,6 +165,8 @@ export function OverviewTileSets({ day, doctorId, campaignId, onPickDoctor, onPi
     upload: `${t.leads} جاءت من ملف Excel رفعته الإدارة.`,
     import: `${t.leads} استُوردت من النظام القديم.`,
     manual: `${t.leads} أضافتها الإدارة من لوحة التحكم.`,
+    returned: `ناس ملوا الفورم تاني ورقمهم موجود في النظام من قبل، فما اتعملش لهم ${t.lead} جديد. لو سجّلوا لـ${t.unit} تاني أو بعد 30 يوم بيرجعوا «جديد» عشان يتكلموا، ولو عليهم حجز بيفضلوا مكانهم.`,
+    registrations: `كل اللي ملوا الفورم في الفترة: الجديد واللي رجعوا سجّلوا. ده الرقم اللي يقرب من عدد الإعلانات.`,
   };
   const arrivalDescribe = (side: 'rep' | 'unit', g: Group) => {
     if (side === 'rep') {
@@ -176,7 +180,11 @@ export function OverviewTileSets({ day, doctorId, campaignId, onPickDoctor, onPi
   const arrivalDef = (key: string, value: number, label: string, color: string, rows: DetailRow[] | null, pct: number | null): Def => ({
     key, value, label, pct, color: value ? color : QUIET, rows, help: arrivalHelp[key] ?? '', unowned: `في ${t.pool}، لم يسحبها أحد`, describe: arrivalDescribe,
   });
-  const arrivals: Def[] = [arrivalDef('total', lt.total, 'إجمالي الجديد', 'var(--heading)', arrivalRows, null)];
+  const returned = lt.returned ?? 0;
+  const arrivals: Def[] = [];
+  if (returned) arrivals.push(arrivalDef('registrations', lt.total + returned, 'إجمالي التسجيلات', 'var(--heading)', null, null));
+  arrivals.push(arrivalDef('total', lt.total, 'إجمالي الجديد', 'var(--heading)', arrivalRows, returned ? pctOf(lt.total, lt.total + returned) : null));
+  if (returned) arrivals.push(arrivalDef('returned', returned, 'رجعوا يسجّلوا', 'var(--warning)', null, pctOf(returned, lt.total + returned)));
   for (const k of [...SOURCE_ALWAYS, ...SOURCE_MORE]) {
     const n = lt.bySource[k] || 0;
     if (!SOURCE_ALWAYS.includes(k) && !n) continue;
@@ -237,8 +245,8 @@ export function OverviewTileSets({ day, doctorId, campaignId, onPickDoctor, onPi
   const byCampaign = (lt.byCampaign ?? []).filter((c) => !doctorId || String(c.doctorId) === doctorId);
   const showCampaigns = !!doctorId;
   const chips = showCampaigns
-    ? byCampaign.map((c) => ({ id: String(c.campaignId), name: c.campaignName, n: c.n, active: String(c.campaignId) === campaignId }))
-    : lt.byDoctor.map((c) => ({ id: String(c.doctorId), name: c.doctorName || noUnit, n: c.n, active: false }));
+    ? byCampaign.map((c) => ({ id: String(c.campaignId), name: c.campaignName, n: c.n, back: c.returned ?? 0, active: String(c.campaignId) === campaignId }))
+    : lt.byDoctor.map((c) => ({ id: String(c.doctorId), name: c.doctorName || noUnit, n: c.n, back: c.returned ?? 0, active: false }));
 
   return (
     <div className="ov-sets">
@@ -257,7 +265,8 @@ export function OverviewTileSets({ day, doctorId, campaignId, onPickDoctor, onPi
             {chips.map((c) => (
               <button key={c.id} type="button" aria-pressed={c.active} className={`ov-chip${c.active ? ' active' : ''}`}
                 onClick={() => (showCampaigns ? onPickCampaign(c.active ? '' : c.id) : onPickDoctor(c.id))}>
-                <span>{c.name}</span><b>{c.n}</b>
+                <span>{c.name}</span><b>{c.n + c.back}</b>
+                {c.back > 0 && <small className="ov-chip-back-n" title={`${c.n} جديد و${c.back} رجعوا سجّلوا`}>{c.n} جديد · {c.back} رجعوا</small>}
               </button>
             ))}
           </div>

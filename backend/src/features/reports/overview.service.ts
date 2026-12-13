@@ -7,6 +7,7 @@ import { RepTodoService } from '../../modules/mobile/claim/rep-todo.service';
 import { PerformanceAdminService } from '../performance/performance-admin.service';
 import { idOrNull, isoDateOrNull, n, reportScope, ReportScope, teamClause } from './scope';
 import { liveUserId } from '../../common/users/live-user';
+import { COUNTED_RETURNS } from '../leads/lead-returns';
 
 /** How few outbound phone calls in a day reads as "barely worked" on the overview. */
 export const LOW_WORK_CALLS = 20;
@@ -106,26 +107,54 @@ export class OverviewService {
       params,
     );
     const bySource: Record<string, number> = { sheet: 0, link: 0, rep: 0, import: 0, upload: 0, manual: 0 };
-    const byDoctor = new Map<number, { doctorId: number; doctorName: string; n: number }>();
+    const byDoctor = new Map<number, { doctorId: number; doctorName: string; n: number; returned: number }>();
     // the same arrivals by campaign, each with the unit it belongs to: the overview's "per campaign" chips
-    const byCampaign = new Map<number, { campaignId: number; campaignName: string; doctorId: number | null; doctorName: string | null; n: number }>();
+    const byCampaign = new Map<number, { campaignId: number; campaignName: string; doctorId: number | null; doctorName: string | null; n: number; returned: number }>();
     const detail = rows.map((r) => {
       const kind = SOURCE_KIND[r.source] ?? 'manual';
       const count = n(r.n);
       bySource[kind] += count;
-      const d = byDoctor.get(Number(r.doctorId)) ?? { doctorId: Number(r.doctorId), doctorName: r.doctorName, n: 0 };
+      const d = byDoctor.get(Number(r.doctorId)) ?? { doctorId: Number(r.doctorId), doctorName: r.doctorName, n: 0, returned: 0 };
       d.n += count;
       byDoctor.set(d.doctorId, d);
       const cid = Number(r.campaignId);
-      const cg = byCampaign.get(cid) ?? { campaignId: cid, campaignName: r.campaignName, doctorId: r.doctorId == null ? null : Number(r.doctorId), doctorName: r.doctorName ?? null, n: 0 };
+      const cg = byCampaign.get(cid) ?? { campaignId: cid, campaignName: r.campaignName, doctorId: r.doctorId == null ? null : Number(r.doctorId), doctorName: r.doctorName ?? null, n: 0, returned: 0 };
       cg.n += count;
       byCampaign.set(cid, cg);
       return { kind, doctorId: Number(r.doctorId), doctorName: r.doctorName, repId: r.repId, repName: r.repName, n: count, called: n(r.called) };
     });
+    // people who registered again with a number the company had: no new lead, counted for the doctor registered for
+    let returned = 0;
+    if (!f.repId) {
+      const t = teamClause(s, 'd.team_id');
+      const rw = ['r.company_id = ?', `r.action IN (${marks(COUNTED_RETURNS)})`];
+      const rp: any[] = [s.companyId, ...COUNTED_RETURNS];
+      if (f.campaignId) { rw.push('c.id = ?'); rp.push(f.campaignId); } else if (f.doctorId) { rw.push('d.id = ?'); rp.push(f.doctorId); }
+      if (from) { rw.push('r.registered_at >= ?'); rp.push(cairoDayRange(from).start); }
+      if (to) { rw.push('r.registered_at < ?'); rp.push(cairoDayRange(to).end); }
+      const back: any[] = await this.ds.query(
+        `SELECT d.id AS doctorId, d.name AS doctorName, c.id AS campaignId, c.name AS campaignName, COUNT(*) AS n
+           FROM lead_returns r JOIN campaigns c ON c.company_id = r.company_id AND c.id = r.campaign_id
+           LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = COALESCE(r.doctor_id, c.doctor_id)
+          WHERE ${rw.join(' AND ')}${t.sql} GROUP BY d.id, d.name, c.id, c.name`,
+        [...rp, ...t.params],
+      );
+      for (const r of back) {
+        const count = n(r.n);
+        returned += count;
+        const d = byDoctor.get(Number(r.doctorId)) ?? { doctorId: Number(r.doctorId), doctorName: r.doctorName, n: 0, returned: 0 };
+        d.returned += count;
+        byDoctor.set(d.doctorId, d);
+        const cid = Number(r.campaignId);
+        const cg = byCampaign.get(cid) ?? { campaignId: cid, campaignName: r.campaignName, doctorId: r.doctorId == null ? null : Number(r.doctorId), doctorName: r.doctorName ?? null, n: 0, returned: 0 };
+        cg.returned += count;
+        byCampaign.set(cid, cg);
+      }
+    }
     return {
-      total: Object.values(bySource).reduce((a, b) => a + b, 0), bySource,
-      byDoctor: [...byDoctor.values()].sort((a, b) => b.n - a.n),
-      byCampaign: [...byCampaign.values()].sort((a, b) => b.n - a.n),
+      total: Object.values(bySource).reduce((a, b) => a + b, 0), bySource, returned,
+      byDoctor: [...byDoctor.values()].sort((a, b) => b.n + b.returned - (a.n + a.returned)),
+      byCampaign: [...byCampaign.values()].sort((a, b) => b.n + b.returned - (a.n + a.returned)),
       period: { from, to, isRange, doctorId: f.doctorId }, detail,
     };
   }

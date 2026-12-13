@@ -65,6 +65,10 @@ export class DoctorSheet {
   @Utc('last_polled_at', true)
   last_polled_at: Date | null;
 
+  /** The first read that kept repeat registrations (lead_returns); before it, old rows are recorded without acting. */
+  @Utc('returns_since', true)
+  returns_since: Date | null;
+
   @Column({ type: 'varchar', length: 20, nullable: true })
   last_status: 'ok' | 'error' | null;
 

@@ -93,6 +93,7 @@
 .ov-chip { height: auto; display: inline-flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); font-size: 13px; font-weight: 500; box-shadow: none; cursor: pointer; transition: border-color 150ms, background 150ms; }
 .ov-chip b { min-width: 26px; padding: 1px 8px; border-radius: 999px; background: var(--surface-3); color: var(--heading); font-variant-numeric: tabular-nums; text-align: center; }
 .ov-chip:hover { border-color: var(--accent); }
+.ov-chip-back-n { color: var(--warning); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .ov-chip:focus-visible, .ov-chip-back:focus-visible, .ov-bd-close:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .ov-chip.active { border-color: var(--accent); background: var(--brand-soft); }
 .ov-chip.active b { background: var(--accent); color: #fff; }
