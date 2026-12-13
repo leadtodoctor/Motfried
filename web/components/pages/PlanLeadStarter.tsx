@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/http';
+import { askConfirm } from '../ui/ConfirmHost';
 
 export interface PlanLead {
   leadId: number; name: string | null; phone: string | null; status: string; doctorName: string | null; campaignName: string | null;
@@ -17,7 +18,7 @@ export function PlanLeadButton({ lead, planWord, onChange }: { lead: PlanLead; p
   useEffect(() => setCur(lead), [lead]);
 
   async function flip(started: boolean) {
-    if (!started && !window.confirm(`إرجاع «${cur.name ?? ''}» إلى «لم يبدأ ${planWord}»؟`)) return;
+    if (!started && !(await askConfirm(`إرجاع «${cur.name ?? ''}» إلى «لم يبدأ ${planWord}»؟`))) return;
     setBusy(true);
     setErr(null);
     try {
