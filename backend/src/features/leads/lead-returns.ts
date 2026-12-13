@@ -65,7 +65,12 @@ const toDate = (v: unknown) => (v instanceof Date ? v : new Date(String(v).repla
  */
 export async function makeVersion(
   em: Pick<EntityManager, 'query'>,
-  v: { companyId: string; fromLeadId: number; campaignId: number; doctorId: number | null; serviceId: number | null; source: 'sheet' | 'public_form'; sheetId?: number | null; sheetRow?: number | null; registeredAt: Date; name?: string | null; note?: string | null; campaignName?: string | null },
+  v: {
+    companyId: string; fromLeadId: number; campaignId: number; doctorId: number | null; serviceId: number | null; source: 'sheet' | 'public_form' | 'manual_rep';
+    sheetId?: number | null; sheetRow?: number | null; registeredAt: Date; name?: string | null; note?: string | null; campaignName?: string | null;
+    /** The rep who added the person by hand: the new version is theirs from the start (they reached the person). */
+    ownerUserId?: string | null;
+  },
 ): Promise<number> {
   const [l] = await em.query(
     `SELECT l.id, l.name, l.phone, l.whatsapp_phone AS whatsapp, l.alt_phone AS altPhone, l.version, COALESCE(l.root_lead_id, l.id) AS root, c.name AS campaignName
@@ -78,13 +83,24 @@ export async function makeVersion(
   // the campaign's own doctor needs no doctor on the lead; a campaign of several doctors keeps the one registered for
   const [c] = await em.query('SELECT doctor_id AS doctorId, service_id AS serviceId FROM campaigns WHERE company_id = ? AND id = ?', [v.companyId, v.campaignId]);
   const leadDoctor = c?.doctorId != null && Number(c.doctorId) === v.doctorId ? null : v.doctorId;
-  const line = `v${version}: سجّل مجددًا بتاريخ ${cairoDate(v.registeredAt)}. نسخته السابقة v${Number(l.version ?? 1)} في «${l.campaignName}»`;
+  const via = v.source === 'manual_rep' ? 'أضافه الكول سنتر' : v.source === 'public_form' ? 'سجّل من لينك الطبيب' : 'سجّل من الشيت';
+  const line = `v${version}: ${via} بتاريخ ${cairoDate(v.registeredAt)}. نسخته السابقة v${Number(l.version ?? 1)} في «${l.campaignName}»`;
+  // «تم التواصل معه من قبل»: a rep reached the person (this add, or a call on any earlier version)
+  const [talked] = v.ownerUserId
+    ? [{ x: 1 }]
+    : await em.query(
+        "SELECT 1 AS x FROM call_results cr JOIN leads p ON p.company_id = cr.company_id AND p.id = cr.lead_id WHERE cr.company_id = ? AND cr.kind = 'lead' AND (p.id = ? OR p.root_lead_id = ?) LIMIT 1",
+        [v.companyId, root, root],
+      );
+  const owned = v.ownerUserId ? stamp(new Date()) : null;
   const res: any = await em.query(
-    `INSERT INTO leads (company_id, campaign_id, doctor_id, service_id, name, phone, whatsapp_phone, alt_phone, status, source, source_sheet_id, source_sheet_row, notes, version, root_lead_id, created_at)
-     VALUES (?,?,?,?,?,?,?,?,'new',?,?,?,?,?,?,?)`,
+    `INSERT INTO leads (company_id, campaign_id, doctor_id, service_id, name, phone, whatsapp_phone, alt_phone, status, source, source_sheet_id, source_sheet_row, notes, version, root_lead_id, contacted_before,
+                        owner_user_id, claimed_at, first_claimed_at, created_at)
+     VALUES (?,?,?,?,?,?,?,?,'new',?,?,?,?,?,?,?,?,?,?,?)`,
     [
       v.companyId, v.campaignId, leadDoctor, v.serviceId ?? (c?.serviceId != null ? Number(c.serviceId) : null), (v.name || l.name || '').slice(0, 255), l.phone, l.whatsapp, l.altPhone,
-      v.source, v.sheetId ?? null, v.sheetRow ?? null, [line, v.note].filter(Boolean).join('\n'), version, root, stamp(v.registeredAt),
+      v.source, v.sheetId ?? null, v.sheetRow ?? null, [line, v.note].filter(Boolean).join('\n'), version, root, talked ? 1 : 0,
+      v.ownerUserId ?? null, owned, owned, stamp(v.registeredAt),
     ],
   );
   const id = Number(res.insertId);
@@ -157,4 +173,56 @@ export function rowKey(spreadsheet: string, row: Record<string, string>, phone: 
   if (/^l:\d+$/.test(id) || /^\d{8,}$/.test(id)) return `g:${spreadsheet}:${id}`.slice(0, 191);
   const at = rowRegisteredAt(row);
   return (at ? `g:${spreadsheet}:${phone}:${at.getTime()}` : `g:${spreadsheet}:${phone}:r${rowNo}`).slice(0, 191);
+}
+
+/**
+ * A rep adds by hand a number the company already has (the person reached them on WhatsApp, say), into one of their
+ * campaigns. The same rules as a registration, with the rep first in line because they reached the person:
+ *  - the same campaign, latest version still open and recent: that lead. Unowned (in the pool, or its rep left) it becomes
+ *    the rep's at once; already theirs it is simply opened; with another active rep it stays there (`taken`).
+ *  - another campaign, or the latest version closed, booked or REOPEN_AFTER_DAYS old: the person's next version, the rep's.
+ * Kept in lead_returns (source `rep`), so it counts as «مسترجع» like any return.
+ */
+export async function repAddExisting(
+  em: Pick<EntityManager, 'query'>,
+  a: { companyId: string; userId: string; leadId: number; campaignId: number; serviceId: number | null; name: string; note?: string | null; ownerActive: boolean },
+): Promise<{ action: 'version' | 'claimed' | 'mine' | 'taken'; leadId: number }> {
+  const [l] = await em.query(
+    `SELECT l.id, l.status, l.campaign_id AS campaignId, l.owner_user_id AS owner, l.doctor_id AS leadDoctor, c.doctor_id AS campaignDoctor, l.created_at AS createdAt,
+            (SELECT MAX(x.registered_at) FROM lead_returns x WHERE x.company_id = l.company_id AND x.lead_id = l.id) AS lastReturn,
+            EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id) AS hasBooking
+       FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+      WHERE l.company_id = ? AND l.id = ? FOR UPDATE`,
+    [a.companyId, a.leadId],
+  );
+  const now = new Date();
+  const last = Math.max(toDate(l.createdAt).getTime(), l.lastReturn ? toDate(l.lastReturn).getTime() : 0);
+  const stale = now.getTime() - last >= REOPEN_AFTER_DAYS * DAY_MS;
+  const closed = Number(l.hasBooking) > 0 || CLOSED.includes(l.status) || l.status === 'archived';
+  if (Number(l.campaignId) === a.campaignId && !closed && !stale) {
+    if (l.owner === a.userId) return { action: 'mine', leadId: a.leadId };
+    if (l.owner && a.ownerActive) return { action: 'taken', leadId: a.leadId };
+    await em.query(
+      `UPDATE leads SET owner_user_id = ?, claimed_at = ?, first_claimed_at = COALESCE(first_claimed_at, ?), contacted_before = 1,
+              notes = CONCAT_WS('\n', NULLIF(notes, ''), ?) WHERE company_id = ? AND id = ?`,
+      [a.userId, stamp(now), stamp(now), `أضافه الكول سنتر بتاريخ ${cairoDate(now)} بعد تواصل العميل`, a.companyId, a.leadId],
+    );
+    if (l.owner) {
+      await em.query('INSERT INTO lead_handovers (company_id, lead_id, from_user_id, to_user_id, reason, attempts) VALUES (?,?,?,?,?,0)', [a.companyId, a.leadId, l.owner, a.userId, 'rep_added']);
+    }
+    return { action: 'claimed', leadId: a.leadId };
+  }
+  const curDoctor = l.leadDoctor != null ? Number(l.leadDoctor) : l.campaignDoctor != null ? Number(l.campaignDoctor) : null;
+  const [c] = await em.query('SELECT doctor_id AS doctorId FROM campaigns WHERE company_id = ? AND id = ?', [a.companyId, a.campaignId]);
+  const doctorId = c?.doctorId != null ? Number(c.doctorId) : null;
+  const newLead = await makeVersion(em, {
+    companyId: a.companyId, fromLeadId: a.leadId, campaignId: a.campaignId, doctorId, serviceId: a.serviceId, source: 'manual_rep',
+    registeredAt: now, name: a.name, note: a.note, ownerUserId: a.userId,
+  });
+  await em.query(
+    `INSERT INTO lead_returns (company_id, lead_id, campaign_id, doctor_id, source, action, prev_campaign_id, prev_doctor_id, prev_status, registered_at, new_lead_id)
+     VALUES (?,?,?,?,'rep','version',?,?,?,?,?)`,
+    [a.companyId, a.leadId, a.campaignId, doctorId, Number(l.campaignId), curDoctor, l.status, stamp(now), newLead],
+  );
+  return { action: 'version', leadId: newLead };
 }

@@ -15,6 +15,7 @@ import { LeadHandover } from '../../../domain/history/lead-handover.entity';
 import { Reminder } from '../../../domain/history/reminder.entity';
 import { MessageTemplate } from '../../message-templates/entities/message-template.entity';
 import { UserStatus } from '../../users/entities/user.entity';
+import { repAddExisting } from '../../../features/leads/lead-returns';
 import { MobileCallLogService } from '../call-log/mobile-call-log.service';
 import { ContextBooking, NO_BOOKING_BLANKS, buildContext, fill, renderTemplate, toInternational } from '../messages/templates';
 import { companyTemplate } from '../messages/company-templates';
@@ -101,7 +102,8 @@ export class MobileLeadWritesService {
     }
 
     const existing = await this.findByNumber(companyId, phone);
-    if (existing && !dto.forBooking) throw this.duplicateError(existing, userId);
+    // only an old app that sends a doctor (no campaign) keeps the plain refusal; a campaign add follows the version rules below
+    if (existing && !dto.forBooking && dto.doctorId && !dto.campaignId) throw this.duplicateError(existing, userId);
 
     // The lead goes into one of the campaigns this employee is linked to. An employee with only doctor links (or an older
     // app version that sends a doctor) adds under the doctor's latest campaign, as before.
@@ -121,6 +123,8 @@ export class MobileLeadWritesService {
       legacyDoctorId = Number(chosen.id);
     }
 
+    if (existing && target) return this.addExisting(companyId, userId, existing, { name, serviceId, notes: str(dto.notes, MAX_LEAD_NOTES), campaign: target, forBooking: !!dto.forBooking });
+    if (existing && !dto.forBooking) throw this.duplicateError(existing, userId);
     if (existing) return this.takeForBooking(companyId, userId, existing, { name, serviceId, campaign: target });
 
     let leadId: number;
@@ -163,6 +167,37 @@ export class MobileLeadWritesService {
     }
     await this.callLog.attachCallsToLead(companyId, leadId); // calls made to this number before the lead existed
     return { ok: true, lead: await this.leadView(companyId, userId, leadId) };
+  }
+
+  /**
+   * A number the company already has, added by the rep into one of their campaigns (repAddExisting: the version rules,
+   * with the rep first in line). Another active rep's open lead in the same campaign is refused as before; one the rep
+   * holds already is refused with `mine` for a plain add (the app offers to open it) and taken as it is for a booking.
+   */
+  private async addExisting(
+    companyId: string,
+    userId: string,
+    existing: Lead,
+    o: { name: string; serviceId: number | null; notes: string | null; campaign: { campaignId: number; serviceId: number | null }; forBooking: boolean },
+  ) {
+    const owner = existing.owner?.user;
+    const ownerActive = !!owner && [UserStatus.ACTIVE, UserStatus.PENDING].includes(owner.status);
+    const r = await this.dataSource.transaction((em) =>
+      repAddExisting(em, {
+        companyId, userId, leadId: Number(existing.id), campaignId: o.campaign.campaignId, serviceId: o.serviceId ?? o.campaign.serviceId,
+        name: o.name, note: o.notes, ownerActive,
+      }),
+    );
+    if (r.action === 'taken' || (r.action === 'mine' && !o.forBooking)) throw this.duplicateError(existing, userId);
+    if (o.forBooking) {
+      const now = new Date();
+      await this.dataSource.getRepository(Lead).update({ company_id: companyId, id: r.leadId }, { client_contact_at: now, client_contact_via: 'added_for_booking', client_contact_note: null });
+    }
+    const message =
+      r.action === 'version'
+        ? `${o.name} مسجّل من قبل في حملة أخرى أو انتهى ليده؛ أُضيف لك كتسجيل جديد له`
+        : `${o.name} موجود في الحملة نفسها، وصار معك الآن`;
+    return { ok: true, existed: true, version: r.action === 'version', message, lead: await this.leadView(companyId, userId, r.leadId) };
   }
 
   /**

@@ -58,6 +58,8 @@ export function toWireLead(l: Lead, outcomeCount: number, booking: LiveBooking |
     campaignName: l.campaign?.name ?? null,
     // the person's registration this lead is (v1, v2…): a later one is a new lead of its own, shown as «v2» on the card
     version: Number(l.version ?? 1),
+    // «تم التواصل معه من قبل»: the call center reached this person before (an earlier version, or a rep added them)
+    contactedBefore: !!Number(l.contacted_before ?? 0),
     // a lead of a several-doctor campaign gets its doctor at booking: the booking form must then ask for one
     needsDoctor: l.campaign != null && l.campaign.doctor_id == null && l.doctor_id == null,
     serviceName: l.service?.name ?? (l.campaign as { serviceRef?: { name?: string } } | null)?.serviceRef?.name ?? null,

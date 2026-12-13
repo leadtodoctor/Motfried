@@ -180,8 +180,10 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
 
       const free = await row('orphan');
       const pool = await api.post('repA1', '/leads', { name: 'dup', phone: free.phone });
-      expect(pool.status).toBe(409);
-      expect(pool.body).toMatchObject({ error: 'الرقم موجود كليد باسم "orphan" دون مسؤول حاليًا؛ يمكنك استعادته من سجل الليدز', mine: false, ownerName: null });
+      // nobody holds it: the rep who reached the person gets it (that lead in the same campaign, else the person's next version)
+      expect(pool.status).toBe(201);
+      expect(pool.body).toMatchObject({ ok: true, existed: true });
+      expect(pool.body.lead.phone).toBe(free.phone);
     });
 
     it('the same number in another company is not a duplicate', async () => {

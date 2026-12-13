@@ -34,7 +34,7 @@ export const STATUS_COLOR: Record<string, string> = {
 
 export const SOURCE_LABEL: Record<string, string> = {
   manual_admin: 'أُضيف يدويًا',
-  manual_rep: 'ضافه موظف',
+  manual_rep: 'أضافه الكول سنتر',
   upload: 'من شيت',
   sheet: 'من Google Sheet',
   public_form: 'من الرابط',
@@ -60,6 +60,8 @@ export interface LeadRow {
   campaign_name: string;
   /** The person's registration this lead is: 1 for the first, 2, 3… for each later one (a lead of its own). */
   version?: number;
+  /** «تم التواصل معه من قبل»: the call center reached this person before. */
+  contacted_before?: boolean;
   doctor_id: number;
   doctor_name: string;
   service_id: number | null;

@@ -17,7 +17,7 @@ export class LeadVersions1798700000000 implements MigrationInterface {
     const has = async (table: string, col: string) =>
       ((await q.query('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', [table, col])) as any[]).length > 0;
     if (!(await has('leads', 'version'))) {
-      await q.query('ALTER TABLE `leads` ADD `version` int unsigned NOT NULL DEFAULT 1, ADD `root_lead_id` bigint unsigned NULL, ADD INDEX `IDX_leads_root` (`company_id`, `root_lead_id`)');
+      await q.query('ALTER TABLE `leads` ADD `version` int unsigned NOT NULL DEFAULT 1, ADD `root_lead_id` bigint unsigned NULL, ADD `contacted_before` tinyint(1) NOT NULL DEFAULT 0, ADD INDEX `IDX_leads_root` (`company_id`, `root_lead_id`)');
     }
     if (!(await has('lead_returns', 'new_lead_id'))) await q.query('ALTER TABLE `lead_returns` ADD `new_lead_id` bigint unsigned NULL');
 
@@ -60,6 +60,6 @@ export class LeadVersions1798700000000 implements MigrationInterface {
 
   public async down(q: QueryRunner): Promise<void> {
     await q.query('ALTER TABLE `lead_returns` DROP COLUMN `new_lead_id`');
-    await q.query('ALTER TABLE `leads` DROP INDEX `IDX_leads_root`, DROP COLUMN `root_lead_id`, DROP COLUMN `version`');
+    await q.query('ALTER TABLE `leads` DROP INDEX `IDX_leads_root`, DROP COLUMN `contacted_before`, DROP COLUMN `root_lead_id`, DROP COLUMN `version`');
   }
 }

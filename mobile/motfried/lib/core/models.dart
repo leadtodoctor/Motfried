@@ -78,6 +78,7 @@ class Lead {
         doctorName = _s(j['doctorName']),
         campaignName = _s(j['campaignName']),
         version = _i(j['version'], 1),
+        contactedBefore = _b(j['contactedBefore']),
         needsDoctor = _b(j['needsDoctor']),
         serviceName = _s(j['serviceName']),
         notes = _s(j['notes']),
@@ -112,6 +113,16 @@ class Lead {
   final String? campaignName;
   /** The person's registration this lead is: 1 for the first, 2, 3… when they registered again (a lead of its own). */
   final int version;
+  /** «تم التواصل معه من قبل»: the call center reached this person before (an earlier version, or a rep added them). */
+  final bool contactedBefore;
+  /** Where this registration came from, in words: the ad's sheet, the doctor's link, or the call center by hand. */
+  String get sourceLabel => switch (source) {
+        'rep' => 'كول سنتر',
+        'sheet' || 'upload' => 'شيت',
+        'public_form' => 'لينك الطبيب',
+        'admin' => 'الإدارة',
+        _ => '',
+      };
   /** A lead of a several-doctor campaign: the booking form asks which doctor the client chose. */
   final bool needsDoctor;
   final String? serviceName;

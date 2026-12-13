@@ -725,7 +725,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                             padding: const EdgeInsets.only(top: 8),
                             child: Wrap(spacing: 14, runSpacing: 4, children: [
                               if (l.campaignName != null) _Info(Icons.campaign_rounded, '${Session.terms.campaign}: ${l.campaignName}'),
-                              if (l.version > 1) _Info(Icons.history_rounded, 'v${l.version}: سجّل من قبل، وهذا تسجيله الجديد'),
+                              if (l.version > 1) _Info(Icons.history_rounded, 'v${l.version}${l.sourceLabel.isNotEmpty ? ' · ${l.sourceLabel}' : ''}: سجّل من قبل، وهذا تسجيله الجديد'),
+                              if (l.contactedBefore) _Info(Icons.mark_chat_read_rounded, 'تم التواصل معه من قبل'),
                               if (l.doctorName != null) _Info(Icons.medical_services_rounded, '${Session.terms.unit}: ${l.doctorName}'),
                               if (l.serviceName != null) _Info(Icons.local_offer_rounded, '${Session.terms.service}: ${l.serviceName}'),
                             ]),

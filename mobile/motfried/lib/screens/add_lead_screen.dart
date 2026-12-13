@@ -104,7 +104,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       });
       if (!mounted) return;
       if (!_forBooking) {
-        toast(context, 'تمت إضافة ${Terms.al(t.lead)} إلى قائمتك');
+        toast(context, r['message'] is String ? r['message'] as String : 'تمت إضافة ${Terms.al(t.lead)} إلى قائمتك');
         Navigator.pop(context, true);
         return;
       }

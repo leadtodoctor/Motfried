@@ -1,4 +1,4 @@
-import { recordReturn, REOPEN_AFTER_DAYS, rowKey, rowRegisteredAt } from './lead-returns';
+import { recordReturn, repAddExisting, REOPEN_AFTER_DAYS, rowKey, rowRegisteredAt } from './lead-returns';
 
 const DAY = 24 * 3600 * 1000;
 
@@ -13,6 +13,8 @@ function fakeEm(lead: Record<string, unknown>, seen = false) {
         if (/FOR UPDATE/.test(sql)) return [lead];
         if (/COALESCE\(l\.root_lead_id, l\.id\) AS root/.test(sql)) return [{ id: 7, name: 'Ali', phone: '010', whatsapp: null, altPhone: null, version: lead.version ?? 1, root: 7, campaignName: 'A' }];
         if (/SELECT MAX\(version\)/.test(sql)) return [{ n: lead.version ?? 1 }];
+        if (/FROM call_results cr/.test(sql)) return [];
+        if (/^SELECT doctor_id AS doctorId FROM campaigns/.test(sql)) return [{ doctorId: 2 }];
         if (/SELECT doctor_id AS doctorId, service_id AS serviceId FROM campaigns/.test(sql)) return [{ doctorId: 2, serviceId: 5 }];
         writes.push({ sql, params });
         return /^\s*INSERT INTO leads/.test(sql) ? { insertId: 99 } : { affectedRows: 1 };
@@ -35,7 +37,7 @@ describe('recordReturn', () => {
     const ins = madeLead(f)!;
     expect(ins.params[1]).toBe(20); // campaign
     expect(ins.params[2]).toBeNull(); // the campaign's own doctor: none on the lead
-    expect(ins.params.slice(-3, -1)).toEqual([2, 7]); // version, root
+    expect(ins.params.slice(12, 14)).toEqual([2, 7]); // version, root
     expect(f.writes.some((w) => /UPDATE leads/.test(w.sql))).toBe(false);
     expect(f.writes.find((w) => /UPDATE lead_phones/.test(w.sql))!.params.slice(0, 1)).toEqual([99]);
     expect(f.writes.find((w) => /INSERT INTO lead_returns/.test(w.sql))!.params.at(-1)).toBe(99);
@@ -44,7 +46,7 @@ describe('recordReturn', () => {
   it('booked, even in the same campaign: a new version', async () => {
     const f = fakeEm(lead({ campaignId: 20, hasBooking: 1, version: 2 }));
     expect(await recordReturn(f.em as any, { ...base, registeredAt: new Date() })).toBe('version');
-    expect(madeLead(f)!.params.slice(-3, -1)).toEqual([3, 7]);
+    expect(madeLead(f)!.params.slice(12, 14)).toEqual([3, 7]);
   });
 
   it('same campaign, still open: only counted; after the days: a new version', async () => {
@@ -60,6 +62,29 @@ describe('recordReturn', () => {
     const f = fakeEm(lead());
     expect(await recordReturn(f.em as any, { ...base, registeredAt: new Date(), recordOnly: true })).toBe('repeat');
     expect(madeLead(f)).toBeUndefined();
+  });
+});
+
+describe('repAddExisting', () => {
+  const add = { companyId: 'co', userId: 'me', leadId: 7, campaignId: 20, serviceId: null, name: 'Ali', ownerActive: false };
+  it('same campaign, still in the pool: becomes the rep\'s at once, marked contacted', async () => {
+    const f = fakeEm(lead({ campaignId: 20, owner: null }));
+    expect(await repAddExisting(f.em as any, add)).toEqual({ action: 'claimed', leadId: 7 });
+    expect(f.writes.find((w) => /UPDATE leads SET owner_user_id/.test(w.sql))!.sql).toMatch(/contacted_before = 1/);
+    expect(madeLead(f)).toBeUndefined();
+  });
+  it('same campaign with another active rep: left with them', async () => {
+    const f = fakeEm(lead({ campaignId: 20, owner: 'other' }));
+    expect((await repAddExisting(f.em as any, { ...add, ownerActive: true })).action).toBe('taken');
+    expect(f.writes).toHaveLength(0);
+  });
+  it('another campaign: the rep\'s own new version, from the call center', async () => {
+    const f = fakeEm(lead({ owner: 'other' }));
+    expect(await repAddExisting(f.em as any, { ...add, ownerActive: true })).toEqual({ action: 'version', leadId: 99 });
+    const ins = madeLead(f)!;
+    expect(ins.params).toContain('manual_rep');
+    expect(ins.params).toContain('me');
+    expect(f.writes.find((w) => /INSERT INTO lead_returns/.test(w.sql))!.sql).toMatch(/'rep','version'/);
   });
 });
 

@@ -133,6 +133,10 @@ export class Lead {
   @IdRef('root_lead_id', true)
   root_lead_id: number | null;
 
+  /** «تم التواصل معه من قبل»: the call center reached this person before (an earlier version was called, or a rep added them). */
+  @Column({ type: 'tinyint', width: 1, default: 0 })
+  contacted_before: boolean;
+
   /** The Google Sheet (doctor_sheets.id) and the row in it this lead was pulled from; the row is where its state is written back. */
   @IdRef('source_sheet_id', true)
   source_sheet_id: number | null;

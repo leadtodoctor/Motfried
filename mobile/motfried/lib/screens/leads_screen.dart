@@ -524,7 +524,8 @@ class _LeadCard extends StatelessWidget {
                         Wrap(spacing: 6, runSpacing: 4, children: [
                           StatusChip(l.status, label: l.statusLabel),
                           // registered before: this is a new registration of theirs, its earlier ones stay where they were
-                          if (l.version > 1) Chip2('v${l.version} · سجّل من قبل', color: Pal.warn),
+                          if (l.version > 1) Chip2(['v${l.version}', if (l.sourceLabel.isNotEmpty) l.sourceLabel].join(' · '), color: Pal.warn),
+                          if (l.contactedBefore) Chip2('تم التواصل معه من قبل', color: Pal.teal),
                           if (l.whatsappCount > 0) Chip2(l.whatsappCount > 1 ? 'واتساب ✓${l.whatsappCount}' : 'واتساب ✓', color: Pal.whatsapp),
                           if (l.chasing) Chip2(l.attemptsLabel, color: Pal.muted),
                           // only «اتصل»: no «انتهت المحاولات / أرسل واتساب» note any more (the person's rule, 2026-12-12)

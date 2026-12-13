@@ -80,7 +80,7 @@ export default async function LeadProfilePage({ params }: { params: { id: string
             <dt className="hint">الجوال</dt><dd style={{ margin: 0, textAlign: 'end' }}><CopyPhone phone={l.phone} /></dd>
             {l.alt_phone && (<><dt className="hint">{l.alt_name || 'رقم آخر'}</dt><dd dir="ltr" style={{ margin: 0, textAlign: 'end' }}>{l.alt_phone}</dd></>)}
             <dt className="hint">{terms.unit}</dt><dd style={{ margin: 0 }}>{l.doctor_name}</dd>
-            <dt className="hint">الحملة</dt><dd style={{ margin: 0 }}>{l.campaign_name}{(l.version ?? 1) > 1 && <span className="lead-version" title="سجّل هذا الشخص من قبل؛ هذه نسخة تسجيله الجديدة">v{l.version}</span>}</dd>
+            <dt className="hint">الحملة</dt><dd style={{ margin: 0 }}>{l.campaign_name}{(l.version ?? 1) > 1 && <span className="lead-version" title="سجّل هذا الشخص من قبل؛ هذه نسخة تسجيله الجديدة">v{l.version}{l.source ? ` · ${SOURCE_LABEL[l.source] ?? l.source}` : ''}</span>}{l.contacted_before && <span className="lead-version" style={{ color: 'var(--success)', background: 'color-mix(in srgb, var(--success) 14%, transparent)' }}>تم التواصل معه من قبل</span>}</dd>
             <dt className="hint">المسؤول</dt><dd style={{ margin: 0 }}>{l.owner_name || 'غير موزّع'}</dd>
             <dt className="hint">المصدر</dt><dd style={{ margin: 0 }}>{SOURCE_LABEL[l.source ?? 'unknown'] ?? l.source}</dd>
             <dt className="hint">تاريخ التسجيل</dt><dd style={{ margin: 0 }}>{formatDate(l.created_at)}</dd>

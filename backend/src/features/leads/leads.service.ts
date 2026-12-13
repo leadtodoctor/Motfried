@@ -121,7 +121,7 @@ export class LeadsService {
       .select([
         'l.id AS id', 'l.name AS name', 'l.phone AS phone', 'l.whatsapp_phone AS whatsapp_phone', 'l.alt_name AS alt_name',
         'l.alt_phone AS alt_phone', 'l.status AS status', 'l.source AS source', 'l.owner_user_id AS owner_user_id',
-        'l.campaign_id AS campaign_id', 'l.service_id AS service_id', 'l.notes AS notes', 'l.created_at AS created_at', 'l.version AS version',
+        'l.campaign_id AS campaign_id', 'l.service_id AS service_id', 'l.notes AS notes', 'l.created_at AS created_at', 'l.version AS version', 'l.contacted_before AS contacted_before',
         'c.name AS campaign_name', 'd.id AS doctor_id', 'd.name AS doctor_name', 'u.name AS owner_name', 'ls.label AS status_label', 'ls.color AS status_color',
       ])
       .orderBy('l.id', 'DESC')
@@ -129,7 +129,7 @@ export class LeadsService {
       .offset(offset);
     const [rows, total] = await Promise.all([qb.getRawMany(), this.applyFilters(this.base(s), f).getCount()]);
     return {
-      leads: rows.map((r) => ({ ...r, id: Number(r.id), version: Number(r.version ?? 1), campaign_id: Number(r.campaign_id), doctor_id: Number(r.doctor_id), service_id: r.service_id == null ? null : Number(r.service_id) })),
+      leads: rows.map((r) => ({ ...r, id: Number(r.id), version: Number(r.version ?? 1), contacted_before: !!Number(r.contacted_before ?? 0), campaign_id: Number(r.campaign_id), doctor_id: Number(r.doctor_id), service_id: r.service_id == null ? null : Number(r.service_id) })),
       total,
       limit,
       offset,
@@ -177,12 +177,12 @@ export class LeadsService {
       .select([
         'l.id AS id', 'l.name AS name', 'l.phone AS phone', 'l.whatsapp_phone AS whatsapp_phone', 'l.alt_name AS alt_name',
         'l.alt_phone AS alt_phone', 'l.status AS status', 'l.source AS source', 'l.owner_user_id AS owner_user_id',
-        'l.campaign_id AS campaign_id', 'l.service_id AS service_id', 'l.notes AS notes', 'l.created_at AS created_at', 'l.version AS version',
+        'l.campaign_id AS campaign_id', 'l.service_id AS service_id', 'l.notes AS notes', 'l.created_at AS created_at', 'l.version AS version', 'l.contacted_before AS contacted_before',
         'l.whatsapp_count AS whatsapp_count', 'l.claimed_at AS claimed_at',
         'c.name AS campaign_name', 'd.id AS doctor_id', 'd.name AS doctor_name', 'u.name AS owner_name',
       ])
       .getRawOne();
-    return { ...one, id: Number(one.id), version: Number(one.version ?? 1), campaign_id: Number(one.campaign_id), doctor_id: Number(one.doctor_id), service_id: one.service_id == null ? null : Number(one.service_id) };
+    return { ...one, id: Number(one.id), version: Number(one.version ?? 1), contacted_before: !!Number(one.contacted_before ?? 0), campaign_id: Number(one.campaign_id), doctor_id: Number(one.doctor_id), service_id: one.service_id == null ? null : Number(one.service_id) };
   }
 
   // ---- writes --------------------------------------------------------------------------------------------------
