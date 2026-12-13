@@ -128,7 +128,8 @@ export class RepsReportService {
         inbound: r ? r.incoming_count || 0 : 0,
         outboundTalkSeconds: r ? Math.max(0, r.talk_seconds - (r.incoming_talk_seconds || 0)) : 0,
         talkSeconds: r ? r.talk_seconds : 0, minutes, incomingTalkSeconds: r ? r.incoming_talk_seconds : 0,
-        activeWorkSeconds: r ? r.active_work_seconds : 0, workStartAt: r ? r.work_start_at : null, workEndAt: r ? r.work_end_at : null,
+        activeWorkSeconds: r ? r.active_work_seconds : 0, lineSeconds: r ? r.line_seconds || 0 : 0, ringAllSeconds: r ? r.ring_all_seconds || 0 : 0,
+        outgoingLineSeconds: r ? r.outgoing_line_seconds || 0 : 0, incomingLineSeconds: r ? r.incoming_line_seconds || 0 : 0, workStartAt: r ? r.work_start_at : null, workEndAt: r ? r.work_end_at : null,
         ringAvgSeconds: r && r.ring_sample_count > 0 ? Math.round(r.ring_seconds_total / r.ring_sample_count) : null,
         reportedAt: r ? r.updated_at : null,
         // from the bookings table, not the phone
@@ -144,6 +145,8 @@ export class RepsReportService {
       outboundAnswered: sum(reported, 'outboundAnswered'), outboundUnanswered: sum(reported, 'outboundUnanswered'), inbound: sum(reported, 'inbound'),
       outboundTalkSeconds: sum(reported, 'outboundTalkSeconds'), bookingsMade: sum(days, 'bookingsMade'),
       talkSeconds: sum(reported, 'talkSeconds'), activeWorkSeconds: sum(reported, 'activeWorkSeconds'),
+      lineSeconds: sum(reported, 'lineSeconds'), ringAllSeconds: sum(reported, 'ringAllSeconds'),
+      outgoingLineSeconds: sum(reported, 'outgoingLineSeconds'), incomingLineSeconds: sum(reported, 'incomingLineSeconds'),
       goodDays: days.filter((x) => x.badge.status === 'good').length, badDays: days.filter((x) => x.badge.status === 'bad').length,
     };
     return { rep: { id: rep.id, name: rep.name, phone: rep.phone, teamId: rep.teamId }, from, to, target, days, totals };

@@ -52,9 +52,12 @@ class DailyReportScreenState extends State<DailyReportScreen> {
         'لم يرد: ${_s.noAnswer}\n'
         'واردة: ${_s.incoming}\n'
         'فائتة: ${_s.missed}\n'
-        'مدة المكالمات: ${duration(_s.talkSeconds)}\n'
+        'مدة المحادثة: ${duration(_s.talkSeconds)}\n'
+        'مدة الرنين: ${duration(_s.ringAllSeconds)}\n'
+        'الوقت على الخط (رنين + محادثة): ${duration(_s.lineSeconds)}\n'
+        'منها صادرة: ${duration(_s.outgoingLineSeconds)} — واردة: ${duration(_s.incomingLineSeconds)}\n'
         'بداية العمل: ${_clock(_s.workStartAt)}\n'
-        'آخر مكالمة: ${_clock(_s.workEndAt)}\n'
+        'نهاية آخر مكالمة: ${_clock(_s.workEndAt)}\n'
         'ساعات العمل الفعلية: ${duration(_s.activeWorkSeconds)}\n'
         '${_s.ringAverage == null ? '' : 'متوسط الرنين: ${_s.ringAverage} ث\n'}'
         '${Session.terms.bookings}: $_bookings';
@@ -162,16 +165,26 @@ class DailyReportScreenState extends State<DailyReportScreen> {
             child: Column(children: [
               _row(Icons.play_circle_outline_rounded, Pal.teal, 'بداية العمل', _clock(_s.workStartAt)),
               const Divider(indent: 16, endIndent: 16),
-              _row(Icons.stop_circle_outlined, Pal.muted, 'آخر مكالمة', _clock(_s.workEndAt)),
+              _row(Icons.stop_circle_outlined, Pal.muted, 'نهاية آخر مكالمة', _clock(_s.workEndAt)),
               const Divider(indent: 16, endIndent: 16),
               _row(Icons.schedule_rounded, Pal.primary, 'ساعات العمل الفعلية', duration(_s.activeWorkSeconds)),
+              const Divider(indent: 16, endIndent: 16),
+              _row(Icons.phone_in_talk_rounded, Pal.teal, 'الوقت على الخط (رنين + محادثة)', duration(_s.lineSeconds)),
+              const Divider(indent: 16, endIndent: 16),
+              _row(Icons.call_made_rounded, Pal.primary, 'منها مكالمات صادرة', duration(_s.outgoingLineSeconds)),
+              const Divider(indent: 16, endIndent: 16),
+              _row(Icons.call_received_rounded, Pal.accent, 'منها مكالمات واردة', duration(_s.incomingLineSeconds)),
+              const Divider(indent: 16, endIndent: 16),
+              _row(Icons.record_voice_over_rounded, Pal.teal, 'مدة المحادثة', duration(_s.talkSeconds)),
+              const Divider(indent: 16, endIndent: 16),
+              _row(Icons.notifications_active_rounded, Pal.warn, 'مدة الرنين', duration(_s.ringAllSeconds)),
               const Divider(indent: 16, endIndent: 16),
               _row(Icons.ring_volume_rounded, Pal.accent, _s.ringSamples > 0 ? 'متوسط الرنين (${_s.ringSamples} مكالمة)' : 'متوسط الرنين', _s.ringAverage == null ? '—' : '${_s.ringAverage} ث'),
             ]),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-            child: Text('ساعات العمل الفعلية: فترات المكالمات المتقاربة (أقل من 15 دقيقة بين المكالمة والتالية). الرنين: من بدء الاتصال حتى الرد.',
+            child: Text('ساعات العمل الفعلية: كل مكالمة صادرة أو واردة من بدء الرنين حتى انتهائها، مضافًا إليها فترات الانتظار بين نهاية المكالمة وبداية التالية إذا لم تتجاوز 15 دقيقة. الوقت على الخط: الرنين والمحادثة فقط. متوسط الرنين: المكالمات الصادرة التي رُدَّ عليها، من بدء الاتصال حتى الرد.',
                 style: TextStyle(color: Pal.muted, fontSize: 11.5, height: 1.5)),
           ),
           const SectionTitle('نص التقرير'),

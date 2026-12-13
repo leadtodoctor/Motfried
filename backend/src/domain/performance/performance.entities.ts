@@ -25,6 +25,11 @@ export class DailyStat {
   @Column({ type: 'int', unsigned: true, default: 0 }) incoming_talk_seconds: number;
   @Column({ type: 'int', unsigned: true, default: 0 }) ring_seconds_total: number;
   @Column({ type: 'int', unsigned: true, default: 0 }) ring_sample_count: number;
+  /** Ring + talk with overlapping calls once; the ring over every call; ring + talk of calls placed / received. */
+  @Column({ type: 'int', unsigned: true, default: 0 }) line_seconds: number;
+  @Column({ type: 'int', unsigned: true, default: 0 }) ring_all_seconds: number;
+  @Column({ type: 'int', unsigned: true, default: 0 }) outgoing_line_seconds: number;
+  @Column({ type: 'int', unsigned: true, default: 0 }) incoming_line_seconds: number;
   @UtcNow('updated_at') updated_at: Date;
 }
 

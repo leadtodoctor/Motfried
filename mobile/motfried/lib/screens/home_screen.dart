@@ -185,6 +185,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (DateTime.now().difference(_statsPushedAt) > const Duration(minutes: 2)) {
           _statsPushedAt = DateTime.now();
           DeviceCalls.pushDailyStats().catchError((_) {});
+          DeviceCalls.pushYesterdayOnce();
         }
         // both run in the background; the card below shows how they went once they finish
         DeviceCalls.sync().catchError((_) => 0).then((_) { if (mounted) setState(() {}); });

@@ -127,7 +127,10 @@ export class PerformanceAdminService {
     const reps = await this.repsInScope(user);
     const presence = await this.perf.presenceOn(companyId, date);
     const records = new Map((await this.ds.getRepository(AttendanceRecord).find({ where: { company_id: companyId, on_date: date } })).map((r) => [r.user_id, r]));
-    const stats = new Map((await this.ds.query('SELECT user_id AS uid, active_work_seconds AS s FROM daily_stats WHERE company_id = ? AND stat_date = ?', [companyId, date])).map((r: any) => [r.uid, Number(r.s)]));
+    const stats = new Map<string, any>((await this.ds.query(
+      `SELECT user_id AS uid, active_work_seconds AS work, line_seconds AS line, talk_seconds AS talk, ring_all_seconds AS ring,
+         outgoing_line_seconds AS outLine, incoming_line_seconds AS inLine
+       FROM daily_stats WHERE company_id = ? AND stat_date = ?`, [companyId, date])).map((r: any) => [r.uid, r]));
     const presses = await this.perf.noWorkPresses(companyId, date);
     const off = await this.perf.weeklyOffDays(companyId);
     return {
@@ -137,10 +140,14 @@ export class PerformanceAdminService {
       reps: reps.map((rep) => {
         const act = presence.get(rep.id);
         const rec = records.get(rep.id);
+        const st = stats.get(rep.id);
         return {
           id: rep.id, name: rep.name, teamId: rep.teamId,
           events: act?.events ?? 0, firstAt: act ? sqlStamp(act.first) : null, lastAt: act ? sqlStamp(act.last) : null, present: !!act && act.events > 0,
-          activeWorkSeconds: (stats.get(rep.id) as number | undefined) ?? null,
+          activeWorkSeconds: st ? Number(st.work) : null,
+          // seconds on the phone (from the app's call log): ring + talk, talk alone, ring alone, and calls placed / received
+          lineSeconds: st ? Number(st.line) : null, talkSeconds: st ? Number(st.talk) : null, ringSeconds: st ? Number(st.ring) : null,
+          outgoingLineSeconds: st ? Number(st.outLine) : null, incomingLineSeconds: st ? Number(st.inLine) : null,
           noWorkPresses: presses.get(rep.id) ?? [],
           record: rec ? { kind: rec.kind, fromTime: rec.from_time, toTime: rec.to_time, approved: !!rec.approved, note: rec.note } : null,
         };

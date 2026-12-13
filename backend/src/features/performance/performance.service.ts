@@ -99,8 +99,9 @@ export class PerformanceService {
     const ringSent = body.ringSecondsTotal != null || body.ringSampleCount != null ? 1 : 0;
     await this.ds.query(
       `INSERT INTO daily_stats (company_id, user_id, stat_date, answered_count, no_answer_count, talk_seconds, active_work_seconds, work_start_at, work_end_at,
-         incoming_count, outgoing_count, missed_count, incoming_talk_seconds, ring_seconds_total, ring_sample_count)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         incoming_count, outgoing_count, missed_count, incoming_talk_seconds, ring_seconds_total, ring_sample_count,
+         line_seconds, ring_all_seconds, outgoing_line_seconds, incoming_line_seconds)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        ON DUPLICATE KEY UPDATE
          answered_count = GREATEST(answered_count, VALUES(answered_count)),
          no_answer_count = GREATEST(no_answer_count, VALUES(no_answer_count)),
@@ -114,12 +115,17 @@ export class PerformanceService {
          incoming_talk_seconds = GREATEST(incoming_talk_seconds, VALUES(incoming_talk_seconds)),
          ring_seconds_total = IF(${ringSent}, VALUES(ring_seconds_total), ring_seconds_total),
          ring_sample_count = IF(${ringSent}, VALUES(ring_sample_count), ring_sample_count),
+         line_seconds = GREATEST(line_seconds, VALUES(line_seconds)),
+         ring_all_seconds = GREATEST(ring_all_seconds, VALUES(ring_all_seconds)),
+         outgoing_line_seconds = GREATEST(outgoing_line_seconds, VALUES(outgoing_line_seconds)),
+         incoming_line_seconds = GREATEST(incoming_line_seconds, VALUES(incoming_line_seconds)),
          updated_at = CURRENT_TIMESTAMP(3)`,
       [
         companyId, userId, date, c(body.answeredCount, MAX_DAILY_CALLS), c(body.noAnswerCount, MAX_DAILY_CALLS), c(body.talkSeconds, SECONDS_PER_DAY), c(body.activeWorkSeconds, SECONDS_PER_DAY),
         typeof body.workStartAt === 'string' ? body.workStartAt.slice(0, 40) : null, typeof body.workEndAt === 'string' ? body.workEndAt.slice(0, 40) : null,
         c(body.incomingCount, MAX_DAILY_CALLS), c(body.outgoingCount, MAX_DAILY_CALLS), c(body.missedCount, MAX_DAILY_CALLS), c(body.incomingTalkSeconds, SECONDS_PER_DAY),
         c(body.ringSecondsTotal, SECONDS_PER_DAY), c(body.ringSampleCount, MAX_DAILY_CALLS),
+        c(body.lineSeconds, SECONDS_PER_DAY), c(body.ringAllSeconds, SECONDS_PER_DAY), c(body.outgoingLineSeconds, SECONDS_PER_DAY), c(body.incomingLineSeconds, SECONDS_PER_DAY),
       ],
     );
     return { ok: true };

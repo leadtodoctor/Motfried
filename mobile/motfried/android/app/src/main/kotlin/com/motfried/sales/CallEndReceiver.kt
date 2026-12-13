@@ -27,7 +27,8 @@ class CallEndReceiver : BroadcastReceiver() {
         if (state == previous) return
         prefs.edit().putString("callState", state).apply()
         if (state != TelephonyManager.EXTRA_STATE_IDLE) return
-        if (previous == TelephonyManager.EXTRA_STATE_OFFHOOK) recordCallEnd(context)
+        // after a call (OFFHOOK) and after an incoming ring nobody took (RINGING: missed or rejected), so its ring is known too
+        if (previous == TelephonyManager.EXTRA_STATE_OFFHOOK || previous == TelephonyManager.EXTRA_STATE_RINGING) recordCallEnd(context)
         try {
             val request = OneTimeWorkRequest.Builder(SyncWorker::class.java)
                 .setInitialDelay(4, TimeUnit.SECONDS)
@@ -41,8 +42,8 @@ class CallEndReceiver : BroadcastReceiver() {
     }
 
     /**
-     * When the phone went idle after a call: the call log has the start and the time connected but not the end, so
-     * the ring (dial to answer) is worked out from this. Kept in the Flutter preferences file, last two days only.
+     * When the phone went idle after a call or a missed ring: the call log has the start and the time connected but not
+     * the end, so the ring (dial to answer, or the whole ring of a call nobody answered) is worked out from this. Kept in the Flutter preferences file, last two days only.
      */
     private fun recordCallEnd(context: Context) {
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)

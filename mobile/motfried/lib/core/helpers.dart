@@ -306,9 +306,10 @@ DateTime? parseWall(String s) {
 
 String duration(int seconds) {
   if (seconds <= 0) return '٠';
-  final m = seconds ~/ 60;
-  if (m >= 60) return '${m ~/ 60} س ${m % 60} د';
-  return '$m د';
+  final h = seconds ~/ 3600, m = (seconds % 3600) ~/ 60, s = seconds % 60;
+  if (h > 0) return '$h س $m د $s ث';
+  if (m > 0) return '$m د $s ث';
+  return '$s ث';
 }
 
 /// True when the company's subscription allows writes. When it does not, shows a

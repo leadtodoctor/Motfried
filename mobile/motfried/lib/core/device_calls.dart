@@ -21,10 +21,15 @@ class DayStats {
   int talkSeconds = 0;
   /// Talk on the calls the client placed and the rep picked up.
   int incomingTalkSeconds = 0;
-  /// The first call of the day starting, and the last one ending.
+  /// The first call of the day starting, and the last one ending (its ring and its talk included).
   DateTime? workStartAt, workEndAt;
-  /// Time actually spent working: runs of calls less than 15 minutes apart, so one stray call hours later adds nothing.
+  /// Time actually spent working: every call from its dial (or its first ring) to its end, plus the pauses between the end
+  /// of one call and the start of the next when they are 15 minutes or less. A single call counts its whole ring and talk.
   int activeWorkSeconds = 0;
+  /// Time on the line (ring + talk) with overlapping calls counted once, and the ring alone over every call it was measured on.
+  int lineSeconds = 0, ringAllSeconds = 0;
+  /// Ring + talk per direction: calls the rep placed, and calls that came in (missed ones included).
+  int outgoingLineSeconds = 0, incomingLineSeconds = 0;
   /// How long answered outgoing calls rang before the client picked up, over the calls it could be measured on.
   int ringSecondsTotal = 0, ringSamples = 0;
   int get total => outgoing + incoming + missed;
@@ -92,43 +97,84 @@ class DeviceCalls {
     return out;
   }
 
-  static const _sessionGap = Duration(minutes: 15);
+  /// A pause between the end of one call and the start of the next longer than this ends a work stretch.
+  static const sessionGap = Duration(minutes: 15);
+  /// The longest ring believed: an end heard later than this after the connected time belongs to another call.
+  static const maxRing = Duration(minutes: 5);
+
+  /// When each call really ended, ring included, as epoch ms (same order as [sorted]). The call log has the start (the
+  /// dial, or the first ring of an incoming call) and the seconds connected, not the end: the end is the moment the phone
+  /// went idle (CallEndReceiver), each one given to a single call. A call with no end heard (an app too old to record it,
+  /// the phone restarted) ends at start + talk: its ring is then unknown and counts as 0.
+  static List<int> callEndsFor(List<CallLogEntry> sorted, List<int> callEnds) {
+    final ends = [...callEnds]..sort();
+    final used = <int>{};
+    final out = <int>[];
+    for (var i = 0; i < sorted.length; i++) {
+      final t = sorted[i].timestamp ?? 0, connectedEnd = t + (sorted[i].duration ?? 0) * 1000;
+      final next = i + 1 < sorted.length ? sorted[i + 1].timestamp ?? 0 : null;
+      int? end;
+      for (var k = 0; k < ends.length; k++) {
+        final x = ends[k];
+        if (used.contains(k) || x < t || x < connectedEnd - 3000) continue;
+        if (x > connectedEnd + maxRing.inMilliseconds) break;
+        // an end after the next call started belongs to that one (or to both, on call waiting: the next one takes it)
+        if (next != null && x > next + 3000) break;
+        end = x;
+        used.add(k);
+        break;
+      }
+      out.add(end != null && end > connectedEnd ? end : connectedEnd);
+    }
+    return out;
+  }
 
   static DayStats statsFor(List<CallLogEntry> rows, {List<int> callEnds = const []}) {
     final s = DayStats();
     final sorted = [...rows]..sort((a, b) => (a.timestamp ?? 0).compareTo(b.timestamp ?? 0));
+    final ends = callEndsFor(sorted, callEnds);
     if (sorted.isNotEmpty) {
       s.workStartAt = DateTime.fromMillisecondsSinceEpoch(sorted.first.timestamp ?? 0);
-      var end = 0;
-      for (final e in sorted) {
-        final ends = (e.timestamp ?? 0) + (e.duration ?? 0) * 1000;
-        if (ends > end) end = ends;
-      }
-      s.workEndAt = DateTime.fromMillisecondsSinceEpoch(end);
-      var start = sorted.first.timestamp ?? 0, last = start;
-      for (final e in sorted.skip(1)) {
-        final t = e.timestamp ?? 0;
-        if (t - last > _sessionGap.inMilliseconds) {
-          s.activeWorkSeconds += (last - start) ~/ 1000;
-          start = t;
+      s.workEndAt = DateTime.fromMillisecondsSinceEpoch(ends.reduce((a, b) => a > b ? a : b));
+      // Work stretches: calls joined while the next one starts 15 minutes or less after the latest end so far.
+      // On-line time: the same calls with no pause allowed, so overlapping calls count once.
+      var stretchStart = sorted.first.timestamp ?? 0, stretchEnd = ends.first;
+      var lineStart = stretchStart, lineEnd = stretchEnd;
+      for (var i = 1; i < sorted.length; i++) {
+        final t = sorted[i].timestamp ?? 0, e = ends[i];
+        if (t - stretchEnd > sessionGap.inMilliseconds) {
+          s.activeWorkSeconds += (stretchEnd - stretchStart) ~/ 1000;
+          stretchStart = t;
+          stretchEnd = e;
+        } else if (e > stretchEnd) {
+          stretchEnd = e;
         }
-        last = t;
+        if (t > lineEnd) {
+          s.lineSeconds += (lineEnd - lineStart) ~/ 1000;
+          lineStart = t;
+          lineEnd = e;
+        } else if (e > lineEnd) {
+          lineEnd = e;
+        }
       }
-      s.activeWorkSeconds += (last - start) ~/ 1000;
+      s.activeWorkSeconds += (stretchEnd - stretchStart) ~/ 1000;
+      s.lineSeconds += (lineEnd - lineStart) ~/ 1000;
     }
-    for (final e in rows) {
-      // The ring: from the dial (the log's start) to the moment the call ended, less the time connected. The end comes
-      // from the phone going idle (CallEndReceiver), so a call the app did not see end is simply not counted.
-      if (direction(e.callType) == 'outbound' && (e.duration ?? 0) > 0 && callEnds.isNotEmpty) {
-        final t = e.timestamp ?? 0, connectedEnd = t + (e.duration ?? 0) * 1000;
-        final end = callEnds.where((x) => x >= connectedEnd - 3000 && x <= connectedEnd + 180000).fold<int?>(null, (m, x) => m == null || x < m ? x : m);
-        if (end != null) {
-          final ring = ((end - t) ~/ 1000) - (e.duration ?? 0);
-          if (ring > 0 && ring <= 120) {
-            s.ringSecondsTotal += ring;
-            s.ringSamples++;
-          }
-        }
+    for (var i = 0; i < sorted.length; i++) {
+      final e = sorted[i];
+      final t = e.timestamp ?? 0, talk = e.duration ?? 0;
+      final onLine = (ends[i] - t) ~/ 1000;
+      final ring = onLine - talk > 0 ? onLine - talk : 0;
+      s.ringAllSeconds += ring;
+      if (direction(e.callType) == 'outbound') {
+        s.outgoingLineSeconds += onLine;
+      } else {
+        s.incomingLineSeconds += onLine;
+      }
+      // The ring average: answered outgoing calls only, from the dial to the answer (what the manager compares reps on).
+      if (direction(e.callType) == 'outbound' && talk > 0 && ring > 0 && ring <= 120) {
+        s.ringSecondsTotal += ring;
+        s.ringSamples++;
       }
     }
     for (final e in rows) {
@@ -283,11 +329,34 @@ class DeviceCalls {
   /// Today's figures from the work line, with the work hours and the ring.
   static Future<DayStats> today() async => statsFor(await since(startOfToday()), callEnds: await callEnds());
 
-  /// Sends today's own count so the daily target is judged on it.
-  static Future<void> pushDailyStats() async {
+  /// One day's figures (a call belongs to the day it started on).
+  static Future<DayStats> dayOf(DateTime day) async {
+    final from = DateTime(day.year, day.month, day.day), to = DateTime(day.year, day.month, day.day + 1);
+    final rows = (await since(from)).where((e) => (e.timestamp ?? 0) < to.millisecondsSinceEpoch).toList();
+    return statsFor(rows, callEnds: await callEnds());
+  }
+
+  static bool _yesterdaySent = false;
+
+  /// Sends yesterday's figures once per app run: calls made after the app was last opened yesterday would otherwise never
+  /// reach that day (the server keeps the larger of each figure, so sending it again never lowers anything).
+  static Future<void> pushYesterdayOnce() async {
+    if (_yesterdaySent) return;
+    _yesterdaySent = true;
+    final n = DateTime.now();
+    try {
+      await pushDailyStats(day: DateTime(n.year, n.month, n.day - 1));
+    } catch (_) {
+      _yesterdaySent = false;
+    }
+  }
+
+  /// Sends a day's own count (default today) so the daily target is judged on it.
+  static Future<void> pushDailyStats({DateTime? day}) async {
     if (!await hasPermission()) return;
-    final s = await today();
-    final d = DateTime.now();
+    final d = day ?? DateTime.now();
+    final s = day == null ? await today() : await dayOf(d);
+    if (day != null && s.total == 0) return;
     final date = '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     await Api.post('/daily-stats', {
       'date': date,
@@ -295,6 +364,10 @@ class DeviceCalls {
       'noAnswerCount': s.noAnswer,
       'talkSeconds': s.talkSeconds,
       'activeWorkSeconds': s.activeWorkSeconds,
+      'lineSeconds': s.lineSeconds,
+      'ringAllSeconds': s.ringAllSeconds,
+      'outgoingLineSeconds': s.outgoingLineSeconds,
+      'incomingLineSeconds': s.incomingLineSeconds,
       'incomingCount': s.incoming,
       'outgoingCount': s.outgoing,
       'missedCount': s.missed,

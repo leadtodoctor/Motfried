@@ -12,6 +12,8 @@ interface Rec { kind: string; fromTime: string | null; toTime: string | null; ap
 interface Rep {
   id: string; name: string; teamId: number | null; events: number; firstAt: string | null; lastAt: string | null; present: boolean;
   activeWorkSeconds: number | null; noWorkPresses?: string[]; record: Rec | null;
+  /** Seconds on the phone from the app's call log: ring + talk, talk alone, ring alone, calls placed / received. */
+  lineSeconds?: number | null; talkSeconds?: number | null; ringSeconds?: number | null; outgoingLineSeconds?: number | null; incomingLineSeconds?: number | null;
 }
 interface Day { date: string; weeklyOff: boolean; noWorkRequired?: number; reps: Rep[] }
 interface MonthRep { id: string; name: string; teamId: number | null; workedDays: number; absent: number; leave: number; permission: number; weeklyOff: number; noWorkDays: number; goodBadges: number; badBadges: number }
@@ -27,7 +29,7 @@ function clock(s: string | null) {
 function duration(s: number | null) {
   if (!s) return '—';
   const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); const sec = s % 60;
-  return [h ? `${h}س` : '', m ? `${m}د` : '', !h && sec ? `${sec}ث` : ''].filter(Boolean).join(' ') || '—';
+  return [h ? `${h}س` : '', m ? `${m}د` : '', sec ? `${sec}ث` : ''].filter(Boolean).join(' ') || '—';
 }
 const recordLabel = (r: Rec) => `${KIND[r.kind] ?? r.kind}${r.fromTime && r.toTime ? ` (${r.fromTime} - ${r.toTime})` : ''}${r.note ? ` — ${r.note}` : ''}`;
 
@@ -126,11 +128,12 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
         <p className="hint">
           يُحسب الحضور تلقائيًا من أول وآخر نشاط للموظف في اليوم (بتوقيت القاهرة): سحب ليدز، مكالمة، حجز، تذكير، متابعة، رسالة واتساب أو تقرير اليوم.
           تُسجَّل الغيابات والإجازات والأذونات يدويًا فقط.
+          أعمدة الوقت مأخوذة من سجل مكالمات خط العمل على هاتف الموظف (بالساعات والدقائق والثواني): الرنين يشمل المكالمات الفائتة والتي لم يُرَدّ عليها.
         </p>
         {error && <p className="ops-msg bad" role="alert">{error}</p>}
         <div className="table-wrap">
           <table className="ops-table">
-            <thead><tr><th>الموظف</th><th>الحالة</th><th>أول نشاط</th><th>آخر نشاط</th><th>عدد الحركات</th><th>وقت العمل في التطبيق</th><th>بلا عمل</th><th>المسجّل</th><th /></tr></thead>
+            <thead><tr><th>الموظف</th><th>الحالة</th><th>أول نشاط</th><th>آخر نشاط</th><th>عدد الحركات</th><th title="كل مكالمة صادرة أو واردة من بدء الرنين حتى انتهائها، مع فترات الانتظار بين المكالمات التي لا تتجاوز 15 دقيقة">ساعات العمل الفعلية</th><th title="الرنين والمحادثة في كل المكالمات، والمكالمات المتداخلة تُحسب مرة واحدة">الوقت على الخط</th><th>مدة المحادثة</th><th>مدة الرنين</th><th>صادرة / واردة</th><th>بلا عمل</th><th>المسجّل</th><th /></tr></thead>
             <tbody>
               {data?.reps.map((r) => {
                 const presses = r.noWorkPresses ?? [];
@@ -143,6 +146,10 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
                     <td className="nowrap">{clock(r.lastAt)}</td>
                     <td>{r.events}</td>
                     <td className="nowrap">{duration(r.activeWorkSeconds)}</td>
+                    <td className="nowrap">{duration(r.lineSeconds ?? null)}</td>
+                    <td className="nowrap">{duration(r.talkSeconds ?? null)}</td>
+                    <td className="nowrap">{duration(r.ringSeconds ?? null)}</td>
+                    <td className="nowrap">{r.lineSeconds ? `${duration(r.outgoingLineSeconds ?? null)} / ${duration(r.incomingLineSeconds ?? null)}` : '—'}</td>
                     <td title={presses.map((p) => clock(p)).join(' · ')}>
                       {presses.length ? <span className={`pill ${presses.length >= required ? 'good' : 'warn'}`}>{presses.length} / {required}</span> : '—'}
                     </td>
@@ -154,7 +161,7 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
                   </tr>
                 );
               })}
-              {data && data.reps.length === 0 && <tr><td colSpan={10} className="hint">لا يوجد موظفون.</td></tr>}
+              {data && data.reps.length === 0 && <tr><td colSpan={13} className="hint">لا يوجد موظفون.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -176,7 +183,7 @@ export function AttendanceView({ canEdit }: { canEdit: boolean }) {
                     <td>{r.goodBadges ? <span className="pill good">{r.goodBadges}</span> : 0}</td><td>{r.badBadges ? <span className="pill bad">{r.badBadges}</span> : 0}</td>
                   </tr>
                 ))}
-                {month.length === 0 && <tr><td colSpan={10} className="hint">لا يوجد موظفون.</td></tr>}
+                {month.length === 0 && <tr><td colSpan={13} className="hint">لا يوجد موظفون.</td></tr>}
               </tbody>
             </table>
           </div>

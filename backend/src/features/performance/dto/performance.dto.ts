@@ -37,6 +37,10 @@ export class DailyStatsDto {
   @IsOptional() incomingTalkSeconds?: number;
   @IsOptional() ringSecondsTotal?: number;
   @IsOptional() ringSampleCount?: number;
+  @IsOptional() lineSeconds?: number;
+  @IsOptional() ringAllSeconds?: number;
+  @IsOptional() outgoingLineSeconds?: number;
+  @IsOptional() incomingLineSeconds?: number;
 }
 export const MONTH_RE = /^\d{4}-\d{2}$/;
 export const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
