@@ -33,6 +33,9 @@ class Session {
   static String _callFrom = '';
   static String _callTo = '';
   static bool get callOpen => _callOpen;
+  /// The calling hours ("HH:mm"), empty until the server sent them.
+  static String get callFrom => _callFrom;
+  static String get callTo => _callTo;
   static String get closedHoursText =>
       _callFrom.isEmpty ? 'خارج مواعيد العمل' : 'خارج مواعيد العمل؛ الاتصال من $_callFrom إلى $_callTo';
   static void setCallWindow(dynamic j) {

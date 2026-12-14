@@ -96,6 +96,10 @@ object FollowUpAlarms {
 
 /** The follow-up's minute has come: one notification that opens the lead. */
 class FollowUpAlarmReceiver : BroadcastReceiver() {
+    companion object {
+        const val CHANNEL = "followup_calls"
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val leadId = intent.getLongExtra(FollowUpAlarms.EXTRA_LEAD, 0L)
@@ -114,17 +118,23 @@ class FollowUpAlarmReceiver : BroadcastReceiver() {
         val time = java.time.Instant.ofEpochMilli(atMs).atZone(ZoneId.of("Africa/Cairo"))
             .format(DateTimeFormatter.ofPattern("h:mm a")).replace("AM", "ص").replace("PM", "م")
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (nm.getNotificationChannel("followups") == null) {
-            nm.createNotificationChannel(NotificationChannel("followups", "المتابعات", NotificationManager.IMPORTANCE_DEFAULT))
+        // a channel of its own, at high importance, so the call the client asked for drops down over the screen and
+        // sounds (a channel's importance cannot be raised once made, hence the new id)
+        if (nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "مواعيد الاتصال", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "تنبيه في اليوم والساعة اللذين طلب العميل أن تتصل به فيهما"
+            })
         }
         val launch = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (leadId > 0) launch.putExtra(MainActivity.EXTRA_LEAD, leadId)
         val open = PendingIntent.getActivity(context, key.hashCode(), launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val text = listOf(phone, "حان وقت الاتصال — الساعة $time").filter { it.isNotBlank() }.joinToString(" — ")
-        val n = Notification.Builder(context, "followups")
+        val text = "حان موعد الاتصال الذي حدّدته الساعة $time" +
+            (if (phone.isNotBlank()) " على الرقم $phone" else "") + ". اضغط لفتح ملفه والاتصال به."
+        val n = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("${w["followup"]} مجدولة: $name")
+            .setContentTitle("اتصل الآن بـ$name")
+            .setCategory(Notification.CATEGORY_REMINDER)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(open)

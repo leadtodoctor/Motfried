@@ -12,7 +12,10 @@
     <!-- installs the app's own update after downloading it (AppUpdater.kt); Android asks the rep once -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- an alarm at the exact minute of each follow-up, rebuilt after a restart (FollowUpAlarms.kt) -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <!-- Android 13+: granted at install, so a call-back the client asked for rings at its minute, not minutes late
+         (Android 14 no longer grants SCHEDULE_EXACT_ALARM to a new install; the app is an APK, not on Play) -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <queries>
         <intent><action android:name="android.intent.action.DIAL" /></intent>

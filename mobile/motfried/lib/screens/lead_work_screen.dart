@@ -10,6 +10,7 @@ import '../core/phone_setup.dart';
 import '../core/result_outbox.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
+import '../widgets/booking_slot_picker.dart';
 import '../widgets/common.dart';
 import '../widgets/recording_sheet.dart';
 import 'booking_screen.dart';
@@ -355,13 +356,17 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     }
   }
 
+  /// The day and hour the client asked to be called back («كلموني بكرة»): the phone rings with a notification then.
   Future<void> _pickRemind() async {
-    final now = DateTime.now();
-    final d = await showDatePicker(context: context, initialDate: now.add(const Duration(days: 1)), firstDate: now, lastDate: now.add(const Duration(days: 365)));
-    if (d == null || !mounted) return;
-    final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 12, minute: 0));
-    if (t == null) return;
-    setState(() => _remindAt = DateTime(d.year, d.month, d.day, t.hour, t.minute));
+    final at = await pickCallbackTime(context, initial: _remindAt);
+    if (at == null || !mounted) return;
+    setState(() => _remindAt = at);
+  }
+
+  /// Choosing a result: a follow-up asks for its day and hour at once.
+  void _choose(Outcome o) {
+    setState(() => _outcome = o.key);
+    if (o.kind == 'follow_up' && _remindAt == null) _pickRemind();
   }
 
   /// The phone's own record of the call just made to this lead, if any.
@@ -403,7 +408,13 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       return;
     }
     if (outcome == 'follow_up' && _remindAt == null) {
-      toast(context, 'اختر موعد ${Terms.al(Session.terms["followup"])}');
+      toast(context, 'اختر يوم وساعة الاتصال');
+      _pickRemind();
+      return;
+    }
+    if (outcome == 'follow_up' && !_remindAt!.isAfter(DateTime.now())) {
+      toast(context, 'موعد الاتصال مضى، اختر موعدًا قادمًا');
+      _pickRemind();
       return;
     }
     setState(() => _busy = true);
@@ -830,7 +841,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                     children: [
                       for (final o in callOutcomes)
                         InkWell(
-                          onTap: () => setState(() => _outcome = o.key),
+                          onTap: () => _choose(o),
                           borderRadius: BorderRadius.circular(10),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 180),
@@ -848,7 +859,16 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                   ),
                   if (_picked?.kind == 'follow_up') ...[
                     const SizedBox(height: 10),
-                    OutlinedButton.icon(onPressed: _pickRemind, icon: const Icon(Icons.event), label: Text(_remindAt == null ? 'اختر موعد ${Terms.al(Session.terms["followup"])}' : prettyDate(_remindAt!))),
+                    OutlinedButton.icon(
+                      onPressed: _pickRemind,
+                      icon: const Icon(Icons.alarm_rounded),
+                      label: Text(_remindAt == null ? 'اختر يوم وساعة الاتصال' : 'موعد الاتصال: ${prettyDate(_remindAt!)}'),
+                    ),
+                    if (_remindAt != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text('سيصلك إشعار في هذا الموعد يفتح ${Terms.al(Session.terms.client)}، ويظهر في ${Terms.al(Session.terms.followups)}.', style: TextStyle(color: Pal.muted, fontSize: 12)),
+                      ),
                   ],
                   const SizedBox(height: 12),
                   TextField(
