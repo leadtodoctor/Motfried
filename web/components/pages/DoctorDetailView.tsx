@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { PLACEHOLDER_LABELS, randomPassword } from '../../lib/campaigns';
+import { PLACEHOLDER_LABELS, placeholderLabel, randomPassword } from '../../lib/campaigns';
 import { clinicLink } from '../../lib/clinic-link';
 import { ApiError, apiRequest } from '../../lib/http';
 import { withAl } from '../../lib/terms';
@@ -156,6 +156,7 @@ function Ring({ value, label }: { value: number; label: string }) {
 // ───────────────────────────── messages ─────────────────────────────
 
 function Messages({ doctorId, messages, placeholders, onChange }: { doctorId: number; messages: Message[]; placeholders: string[]; onChange: () => void }) {
+  const t = useTerms();
   const [editing, setEditing] = useState<number | 'new' | null>(messages.length ? null : 'new');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -229,7 +230,7 @@ function Messages({ doctorId, messages, placeholders, onChange }: { doctorId: nu
               <span className="cw-chips-label">أدرج متغيرًا:</span>
               {placeholders.map((k) => (
                 <motion.button key={k} type="button" className="cw-chip" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(k)} whileTap={{ scale: 0.93 }} title={`{{${k}}}`}>
-                  {PLACEHOLDER_LABELS[k] ?? k}
+                  {placeholderLabel(k, t)}
                 </motion.button>
               ))}
             </div>

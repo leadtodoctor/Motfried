@@ -1,5 +1,7 @@
 /** Shapes of /api/campaigns (the campaign wizard) and its public results page. */
 
+import { withAl, type Terms } from './terms';
+
 export interface CampaignRow {
   id: number;
   name: string;
@@ -66,6 +68,8 @@ export interface CampaignStats {
   series: { day: string; leads: number; booked: number; attended: number }[];
   doctors: { name: string; booked: number; attended: number }[];
   generatedAt: string;
+  /** The company's words; a server from before this field sends none. */
+  terms?: unknown;
 }
 
 export interface CampaignDoctorLink { doctorId: number; name: string; link: { url: string; enabled: boolean; lastSeenAt: string | null } | null }
@@ -73,7 +77,7 @@ export interface CampaignDoctorLink { doctorId: number; name: string; link: { ur
 export interface LeadStatus { id: number | null; label: string; kind: string; color: string | null; active: boolean; sortOrder?: number }
 export interface StatusKindInfo { key: string; label: string; help: string }
 
-/** What each {{placeholder}} stands for, shown on the chips the wizard inserts. */
+/** What each {{placeholder}} stands for, shown on the chips the wizard inserts (in the clinic's words: see placeholderLabel). */
 export const PLACEHOLDER_LABELS: Record<string, string> = {
   lead_name: 'اسم العميل',
   case_name: 'اسم الحالة',
@@ -134,4 +138,10 @@ export function guessColumns(headers: string[]): { phone?: string; name?: string
   const phone = find(/phone|mobile|tel|رقم|موبايل|تليفون|هاتف|جوال/, whatsapp);
   const name = find(/name|اسم|الاسم/);
   return { phone, name, whatsapp };
+}
+
+/** A placeholder chip's label in the company's own words: doctor_name → «اسم المشروع» for a projects company. */
+export function placeholderLabel(key: string, t: Terms): string {
+  if (key === 'doctor_name') return `اسم ${withAl(t.unit)}`;
+  return PLACEHOLDER_LABELS[key] ?? key;
 }

@@ -15,6 +15,7 @@ import { PLACEHOLDER_KEYS, unknownPlaceholders } from '../../modules/mobile/mess
 import { PATH_SLUG_MAX, RESERVED_TOP, englishSlug, freeSlug, inList, likeArg, renewAlias, typedSlug, withPrev } from '../../common/slug/path-slug';
 import { CampaignDoctorsDto, CampaignFormDto, CampaignFormPathDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto, CampaignActiveDto } from './campaigns.dto';
 import { liveUser } from '../../common/users/live-user';
+import { companyTerms } from '../../common/terms/company-wording';
 import { PlanLimitsService } from '../../modules/subscriptions/plan-limits.service';
 import { assertWorkHours } from '../../domain/work-hours';
 
@@ -740,6 +741,8 @@ export class CampaignsService {
       series,
       doctors: s.doctorId !== null ? [] : [...byDoctor.entries()].map(([id, v]) => ({ name: names.get(id) ?? '—', ...v })).sort((a, b) => b.booked - a.booked),
       generatedAt: new Date().toISOString(),
+      /** The company's own words, so the public page says «المشروع» where a clinic says «الدكتور». */
+      terms: await companyTerms(this.ds, s.companyId),
     };
   }
 

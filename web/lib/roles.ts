@@ -80,7 +80,7 @@ export function roleHint(key: string, t: Terms): string | null {
     admin: 'كل العمل اليومي على كل الفرق، دون الأدوار والاشتراك.',
     team_lead: `لوحة المتابعة وإدارة ${t.clients}.`,
     sales: `يعمل من تطبيق الجوال على ${t.clients}.`,
-    media_buyer: 'لوحة الميديا فقط: الليدز والحجوزات والكشوفات لكل طبيب والتقرير الأسبوعي. حساب واحد للشركة.',
+    media_buyer: `لوحة الميديا فقط: ${t.leads} و${t.bookings} و${t.visits} لكل ${t.unit} والتقرير الأسبوعي. حساب واحد للشركة.`,
   };
   return hints[key] ?? null;
 }

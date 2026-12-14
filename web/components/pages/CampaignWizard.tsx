@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  PLACEHOLDER_LABELS,
+  placeholderLabel,
   READY_MESSAGES,
   randomPassword,
   type CampaignDetail,
@@ -572,7 +572,7 @@ function MessagesEditor({ t, campaign, doctorId, doctorName, initial, onSaved, o
         <span className="cw-chips-label">أدرج متغيرًا في الرسالة المحددة:</span>
         {campaign.placeholders.map((k) => (
           <motion.button key={k} type="button" className="cw-chip" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(k)} whileTap={{ scale: 0.93 }} title={`{{${k}}}`}>
-            {PLACEHOLDER_LABELS[k] ?? k}
+            {placeholderLabel(k, t)}
           </motion.button>
         ))}
       </div>

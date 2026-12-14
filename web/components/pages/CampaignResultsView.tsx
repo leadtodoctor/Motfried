@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CampaignStats } from '../../lib/campaigns';
 import { apiRequest } from '../../lib/http';
+import { readTerms, withAl } from '../../lib/terms';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -115,6 +116,7 @@ export function CampaignResultsView({ slug }: { slug: string }) {
 
 function Board({ data, range, onRange, busy, error }: { data: CampaignStats; range: Range; onRange: (r: Range) => void; busy: boolean; error: string | null }) {
   const { totals: T, rates: R } = data;
+  const t = readTerms(data.terms);
   const funnel = [
     { key: 'leads', label: 'الليدز', value: T.leads },
     { key: 'called', label: 'تم الاتصال بهم', value: T.called },
@@ -200,10 +202,10 @@ function Board({ data, range, onRange, busy, error }: { data: CampaignStats; ran
 
       {data.doctors.length > 0 && (
         <section className="card cr-card">
-          <h3>الحجوزات حسب الطبيب</h3>
+          <h3>{t.bookings} حسب {withAl(t.unit)}</h3>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>الطبيب</th><th>الحجوزات</th><th>الحضور</th><th>نسبة الحضور</th></tr></thead>
+              <thead><tr><th>{withAl(t.unit)}</th><th>{t.bookings}</th><th>الحضور</th><th>نسبة الحضور</th></tr></thead>
               <tbody>
                 {data.doctors.map((d, i) => (
                   <motion.tr key={d.name} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 + i * 0.04 }}>

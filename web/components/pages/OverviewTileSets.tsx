@@ -3,7 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useState } from 'react';
 import { STATUS_COLOR, statusLabel } from '../../lib/leads';
-import type { Terms } from '../../lib/terms';
+import { withAl, type Terms } from '../../lib/terms';
 import { useTerms } from '../shell/TermsProvider';
 
 /** One row of /overview/day's detail: a count for one rep and one unit (and a kind, status or outcome). */
@@ -35,7 +35,7 @@ interface Def {
   unowned: string; describe: (side: 'rep' | 'unit', g: Group) => string;
 }
 
-const SOURCE_LABEL: Record<string, string> = { link: 'من نموذج الطبيب', sheet: 'من الشيتات', rep: 'أضافها الموظف', upload: 'من الرفع', import: 'استيراد', manual: 'أضافتها الإدارة' };
+const SOURCE_LABEL: Record<string, string> = { link: 'من نموذج الجهة', sheet: 'من الشيتات', rep: 'أضافها الموظف', upload: 'من الرفع', import: 'استيراد', manual: 'أضافتها الإدارة' };
 const SOURCE_COLOR: Record<string, string> = { link: 'var(--accent)', sheet: 'var(--good)', rep: 'var(--warning)', upload: 'var(--violet)', import: 'var(--text-muted)', manual: 'var(--text-muted)' };
 const SOURCE_ALWAYS = ['link', 'sheet', 'rep'];
 const SOURCE_MORE = ['upload', 'import', 'manual'];
@@ -188,7 +188,7 @@ export function OverviewTileSets({ day, doctorId, campaignId, onPickDoctor, onPi
   for (const k of [...SOURCE_ALWAYS, ...SOURCE_MORE]) {
     const n = lt.bySource[k] || 0;
     if (!SOURCE_ALWAYS.includes(k) && !n) continue;
-    arrivals.push(arrivalDef(k, n, SOURCE_LABEL[k] ?? k, SOURCE_COLOR[k] ?? 'var(--text-muted)', arrivalRows ? arrivalRows.filter((r) => r.kind === k) : null, pctOf(n, lt.total)));
+    arrivals.push(arrivalDef(k, n, (k === 'link' ? `من نموذج ${withAl(t.unit)}` : SOURCE_LABEL[k] ?? k), SOURCE_COLOR[k] ?? 'var(--text-muted)', arrivalRows ? arrivalRows.filter((r) => r.kind === k) : null, pctOf(n, lt.total)));
   }
 
   // ── bookings and visits

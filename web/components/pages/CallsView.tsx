@@ -7,6 +7,7 @@ import { downloadFile } from '../../lib/download';
 import { apiRequest } from '../../lib/http';
 import { Select } from '../ui/Select';
 import { DateField } from '../ui/DatePicker';
+import { withAl } from '../../lib/terms';
 import { useTerms } from '../shell/TermsProvider';
 import { statusLabel } from '../../lib/leads';
 
@@ -210,7 +211,7 @@ export function CallsView() {
       {data && (
         <div className="table-wrap" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity 150ms' }}>
           <table>
-            <thead><tr><th>الوقت</th><th>الموظف</th><th>النوع</th><th>المدة</th><th>الرقم</th><th>العميل</th><th>الدكتور</th><th>تسجيل</th><th>ملاحظة الموظف</th></tr></thead>
+            <thead><tr><th>الوقت</th><th>الموظف</th><th>النوع</th><th>المدة</th><th>الرقم</th><th>العميل</th><th>{withAl(terms.unit)}</th><th>تسجيل</th><th>ملاحظة الموظف</th></tr></thead>
             <tbody>
               {data.rows.length === 0 && <tr><td colSpan={9} className="hint">{filtered ? 'لا توجد مكالمات تطابق هذه الفلاتر.' : 'لا توجد مكالمات في هذه الفترة.'}</td></tr>}
               {data.rows.map((r) => (
