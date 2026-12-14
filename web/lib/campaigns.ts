@@ -72,7 +72,8 @@ export interface CampaignStats {
   terms?: unknown;
 }
 
-export interface CampaignDoctorLink { doctorId: number; name: string; link: { url: string; enabled: boolean; lastSeenAt: string | null } | null }
+/** `password` is null on a link made before passwords were kept: it cannot be shown until a new one is set. */
+export interface CampaignDoctorLink { doctorId: number; name: string; link: { url: string; enabled: boolean; lastSeenAt: string | null; password: string | null } | null }
 
 export interface LeadStatus { id: number | null; label: string; kind: string; color: string | null; active: boolean; sortOrder?: number }
 export interface StatusKindInfo { key: string; label: string; help: string }

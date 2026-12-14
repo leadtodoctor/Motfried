@@ -90,6 +90,10 @@ export class CampaignPortal {
   @Column({ type: 'varchar', length: 255 })
   password_hash: string;
 
+  /** The same password sealed (common/security/link-password.ts), so the admin can see it again; NULL on older links. */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  password_enc: string | null;
+
   @Column({ type: 'boolean', default: true })
   enabled: boolean;
 

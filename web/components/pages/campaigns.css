@@ -257,6 +257,9 @@
 .cw-doclink-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .cw-doclink-actions button { height: 36px; border-radius: 10px; }
 .cw-doclink .cw-reveal { grid-column: 1 / -1; }
+.cw-doclink-pass input { height: 38px; flex: 1 1 200px; }
+.cw-doclink-pass button { height: 38px; border-radius: 10px; }
+.cw-btn-link { background: none; border: 0; padding: 0 4px; color: var(--brand); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
 @media (max-width: 600px) { .cr-status-row { grid-template-columns: 100px 1fr 92px; } .cw-doclink { grid-template-columns: 1fr; } .cw-doclink-actions { justify-content: flex-start; } }
 
 /* ------------------------------------------------------------ doctor profile form */

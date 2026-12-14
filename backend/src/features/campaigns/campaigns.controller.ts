@@ -59,6 +59,9 @@ export class CampaignsController {
   @Put(':id/portal') @RequirePermission('doctors.manage')
   portal(@Param('id', ParseIntPipe) id: number, @Body() dto: CampaignPortalDto, @Tenant() u: TenantPrincipal) { return this.service.setPortal(u, id, dto); }
 
+  @Get(':id/portal/password') @RequirePermission('doctors.manage') @AllowFields('password')
+  portalPassword(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.portalPassword(u, id); }
+
   @Post(':id/portal/rotate') @HttpCode(200) @RequirePermission('doctors.manage')
   rotate(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.rotatePortal(u, id); }
 
@@ -74,15 +77,15 @@ export class CampaignsController {
   @Post(':id/form/rotate') @HttpCode(200) @RequirePermission('doctors.manage')
   rotateForm(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.rotateForm(u, id); }
 
-  @Get(':id/doctor-links') @RequirePermission('doctors.manage')
+  @Get(':id/doctor-links') @RequirePermission('doctors.manage') @AllowFields('password')
   doctorLinks(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.doctorLinks(u, id); }
 
-  @Put(':id/doctor-links/:doctorId') @RequirePermission('doctors.manage')
+  @Put(':id/doctor-links/:doctorId') @RequirePermission('doctors.manage') @AllowFields('password')
   setDoctorLink(@Param('id', ParseIntPipe) id: number, @Param('doctorId', ParseIntPipe) doctorId: number, @Body() dto: CampaignPortalDto, @Tenant() u: TenantPrincipal) {
     return this.service.setDoctorLink(u, id, doctorId, dto);
   }
 
-  @Post(':id/doctor-links/:doctorId/rotate') @HttpCode(200) @RequirePermission('doctors.manage')
+  @Post(':id/doctor-links/:doctorId/rotate') @HttpCode(200) @RequirePermission('doctors.manage') @AllowFields('password')
   rotateDoctorLink(@Param('id', ParseIntPipe) id: number, @Param('doctorId', ParseIntPipe) doctorId: number, @Tenant() u: TenantPrincipal) {
     return this.service.rotateDoctorLink(u, id, doctorId);
   }

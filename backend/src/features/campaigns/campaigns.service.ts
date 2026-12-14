@@ -18,6 +18,7 @@ import { liveUser } from '../../common/users/live-user';
 import { companyTerms } from '../../common/terms/company-wording';
 import { PlanLimitsService } from '../../modules/subscriptions/plan-limits.service';
 import { assertWorkHours } from '../../domain/work-hours';
+import { openLinkPassword, sealLinkPassword } from '../../common/security/link-password';
 
 const RANKS = ['primary', 'secondary', 'tertiary'] as const;
 const TOKEN_TTL = '30d';
@@ -495,18 +496,27 @@ export class CampaignsService {
     if (!existing) {
       if (!dto.password) throw new BadRequestException('يُرجى تحديد كلمة مرور لرابط النتائج');
       await this.ds.query(
-        'INSERT INTO campaign_portals (company_id, campaign_id, slug, password_hash, enabled, updated_by) VALUES (?,?,?,?,?,?)',
-        [companyId, id, newSlug(), await argon2.hash(dto.password), dto.enabled === false ? 0 : 1, user.id],
+        'INSERT INTO campaign_portals (company_id, campaign_id, slug, password_hash, password_enc, enabled, updated_by) VALUES (?,?,?,?,?,?,?)',
+        [companyId, id, newSlug(), await argon2.hash(dto.password), sealLinkPassword(dto.password), dto.enabled === false ? 0 : 1, user.id],
       );
     } else {
       const sets: string[] = ['updated_by = ?'];
       const args: unknown[] = [user.id];
       // a new password or a stop ends every open session on the results page
-      if (dto.password) { sets.push('password_hash = ?', 'token_version = token_version + 1'); args.push(await argon2.hash(dto.password)); }
+      if (dto.password) { sets.push('password_hash = ?', 'password_enc = ?', 'token_version = token_version + 1'); args.push(await argon2.hash(dto.password), sealLinkPassword(dto.password)); }
       if (dto.enabled !== undefined) { sets.push('enabled = ?'); args.push(dto.enabled ? 1 : 0); if (!dto.enabled) sets.push('token_version = token_version + 1'); }
       await this.ds.query(`UPDATE campaign_portals SET ${sets.join(', ')} WHERE company_id = ? AND campaign_id = ?`, [...args, companyId, id]);
     }
     return { portal: await this.portalView(companyId, id) };
+  }
+
+  /** The results link's password, for the admin to see and copy again (null on a link made before it was kept). */
+  async portalPassword(user: TenantPrincipal, id: number) {
+    const companyId = tenantScope(user) as string;
+    await this.campaignOf(companyId, id);
+    const [p] = await this.ds.query('SELECT password_enc FROM campaign_portals WHERE company_id = ? AND campaign_id = ?', [companyId, id]);
+    if (!p) throw new NotFoundException('لا يوجد رابط نتائج لهذه الحملة بعد');
+    return { password: openLinkPassword(p.password_enc) };
   }
 
   /** A new address: the old link stops working at once. */
@@ -540,13 +550,13 @@ export class CampaignsService {
   async doctorLinks(user: TenantPrincipal, id: number) {
     const companyId = tenantScope(user) as string;
     const c = await this.campaignOf(companyId, id);
-    const links: any[] = await this.ds.query('SELECT doctor_id, slug, alias, enabled, last_seen_at FROM campaign_doctor_portals WHERE company_id = ? AND campaign_id = ?', [companyId, id]);
+    const links: any[] = await this.ds.query('SELECT doctor_id, slug, alias, enabled, last_seen_at, password_enc FROM campaign_doctor_portals WHERE company_id = ? AND campaign_id = ?', [companyId, id]);
     for (const l of links) if (!l.alias) l.alias = await this.doctorAlias(companyId, id, Number(l.doctor_id));
     const byDoctor = new Map(links.map((l) => [Number(l.doctor_id), l]));
     return {
       doctors: (await this.doctorsOf(companyId, c)).map((d) => {
         const l = byDoctor.get(d.id);
-        return { doctorId: d.id, name: d.name, link: l ? { url: `${this.webBase()}/campaign/${l.alias ?? l.slug}`, enabled: !!Number(l.enabled), lastSeenAt: iso(l.last_seen_at) } : null };
+        return { doctorId: d.id, name: d.name, link: l ? { url: `${this.webBase()}/campaign/${l.alias ?? l.slug}`, enabled: !!Number(l.enabled), lastSeenAt: iso(l.last_seen_at), password: openLinkPassword(l.password_enc) } : null };
       }),
     };
   }
@@ -560,13 +570,13 @@ export class CampaignsService {
     if (!existing) {
       if (!dto.password) throw new BadRequestException('يُرجى تحديد كلمة مرور لرابط الطبيب');
       await this.ds.query(
-        'INSERT INTO campaign_doctor_portals (company_id, campaign_id, doctor_id, slug, password_hash, enabled, updated_by) VALUES (?,?,?,?,?,?,?)',
-        [companyId, id, doctorId, newSlug(), await argon2.hash(dto.password), dto.enabled === false ? 0 : 1, user.id],
+        'INSERT INTO campaign_doctor_portals (company_id, campaign_id, doctor_id, slug, password_hash, password_enc, enabled, updated_by) VALUES (?,?,?,?,?,?,?,?)',
+        [companyId, id, doctorId, newSlug(), await argon2.hash(dto.password), sealLinkPassword(dto.password), dto.enabled === false ? 0 : 1, user.id],
       );
     } else {
       const sets: string[] = ['updated_by = ?'];
       const args: unknown[] = [user.id];
-      if (dto.password) { sets.push('password_hash = ?', 'token_version = token_version + 1'); args.push(await argon2.hash(dto.password)); }
+      if (dto.password) { sets.push('password_hash = ?', 'password_enc = ?', 'token_version = token_version + 1'); args.push(await argon2.hash(dto.password), sealLinkPassword(dto.password)); }
       if (dto.enabled !== undefined) { sets.push('enabled = ?'); args.push(dto.enabled ? 1 : 0); if (!dto.enabled) sets.push('token_version = token_version + 1'); }
       await this.ds.query(`UPDATE campaign_doctor_portals SET ${sets.join(', ')} WHERE company_id = ? AND campaign_id = ? AND doctor_id = ?`, [...args, companyId, id, doctorId]);
     }
