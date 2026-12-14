@@ -379,8 +379,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       setState(() {
         if (withRows) {
           final rows = ((r[1]['items'] as List?) ?? const []).map((e) => _Row(Map<String, dynamic>.from(e as Map))).toList();
-          // the visits done come newest first from the server; the app shows every list oldest first
-          _rows = kind == 'examined' ? rows.reversed.toList() : rows;
+          // the server's order: by time, the nearest to now first (the visits done, the most recent first)
+          _rows = rows;
         }
         _counts = FollowUpCounts(r[0]);
         _loading = false;
@@ -775,8 +775,14 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       (passed ? past : upcoming).add(x);
     }
     int byTime((_Row, DateTime?) a, (_Row, DateTime?) b) => (a.$2 ?? DateTime(9999)).compareTo(b.$2 ?? DateTime(9999));
-    upcoming.sort(byTime);
-    past.sort(byTime); // oldest first, as every list in the app
+    // nearest to now first, then farther (the person's rule for the follow-ups, 2026-12-14): the ones ahead from the
+    // soonest, the ones gone past from the most recent; the «فات موعدها» view is all past, so it runs back from now too
+    if (_bk && _sub == 'passed') {
+      upcoming.sort((a, b) => byTime(b, a));
+    } else {
+      upcoming.sort(byTime);
+    }
+    past.sort((a, b) => byTime(b, a));
     final out = <Widget>[];
     var i = 0;
     String? day;
