@@ -33,6 +33,12 @@ class LeadsScreenState extends State<LeadsScreen> {
   String _filter = 'all';
   String? _statusFilter;
   int? _daysFilter;
+  /// The doctor (or the company's word for it) the list is narrowed to; [_toBeChosen] for the leads whose doctor is
+  /// picked at booking.
+  String? _unitFilter;
+  static const _toBeChosen = '';
+  /// The doctor a lead belongs to as the filter knows it: its name, [_toBeChosen], or null (none at all).
+  static String? _unitOf(Lead l) => l.doctorName ?? (l.needsDoctor ? _toBeChosen : null);
   ClaimStatus? _claim;
   bool _loading = true;
   String? _error;
@@ -64,6 +70,8 @@ class LeadsScreenState extends State<LeadsScreen> {
       setState(() {
         _leads = ((r[0]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
         Session.saveKnownLeads(_leads.map((l) => l.id));
+        // a doctor whose leads are all gone keeps no filter on
+        if (_unitFilter != null && !_leads.any((l) => _unitOf(l) == _unitFilter)) _unitFilter = null;
         _claim = ClaimStatus(r[1]);
         Session.setCallWindow(r[0]['callWindow']);
         _loading = false;
@@ -117,7 +125,7 @@ class LeadsScreenState extends State<LeadsScreen> {
   Object? _visibleFor;
 
   List<Lead> get _visible {
-    final key = (identityHashCode(_leads), identityHashCode(_claim), _filter, _statusFilter, _daysFilter, _q);
+    final key = (identityHashCode(_leads), identityHashCode(_claim), _filter, _statusFilter, _daysFilter, _unitFilter, _q);
     if (_visibleCache != null && _visibleFor == key) return _visibleCache!;
     _visibleFor = key;
     return _visibleCache = _filterLeads();
@@ -135,6 +143,7 @@ class LeadsScreenState extends State<LeadsScreen> {
       if (_filter == 'uncalled' && !uncalled.contains(l.id)) return false;
       if (_filter == 'batch' && !batch.contains(l.id)) return false;
       if (_statusFilter != null && l.status != _statusFilter) return false;
+      if (_unitFilter != null && _unitOf(l) != _unitFilter) return false;
       if (_daysFilter != null) {
         final at = l.claimedAt == null ? null : DateTime.tryParse('${l.claimedAt!.replaceFirst(' ', 'T')}Z')?.toLocal();
         if (at == null) return false;
@@ -152,6 +161,11 @@ class LeadsScreenState extends State<LeadsScreen> {
   Widget _filters() {
     final c = _claim;
     final statuses = <String, String>{};
+    final units = <String, int>{};
+    for (final l in _leads) {
+      final u = _unitOf(l);
+      if (u != null) units[u] = (units[u] ?? 0) + 1;
+    }
     var noAnswer = 0;
     for (final l in _leads) {
       if (l.status == _noAnswer) {
@@ -191,6 +205,19 @@ class LeadsScreenState extends State<LeadsScreen> {
           for (final d in days) pill(d.$2, _daysFilter == d.$1, () => setState(() => _daysFilter = d.$1)),
         ]),
       ),
+      // by doctor (or the company's own word for it), once the leads in hand belong to more than one
+      if (units.length > 1) ...[
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 34,
+          child: ListView(scrollDirection: Axis.horizontal, children: [
+            pill('كل ${Session.terms.units}', _unitFilter == null, () => setState(() => _unitFilter = null)),
+            for (final e in units.entries)
+              pill(e.key == _toBeChosen ? 'يُحدَّد عند ${Terms.al(Session.terms.booking)}' : e.key, _unitFilter == e.key,
+                  () => setState(() => _unitFilter = _unitFilter == e.key ? null : e.key), count: e.value),
+          ]),
+        ),
+      ],
     ]);
   }
 
@@ -198,9 +225,9 @@ class LeadsScreenState extends State<LeadsScreen> {
   static const _noAnswer = 'no_answer';
 
   /// Only the «لم يرد» filter is on: the auto-dial button says so (it rings those with calls left; the rest are skipped).
-  bool get _onlyNoAnswer => _statusFilter == _noAnswer && _filter == 'all' && _daysFilter == null && _q.trim().isEmpty;
+  bool get _onlyNoAnswer => _statusFilter == _noAnswer && _filter == 'all' && _daysFilter == null && _unitFilter == null && _q.trim().isEmpty;
 
-  bool get _filtered =>_filter != 'all' || _statusFilter != null || _daysFilter != null || _q.trim().isNotEmpty;
+  bool get _filtered =>_filter != 'all' || _statusFilter != null || _daysFilter != null || _unitFilter != null || _q.trim().isNotEmpty;
 
   /// Closes a lead whose chase is over (calls and WhatsApp done) as unreachable, after asking.
   /// Closing from the card, as from inside the lead: the rep gives the reason and it leaves the list.
@@ -690,7 +717,8 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
       final r = await Api.get('/leads/history?scope=all&pageSize=100&q=${Uri.encodeQueryComponent(t)}');
       if (seq != _seq || !mounted) return;
       setState(() {
-        _rows = ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
+        // the server sends the newest first; the app shows everything oldest first
+        _rows = ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList().reversed.toList();
         _busy = false;
       });
     } catch (e) {
@@ -826,7 +854,7 @@ class _TodayLeadsScreenState extends State<TodayLeadsScreen> {
     try {
       final r = await Api.get(t.isEmpty ? '/leads/history' : '/leads/history?q=${Uri.encodeQueryComponent(t)}');
       if (seq != _seq || !mounted) return;
-      setState(() => _rows = ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList());
+      setState(() => _rows = ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList().reversed.toList());
     } catch (e) {
       if (seq == _seq && mounted) toast(context, errorText(e));
     }

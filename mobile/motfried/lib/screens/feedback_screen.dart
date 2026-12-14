@@ -66,7 +66,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   Future<void> _load() async {
     try {
       final r = await Api.get('/my/feedback');
-      final notes = ((r['items'] as List?) ?? const []).map((e) => CallNote(Map<String, dynamic>.from(e as Map))).toList();
+      final notes = ((r['items'] as List?) ?? const []).map((e) => CallNote(Map<String, dynamic>.from(e as Map))).toList().reversed.toList(); // oldest first
       if (!mounted) return;
       setState(() {
         _notes = notes;

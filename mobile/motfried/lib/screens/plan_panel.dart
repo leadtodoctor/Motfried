@@ -157,7 +157,9 @@ class _PlanPanelState extends State<PlanPanel> {
       if (!mounted || seq != _seq) return;
       final counts = <String, int>{};
       (r['counts'] as Map?)?.forEach((k, v) => counts['$k'] = (v as num?)?.toInt() ?? 0);
-      final cases = ((r['cases'] as List?) ?? const []).map((e) => PlanCase(Map<String, dynamic>.from(e as Map))).toList();
+      final got = ((r['cases'] as List?) ?? const []).map((e) => PlanCase(Map<String, dynamic>.from(e as Map))).toList();
+      // «pending» comes in its due order; the other tabs and the search come newest first: the app shows them oldest first
+      final cases = q.isEmpty && _tab == 'pending' ? got : got.reversed.toList();
       setState(() {
         _cases = cases;
         _counts = counts;

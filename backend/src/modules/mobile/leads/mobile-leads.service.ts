@@ -187,8 +187,9 @@ export class MobileLeadsService {
     const rows = await this.baseQuery()
       .where('l.company_id = :companyId AND l.owner_user_id = :userId AND l.claimed_at IS NOT NULL', { companyId, userId })
       .andWhere(locked.length ? '(l.status NOT IN (:...done) OR l.id IN (:...locked))' : 'l.status NOT IN (:...done)', { done: [...TERMINAL_LEAD_STATUSES, 'booked'], locked })
-      .orderBy('l.created_at', 'DESC')
-      .addOrderBy('l.id', 'DESC')
+      // oldest first: the work goes from the oldest lead to the newest (the person's rule, 2026-12-14)
+      .orderBy('l.created_at', 'ASC')
+      .addOrderBy('l.id', 'ASC')
       .getMany();
     return this.decorate(companyId, rows);
   }

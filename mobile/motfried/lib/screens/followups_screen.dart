@@ -374,7 +374,11 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       final r = await Future.wait([Api.get('/my/followups/counts'), if (withRows) Api.get('/my/followups?kind=${kind == 'reminders' ? 'bookings' : kind}')]);
       if (!mounted || kind != _kind) return;
       setState(() {
-        if (withRows) _rows = ((r[1]['items'] as List?) ?? const []).map((e) => _Row(Map<String, dynamic>.from(e as Map))).toList();
+        if (withRows) {
+          final rows = ((r[1]['items'] as List?) ?? const []).map((e) => _Row(Map<String, dynamic>.from(e as Map))).toList();
+          // the visits done come newest first from the server; the app shows every list oldest first
+          _rows = kind == 'examined' ? rows.reversed.toList() : rows;
+        }
         _counts = FollowUpCounts(r[0]);
         _loading = false;
         _error = null;
@@ -770,7 +774,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     }
     int byTime((_Row, DateTime?) a, (_Row, DateTime?) b) => (a.$2 ?? DateTime(9999)).compareTo(b.$2 ?? DateTime(9999));
     upcoming.sort(byTime);
-    past.sort((a, b) => byTime(b, a)); // the most recent first
+    past.sort(byTime); // oldest first, as every list in the app
     final out = <Widget>[];
     var i = 0;
     String? day;

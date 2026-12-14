@@ -82,7 +82,7 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
       final perm = await DeviceCalls.hasPermission();
       final from = DeviceCalls.startOfToday().subtract(const Duration(days: 1));
       final rows = perm ? await DeviceCalls.since(from) : <CallLogEntry>[];
-      rows.sort((a, b) => (b.timestamp ?? 0).compareTo(a.timestamp ?? 0));
+      rows.sort((a, b) => (a.timestamp ?? 0).compareTo(b.timestamp ?? 0)); // oldest first
       final tasks = await RecordingQueue.tasks();
       final server = <int, _Server>{};
       var offline = false;
