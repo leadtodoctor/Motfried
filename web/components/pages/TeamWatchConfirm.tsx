@@ -57,15 +57,15 @@ export function TeamWatchConfirm({ day, pending, missed, multiDay }: { day: stri
   const rows = byDoctor.filter((b) => !holder || b.holderId === holder);
 
   const pick = (v: View) => { setView(view === v ? null : v); setDoctor(''); setHolder(''); };
-  const tile = (v: View, icon: string, n: number, label: string, sub: string) => (
-    <button type="button" className={`twc-tile ${v}${view === v ? ' on' : ''}${n ? '' : ' zero'}`} aria-expanded={view === v} onClick={() => pick(v)}>
-      <span className="material-symbols-outlined twc-icon" aria-hidden="true">{icon}</span>
-      <span className="twc-tile-body">
+  const tile = (v: View, icon: string, n: number, label: string, sub: string, zeroText: string) => (
+    <button type="button" className={`twc-tile ${v}${view === v ? ' on' : ''}${n ? '' : ' zero'}`} aria-expanded={view === v} disabled={!n} onClick={() => pick(v)}>
+      <span className="twc-tile-top">
+        <span className="material-symbols-outlined twc-icon" aria-hidden="true">{n ? icon : 'check_circle'}</span>
         <span className="twc-tile-label">{label}</span>
-        <span className="twc-tile-sub">{sub}</span>
       </span>
-      <span className="twc-n">{n}</span>
-      <span className="material-symbols-outlined twc-chev" aria-hidden="true">expand_more</span>
+      <span className="twc-n">{n}<small>{n <= 1 ? 'حجز' : n === 2 ? 'حجزان' : n <= 10 && n > 2 ? 'حجوزات' : 'حجزًا'}</small></span>
+      <span className="twc-tile-sub">{n ? sub : zeroText}</span>
+      {n > 0 && <span className="twc-cta">{view === v ? 'إخفاء القائمة' : 'عرض القائمة'}<span className="material-symbols-outlined" aria-hidden="true">{view === v ? 'expand_less' : 'expand_more'}</span></span>}
     </button>
   );
 
@@ -73,8 +73,8 @@ export function TeamWatchConfirm({ day, pending, missed, multiDay }: { day: stri
     <section className="card ops-card twc">
       <h3>تأكيد المواعيد</h3>
       <div className="twc-tiles">
-        {tile('pending', 'pending_actions', pending.length, 'بانتظار التأكيد اليوم', `مواعيد اليوم ${day.slice(5)} التي لم تُسجَّل نتيجة تذكيرها بعد`)}
-        {tile('missed', 'event_busy', missed.length, 'فات موعدها دون تأكيد', multiDay ? 'في الفترة المختارة، ومع كل حجز ما جرى عليه' : 'مرّ وقت الموعد ولم يُسجَّل تأكيد ولا تأجيل')}
+        {tile('pending', 'pending_actions', pending.length, 'بانتظار التأكيد اليوم', `مواعيد اليوم (${day.slice(5)}) ولم تُسجَّل نتيجة تذكيرها بعد`, 'كل مواعيد اليوم القادمة سُجّلت نتيجة تذكيرها.')}
+        {tile('missed', 'event_busy', missed.length, 'فات موعدها دون تأكيد', multiDay ? 'مرّ وقت الموعد في الفترة المختارة دون تأكيد' : 'مرّ وقت الموعد دون تأكيد ولا تأجيل', 'لا يوجد موعد مرّ دون تأكيد.')}
       </div>
 
       {view && (

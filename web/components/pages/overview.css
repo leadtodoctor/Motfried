@@ -123,20 +123,29 @@
 .ov-list tr:hover { background: var(--surface-2); }
 
 /* تأكيد المواعيد (TeamWatchConfirm.tsx) */
-.twc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
-.twc-tile { --tone: var(--warning); display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--gridline); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; transition: border-color 150ms, background 150ms, box-shadow 150ms; }
+.twc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 290px)); gap: 12px; }
+.twc-tile { --tone: var(--warning); position: relative; display: grid; gap: 6px; align-content: start; padding: 14px 16px 12px; border-radius: 14px; border: 1px solid var(--gridline); background: color-mix(in srgb, var(--tone) 5%, transparent); color: inherit; font: inherit; text-align: start; cursor: pointer; overflow: hidden; transition: border-color 150ms, box-shadow 150ms, transform 150ms; }
+.twc-tile::before { content: ''; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 4px; background: var(--tone); }
 .twc-tile.missed { --tone: var(--critical); }
-.twc-tile:hover { border-color: color-mix(in srgb, var(--tone) 45%, var(--gridline)); }
-.twc-tile.on { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 7%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 12%, transparent); }
-.twc-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; font-size: 22px; color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, transparent); }
-.twc-tile-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.twc-tile-label { font-weight: 700; }
-.twc-tile-sub { font-size: 12.5px; color: var(--text-muted); line-height: 1.5; }
-.twc-n { font-size: 28px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--tone); }
-.twc-tile.zero .twc-n, .twc-tile.zero .twc-icon { color: var(--text-muted); }
-.twc-tile.zero .twc-icon { background: color-mix(in srgb, var(--text-muted) 10%, transparent); }
-.twc-chev { color: var(--text-muted); transition: transform 200ms; }
-.twc-tile.on .twc-chev { transform: rotate(180deg); }
+.twc-tile:not(:disabled):hover { border-color: color-mix(in srgb, var(--tone) 50%, var(--gridline)); transform: translateY(-1px); }
+.twc-tile.on { border-color: var(--tone); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 14%, transparent); }
+.twc-tile.zero { --tone: var(--good); cursor: default; background: transparent; }
+/* undo the global button look (34px tall, grey, centred) */
+.twc-tile, .twc-chip { height: auto; line-height: 1.5; font-weight: 400; box-shadow: none; }
+.twc-tile { justify-content: initial; }
+.twc-tile:hover { background: color-mix(in srgb, var(--tone) 9%, transparent); }
+.twc-tile.zero:hover { background: transparent; }
+.twc-tile:disabled { opacity: 1; cursor: default; }
+.twc-chip:hover { background: color-mix(in srgb, var(--brand) 5%, transparent); }
+.twc-tile-top { display: flex; align-items: center; gap: 8px; }
+.twc-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; font-size: 18px; color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, transparent); }
+.twc-tile-label { font-weight: 700; font-size: 14px; }
+.twc-n { display: flex; align-items: baseline; gap: 6px; font-size: 32px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--tone); }
+.twc-n small { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.twc-tile.zero .twc-n { color: var(--text-muted); }
+.twc-tile-sub { font-size: 12.5px; color: var(--text-muted); line-height: 1.6; }
+.twc-cta { display: inline-flex; align-items: center; gap: 2px; margin-top: 2px; font-size: 12.5px; font-weight: 600; color: var(--tone); }
+.twc-cta .material-symbols-outlined { font-size: 18px; }
 .twc-panel { display: grid; gap: 10px; }
 .twc-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .twc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
