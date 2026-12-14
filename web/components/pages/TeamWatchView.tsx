@@ -8,7 +8,7 @@ import { Select } from '../ui/Select';
 import { DateField } from '../ui/DatePicker';
 import { useTerms } from '../shell/TermsProvider';
 import { withAl } from '../../lib/terms';
-import { MissedPending, PendingBooking, TeamWatchConfirm } from './TeamWatchConfirm';
+import { PendingBooking, TeamWatchConfirm } from './TeamWatchConfirm';
 
 /** GET /team-watch (backend features/reports/team-watch.service.ts). */
 interface SpeedRow { doctorId: number | null; doctorName: string; leads: number; contacted: number; avgMinutes: number | null; medianMinutes: number | null; withinLimit: number; withinLimitPct: number; waiting: number }
@@ -21,7 +21,7 @@ interface Data {
   days: { day: string; weeklyOff: boolean; endOfDayPending: boolean }[]; types: Record<string, string>;
   speed: { doctors: SpeedRow[]; total: SpeedRow }; people: Person[]; warnings: Warning[];
   pendingToday?: { day: string; bookings: PendingBooking[] };
-  missedPending?: MissedPending[];
+  missedPending?: PendingBooking[];
 }
 
 const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());

@@ -70,24 +70,24 @@ const dayOf = (s: string) => String(s).slice(0, 10);
 function addDays(day: string, n: number) { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 const nextMonth = (day: string) => { const [y, m] = day.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; };
 const weekday = (day: string) => DAYS[new Date(`${day}T12:00:00Z`).getUTCDay()];
-const dayTitle = (day: string, today: string) => {
+export const dayTitle = (day: string, today: string) => {
   const d = new Date(`${day}T12:00:00Z`);
   return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${day.slice(0, 4) !== today.slice(0, 4) ? ` ${day.slice(0, 4)}` : ''}`;
 };
 /** "16:30" of a Cairo wall time → "4:30 م"; a bare day (a visit typed in the accounts) has no hour. */
-function clock(s: string | null | undefined) {
+export function clock(s: string | null | undefined) {
   const t = String(s ?? '').slice(11, 16);
   if (!/^\d\d:\d\d$/.test(t)) return '';
   const [h, m] = t.split(':').map(Number);
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'ص' : 'م'}`;
 }
-const wallText = (s: string | null | undefined) => (s ? `${dayTitle(dayOf(s), dayOf(s))} ${clock(s)}`.trim() : '');
-const cairo = (iso: string | null) => (iso ? new Date(iso).toLocaleString('sv-SE', { timeZone: 'Africa/Cairo' }).slice(0, 16) : '');
+export const wallText = (s: string | null | undefined) => (s ? `${dayTitle(dayOf(s), dayOf(s))} ${clock(s)}`.trim() : '');
+export const cairo = (iso: string | null) => (iso ? new Date(iso).toLocaleString('sv-SE', { timeZone: 'Africa/Cairo' }).slice(0, 16) : '');
 const wa = (p: string) => `https://wa.me/${p.replace(/\D/g, '').replace(/^0/, '20')}`;
 const digits = (s: string | null | undefined) => String(s ?? '').replace(/\D/g, '');
 const countWord = (n: number) => (n === 1 ? 'حجز واحد' : n === 2 ? 'حجزان' : n <= 10 ? `${n} حجوزات` : `${n} حجزًا`);
 
-function eventText(e: ClinicEvent) {
+export function eventText(e: ClinicEvent) {
   let text = EVENTS[e.kind] ?? e.kind;
   if ((e.kind === 'rescheduled' || e.kind === 'reminder_rescheduled') && e.detail?.to) text += `: من ${wallText(e.detail.from)} إلى ${wallText(e.detail.to)}`;
   else if (e.kind === 'booked' && e.detail?.scheduledFor) text += ` على ${wallText(e.detail.scheduledFor)}`;

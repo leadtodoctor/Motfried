@@ -153,33 +153,43 @@
 .twc-chip b { font-size: 12px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: color-mix(in srgb, var(--text-muted) 14%, transparent); text-align: center; font-variant-numeric: tabular-nums; }
 .twc-chip.on { border-color: var(--brand); color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, transparent); }
 .twc-chip.on b { background: var(--brand); color: #fff; }
-.twc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.twc-row { display: grid; grid-template-columns: 92px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 6px 14px; align-items: center; padding: 10px 14px; border: 1px solid var(--gridline); border-radius: 12px; border-inline-start: 4px solid var(--warning); }
-.twc-row.t-bad { border-inline-start-color: var(--critical); }
-.twc-row.t-ok { border-inline-start-color: var(--good); }
-.twc-time { display: grid; gap: 1px; }
-.twc-time b { font-size: 15px; font-variant-numeric: tabular-nums; }
-.twc-time small { font-size: 11.5px; color: var(--text-muted); }
-.twc-who { display: grid; gap: 2px; min-width: 0; }
-.twc-who a:first-child { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.twc-phone { font-size: 12.5px; color: var(--text-muted); text-decoration: none; justify-self: start; }
-.twc-phone:hover { color: var(--brand); }
-.twc-doc, .twc-holder { display: grid; gap: 2px; font-size: 13.5px; min-width: 0; }
-.twc-k { font-size: 11px; color: var(--text-muted); }
-.twc-person { display: inline-flex; align-items: center; gap: 6px; }
-.twc-person i { font-style: normal; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 11.5px; font-weight: 700; color: var(--brand); background: color-mix(in srgb, var(--brand) 12%, transparent); }
-.twc-detail { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: flex-start; padding-top: 8px; border-top: 1px dashed var(--gridline); }
-.twc-status { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+.twc-book { max-width: none; margin: 0; gap: 18px; }
+.twc-book .kc-slots { gap: 10px; }
+.twc-card { cursor: pointer; transition: border-color 150ms, box-shadow 150ms; }
+.twc-card:hover { box-shadow: 0 4px 16px color-mix(in srgb, var(--s) 14%, transparent); border-color: color-mix(in srgb, var(--s) 40%, var(--kc-line)); }
+.twc-card:focus-visible { outline: 2px solid var(--s); outline-offset: 2px; }
+.twc-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.twc-holder { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.twc-holder i { font-style: normal; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 11.5px; font-weight: 700; color: var(--brand); background: color-mix(in srgb, var(--brand) 12%, transparent); }
+.twc-holder small { font-weight: 400; color: var(--text-muted); }
+.twc-status { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
 .twc-status .material-symbols-outlined { font-size: 16px; }
 .twc-status.s-bad { color: var(--critical); background: color-mix(in srgb, var(--critical) 10%, transparent); }
 .twc-status.s-warn { color: var(--warning); background: color-mix(in srgb, var(--warning) 12%, transparent); }
 .twc-status.s-ok { color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
-.twc-notes { flex-basis: 100%; list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
-.twc-notes li { padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--text-muted) 7%, transparent); line-height: 1.6; }
-.twc-notes li span { display: block; font-size: 11px; color: var(--text-muted); }
-.twc-nonote { font-size: 12.5px; color: var(--text-muted); align-self: center; }
 .twc-empty { margin: 0; display: flex; align-items: center; gap: 8px; padding: 14px; border-radius: 12px; color: var(--text-muted); background: color-mix(in srgb, var(--text-muted) 6%, transparent); }
-@media (max-width: 760px) {
-  .twc-row { grid-template-columns: 76px minmax(0, 1fr); }
-  .twc-doc, .twc-holder { grid-column: 2; display: flex; gap: 6px; align-items: baseline; }
-}
+
+/* the booking's window */
+.modal:has(.twc-modal) { max-width: 560px; }
+.twc-modal { gap: 12px; max-width: none; }
+.twc-m-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.twc-m-when { font-weight: 700; color: var(--s); }
+.twc-m-sub { font-size: 13px; color: var(--kc-muted); }
+.twc-m-grid { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--kc-card); border: 1px solid var(--kc-line); }
+.twc-m-grid div { display: grid; gap: 2px; min-width: 0; }
+.twc-m-grid dt { font-size: 11.5px; color: var(--kc-muted); }
+.twc-m-grid dd { margin: 0; font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.twc-m-grid a { color: var(--kc-ink); text-decoration: none; }
+.twc-m-grid .kc-wa { color: var(--good); }
+.twc-m-tried { display: flex; flex-wrap: wrap; gap: 6px; }
+.twc-modal h4.twc-m-h { font-size: 14px; font-weight: 700; color: var(--kc-head); margin-top: 4px; }
+.twc-m-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.twc-m-notes li { display: grid; gap: 2px; padding: 8px 12px; border-radius: 10px; background: var(--kc-card); border: 1px solid var(--kc-line); font-size: 13.5px; line-height: 1.7; }
+.twc-m-notes small { font-size: 11.5px; color: var(--kc-muted); }
+.twc-m-none { font-size: 13px; color: var(--kc-muted); }
+.twc-modal .kc-story { padding-inline-start: 12px; padding-inline-end: 0; }
+.twc-modal .kc-story li.twc-s-warn b { color: var(--warning); }
+.twc-modal .kc-story li.twc-s-ok b { color: var(--good); }
+.twc-s-note { font-size: 13px; padding: 4px 8px; margin: 2px 0; border-radius: 8px; background: var(--kc-soft); }
+.twc-modal .modal-actions .btn { height: 38px; }
+@media (max-width: 560px) { .twc-m-grid { grid-template-columns: minmax(0, 1fr); } }
