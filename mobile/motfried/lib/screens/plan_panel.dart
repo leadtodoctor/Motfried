@@ -114,6 +114,9 @@ class _PlanPanelState extends State<PlanPanel> {
   int? _since;
   /// The doctor (or the company's word for it) the list is narrowed to.
   String? _unit;
+  /// While searching: the results narrowed to one state (لم يبدأ / بدأ / أُغلقت), all of them when null. The search
+  /// itself runs over every state, so the tab pills filter its results here instead of asking the server again.
+  String? _inState;
   List<PlanCase> _cases = [];
   Map<String, int> _counts = const {};
   bool _loading = true;
@@ -140,6 +143,7 @@ class _PlanPanelState extends State<PlanPanel> {
   void _typed(String v) {
     _q = v;
     final q = v.trim();
+    if (q.isEmpty) _inState = null;
     if (widget.startOnly && q.length < 2) {
       _debounce.cancel();
       _load();
@@ -366,21 +370,35 @@ class _PlanPanelState extends State<PlanPanel> {
     _load();
   }
 
-  Widget _pill(String key, String label) => Padding(
+  Widget _pill(String key, String label) {
+    // while searching, the pill narrows the results in hand (counted among them) and keeps the search
+    if (_q.trim().isNotEmpty) {
+      return Padding(
         padding: const EdgeInsetsDirectional.only(end: 8),
         child: FilterPill(
           label: label,
-          count: _counts[key],
-          selected: _tab == key && _q.trim().isEmpty,
-          onTap: () {
-            setState(() {
-              _tab = key;
-              _loading = true;
-            });
-            _load();
-          },
+          count: _byUnitAndAge(_cases).where((c) => c.state == key).length,
+          selected: _inState == key,
+          onTap: () => setState(() => _inState = _inState == key ? null : key),
         ),
       );
+    }
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: FilterPill(
+        label: label,
+        count: _counts[key],
+        selected: _tab == key,
+        onTap: () {
+          setState(() {
+            _tab = key;
+            _loading = true;
+          });
+          _load();
+        },
+      ),
+    );
+  }
 
   Widget _card(PlanCase c) {
     final alt = c.altPhone;
@@ -514,6 +532,11 @@ class _PlanPanelState extends State<PlanPanel> {
       SizedBox(
         height: 40,
         child: ListView(scrollDirection: Axis.horizontal, children: [
+          if (searching)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: FilterPill(label: 'كل النتائج', count: _byUnitAndAge(_cases).length, selected: _inState == null, onTap: () => setState(() => _inState = null)),
+            ),
           _pill('pending', 'لم يبدأ'),
           _pill('started', 'بدأ ${Session.terms['plan']}'),
           _pill('closed', 'أُغلقت'),
@@ -541,7 +564,7 @@ class _PlanPanelState extends State<PlanPanel> {
           padding: const EdgeInsets.only(bottom: 8),
           child: Text('${_counts['due']} منهم حان موعد متابعتهم — اتصل بهم واعرف متى سيبدؤون', style: TextStyle(color: Pal.warn, fontWeight: FontWeight.w700, fontSize: 13)),
         ),
-      if (searching && !_loading) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('${_cases.length} نتيجة من كل ${Terms.al(Session.terms['cases'])}', style: TextStyle(color: Pal.muted, fontSize: 12))),
+      if (searching && !_loading) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('${_shown.length} نتيجة من كل ${Terms.al(Session.terms['cases'])}', style: TextStyle(color: Pal.muted, fontSize: 12))),
       if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
       if (_error != null) ErrorBox(_error!, _load),
       if (!_loading && _error == null && _shown.isEmpty)
@@ -552,14 +575,18 @@ class _PlanPanelState extends State<PlanPanel> {
     ]);
   }
 
-  /// The cases of the chosen doctor (all of them when none is chosen).
-  List<PlanCase> get _inUnit => _unit == null ? _cases : _cases.where((c) => c.clinicName == _unit).toList();
+  /// The cases of the chosen doctor (all of them when none is chosen), and while searching of the chosen state.
+  List<PlanCase> get _inUnit => _cases.where((c) => (_unit == null || c.clinicName == _unit) && _stateOk(c)).toList();
 
-  /// The cases under the doctor and visit-age filters.
-  List<PlanCase> get _shown {
-    final inUnit = _inUnit;
-    return _since == null ? inUnit : inUnit.where((c) => c.daysSinceVisit != null && c.daysSinceVisit! <= _since!).toList();
-  }
+  bool _stateOk(PlanCase c) => _inState == null || _q.trim().isEmpty || c.state == _inState;
+
+  bool _ageOk(PlanCase c) => _since == null || (c.daysSinceVisit != null && c.daysSinceVisit! <= _since!);
+
+  /// The cases under the doctor and visit-age filters, whatever their state (the search's state pills count these).
+  List<PlanCase> _byUnitAndAge(List<PlanCase> cases) => cases.where((c) => (_unit == null || c.clinicName == _unit) && _ageOk(c)).toList();
+
+  /// The cases under the doctor, state and visit-age filters.
+  List<PlanCase> get _shown => _inUnit.where(_ageOk).toList();
 
   /// By doctor (or the company's own word for it), once the cases in hand belong to more than one.
   Widget _unitFilter() {

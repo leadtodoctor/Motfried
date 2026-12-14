@@ -912,7 +912,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
         if (_error != null) ErrorBox(_error!, reload),
         if (!_loading && _error == null) ..._filterBar(),
-        if (!_loading && _error == null && _rows.isNotEmpty)
+        // «تم الكشف» sorts inside its plan panel: this one would turn a list that is not shown
+        if (!_loading && _error == null && _rows.isNotEmpty && kind != 'examined')
           Align(alignment: AlignmentDirectional.centerStart, child: SortToggle(onChanged: () => setState(() => _rows = _rows.reversed.toList()))),
         if (!_loading && _error == null && _rows.isNotEmpty && ((kind == 'bookings' && _sub == 'all') || kind == 'reminders')) _weekdayFilter(),
         if (!_loading && _error == null && _rows.isNotEmpty && _bk) _colorLegend(),
@@ -928,6 +929,9 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
             place: _place,
             fallback: [
               if (_rows.isEmpty) const EmptyBox('لا يوجد شيء هنا'),
+              // a company without treatment plans sees the visits list here, with its own sort
+              if (_rows.isNotEmpty)
+                Align(alignment: AlignmentDirectional.centerStart, child: SortToggle(onChanged: () => setState(() => _rows = _rows.reversed.toList()))),
               for (final (i, r) in _rows.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
             ],
           )
