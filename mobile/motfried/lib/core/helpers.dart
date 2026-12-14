@@ -486,3 +486,57 @@ Future<bool> closeLeadFlow(BuildContext context, Lead l, {String? notes}) async 
 /// [leadId] the day buttons and the 10-minute reel show the bookings its doctor already has.
 Future<DateTime?> pickSlot(BuildContext context, {String? title, int? leadId}) =>
     pickBookingSlot(context, title: title, leadId: leadId, initial: null);
+
+/// A list that stays where the rep left it. Opening a lead (or anything) from a long list and coming back used to show
+/// the top of the screen, and the rep had to scroll down again to find the lead: the list fetched again on return, and
+/// the search box at its top took the focus back and pulled the list up to show it. Give the list [scroll]; call
+/// [keep] before leaving it, then [back] with the list's fetch when the rep returns.
+class ListPlace {
+  final scroll = ScrollController();
+  double? _at;
+
+  /// The list's position, when exactly one list is on screen with [scroll] (two are for a moment while one fades
+  /// into the other).
+  ScrollPosition? get _pos => scroll.positions.length == 1 ? scroll.positions.first : null;
+
+  /// Before another screen opens over the list: where it is now. The search box gives up the focus, so it does not take
+  /// it back (and scroll the list up to itself) when the rep returns.
+  void keep() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _at = _pos?.pixels;
+  }
+
+  /// Back on the list: put it where it was, at once and again after [reload] (the list's fresh fetch) ends. Only a list
+  /// that went back to its top is moved, never one the rep has scrolled since.
+  Future<void> back([Future<void>? reload]) async {
+    final at = _at;
+    _at = null;
+    if (at == null || at < 1) {
+      await reload;
+      return;
+    }
+    _put(at);
+    if (reload != null) {
+      await reload;
+      _put(at);
+    }
+  }
+
+  void _put(double at) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final p = _pos;
+      if (p == null || p.pixels > 1 || !p.hasContentDimensions) return;
+      p.jumpTo(at.clamp(p.minScrollExtent, p.maxScrollExtent));
+    });
+  }
+
+  /// Opens [page] over the list and brings the list back where it was; [reload] is the list's fetch on return.
+  Future<T?> open<T>(BuildContext context, Widget page, {Future<void> Function()? reload}) async {
+    keep();
+    final r = await Navigator.push<T>(context, MaterialPageRoute(builder: (_) => page));
+    await back(reload?.call());
+    return r;
+  }
+
+  void dispose() => scroll.dispose();
+}

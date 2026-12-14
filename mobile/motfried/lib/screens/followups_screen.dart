@@ -61,6 +61,8 @@ class _Row {
 }
 
 class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObserver {
+  /// Back from a lead, the open list is where the rep left it, not at its top.
+  final _place = ListPlace();
   /// A reminder call placed from a booking card and not answered with a result yet: back from the call, the result
   /// sheet (أكّد / لغى / أجّل / لم يرد / لم يحضر) opens by itself.
   FollowUp? _callFor;
@@ -289,6 +291,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _place.dispose();
     super.dispose();
   }
 
@@ -619,8 +622,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
           if (look != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Chip2(look.$2, color: look.$1)),
           InkWell(
             onTap: () async {
-              await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: f.leadId)));
-              reload();
+              await _place.open(context, LeadWorkScreen(leadId: f.leadId), reload: reload);
             },
             child: Row(children: [
               Avatar(f.caseName ?? f.leadName),
@@ -902,7 +904,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       const SizedBox(height: 12),
       if (!_callLogOk) _callLogNotice(),
       if (kind == 'plan')
-        PlanPanel(key: const ValueKey('plan-start'), startOnly: true, onChanged: reload, fallback: const [])
+        PlanPanel(key: const ValueKey('plan-start'), startOnly: true, onChanged: reload, fallback: const [], place: _place)
       else ...[
         if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
         if (_error != null) ErrorBox(_error!, reload),
@@ -918,6 +920,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
           PlanPanel(
             key: const ValueKey('plan-chase'),
             onChanged: reload,
+            place: _place,
             fallback: [
               if (_rows.isEmpty) const EmptyBox('لا يوجد شيء هنا'),
               for (final (i, r) in _rows.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
@@ -948,6 +951,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
             duration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 220),
             child: ListView(
               key: ValueKey(_kind == null ? 'hub' : 'list'),
+              // only the open list keeps its place (the hub and the list are both on screen while one fades into the other)
+              controller: _kind == null ? null : _place.scroll,
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               children: _kind == null ? _hub() : _list(),
             ),

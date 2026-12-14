@@ -90,9 +90,11 @@ String _ymd(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toStr
 /// and the closed ones, with a search over all of them. Shown in the follow-ups' examined tab; when the company does
 /// not follow plans, [fallback] (the examined visits list) is shown instead.
 class PlanPanel extends StatefulWidget {
-  const PlanPanel({super.key, required this.fallback, this.onChanged, this.startOnly = false});
+  const PlanPanel({super.key, required this.fallback, this.onChanged, this.startOnly = false, this.place});
   final List<Widget> fallback;
   final VoidCallback? onChanged;
+  /// The list the panel sits in: back from a client's lead, it is where the rep left it.
+  final ListPlace? place;
   /// The «الخطة العلاجية» tab: a search over every examined client and one switch on each (started / back to not
   /// started). No outcomes, no dates, no state pills: the examined tab beside it is where the chasing happens.
   final bool startOnly;
@@ -340,8 +342,13 @@ class _PlanPanelState extends State<PlanPanel> {
             onTap: c.leadId == null
                 ? null
                 : () async {
-                    await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: c.leadId!)));
-                    _load();
+                    final place = widget.place;
+                    if (place != null) {
+                      await place.open(context, LeadWorkScreen(leadId: c.leadId!), reload: _load);
+                    } else {
+                      await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: c.leadId!)));
+                      _load();
+                    }
                   },
             child: Row(children: [
               Avatar(c.title),

@@ -47,6 +47,8 @@ class LeadsScreenState extends State<LeadsScreen> {
   final _searchWait = Debouncer(const Duration(milliseconds: 250));
   /// Keeps what was typed when the search box scrolls out of the (lazily built) list and back.
   final _search = TextEditingController();
+  /// Back from a lead, the list is where the rep left it, not at its top.
+  final _place = ListPlace();
 
   @override
   void initState() {
@@ -58,6 +60,7 @@ class LeadsScreenState extends State<LeadsScreen> {
   void dispose() {
     _searchWait.cancel();
     _search.dispose();
+    _place.dispose();
     super.dispose();
   }
 
@@ -108,15 +111,11 @@ class LeadsScreenState extends State<LeadsScreen> {
     _load();
   }
 
-  Future<void> _open(Lead l) async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: l.id)));
-    _load();
-  }
+  Future<void> _open(Lead l) => _place.open(context, LeadWorkScreen(leadId: l.id), reload: _load);
 
   Future<void> _autoDial(List<Lead> queue) async {
     if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => AutoDialerScreen(leads: queue)));
-    _load();
+    await _place.open(context, AutoDialerScreen(leads: queue), reload: _load);
   }
 
   /// The list as filtered, worked out once per change of the list, the filter or the search, not on every build (a
@@ -483,6 +482,7 @@ class LeadsScreenState extends State<LeadsScreen> {
   /// before: every card, each with its own animation, again on every filter tap, letter typed and live refresh, which
   /// froze the screen on a long list.
   Widget _lazyList(List<Lead> list, List<Widget> top) => ListView.builder(
+        controller: _place.scroll,
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: top.length + list.length,
@@ -681,10 +681,13 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
   final _debounce = Debouncer();
   /// Only the answer to the last query typed is shown: an older, slower one is dropped.
   int _seq = 0;
+  /// Back from a lead, the results are where the rep left them.
+  final _place = ListPlace();
 
   @override
   void dispose() {
     _debounce.cancel();
+    _place.dispose();
     super.dispose();
   }
 
@@ -760,8 +763,7 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
       }
     }
     if (!mounted) return;
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: l.id)));
-    _search(_q);
+    await _place.open(context, LeadWorkScreen(leadId: l.id), reload: () => _search(_q));
   }
 
   @override
@@ -769,7 +771,7 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
     final short = _q.trim().length < 2;
     return Scaffold(
       appBar: AppBar(title: Text('سجل ${Session.terms.leads}')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: ListView(controller: _place.scroll, padding: const EdgeInsets.all(16), children: [
         Text('كل ${Session.terms.lead} عملت عليه، حتى المغلق.', style: TextStyle(color: Pal.muted, fontSize: 12.5)),
         const SizedBox(height: 10),
         TextField(

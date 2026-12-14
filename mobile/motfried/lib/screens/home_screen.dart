@@ -38,6 +38,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  /// Back from a lead opened here, the screen is where the rep left it.
+  final _place = ListPlace();
   DayStats _stats = DayStats();
   Target? _target;
   int _bookings = 0;
@@ -69,6 +71,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     _again?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    _place.dispose();
     super.dispose();
   }
 
@@ -375,7 +378,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           context.findAncestorStateOfType<ShellState>()?.refreshCompany();
           await _load();
         },
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: staggered([
+        child: ListView(controller: _place.scroll, padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: staggered([
           // who and when
           Row(children: [
             GestureDetector(onTap: widget.onOpenProfile, child: Avatar(name, size: 48)),
@@ -557,8 +560,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     dense: true,
                     onTap: l.mine
                         ? () async {
-                            await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: l.id)));
-                            _load();
+                            await _place.open(context, LeadWorkScreen(leadId: l.id), reload: _load);
                           }
                         : null,
                     leading: Icon(

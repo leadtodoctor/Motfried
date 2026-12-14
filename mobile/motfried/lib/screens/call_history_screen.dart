@@ -50,7 +50,11 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
   Set<String> _privNumbers = {};
   bool _perm = true;
   bool _loading = true;
+  /// The spinner is for the first fetch only: a fetch again (back from a lead, the tab opened again) kept the calls
+  /// on screen, where it used to empty the list and leave the rep at its top.
+  bool _loadedOnce = false;
   bool _offline = false;
+  final _place = ListPlace();
   String? _error;
 
   Map<_Filter, String> get _labels => {
@@ -73,9 +77,15 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
 
   Future<void> reload() => _load();
 
+  @override
+  void dispose() {
+    _place.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     setState(() {
-      _loading = true;
+      _loading = !_loadedOnce;
       _error = null;
     });
     try {
@@ -127,6 +137,7 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
         _privNumbers = pn;
         _offline = offline;
         _loading = false;
+        _loadedOnce = true;
       });
     } catch (_) {
       if (mounted) setState(() {
@@ -267,8 +278,7 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
     if (!mounted || choice == null) return;
     switch (choice) {
       case 'lead':
-        await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: s!.leadId!)));
-        _load();
+        await _place.open(context, LeadWorkScreen(leadId: s!.leadId!), reload: _load);
       case 'call':
         if (Session.callOpen || s?.leadId == null) {
           await dial(context, e.number ?? '');
@@ -326,7 +336,7 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
     return SafeArea(
       child: RefreshIndicator(
         onRefresh: _load,
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
+        child: ListView(controller: _place.scroll, padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
           ScreenHeader(
             'السجل',
             subtitle: 'مكالماتك على خط العمل',
