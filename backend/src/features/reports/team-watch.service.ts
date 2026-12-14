@@ -331,6 +331,29 @@ export class TeamWatchService {
       for (const r of rows) { const p = people.get(`rep:${r.id}`); if (p) p.calls = Number(r.n) || 0; }
     }
 
+    // ── today's visits still awaiting confirmation (no reminder outcome yet), with who holds each, whatever the period
+    const tr = cairoDayRange(today);
+    const pendRows: any[] = await this.ds.query(
+      `SELECT b.id, b.scheduled_for AS at, l.id AS leadId, COALESCE(b.case_name, l.name) AS name, l.phone, d.id AS doctorId, d.name AS doctorName,
+              h.id AS holderId, h.name AS holderName, ${liveUser('h')} AS holderLive
+       FROM bookings b JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id
+       JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+       LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = COALESCE(l.doctor_id, c.doctor_id)
+       LEFT JOIN users h ON h.id = COALESCE(b.reminder_owner_user_id, l.owner_user_id)
+       WHERE b.company_id = ? AND b.scheduled_for >= ? AND b.scheduled_for < ? AND b.status NOT IN ('cancelled','examined','no_show')
+         AND (b.reminder_outcome IS NULL OR b.reminder_outcome NOT IN ('reminder_confirmed','reminder_rescheduled','reminder_no_answer'))${docWhere}${team.sql}
+       ORDER BY b.scheduled_for, b.id LIMIT 1000`,
+      [companyId, tr.start, tr.end, ...(doctorId ? [doctorId] : []), ...team.params],
+    );
+    const pendingToday = {
+      day: today,
+      bookings: pendRows.map((r) => ({
+        bookingId: Number(r.id), leadId: Number(r.leadId), name: r.name, phone: r.phone, visitAt: stamp(new Date(r.at))!,
+        doctorId: r.doctorId == null ? null : Number(r.doctorId), doctorName: r.doctorName ?? null,
+        holderId: r.holderId ?? null, holderName: r.holderName ?? null, holderLive: !!Number(r.holderLive),
+      })),
+    };
+
     const speedRows = [...speedMap.values()].map((r) => ({
       doctorId: r.doctorId, doctorName: r.doctorName, leads: r.leads, contacted: r.contacted,
       avgMinutes: r.mins.length ? Math.round(r.mins.reduce((a, b) => a + b, 0) / r.mins.length) : null, medianMinutes: median(r.mins),
@@ -348,6 +371,7 @@ export class TeamWatchService {
       },
       people: [...people.values()].sort((a, b) => b.total - a.total),
       warnings,
+      pendingToday,
     };
   }
 }

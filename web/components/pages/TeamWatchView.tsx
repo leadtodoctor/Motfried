@@ -15,10 +15,13 @@ interface Person { key: string; kind: 'rep' | 'account_manager'; name: string | 
 interface Blame { kind: 'rep' | 'account_manager'; ids: string[]; name: string | null; rank?: string | null; reason?: string; backups?: string[]; absent?: string[] }
 interface WLead { id: number; name: string; phone: string | null; bookingId?: number; arrivedAt?: string; claimedAt?: string | null; contactAt?: string | null; contactBy?: string | null; waitedMinutes?: number | null; callsToday?: number; attempts?: number; whatsappAt?: string | null; visitAt?: string }
 interface Warning { type: string; label: string; day: string; doctorId: number | null; doctorName: string | null; blame: Blame; count: number; leads: WLead[] }
+/** A visit today whose reminder call has no outcome yet (the clinic page's «بانتظار التأكيد»), and who holds it. */
+interface PendingBooking { bookingId: number; leadId: number; name: string; phone: string | null; visitAt: string; doctorId: number | null; doctorName: string | null; holderId: string | null; holderName: string | null; holderLive: boolean }
 interface Data {
   from: string; to: string; hours: { open: number; close: number }; pickupLimitMinutes: number; maxDays: number;
   days: { day: string; weeklyOff: boolean; endOfDayPending: boolean }[]; types: Record<string, string>;
   speed: { doctors: SpeedRow[]; total: SpeedRow }; people: Person[]; warnings: Warning[];
+  pendingToday?: { day: string; bookings: PendingBooking[] };
 }
 
 const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
@@ -89,6 +92,9 @@ export function TeamWatchView() {
   const [error, setError] = useState('');
   const [person, setPerson] = useState('');
   const [type, setType] = useState('');
+  const [pendOpen, setPendOpen] = useState(false);
+  const [pendDoctor, setPendDoctor] = useState('');
+  const [pendHolder, setPendHolder] = useState('');
 
   useEffect(() => { apiRequest<any[]>('/doctors').then((d) => setDoctors(d.filter((x) => x.active !== false).map((x) => ({ id: x.id, name: x.name })))).catch(() => setDoctors([])); }, []);
   const load = useCallback(async () => {
@@ -108,6 +114,19 @@ export function TeamWatchView() {
     if (data.days.some((d) => d.endOfDayPending)) notes.push(`اليوم لم ينتهِ بعد: تحذيرات آخر اليوم (المكالمات والواتساب والإغلاق والتذكير) تظهر بعد الساعة ${data.hours.close}:00. الظاهر الآن: من مرّت عليهم ساعتان، ورسائل المواعيد التي فات وقتها.`);
     if (data.from !== from || data.to !== to) notes.push(`قُصّرت الفترة إلى ${data.from} ← ${data.to} (الحد الأقصى ${data.maxDays} يومًا).`);
   }
+  const pending = data?.pendingToday?.bookings ?? [];
+  const pendDoctors = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const b of pending) m.set(String(b.doctorId ?? ''), b.doctorName ?? `بدون ${t.unit}`);
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], 'ar'));
+  }, [pending, t.unit]);
+  // stopped staff get no place in the picker; their bookings still count under «الكل»
+  const pendHolders = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const b of pending) if (b.holderId && b.holderLive) m.set(b.holderId, b.holderName ?? '—');
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], 'ar'));
+  }, [pending]);
+  const pendRows = pending.filter((b) => (!pendDoctor || String(b.doctorId ?? '') === pendDoctor) && (!pendHolder || b.holderId === pendHolder));
   const speedRows = data ? (data.speed.doctors.length > 1 ? [...data.speed.doctors, data.speed.total] : data.speed.doctors) : [];
   const multiDay = data ? data.from !== data.to : false;
 
@@ -135,6 +154,53 @@ export function TeamWatchView() {
       </div>
       {error && <p className="hint" role="alert">{error}</p>}
       {notes.length > 0 && <p className="hint tw-note">{notes.join(' ')}</p>}
+
+      {data && data.pendingToday && (
+        <section className="card ops-card" id="tw-pending">
+          <button type="button" className={`tw-pend-tile${pendOpen ? ' on' : ''}${pending.length ? ' hot' : ''}`} aria-expanded={pendOpen} onClick={() => setPendOpen(!pendOpen)}>
+            <span className="tw-pend-n">{pending.length}</span>
+            <span>
+              <b>بانتظار التأكيد اليوم</b>
+              <span className="hint">{`${t.bookings} التي موعدها اليوم (${data.pendingToday.day}) ولم تُسجَّل نتيجة مكالمة التذكير لها بعد. اضغط لعرضها.`}</span>
+            </span>
+          </button>
+          {pendOpen && (
+            <>
+              <div className="ops-head" style={{ marginTop: 12 }}>
+                <h3>بانتظار التأكيد اليوم ({pendRows.length})</h3>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <Select value={pendDoctor} onChange={(e) => setPendDoctor(e.target.value)} aria-label={t.unit}>
+                    <option value="">كل {t.units}</option>
+                    {pendDoctors.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                  </Select>
+                  <Select value={pendHolder} onChange={(e) => setPendHolder(e.target.value)} aria-label={t.rep}>
+                    <option value="">كل موظفي {t.reps}</option>
+                    {pendHolders.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                  </Select>
+                </div>
+              </div>
+              {pendRows.length === 0 ? <p className="hint">لا توجد {t.bookings} بانتظار التأكيد اليوم.</p> : (
+                <div className="table-wrap">
+                  <table className="ops-table">
+                    <thead><tr><th>{t.client}</th><th>الهاتف</th><th>الموعد</th><th>{t.unit}</th><th>الموظف المسؤول</th></tr></thead>
+                    <tbody>
+                      {pendRows.map((b) => (
+                        <tr key={b.bookingId}>
+                          <td><Link href={`/leads/${b.leadId}`}>{b.name}</Link></td>
+                          <td><span className="hint" dir="ltr">{b.phone ?? ''}</span></td>
+                          <td>{splitWall(b.visitAt).time || '—'}</td>
+                          <td>{b.doctorName ?? '—'}</td>
+                          <td>{b.holderName ?? <span className="hint">غير مسحوب</span>}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
       {data && (
         <section className="card ops-card">
