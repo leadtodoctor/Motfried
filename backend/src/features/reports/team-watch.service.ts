@@ -331,28 +331,73 @@ export class TeamWatchService {
       for (const r of rows) { const p = people.get(`rep:${r.id}`); if (p) p.calls = Number(r.n) || 0; }
     }
 
-    // ── today's visits still awaiting confirmation (no reminder outcome yet), with who holds each, whatever the period
-    const tr = cairoDayRange(today);
+    // ── visits still awaiting confirmation (no reminder outcome yet), with who holds each: today's still to come, and
+    //    those whose time passed while still awaiting it (in the period, up to now), with what was tried on them
+    const pendFrom = from < today ? from : today;
     const pendRows: any[] = await this.ds.query(
-      `SELECT b.id, b.scheduled_for AS at, l.id AS leadId, COALESCE(b.case_name, l.name) AS name, l.phone, d.id AS doctorId, d.name AS doctorName,
-              h.id AS holderId, h.name AS holderName, ${liveUser('h')} AS holderLive
+      `SELECT b.id, b.scheduled_for AS at, b.created_at AS bookedAt, b.notes AS bookingNotes, b.reminder_call_at AS reminderAt, b.reminder_no_answer_count AS noAnswers, b.status,
+              l.id AS leadId, COALESCE(b.case_name, l.name) AS name, l.phone, l.notes AS leadNotes, l.notes_at AS leadNotesAt,
+              d.id AS doctorId, d.name AS doctorName, h.id AS holderId, h.name AS holderName, ${liveUser('h')} AS holderLive
        FROM bookings b JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id
        JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
        LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = COALESCE(l.doctor_id, c.doctor_id)
        LEFT JOIN users h ON h.id = COALESCE(b.reminder_owner_user_id, l.owner_user_id)
-       WHERE b.company_id = ? AND b.scheduled_for >= ? AND b.scheduled_for < ? AND b.status NOT IN ('cancelled','examined','no_show')
+       WHERE b.company_id = ? AND b.scheduled_for >= ? AND b.scheduled_for < ? AND b.status IN ('scheduled','no_show')
          AND (b.reminder_outcome IS NULL OR b.reminder_outcome NOT IN ('reminder_confirmed','reminder_rescheduled','reminder_no_answer'))${docWhere}${team.sql}
-       ORDER BY b.scheduled_for, b.id LIMIT 1000`,
-      [companyId, tr.start, tr.end, ...(doctorId ? [doctorId] : []), ...team.params],
+       ORDER BY b.scheduled_for, b.id LIMIT 2000`,
+      [companyId, cairoDayRange(pendFrom).start, cairoDayRange(today).end, ...(doctorId ? [doctorId] : []), ...team.params],
     );
-    const pendingToday = {
-      day: today,
-      bookings: pendRows.map((r) => ({
-        bookingId: Number(r.id), leadId: Number(r.leadId), name: r.name, phone: r.phone, visitAt: stamp(new Date(r.at))!,
+    const pendItems = pendRows.map((r) => {
+      const at = new Date(r.at);
+      const visitAt = stamp(at)!;
+      const day = visitAt.slice(0, 10);
+      // a visit typed with a day only (00:00) passes once its day is over
+      const passed = visitAt.endsWith(' 00:00') ? cairoDayRange(day).end <= now : at <= now;
+      return {
+        bookingId: Number(r.id), leadId: Number(r.leadId), name: r.name, phone: r.phone, visitAt, day, passed, at, bookedAt: new Date(r.bookedAt), status: r.status,
         doctorId: r.doctorId == null ? null : Number(r.doctorId), doctorName: r.doctorName ?? null,
         holderId: r.holderId ?? null, holderName: r.holderName ?? null, holderLive: !!Number(r.holderLive),
-      })),
-    };
+        reminderAt: stamp(r.reminderAt ? new Date(r.reminderAt) : null), noAnswers: Number(r.noAnswers) || 0,
+        bookingNotes: r.bookingNotes || null, leadNotes: r.leadNotes || null, leadNotesAt: stamp(r.leadNotesAt ? new Date(r.leadNotesAt) : null),
+      };
+    });
+    const base = (b: (typeof pendItems)[number]) => ({
+      bookingId: b.bookingId, leadId: b.leadId, name: b.name, phone: b.phone, visitAt: b.visitAt, doctorId: b.doctorId, doctorName: b.doctorName,
+      holderId: b.holderId, holderName: b.holderName, holderLive: b.holderLive,
+    });
+    const pendingToday = { day: today, bookings: pendItems.filter((b) => b.day === today && !b.passed).map(base) };
+    const missedRaw = pendItems.filter((b) => b.passed && b.day >= from && b.day <= to);
+    // what was tried on each between the booking and the visit: the phone's own calls and the reminder results
+    const tries = new Map<number, { at: number; seconds: number; note: string | null; by: string | null }[]>();
+    const reminderTries = new Map<number, { at: Date; outcome: string; by: string | null }[]>();
+    for (let i = 0; i < missedRaw.length; i += 500) {
+      const chunk = missedRaw.slice(i, i + 500);
+      const leadIds = [...new Set(chunk.map((b) => b.leadId))];
+      const rows: any[] = await this.ds.query(
+        `SELECT e.lead_id AS leadId, e.occurred_at AS at, e.duration_seconds AS secs, e.note, u.name AS byName FROM call_log_entries e LEFT JOIN users u ON u.id = e.user_id
+         WHERE e.company_id = ? AND e.direction = 'outbound' AND e.lead_id IN (${leadIds.map(() => '?').join(',')}) ORDER BY e.occurred_at`,
+        [companyId, ...leadIds],
+      );
+      for (const r of rows) { const k = Number(r.leadId); if (!tries.has(k)) tries.set(k, []); tries.get(k)!.push({ at: Number(r.at), seconds: Number(r.secs) || 0, note: r.note || null, by: r.byName ?? null }); }
+      const bIds = chunk.map((b) => b.bookingId);
+      const rr: any[] = await this.ds.query(
+        `SELECT cr.booking_id AS bookingId, cr.created_at AS at, cr.outcome, u.name AS byName FROM call_results cr LEFT JOIN users u ON u.id = cr.user_id
+         WHERE cr.company_id = ? AND cr.kind = 'reminder' AND cr.booking_id IN (${bIds.map(() => '?').join(',')}) ORDER BY cr.created_at`,
+        [companyId, ...bIds],
+      );
+      for (const r of rr) { const k = Number(r.bookingId); if (!reminderTries.has(k)) reminderTries.set(k, []); reminderTries.get(k)!.push({ at: new Date(r.at), outcome: r.outcome, by: r.byName ?? null }); }
+    }
+    const missedPending = missedRaw.map((b) => {
+      const calls = (tries.get(b.leadId) ?? []).filter((c) => c.at >= b.bookedAt.getTime() && c.at <= b.at.getTime());
+      const last = calls[calls.length - 1];
+      const notes = calls.filter((c) => c.note).map((c) => ({ at: stamp(new Date(c.at)), by: c.by, text: c.note! }));
+      return {
+        ...base(b), day: b.day, noShow: b.status === 'no_show',
+        calls: calls.length, answered: calls.filter((c) => c.seconds > 0).length, lastCallAt: last ? stamp(new Date(last.at)) : null, lastCallBy: last?.by ?? null,
+        reminderAt: b.reminderAt, noAnswers: b.noAnswers, reminderResults: (reminderTries.get(b.bookingId) ?? []).map((r) => ({ at: stamp(r.at), outcome: r.outcome, by: r.by })),
+        bookingNotes: b.bookingNotes, leadNotes: b.leadNotes, leadNotesAt: b.leadNotesAt, callNotes: notes.slice(-5),
+      };
+    }).sort((a, b) => (a.visitAt < b.visitAt ? 1 : -1));
 
     const speedRows = [...speedMap.values()].map((r) => ({
       doctorId: r.doctorId, doctorName: r.doctorName, leads: r.leads, contacted: r.contacted,
@@ -372,6 +417,7 @@ export class TeamWatchService {
       people: [...people.values()].sort((a, b) => b.total - a.total),
       warnings,
       pendingToday,
+      missedPending,
     };
   }
 }

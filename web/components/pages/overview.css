@@ -83,6 +83,8 @@
 .tw-pend-tile:hover, .tw-pend-tile.on { border-color: var(--warning); background: color-mix(in srgb, var(--warning) 8%, transparent); }
 .tw-pend-n { font-size: 26px; font-weight: 700; min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 .tw-pend-tile.hot .tw-pend-n { color: var(--warning); }
+.tw-missed-title { color: var(--critical); }
+.tw-card li.tw-bad { color: var(--critical); font-weight: 600; }
 .tw-card ul { margin: 6px 0 0; padding-inline-start: 18px; display: grid; gap: 4px; font-size: 13px; }
 
 /* OverviewTileSets: the three number sets, the per-unit / per-campaign chips, and the panel a tile opens. */
