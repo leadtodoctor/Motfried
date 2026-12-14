@@ -5,7 +5,7 @@ import { cairoDay } from '../../common/clock/cairo-clock';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { DAY_RE, str } from '../finance/finance.logic';
 import { FinanceService } from '../finance/finance.service';
-import { ADMIN_STATES, CLOSE_REASON_LABELS, EVERY_DAYS, FIRST_AFTER_DAYS, MAX_TRIES, NO_ANSWER_AFTER_DAYS, OUTCOME_LABELS, searchDigits } from './plan-followup.logic';
+import { ADMIN_STATES, CLOSE_REASON_LABELS, EVERY_DAYS, FIRST_AFTER_DAYS, MAX_TRIES, NO_ANSWER_AFTER_DAYS, OUTCOME_LABELS, searchDigits, STALE_AFTER_DAYS } from './plan-followup.logic';
 import { CASE_SELECT, NEXT_ON_SQL, PlanFollowupService, STATE_SQL } from './plan-followup.service';
 
 const idList = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
@@ -73,7 +73,7 @@ export class PlanFollowupAdminService {
     }
     return {
       cases: await this.core.shape(s.companyId, rows, today), summary, outcomeLabels: OUTCOME_LABELS, closeReasonLabels: CLOSE_REASON_LABELS,
-      rules: { firstAfterDays: FIRST_AFTER_DAYS, everyDays: EVERY_DAYS, noAnswerAfterDays: NO_ANSWER_AFTER_DAYS, maxTries: MAX_TRIES },
+      rules: { firstAfterDays: FIRST_AFTER_DAYS, everyDays: EVERY_DAYS, noAnswerAfterDays: NO_ANSWER_AFTER_DAYS, maxTries: MAX_TRIES, staleAfterDays: STALE_AFTER_DAYS },
     };
   }
 
@@ -156,6 +156,20 @@ export class PlanFollowupAdminService {
       [s.companyId, ...t.args, like, like, like, like, byNumber, byNumber, byNumber, byNumber, byNumber],
     );
     return { q: text, cases: await this.core.shape(s.companyId, rows, cairoDay()) };
+  }
+
+  /** «الزيارة» and «المكالمة القادمة» corrected from the table. */
+  async edit(user: TenantPrincipal, caseId: number, body: Record<string, any>) {
+    const s = this.scope(user);
+    await this.core.assertEnabled(s.companyId);
+    return this.core.editCase(s.companyId, caseId, body ?? {}, { scoped: !s.all, teamId: s.teamId });
+  }
+
+  /** A note written from the dashboard; it shows in «الملاحظات» beside the rep's. */
+  async note(user: TenantPrincipal, caseId: number, text: unknown) {
+    const s = this.scope(user);
+    await this.core.assertEnabled(s.companyId);
+    return this.core.addNote(s.companyId, caseId, user.id, text, { scoped: !s.all, teamId: s.teamId });
   }
 
   async setStarted(user: TenantPrincipal, caseId: number, started: unknown) {

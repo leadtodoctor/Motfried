@@ -10,6 +10,10 @@ export class PlanOutcomeDto {
   @IsOptional() contactNote?: unknown;
 }
 
+export class PlanNoteDto {
+  @IsOptional() note?: unknown;
+}
+
 export class PlanStartedDto {
   @IsOptional() started?: unknown;
 }

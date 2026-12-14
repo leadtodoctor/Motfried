@@ -59,3 +59,7 @@
 .fin-total td { border-top: 2px solid var(--gridline); }
 @media (max-width: 600px) { .fin-filters > label { min-width: 0; flex: 1 1 100%; } }
 .plan-states { display: flex; gap: 6px; flex-wrap: wrap; flex-basis: 100%; }
+.plan-legend { margin: 0; line-height: 1.8; }
+.plan-notes { display: grid; gap: 6px; min-width: 180px; max-width: 280px; }
+.plan-note-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+.plan-notes .link-btn { justify-self: start; font-size: 12px; }

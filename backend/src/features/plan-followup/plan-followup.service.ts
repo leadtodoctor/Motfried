@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { addDays, cairoDay, cairoDayRange, sqlStamp } from '../../common/clock/cairo-clock';
+import { addDays, cairoDay, cairoDayOfStamp, cairoDayRange, sqlStamp } from '../../common/clock/cairo-clock';
 import { TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { effectiveProfile } from '../../modules/companies/industry/industries';
 import { FinanceService } from '../finance/finance.service';
@@ -9,7 +9,7 @@ import { DAY_RE, phonesOfCase, str } from '../finance/finance.logic';
 import { escapeLike, foldSql, foldText } from '../../common/text/arabic-fold';
 import {
   CLOSE_REASON_LABELS, daysBetween, DATED_OUTCOMES, DOUBLE_TAP_MS, EVERY_DAYS, FIRST_AFTER_DAYS, GUARDED_OUTCOMES, MAX_AHEAD_DAYS, MAX_NOTE,
-  MAX_TRIES, NO_ANSWER_AFTER_DAYS, OUTCOME_LABELS, OUTCOMES, REP_CLOSE_REASONS, REP_TABS, searchDigits, TRY_OUTCOMES,
+  MAX_TRIES, NO_ANSWER_AFTER_DAYS, NOTE_OUTCOME, OUTCOME_LABELS, OUTCOMES, REP_CLOSE_REASONS, REP_TABS, searchDigits, STALE_AFTER_DAYS, TRY_OUTCOMES,
 } from './plan-followup.logic';
 import { liveUserId } from '../../common/users/live-user';
 
@@ -32,7 +32,7 @@ export const CASE_SELECT = `
          c.followup_closed_at AS closedAt, c.followup_closed_reason AS closedReason,
          c.booking_id AS bookingId, b.lead_id AS leadId, c.source, c.followup_user_id AS assignedUserId,
          ${STATE_SQL} AS state, ${NEXT_ON_SQL} AS nextOn, ${TRIES_SQL} AS tries,
-         (SELECT COUNT(*) FROM fin_case_followups f WHERE f.company_id = c.company_id AND f.case_id = c.id) AS followups
+         (SELECT COUNT(*) FROM fin_case_followups f WHERE f.company_id = c.company_id AND f.case_id = c.id AND f.outcome <> '${NOTE_OUTCOME}') AS followups
   FROM fin_cases c
   LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
   LEFT JOIN fin_employees e ON e.company_id = c.company_id AND e.id = c.employee_id
@@ -76,7 +76,9 @@ export class PlanFollowupService {
        WHERE f.company_id = ? AND f.case_id IN (${caseIds.map(() => '?').join(',')}) ORDER BY f.id DESC`,
       [companyId, ...caseIds],
     );
-    for (const r of rows) out.get(Number(r.caseId))!.push({ ...r, id: Number(r.id), caseId: Number(r.caseId), at: stampOf(r.at), outcomeLabel: OUTCOME_LABELS[r.outcome] || r.outcome });
+    for (const r of rows) {
+      out.get(Number(r.caseId))!.push({ ...r, id: Number(r.id), caseId: Number(r.caseId), at: stampOf(r.at), day: cairoDayOfStamp(r.at), outcomeLabel: OUTCOME_LABELS[r.outcome] || r.outcome });
+    }
     return out;
   }
 
@@ -86,8 +88,14 @@ export class PlanFollowupService {
     const history = await this.historyOf(companyId, ids);
     return rows.map((r) => {
       const h = history.get(Number(r.caseId))!;
-      const last = h[0] || null;
+      // the last ring (a note spends nothing and says nothing of the outcome); the newest note, from a ring or on its own
+      const last = h.find((x) => x.outcome !== NOTE_OUTCOME) || null;
+      const noted = h.filter((x) => x.note && String(x.note).trim());
       const phones = phonesOfCase(r.phone);
+      // the last word with the client: the newest ring or note, else the visit itself
+      const visit = DAY_RE.test(String(r.visitDay)) ? String(r.visitDay) : null;
+      const lastContactDay = [h[0]?.day, visit].filter(Boolean).sort().pop() || null;
+      const daysSinceContact = lastContactDay ? Math.max(0, daysBetween(lastContactDay, today)) : null;
       return {
         ...r,
         caseId: Number(r.caseId),
@@ -110,8 +118,13 @@ export class PlanFollowupService {
         closedReasonLabel: r.closedReason ? CLOSE_REASON_LABELS[r.closedReason] || r.closedReason : null,
         lastOutcome: last ? last.outcome : null,
         lastOutcomeLabel: last ? last.outcomeLabel : null,
-        lastNote: last ? last.note : null,
+        lastNote: noted.length ? noted[0].note : null,
         lastAt: last ? last.at : null,
+        lastContactDay,
+        daysSinceContact,
+        stale: r.state === 'pending' && daysSinceContact != null && daysSinceContact >= STALE_AFTER_DAYS,
+        staleAfterDays: STALE_AFTER_DAYS,
+        notes: noted.slice(0, 5).map((x) => ({ note: x.note, byName: x.byName ?? null, at: x.at, outcomeLabel: x.outcome === NOTE_OUTCOME ? null : x.outcomeLabel })),
         history: h,
       };
     });
@@ -176,6 +189,61 @@ export class PlanFollowupService {
       else if (r.state === 'closed' && mine) out.closed++;
     }
     return out;
+  }
+
+  /** The rep's open cases with no word for [STALE_AFTER_DAYS] days or more: the phone tells the rep to call them. */
+  async staleForRep(companyId: string, userId: string, today = cairoDay()) {
+    return (await this.listForRep(companyId, userId, 'pending', today, 1000)).filter((c) => c.stale);
+  }
+
+  // ───────────────────────────── notes and corrections ─────────────────────────────
+
+  /**
+   * A note on the case, with no ring behind it: no try is spent and the next ring keeps its day. The rep writes on
+   * their own cases (chased by them or credited to them); the dashboard on its team's.
+   */
+  async addNote(companyId: string, caseId: number, userId: string, text: unknown, opts: { forUserId?: string; scoped?: boolean; teamId?: number | null } = {}) {
+    const c = await this.caseRow(companyId, caseId);
+    if (!c) throw new NotFoundException('الحالة غير موجودة');
+    if (opts.forUserId != null && c.ownerUserId !== opts.forUserId && c.creditedUserId !== opts.forUserId) throw new ForbiddenException('الحالة ليست معك');
+    if (opts.scoped && !this.inTeam(c, opts.teamId ?? null)) throw new ForbiddenException('الحالة ليست من فريقك');
+    const note = str(text, MAX_NOTE);
+    if (!note) throw failBad('اكتب الملاحظة');
+    await this.ds.query(
+      "INSERT INTO fin_case_followups (company_id, case_id, user_id, outcome, note, next_on, evidence, created_at) VALUES (?,?,?,?,?,NULL,'manual',?)",
+      [companyId, caseId, userId, NOTE_OUTCOME, note, new Date()],
+    );
+    return { ok: true, case: await this.caseRow(companyId, caseId) };
+  }
+
+  /** The dashboard's correction of a case's visit day and of the day of its next ring. */
+  async editCase(companyId: string, caseId: number, body: Record<string, any>, opts: { scoped?: boolean; teamId?: number | null } = {}) {
+    const today = cairoDay();
+    const c = await this.caseRow(companyId, caseId, today);
+    if (!c) throw new NotFoundException('الحالة غير موجودة');
+    if (opts.scoped && !this.inTeam(c, opts.teamId ?? null)) throw new ForbiddenException('الحالة ليست من فريقك');
+    const sets: string[] = [];
+    const args: any[] = [];
+    if (body?.visitDay !== undefined && body.visitDay !== c.visitDay) {
+      const day = str(body.visitDay, 10);
+      if (!day || !DAY_RE.test(day) || addDays(day, 0) !== day) throw failBad('تاريخ الزيارة غير صحيح');
+      if (day > today) throw failBad('تاريخ الزيارة لا يكون بعد اليوم');
+      sets.push('day = ?');
+      args.push(day);
+    }
+    if (body?.nextOn !== undefined && body.nextOn !== c.nextOn) {
+      if (c.state !== 'pending') throw failBad('لا موعد مكالمة لحالة بدأت أو أُغلقت');
+      const day = str(body.nextOn, 10);
+      if (!day || !DAY_RE.test(day) || addDays(day, 0) !== day) throw failBad('تاريخ المكالمة القادمة غير صحيح');
+      if (day < today) throw failBad('موعد المكالمة القادمة يكون اليوم أو بعده');
+      if (day > addDays(today, MAX_AHEAD_DAYS)) throw failBad(`أبعد موعد مكالمة ${MAX_AHEAD_DAYS} يومًا`);
+      sets.push('followup_next_on = ?');
+      args.push(day);
+    }
+    if (sets.length) {
+      await this.ds.query(`UPDATE fin_cases SET ${sets.join(', ')}, updated_at = CURRENT_TIMESTAMP(3) WHERE company_id = ? AND id = ?`, [...args, companyId, caseId]);
+    }
+    return { ok: true, case: await this.caseRow(companyId, caseId, today) };
   }
 
   // ───────────────────────────── "started", said outright ─────────────────────────────

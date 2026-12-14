@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { Tenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
@@ -24,6 +24,12 @@ export class PlanFollowupController {
 
   @Post('plan-followups/:id/reopen') @HttpCode(200)
   reopen(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.admin.reopen(u, id); }
+
+  @Patch('plan-followups/:id')
+  edit(@Param('id', ParseIntPipe) id: number, @Body() b: Record<string, any>, @Tenant() u: TenantPrincipal) { return this.admin.edit(u, id, b); }
+
+  @Post('plan-followups/:id/note') @HttpCode(200)
+  note(@Param('id', ParseIntPipe) id: number, @Body() b: Record<string, any>, @Tenant() u: TenantPrincipal) { return this.admin.note(u, id, b?.note); }
 
   @Get('plan-cases')
   search(@Query('q') q: string, @Tenant() u: TenantPrincipal) { return this.admin.search(u, q); }

@@ -83,6 +83,10 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             notifyFollowups(base, token)
         } catch (e: Exception) {
         }
+        try {
+            notifyPlanStale(base, token)
+        } catch (e: Exception) {
+        }
         if (!appOnScreen()) {
             try {
                 notifyNewLeads(prefs, base, token)
@@ -302,6 +306,55 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         }
     }
 
+    /**
+     * A treatment-plan case nobody has talked to for a week (no call result, no note since the visit): the rep who holds
+     * it is told to call. Each case once per week of silence, in working hours; more than three new ones come as one.
+     */
+    private fun notifyPlanStale(base: String, token: String) {
+        if (!canNotify()) return
+        val ctx = applicationContext
+        val own = ctx.getSharedPreferences(NATIVE_PREFS, Context.MODE_PRIVATE)
+        val cairo = ZoneId.of("Africa/Cairo")
+        val hour = LocalDateTime.now(cairo).hour
+        if (hour !in 9..20) return
+        val now = System.currentTimeMillis()
+        // the list is read at most every two hours
+        if (now - own.getLong("planStaleCheckedAt", 0L) < PLAN_STALE_EVERY_MS) return
+        own.edit().putLong("planStaleCheckedAt", now).apply()
+        val json = JSONObject(request("GET", "$base/my/plan-followups/stale", token, null))
+        val cases = json.optJSONArray("cases") ?: JSONArray()
+        val done = HashSet(own.getStringSet("planStaleNotified", emptySet()) ?: emptySet())
+        val w = CompanyWords.of(ctx)
+        val fresh = ArrayList<JSONObject>()
+        val listed = HashSet<String>()
+        for (k in 0 until cases.length()) {
+            val c = cases.getJSONObject(k)
+            val days = c.optInt("daysSinceContact", 0)
+            // the same case again only after another week of silence
+            val key = "${c.optLong("caseId")}@${c.optString("lastContactDay")}#${days / 7}"
+            listed.add(key)
+            if (key !in done) fresh.add(c)
+        }
+        if (fresh.isNotEmpty()) {
+            if (fresh.size <= 3) {
+                for (c in fresh) {
+                    val name = c.optString("caseName", "").ifBlank { w["client"] ?: "عميل" }
+                    val days = c.optInt("daysSinceContact", 0)
+                    post(ctx, PLAN_STALE_ID + (c.optLong("caseId") % 1000).toInt(), "اتصل بـ$name",
+                        "مرّ $days يومًا دون تواصل مع $name بخصوص ${w["plan"]}. اتصل به اليوم واكتب ملاحظتك.",
+                        c.optLong("leadId").takeIf { it > 0 })
+                }
+            } else {
+                post(ctx, PLAN_STALE_ID, "لديك ${fresh.size} من ${w["cases"]} تنتظر اتصالك",
+                    "مرّ أسبوع أو أكثر دون تواصل مع ${fresh.size} من ${w["cases"]} التي لم تبدأ ${w["plan"]}. افتح التطبيق واتصل بهم.", null)
+            }
+        }
+        // only the keys of cases still waiting are worth keeping
+        own.edit().putStringSet("planStaleNotified", (done + fresh.map { c ->
+            "${c.optLong("caseId")}@${c.optString("lastContactDay")}#${c.optInt("daysSinceContact", 0) / 7}"
+        }).filter { it in listed }.toSet()).apply()
+    }
+
     /** Rebuilds the follow-up alarms right away (asked by the app after a follow-up is set, and when it opens). */
     private fun refreshAlarms(base: String, token: String) {
         val today = LocalDate.now(ZoneId.of("Africa/Cairo")).toString()
@@ -380,6 +433,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         private const val DIGEST_ID = 4401
         private const val NEW_LEADS_ID = 4402
         private const val CHAT_ID = 4403
+        /** Up to 1000 ids from here on, one for each case's notification. */
+        private const val PLAN_STALE_ID = 46000
+        private const val PLAN_STALE_EVERY_MS = 2L * 60 * 60 * 1000
         private const val UNIQUE = "motfried-sync"
         private const val CHUNK = 100
         private const val DAY_MS = 24L * 60 * 60 * 1000

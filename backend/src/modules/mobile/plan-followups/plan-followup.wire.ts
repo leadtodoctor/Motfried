@@ -18,6 +18,9 @@ export interface PlanFollowupCaseWire {
   lastOutcomeLabel: string | null;
   lastNote: string | null;
   lastAt: string | null;
+  /** Days since the last ring, note or the visit; [stale] from a week on. */
+  daysSinceContact: number | null;
+  stale: boolean;
   leadId: number | null;
   planStartedOn: string | null;
   closedReasonLabel: string | null;
@@ -42,6 +45,8 @@ export function toPlanWire(c: Record<string, any> | null | undefined): PlanFollo
     lastOutcomeLabel: c.lastOutcomeLabel ?? null,
     lastNote: c.lastNote ?? null,
     lastAt: c.lastAt ?? null,
+    daysSinceContact: c.daysSinceContact ?? null,
+    stale: Boolean(c.stale),
     leadId: c.leadId ?? null,
     planStartedOn: c.planStartedOn ?? null,
     closedReasonLabel: c.closedReasonLabel ?? null,

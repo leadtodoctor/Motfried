@@ -25,6 +25,8 @@ class PlanCase {
         maxTries = (j['maxTries'] as num?)?.toInt() ?? 0,
         lastOutcomeLabel = j['lastOutcomeLabel'] as String?,
         lastNote = j['lastNote'] as String?,
+        daysSinceContact = (j['daysSinceContact'] as num?)?.toInt(),
+        stale = j['stale'] == true,
         leadId = (j['leadId'] as num?)?.toInt(),
         planStartedOn = j['planStartedOn'] as String?,
         closedReasonLabel = j['closedReasonLabel'] as String?;
@@ -43,6 +45,9 @@ class PlanCase {
   final int maxTries;
   final String? lastOutcomeLabel;
   final String? lastNote;
+  /// Days since the last call, note or the visit; [stale] from a week on (the dashboard sees it too).
+  final int? daysSinceContact;
+  final bool stale;
   final int? leadId;
   final String? planStartedOn;
   final String? closedReasonLabel;
@@ -297,6 +302,48 @@ class _PlanPanelState extends State<PlanPanel> {
     await _send(c, {'outcome': 'not_continuing', 'reason': reason, if (text.isNotEmpty) 'note': text});
   }
 
+  /// A note on the case after talking to the client (or about them): it reaches the dashboard's «الملاحظات» column,
+  /// spends no try and moves no date.
+  Future<void> _note(PlanCase c) async {
+    if (!requireWork(context)) return;
+    final note = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) => AlertDialog(
+          backgroundColor: Pal.high,
+          title: Text('ملاحظة على ${c.title}'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TextField(
+              controller: note,
+              autofocus: true,
+              maxLines: 4,
+              maxLength: 300,
+              onChanged: (_) => set(() {}),
+              decoration: const InputDecoration(labelText: 'ماذا قال؟ ماذا تحتاج الإدارة أن تعرف؟'),
+            ),
+            Text('تظهر للإدارة في جدول ${Terms.al(Session.terms['plan'])}، ولا تُحتسب محاولة.', style: TextStyle(color: Pal.muted, fontSize: 12)),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('رجوع')),
+            TextButton(onPressed: note.text.trim().isEmpty ? null : () => Navigator.pop(d, true), child: const Text('إرسال')),
+          ],
+        ),
+      ),
+    );
+    final text = note.text.trim();
+    note.dispose();
+    if (ok != true || text.isEmpty) return;
+    try {
+      await Api.post('/my/plan-followups/${c.id}/note', {'note': text});
+      if (mounted) toast(context, 'أُرسلت الملاحظة ✓');
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+    widget.onChanged?.call();
+    _load();
+  }
+
   /// Puts a case back to «لم يبدأ» (or marks it started) without a call: the plan tab's switch.
   Future<void> _flip(PlanCase c, bool started) async {
     if (!requireWork(context)) return;
@@ -387,12 +434,17 @@ class _PlanPanelState extends State<PlanPanel> {
             if (c.state == 'closed') Chip2(c.closedReasonLabel ?? 'أُغلقت', color: Pal.error),
             if (c.state == 'pending') Chip2(c.due ? 'حان موعد الاتصال' : 'المتابعة ${_day(c.nextOn)}', color: c.due ? Pal.warn : Pal.muted),
             if (c.state == 'pending' && c.maxTries > 0) Chip2('المحاولة ${c.tries + 1} من ${c.maxTries}', color: Pal.muted),
+            if (c.state == 'pending' && c.stale) Chip2('لم يُكلَّم منذ ${c.daysSinceContact} يومًا', color: Pal.error),
           ]),
-          if (c.lastOutcomeLabel != null || c.lastNote != null)
+          if (c.lastOutcomeLabel != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text('آخر متابعة: ${[if (c.lastOutcomeLabel != null) c.lastOutcomeLabel!, if (c.lastNote != null) c.lastNote!].join(' — ')}',
-                  style: TextStyle(color: Pal.muted, fontSize: 13)),
+              child: Text('آخر نتيجة: ${c.lastOutcomeLabel}', style: TextStyle(color: Pal.muted, fontSize: 13)),
+            ),
+          if (c.lastNote != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('آخر ملاحظة: ${c.lastNote}', style: TextStyle(color: Pal.muted, fontSize: 13)),
             ),
           if (alt != null)
             Align(
@@ -413,6 +465,7 @@ class _PlanPanelState extends State<PlanPanel> {
               OutlinedButton(onPressed: () => _send(c, {'outcome': 'no_answer'}), child: const Text('لم يرد')),
               FilledButton(onPressed: () => _started(c), child: Text('بدأ ${Session.terms['plan']} ✓')),
               TextButton(onPressed: () => _notContinuing(c), child: Text('لن يستمر', style: TextStyle(color: Pal.error))),
+              TextButton.icon(onPressed: () => _note(c), icon: const Icon(Icons.edit_note_rounded, size: 18), label: const Text('ملاحظة')),
             ]),
           if (c.state == 'started')
             OutlinedButton(onPressed: () => _flip(c, false), child: Text('أرجعها إلى «لم يبدأ»', style: TextStyle(color: Pal.error))),

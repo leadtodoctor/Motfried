@@ -9,6 +9,13 @@ export const MAX_TRIES = 4;
 export const MAX_AHEAD_DAYS = 90;
 export const MAX_NOTE = 300;
 export const DOUBLE_TAP_MS = 30 * 1000;
+/**
+ * Days without any word with the client (a ring, a note, or the visit itself) after which the rep who holds the case
+ * is told on the phone to call them.
+ */
+export const STALE_AFTER_DAYS = 7;
+/** A line written on the case by the rep (or the dashboard), with no ring behind it: no try is spent, no date moves. */
+export const NOTE_OUTCOME = 'note';
 
 export const OUTCOMES = ['will_start', 'undecided', 'no_answer', 'started', 'not_continuing'] as const;
 /** The ones that use up a try. */
@@ -24,6 +31,7 @@ export const OUTCOME_LABELS: Record<string, string> = {
   no_answer: 'لم يرد',
   started: 'بدأ الخطة',
   not_continuing: 'لن يستمر',
+  note: 'ملاحظة',
 };
 
 /** What a rep may give as the reason; the rest are the system's and the dashboard's. */

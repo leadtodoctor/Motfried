@@ -4,7 +4,7 @@ import { RequirePermission } from '../../../common/decorators/require-permission
 import { TenantApi } from '../../../common/decorators/tenant-api.decorator';
 import { MobileExceptionFilter } from '../../../common/filters/mobile-exception.filter';
 import { TenantPrincipal, tenantScope } from '../../../common/tenant/tenant-scope';
-import { PlanOutcomeDto, PlanStartedDto } from './dto/mobile-plan-followup.dto';
+import { PlanNoteDto, PlanOutcomeDto, PlanStartedDto } from './dto/mobile-plan-followup.dto';
 import { MobilePlanFollowupsService } from './mobile-plan-followups.service';
 
 /** The rep's post-visit chase, on the legacy paths and shapes the Android app reads. */
@@ -18,6 +18,17 @@ export class MobilePlanFollowupsController {
   @Get('my/plan-followups')
   list(@Query('tab') tab: string, @Query('q') q: string, @Tenant() user: TenantPrincipal) {
     return this.service.list(tenantScope(user) as string, user.id, tab, q);
+  }
+
+  /** The rep's open cases with no word for a week: the phone's background check turns each into a notification. */
+  @Get('my/plan-followups/stale')
+  stale(@Tenant() user: TenantPrincipal) {
+    return this.service.stale(tenantScope(user) as string, user.id);
+  }
+
+  @Post('my/plan-followups/:id/note') @HttpCode(200)
+  note(@Param('id', ParseIntPipe) id: number, @Body() body: PlanNoteDto, @Tenant() user: TenantPrincipal) {
+    return this.service.note(tenantScope(user) as string, user.id, id, body?.note);
   }
 
   @Post('my/plan-followups/:id/outcome') @HttpCode(200)

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { cairoDay } from '../../../common/clock/cairo-clock';
-import { MAX_TRIES, REP_TABS } from '../../../features/plan-followup/plan-followup.logic';
+import { MAX_TRIES, REP_TABS, STALE_AFTER_DAYS } from '../../../features/plan-followup/plan-followup.logic';
 import { PlanFollowupService } from '../../../features/plan-followup/plan-followup.service';
 import { EvidenceService } from '../evidence/evidence.service';
 import { toPlanWire } from './plan-followup.wire';
@@ -65,6 +65,24 @@ export class MobilePlanFollowupsService {
     }
     if (written.via && evidence === written.via) checked.note = [checked.note, `رد مكتوب: ${written.note}`].filter(Boolean).join(' — ').slice(0, 600);
     const result = await this.plan.recordOutcome(companyId, checked, userId, evidence);
+    return { case: toPlanWire(result.case), counts: await this.plan.countsForRep(companyId, userId) };
+  }
+
+  /** The open cases with no word for [STALE_AFTER_DAYS] days, newest silence last; the phone notifies each once. */
+  async stale(companyId: string, userId: string) {
+    if (!(await this.plan.enabled(companyId))) return { afterDays: STALE_AFTER_DAYS, cases: [] };
+    await this.plan.finance.syncCases(companyId);
+    const cases = await this.plan.staleForRep(companyId, userId);
+    return {
+      afterDays: STALE_AFTER_DAYS,
+      cases: cases.map((c) => ({ caseId: c.caseId, caseName: c.caseName ?? null, leadId: c.leadId ?? null, clinicName: c.clinicName ?? null, lastContactDay: c.lastContactDay, daysSinceContact: c.daysSinceContact })),
+    };
+  }
+
+  /** A note on one of the rep's cases, from the card or after a call: no try spent, no date moved. */
+  async note(companyId: string, userId: string, caseId: number, text: unknown) {
+    await this.plan.assertEnabled(companyId);
+    const result = await this.plan.addNote(companyId, caseId, userId, text, { forUserId: userId });
     return { case: toPlanWire(result.case), counts: await this.plan.countsForRep(companyId, userId) };
   }
 

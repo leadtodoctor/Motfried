@@ -207,6 +207,41 @@ describe('Plan follow-up: examined clients who have not started', () => {
     });
   });
 
+  describe('a week without a word, notes, and the table\'s corrections', () => {
+    it('a case with no word for 7 days is stale for its rep; a note spends no try, moves no date and resets the clock', async () => {
+      await mkCase('n1', 'rep3');
+      await h.db.query('UPDATE fin_cases SET day = ? WHERE id = ?', [addDays(today, -10), ids.n1]);
+      let stale = (await mget('rep3', '/my/plan-followups/stale')).body;
+      expect(stale).toMatchObject({ afterDays: 7, cases: [{ caseId: ids.n1, daysSinceContact: 10, leadId: Number(ids.n1_lead.id) }] });
+      expect((await mget('rep1', '/my/plan-followups/stale')).body.cases.map((c: any) => c.caseId)).not.toContain(ids.n1);
+      const before = (await mget('rep3', '/my/plan-followups?tab=pending')).body.cases.find((c: any) => c.caseId === ids.n1);
+      expect(before).toMatchObject({ stale: true, daysSinceContact: 10 });
+
+      expect((await m('rep3', `/my/plan-followups/${ids.n1}/note`, { note: '  ' })).status).toBe(400);
+      expect((await m('rep1', `/my/plan-followups/${ids.n1}/note`, { note: 'ليست حالتي' })).status).toBe(403);
+      const r = await m('rep3', `/my/plan-followups/${ids.n1}/note`, { note: 'قال يكلمنا بعد المرتب' });
+      expect(r.status).toBe(200);
+      expect(r.body.case).toMatchObject({ tries: 0, nextOn: before.nextOn, lastNote: 'قال يكلمنا بعد المرتب', daysSinceContact: 0, stale: false });
+      expect((await mget('rep3', '/my/plan-followups/stale')).body.cases).toEqual([]);
+
+      const row = (await h.get('admin_A', `/plan-cases?q=n1`)).body.cases.find((c: any) => c.caseId === ids.n1);
+      expect(row.notes[0]).toMatchObject({ note: 'قال يكلمنا بعد المرتب', byName: 'rep3', outcomeLabel: null });
+      expect(row.followups).toBe(0); // a note is not a follow-up ring
+    });
+
+    it('the dashboard corrects the visit day and the next ring, and writes notes too', async () => {
+      expect((await h.patch('rep1', `/plan-followups/${ids.n1}`, { visitDay: today })).status).toBe(403);
+      expect((await h.patch('admin_A', `/plan-followups/${ids.n1}`, { visitDay: addDays(today, 1) })).status).toBe(400);
+      expect((await h.patch('admin_A', `/plan-followups/${ids.n1}`, { nextOn: addDays(today, -1) })).status).toBe(400);
+      const r = await h.patch('admin_A', `/plan-followups/${ids.n1}`, { visitDay: addDays(today, -3), nextOn: addDays(today, 5) });
+      expect(r.status).toBe(200);
+      expect(r.body.case).toMatchObject({ visitDay: addDays(today, -3), nextOn: addDays(today, 5), due: false });
+      const n = await h.post('admin_A', `/plan-followups/${ids.n1}/note`, { note: 'كلموه الصبح' });
+      expect(n.body.case.notes.map((x: any) => x.note)).toEqual(['كلموه الصبح', 'قال يكلمنا بعد المرتب']);
+      expect((await h.patch('admin_A', '/plan-followups/99999', { nextOn: today })).status).toBe(404);
+    });
+  });
+
   describe('industries without the chase', () => {
     it('a kitchens company has it off: empty for the app, refused for the dashboard', async () => {
       const r = await mget('rep_K', '/my/plan-followups');
