@@ -27,11 +27,19 @@ export function TemplatesView({ canEdit }: { canEdit: boolean }) {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       {msg && !msg.key && <p className="hint" role="alert" style={{ color: 'var(--critical)' }}>{msg.text}</p>}
+      {data && (
+        <div className="card" role="note" style={{ padding: 14, display: 'grid', gap: 6, background: 'var(--surface-2, transparent)' }}>
+          <strong>النصوص دي أمثلة جاهزة، استخدامها اختياري</strong>
+          <span className="hint" style={{ margin: 0 }}>
+            تقدر تسيب أي نص زي ما هو، أو تعدّله بأسلوب شركتك، أو تتجاهله خالص. الكلمات اللي بين أقواس زي {'{{lead_name}}'} بتتملي لوحدها ببيانات العميل وقت النسخ، وكلها اختيارية: احذف اللي مش محتاجه أو حطّها في المكان اللي يناسبك.
+          </span>
+        </div>
+      )}
       {data?.templates.map((t) => (
         <section key={t.key} className="card" style={{ padding: 16, display: 'grid', gap: 10 }}>
           <div className="section-head" style={{ margin: 0 }}>
             <h3>{t.label}</h3>
-            {t.custom && <span className="badge">معدّل</span>}
+            {t.custom ? <span className="badge">معدّل</span> : <span className="badge" title="نص مقترح: استخدمه أو عدّله أو سيبه">نص مثال</span>}
           </div>
           <textarea rows={4} value={drafts[t.key] ?? ''} disabled={!canEdit} onChange={(e) => setDrafts({ ...drafts, [t.key]: e.target.value })} />
           {canEdit && (
