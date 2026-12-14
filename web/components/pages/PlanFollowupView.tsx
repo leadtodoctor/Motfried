@@ -15,7 +15,7 @@ interface PlanCase {
   visitDay: string | null; daysSinceVisit: number | null; nextOn: string | null; tries: number; maxTries: number; followups: number;
   ownerName?: string | null; doctorName?: string | null; clinicName?: string | null; campaignName?: string | null; closedReasonLabel: string | null;
   planStartedOn?: string | null; lastOutcomeLabel?: string | null; lastAt?: string | null;
-  daysSinceContact?: number | null; stale?: boolean; staleAfterDays?: number;
+  daysSinceContact?: number | null; stale?: boolean; staleAfterDays?: number; reminded?: boolean; remindedAt?: string | null;
   notes?: { note: string; byName: string | null; at: string | null; outcomeLabel: string | null }[];
 }
 interface Resp {
@@ -60,6 +60,14 @@ function LastContact({ c }: { c: PlanCase }) {
   const text = n === 0 ? 'اليوم' : n === 1 ? 'أمس' : `منذ ${n} يوم`;
   if (c.stale) return <span className="pill bad" title={`لم يتواصل معه أحد منذ ${c.staleAfterDays ?? 7} أيام أو أكثر، وأُرسل تنبيه للمسؤول`}>{text} ⚠</span>;
   return <span>{text}</span>;
+}
+
+/** «التذكير»: whether the rep's phone has shown the «اتصل بـ…» notification since the client was last talked to. */
+function Reminder({ c }: { c: PlanCase }) {
+  if (c.state !== 'pending') return <span className="hint">—</span>;
+  if (c.reminded) return <span className="pill good" title="وصل للمسؤول تنبيه على التطبيق ليتصل به">تم التذكير{c.remindedAt ? ` ${stampDay(c.remindedAt)}` : ''}</span>;
+  if (c.stale) return <span className="pill bad" title="مرّ أسبوع دون تواصل ولم يصل التنبيه لهاتف المسؤول بعد (التطبيق مغلق أو الإشعارات متوقفة)">لم يُذكَّر بعد</span>;
+  return <span className="hint" title={`يُرسل التنبيه بعد ${c.staleAfterDays ?? 7} أيام دون تواصل`}>لا يحتاج بعد</span>;
 }
 
 /** «الملاحظات»: the newest notes the reps (or the dashboard) wrote, each with who and when. */
@@ -212,7 +220,8 @@ export function PlanFollowupView({ planWord }: { planWord: string }) {
         <p className="hint plan-legend">
           <b>المكالمة القادمة</b>: اليوم الذي يجب أن يتصل فيه المسؤول بالمريض، ويظهر بالأحمر إذا فات موعده.{' '}
           <b>المكالمات</b>: كم مرة سُجّلت نتيجة اتصال من أصل {data.rules?.maxTries ?? 4}، وبعد آخرها تُغلق الحالة تلقائيًا.{' '}
-          <b>آخر تواصل</b>: منذ متى كُلّم المريض أو كُتبت عليه ملاحظة؛ إذا مرّ {data.rules?.staleAfterDays ?? 7} أيام يصل للمسؤول تنبيه على التطبيق ليتصل به.
+          <b>آخر تواصل</b>: منذ متى كُلّم المريض أو كُتبت عليه ملاحظة؛ إذا مرّ {data.rules?.staleAfterDays ?? 7} أيام يصل للمسؤول تنبيه على التطبيق ليتصل به.{' '}
+          <b>التذكير</b>: هل وصل هذا التنبيه لهاتف المسؤول أم لا.
         </p>
       )}
       {data && (
@@ -224,11 +233,12 @@ export function PlanFollowupView({ planWord }: { planWord: string }) {
                 <th title="منذ متى كُلّم المريض أو كُتبت عليه ملاحظة">آخر تواصل</th>
                 <th title="اليوم الذي يجب أن يتصل فيه المسؤول بالمريض">المكالمة القادمة</th>
                 <th title={`عدد نتائج الاتصال المسجّلة من أصل ${data.rules?.maxTries ?? 4}`}>المكالمات</th>
+                <th title="هل وصل للمسؤول تنبيه على التطبيق ليتصل بالمريض">التذكير</th>
                 <th>الملاحظات</th><th>المسؤول</th><th />
               </tr>
             </thead>
             <tbody>
-              {data.cases.length === 0 && <tr><td colSpan={11} className="hint">{filtered ? 'لا توجد حالات مطابقة للتصفية.' : 'لا يوجد حالات هنا.'}</td></tr>}
+              {data.cases.length === 0 && <tr><td colSpan={12} className="hint">{filtered ? 'لا توجد حالات مطابقة للتصفية.' : 'لا يوجد حالات هنا.'}</td></tr>}
               {data.cases.map((c) => (
                 <tr key={c.caseId}>
                   <td>
@@ -248,6 +258,7 @@ export function PlanFollowupView({ planWord }: { planWord: string }) {
                     {c.tries} من {c.maxTries}
                     {c.lastOutcomeLabel && <div className="hint">آخرها: {c.lastOutcomeLabel}</div>}
                   </td>
+                  <td className="nowrap"><Reminder c={c} /></td>
                   <td><Notes c={c} onAdd={() => setEditing({ c, note: true })} /></td>
                   <td>{c.ownerName ?? <span className="hint">—</span>}</td>
                   <td className="nowrap">

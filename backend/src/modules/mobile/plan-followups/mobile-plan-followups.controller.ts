@@ -4,7 +4,7 @@ import { RequirePermission } from '../../../common/decorators/require-permission
 import { TenantApi } from '../../../common/decorators/tenant-api.decorator';
 import { MobileExceptionFilter } from '../../../common/filters/mobile-exception.filter';
 import { TenantPrincipal, tenantScope } from '../../../common/tenant/tenant-scope';
-import { PlanNoteDto, PlanOutcomeDto, PlanStartedDto } from './dto/mobile-plan-followup.dto';
+import { PlanNoteDto, PlanOutcomeDto, PlanRemindedDto, PlanStartedDto } from './dto/mobile-plan-followup.dto';
 import { MobilePlanFollowupsService } from './mobile-plan-followups.service';
 
 /** The rep's post-visit chase, on the legacy paths and shapes the Android app reads. */
@@ -24,6 +24,12 @@ export class MobilePlanFollowupsController {
   @Get('my/plan-followups/stale')
   stale(@Tenant() user: TenantPrincipal) {
     return this.service.stale(tenantScope(user) as string, user.id);
+  }
+
+  /** The phone reports the stale cases it has just notified the rep about (the dashboard's «التذكير» column). */
+  @Post('my/plan-followups/reminded') @HttpCode(200)
+  reminded(@Body() body: PlanRemindedDto, @Tenant() user: TenantPrincipal) {
+    return this.service.reminded(tenantScope(user) as string, user.id, body?.caseIds);
   }
 
   @Post('my/plan-followups/:id/note') @HttpCode(200)

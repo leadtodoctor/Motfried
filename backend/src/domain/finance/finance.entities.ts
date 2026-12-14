@@ -67,6 +67,8 @@ export class FinCase {
   @Utc('followup_closed_at', true) followup_closed_at: Date | null;
   @Column({ type: 'varchar', length: 30, nullable: true }) followup_closed_reason: string | null;
   @Utc('followup_reopened_at', true) followup_reopened_at: Date | null;
+  /** When the holder's phone last showed the «a week without contact, call them» notification. */
+  @Utc('followup_reminded_at', true) followup_reminded_at: Date | null;
   @UserRef('plan_reported_by', true) plan_reported_by: string | null;
   @UtcNow('created_at') created_at: Date;
   @UtcNow('updated_at') updated_at: Date;

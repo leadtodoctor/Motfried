@@ -348,6 +348,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
                 post(ctx, PLAN_STALE_ID, "لديك ${fresh.size} من ${w["cases"]} تنتظر اتصالك",
                     "مرّ أسبوع أو أكثر دون تواصل مع ${fresh.size} من ${w["cases"]} التي لم تبدأ ${w["plan"]}. افتح التطبيق واتصل بهم.", null)
             }
+            // the dashboard's «التذكير» column: these reached the rep (a failure here only leaves it «لم يُذكَّر بعد»)
+            try {
+                val ids = JSONArray()
+                fresh.forEach { ids.put(it.optLong("caseId")) }
+                request("POST", "$base/my/plan-followups/reminded", token, JSONObject().put("caseIds", ids).toString())
+            } catch (e: Exception) {
+            }
         }
         // only the keys of cases still waiting are worth keeping
         own.edit().putStringSet("planStaleNotified", (done + fresh.map { c ->

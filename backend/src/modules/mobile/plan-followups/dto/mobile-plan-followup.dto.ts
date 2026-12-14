@@ -14,6 +14,10 @@ export class PlanNoteDto {
   @IsOptional() note?: unknown;
 }
 
+export class PlanRemindedDto {
+  @IsOptional() caseIds?: unknown;
+}
+
 export class PlanStartedDto {
   @IsOptional() started?: unknown;
 }

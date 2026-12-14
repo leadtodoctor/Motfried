@@ -29,7 +29,7 @@ export const CASE_SELECT = `
          u.id AS ownerUserId, u.name AS ownerName, om.team_id AS ownerTeamId,
          c.plan_started AS planStarted, c.plan_started_on AS planStartedOn, pr.name AS planReportedByName,
          prm.role AS planReportedByRole, ld.name AS leadName, ld.campaign_id AS campaignId, cg.name AS campaignName,
-         c.followup_closed_at AS closedAt, c.followup_closed_reason AS closedReason,
+         c.followup_closed_at AS closedAt, c.followup_closed_reason AS closedReason, c.followup_reminded_at AS remindedAt,
          c.booking_id AS bookingId, b.lead_id AS leadId, c.source, c.followup_user_id AS assignedUserId,
          ${STATE_SQL} AS state, ${NEXT_ON_SQL} AS nextOn, ${TRIES_SQL} AS tries,
          (SELECT COUNT(*) FROM fin_case_followups f WHERE f.company_id = c.company_id AND f.case_id = c.id AND f.outcome <> '${NOTE_OUTCOME}') AS followups
@@ -123,6 +123,9 @@ export class PlanFollowupService {
         lastContactDay,
         daysSinceContact,
         stale: r.state === 'pending' && daysSinceContact != null && daysSinceContact >= STALE_AFTER_DAYS,
+        remindedAt: stampOf(r.remindedAt),
+        // the reminder still stands while nobody has talked to the client since it reached the phone
+        reminded: r.state === 'pending' && !!r.remindedAt && !!lastContactDay && (cairoDayOfStamp(r.remindedAt) ?? '') >= lastContactDay,
         staleAfterDays: STALE_AFTER_DAYS,
         notes: noted.slice(0, 5).map((x) => ({ note: x.note, byName: x.byName ?? null, at: x.at, outcomeLabel: x.outcome === NOTE_OUTCOME ? null : x.outcomeLabel })),
         history: h,
@@ -194,6 +197,19 @@ export class PlanFollowupService {
   /** The rep's open cases with no word for [STALE_AFTER_DAYS] days or more: the phone tells the rep to call them. */
   async staleForRep(companyId: string, userId: string, today = cairoDay()) {
     return (await this.listForRep(companyId, userId, 'pending', today, 1000)).filter((c) => c.stale);
+  }
+
+  /** The phone showed the «اتصل بـ…» notification for these cases: only the rep's own open ones are marked. */
+  async markReminded(companyId: string, userId: string, caseIds: unknown, now = new Date()) {
+    const ids = [...new Set((Array.isArray(caseIds) ? caseIds : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200);
+    let marked = 0;
+    for (const id of ids) {
+      const c = await this.caseRow(companyId, id);
+      if (!c || c.ownerUserId !== userId || c.state !== 'pending') continue;
+      await this.ds.query('UPDATE fin_cases SET followup_reminded_at = ? WHERE company_id = ? AND id = ?', [now, companyId, id]);
+      marked++;
+    }
+    return { ok: true, marked };
   }
 
   // ───────────────────────────── notes and corrections ─────────────────────────────

@@ -79,6 +79,11 @@ export class MobilePlanFollowupsService {
     };
   }
 
+  async reminded(companyId: string, userId: string, caseIds: unknown) {
+    if (!(await this.plan.enabled(companyId))) return { ok: true, marked: 0 };
+    return this.plan.markReminded(companyId, userId, caseIds);
+  }
+
   /** A note on one of the rep's cases, from the card or after a call: no try spent, no date moved. */
   async note(companyId: string, userId: string, caseId: number, text: unknown) {
     await this.plan.assertEnabled(companyId);

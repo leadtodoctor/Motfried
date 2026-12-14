@@ -213,6 +213,10 @@ describe('Plan follow-up: examined clients who have not started', () => {
       await h.db.query('UPDATE fin_cases SET day = ? WHERE id = ?', [addDays(today, -10), ids.n1]);
       let stale = (await mget('rep3', '/my/plan-followups/stale')).body;
       expect(stale).toMatchObject({ afterDays: 7, cases: [{ caseId: ids.n1, daysSinceContact: 10, leadId: Number(ids.n1_lead.id) }] });
+      expect((await h.get('admin_A', '/plan-cases?q=n1')).body.cases[0]).toMatchObject({ stale: true, reminded: false, remindedAt: null });
+      expect((await m('rep1', '/my/plan-followups/reminded', { caseIds: [ids.n1] })).body).toMatchObject({ marked: 0 }); // not rep1's
+      expect((await m('rep3', '/my/plan-followups/reminded', { caseIds: [ids.n1, 99999] })).body).toMatchObject({ marked: 1 });
+      expect((await h.get('admin_A', '/plan-cases?q=n1')).body.cases[0]).toMatchObject({ stale: true, reminded: true });
       expect((await mget('rep1', '/my/plan-followups/stale')).body.cases.map((c: any) => c.caseId)).not.toContain(ids.n1);
       const before = (await mget('rep3', '/my/plan-followups?tab=pending')).body.cases.find((c: any) => c.caseId === ids.n1);
       expect(before).toMatchObject({ stale: true, daysSinceContact: 10 });
