@@ -107,6 +107,8 @@ class _PlanPanelState extends State<PlanPanel> {
   String _q = '';
   /// How long ago the visit was: any time, the last week, the last two weeks.
   int? _since;
+  /// The doctor (or the company's word for it) the list is narrowed to.
+  String? _unit;
   List<PlanCase> _cases = [];
   Map<String, int> _counts = const {};
   bool _loading = true;
@@ -165,6 +167,8 @@ class _PlanPanelState extends State<PlanPanel> {
       setState(() {
         _cases = cases;
         _counts = counts;
+        // a doctor with no case left in the list keeps no filter on
+        if (_unit != null && !cases.any((c) => c.clinicName == _unit)) _unit = null;
         // A company that does not follow treatment plans answers with nothing at all.
         _enabled = q.isNotEmpty || cases.isNotEmpty || counts.values.any((v) => v > 0);
         _loading = false;
@@ -418,7 +422,8 @@ class _PlanPanelState extends State<PlanPanel> {
   }
 
   Widget _sincePill(int? days, String label) {
-    final n = days == null ? _cases.length : _cases.where((c) => c.daysSinceVisit != null && c.daysSinceVisit! <= days).length;
+    final inUnit = _inUnit;
+    final n = days == null ? inUnit.length : inUnit.where((c) => c.daysSinceVisit != null && c.daysSinceVisit! <= days).length;
     return Padding(
       padding: const EdgeInsetsDirectional.only(end: 8),
       child: FilterPill(label: label, count: n, selected: _since == days, onTap: () => setState(() => _since = days)),
@@ -440,9 +445,10 @@ class _PlanPanelState extends State<PlanPanel> {
       ),
       if (_loading && q.length >= 2) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
       if (_error != null) ErrorBox(_error!, _load),
+      if (!_loading && _error == null) _unitFilter(),
       if (!_loading && _error == null && _cases.isEmpty)
         EmptyBox(q.length < 2 ? 'اكتب حرفين على الأقل من الاسم، أو الرقم' : 'لا توجد ${Session.terms['case']} بهذا الاسم أو الرقم'),
-      for (final (i, c) in _cases.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(c))),
+      for (final (i, c) in _inUnit.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(c))),
     ]);
   }
 
@@ -474,6 +480,7 @@ class _PlanPanelState extends State<PlanPanel> {
           _sincePill(14, 'آخر أسبوعين'),
         ]),
       ),
+      if (!_loading && _error == null) _unitFilter(),
       const SizedBox(height: 8),
       if (!searching && _tab == 'pending' && (_counts['due'] ?? 0) > 0)
         Padding(
@@ -491,6 +498,39 @@ class _PlanPanelState extends State<PlanPanel> {
     ]);
   }
 
-  /// The cases under the visit-age filter.
-  List<PlanCase> get _shown => _since == null ? _cases : _cases.where((c) => c.daysSinceVisit != null && c.daysSinceVisit! <= _since!).toList();
+  /// The cases of the chosen doctor (all of them when none is chosen).
+  List<PlanCase> get _inUnit => _unit == null ? _cases : _cases.where((c) => c.clinicName == _unit).toList();
+
+  /// The cases under the doctor and visit-age filters.
+  List<PlanCase> get _shown {
+    final inUnit = _inUnit;
+    return _since == null ? inUnit : inUnit.where((c) => c.daysSinceVisit != null && c.daysSinceVisit! <= _since!).toList();
+  }
+
+  /// By doctor (or the company's own word for it), once the cases in hand belong to more than one.
+  Widget _unitFilter() {
+    final units = <String, int>{};
+    for (final c in _cases) {
+      final u = c.clinicName;
+      if (u != null && u.trim().isNotEmpty) units[u] = (units[u] ?? 0) + 1;
+    }
+    if (units.length < 2) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: SizedBox(
+        height: 40,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: FilterPill(label: 'كل ${Session.terms.units}', selected: _unit == null, onTap: () => setState(() => _unit = null)),
+          ),
+          for (final e in units.entries)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: FilterPill(label: e.key, count: e.value, selected: _unit == e.key, onTap: () => setState(() => _unit = _unit == e.key ? null : e.key)),
+            ),
+        ]),
+      ),
+    );
+  }
 }
