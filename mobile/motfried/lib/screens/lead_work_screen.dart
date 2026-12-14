@@ -157,7 +157,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       Api.get('/leads/${widget.leadId}/activity').then((a) {
         if (mounted) {
           setState(() {
-            _events = ((a['events'] as List?) ?? const []).map((e) => LeadEvent(Map<String, dynamic>.from(e as Map))).toList(); // oldest first
+            _events = ((a['events'] as List?) ?? const []).map((e) => LeadEvent(Map<String, dynamic>.from(e as Map))).toList(); // oldest first from the server
+            _events = Session.inOrder(_events);
             _phoneCalls = ((a['phoneCalls'] as List?) ?? const []).map((e) => LeadPhoneCall(Map<String, dynamic>.from(e as Map))).toList();
           });
         }
@@ -893,7 +894,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                         child: Text('مكالمات التليفون', style: TextStyle(color: Pal.muted, fontWeight: FontWeight.w700, fontSize: 13)),
                       ),
                       // enough to answer "when did anyone last get through", not the whole log
-                      for (final c in _phoneCalls.take(8).toList().reversed) _PhoneCallRow(c), // the last 8, oldest first
+                      for (final c in Session.inOrder(_phoneCalls.take(8).toList().reversed)) _PhoneCallRow(c), // the last 8, in the rep's chosen order
                     ],
                   ],
                 ]),

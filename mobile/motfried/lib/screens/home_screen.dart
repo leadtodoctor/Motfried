@@ -214,7 +214,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _target = Target(results[0]);
         _bookings = (results[1]['count'] as num?)?.toInt() ?? 0;
         if (leads != null) _leads = leads.length;
-        _recent = ((results[2]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList().reversed.toList();
+        _recent = Session.inOrder(((results[2]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList().reversed);
         _loading = false;
         _error = null;
       });
@@ -243,7 +243,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       setState(() {
         if (leads != null) _leads = leads.length;
         _bookings = (r[0]['count'] as num?)?.toInt() ?? _bookings;
-        _recent = ((r[1]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList().reversed.toList();
+        _recent = Session.inOrder(((r[1]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList().reversed);
       });
       if (leads != null) widget.onLeadCount?.call(_leads);
     } catch (_) {}

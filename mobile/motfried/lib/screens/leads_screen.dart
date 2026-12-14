@@ -68,7 +68,7 @@ class LeadsScreenState extends State<LeadsScreen> {
 
   Future<void> _load() async {
     try {
-      final r = await Future.wait([Api.get('/leads'), Api.get('/my/claim-status')]);
+      final r = await Future.wait([Api.get(Session.newestFirst ? '/leads?order=newest' : '/leads'), Api.get('/my/claim-status')]);
       if (!mounted) return;
       setState(() {
         _leads = ((r[0]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
@@ -201,6 +201,7 @@ class LeadsScreenState extends State<LeadsScreen> {
       SizedBox(
         height: 34,
         child: ListView(scrollDirection: Axis.horizontal, children: [
+          SortToggle(onChanged: _load),
           for (final d in days) pill(d.$2, _daysFilter == d.$1, () => setState(() => _daysFilter = d.$1)),
         ]),
       ),
@@ -725,8 +726,8 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
       final r = await Api.get('/leads/history?scope=all&pageSize=100&q=${Uri.encodeQueryComponent(t)}');
       if (seq != _seq || !mounted) return;
       setState(() {
-        // the server sends the newest first; the app shows everything oldest first
-        _rows = ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList().reversed.toList();
+        // the server sends the newest first; the app shows them in the rep's chosen order
+        _rows = Session.inOrder(((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList().reversed);
         _busy = false;
       });
     } catch (e) {
@@ -775,7 +776,7 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
   Widget build(BuildContext context) {
     final short = _q.trim().length < 2;
     return Scaffold(
-      appBar: AppBar(title: Text('سجل ${Session.terms.leads}')),
+      appBar: AppBar(title: Text('سجل ${Session.terms.leads}'), actions: [SortToggle(onChanged: () => setState(() => _rows = _rows.reversed.toList()))]),
       body: ListView(controller: _place.scroll, padding: const EdgeInsets.all(16), children: [
         Text('كل ${Session.terms.lead} عملت عليه، حتى المغلق.', style: TextStyle(color: Pal.muted, fontSize: 12.5)),
         const SizedBox(height: 10),
@@ -861,7 +862,7 @@ class _TodayLeadsScreenState extends State<TodayLeadsScreen> {
     try {
       final r = await Api.get(t.isEmpty ? '/leads/history' : '/leads/history?q=${Uri.encodeQueryComponent(t)}');
       if (seq != _seq || !mounted) return;
-      setState(() => _rows = ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList().reversed.toList());
+      setState(() => _rows = Session.inOrder(((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList().reversed));
     } catch (e) {
       if (seq == _seq && mounted) toast(context, errorText(e));
     }
@@ -884,7 +885,7 @@ class _TodayLeadsScreenState extends State<TodayLeadsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('${Session.terms.leads} اليوم')),
+      appBar: AppBar(title: Text('${Session.terms.leads} اليوم'), actions: [SortToggle(onChanged: () => setState(() => _rows = _rows.reversed.toList()))]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         TextField(onChanged: _typed, decoration: const InputDecoration(hintText: 'ابحث في مكالمات اليوم (اسم أو رقم)', prefixIcon: Icon(Icons.search))),
         const SizedBox(height: 12),

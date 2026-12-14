@@ -3,6 +3,7 @@ import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import '../core/helpers.dart';
 import '../core/models.dart';
+import '../core/session.dart';
 import '../core/theme.dart';
 import 'motion.dart';
 
@@ -334,4 +335,19 @@ class CopyPhone extends StatelessWidget {
       ),
     );
   }
+}
+
+/// «الأقدم أولاً» / «الأحدث أولاً»: the rep's choice of list order, kept on the phone and used by every list.
+class SortToggle extends StatelessWidget {
+  const SortToggle({super.key, required this.onChanged});
+  final VoidCallback onChanged;
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+        onPressed: () async {
+          await Session.setNewestFirst(!Session.newestFirst);
+          onChanged();
+        },
+        icon: const Icon(Icons.swap_vert_rounded, size: 18),
+        label: Text(Session.newestFirst ? 'الأحدث أولاً' : 'الأقدم أولاً', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+      );
 }

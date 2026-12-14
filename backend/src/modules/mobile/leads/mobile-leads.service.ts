@@ -131,8 +131,8 @@ export class MobileLeadsService {
    * is pulled again the next day with the new leads, its history kept. Once its last day's calls are used up it stays,
    * locked, for the WhatsApp step and the close.
    */
-  async list(companyId: string, userId: string) {
-    const all = await this.held(companyId, userId);
+  async list(companyId: string, userId: string, newestFirst = false) {
+    const all = await this.held(companyId, userId, newestFirst);
     const back = await this.reopenedUntouched(companyId, userId);
     // A lead pulled and not yet called is always in the work list, whatever the call policy says of it now (its dials
     // used today's calls, the hours closed…): it is what holds the next pull back («لم تتصل بهم»), so it must be reachable.
@@ -184,16 +184,16 @@ export class MobileLeadsService {
   }
 
   /** Every lead the rep holds that is still open (not closed, not booked), decorated with its attempts and next action. */
-  private async held(companyId: string, userId: string) {
+  private async held(companyId: string, userId: string, newestFirst = false) {
     // and the ones locked by their last «لم يرد», until the rep closes them (lead-lock.ts)
     // and the ones brought back from the history: they keep their status (examined, closed…), so they are let in by id
     const locked = [...new Set([...(await lockedHeldIds(this.dataSource, companyId, userId)), ...(await this.reopenedUntouched(companyId, userId))])];
     const rows = await this.baseQuery()
       .where('l.company_id = :companyId AND l.owner_user_id = :userId AND l.claimed_at IS NOT NULL', { companyId, userId })
       .andWhere(locked.length ? '(l.status NOT IN (:...done) OR l.id IN (:...locked))' : 'l.status NOT IN (:...done)', { done: [...TERMINAL_LEAD_STATUSES, 'booked'], locked })
-      // oldest first: the work goes from the oldest lead to the newest (the person's rule, 2026-12-14)
-      .orderBy('l.created_at', 'ASC')
-      .addOrderBy('l.id', 'ASC')
+      // oldest first by default (the person's rule, 2026-12-14); the rep may turn it to newest first in the app
+      .orderBy('l.created_at', newestFirst ? 'DESC' : 'ASC')
+      .addOrderBy('l.id', newestFirst ? 'DESC' : 'ASC')
       .getMany();
     return this.decorate(companyId, rows);
   }

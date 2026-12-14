@@ -18,8 +18,9 @@ export class MobileLeadsController {
   constructor(private readonly service: MobileLeadsService) {}
 
   @Get('leads')
-  list(@Tenant() user: TenantPrincipal) {
-    return this.service.list(tenantScope(user) as string, user.id);
+  list(@Tenant() user: TenantPrincipal, @Query('order') order?: string) {
+    // ?order=newest: the rep chose newest first in the app; oldest first otherwise
+    return this.service.list(tenantScope(user) as string, user.id, order === 'newest');
   }
 
   // Declared before `leads/:id`, so "drafts" is never read as an id.

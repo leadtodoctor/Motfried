@@ -66,10 +66,11 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   Future<void> _load() async {
     try {
       final r = await Api.get('/my/feedback');
-      final notes = ((r['items'] as List?) ?? const []).map((e) => CallNote(Map<String, dynamic>.from(e as Map))).toList().reversed.toList(); // oldest first
+      final notes = ((r['items'] as List?) ?? const []).map((e) => CallNote(Map<String, dynamic>.from(e as Map))).toList(); // newest first from the server
+      final ordered = Session.inOrder(notes.reversed);
       if (!mounted) return;
       setState(() {
-        _notes = notes;
+        _notes = ordered;
         _loading = false;
         _error = null;
       });
@@ -143,7 +144,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('ملاحظات الإدارة')),
+      appBar: AppBar(title: const Text('ملاحظات الإدارة'), actions: [SortToggle(onChanged: () => setState(() => _notes = _notes.reversed.toList()))]),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(16), children: [

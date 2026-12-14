@@ -141,6 +141,12 @@ class Session {
     if (company != null) await _p.setString('company', company);
   }
 
+  /// The rep's own choice of order for every list in the app: oldest first (the default) or newest first.
+  static bool get newestFirst => _p.getBool('newestFirst') ?? false;
+  static Future<void> setNewestFirst(bool v) => _p.setBool('newestFirst', v);
+  /// A list given oldest first, in the order the rep chose.
+  static List<T> inOrder<T>(Iterable<T> oldestFirst) => newestFirst ? oldestFirst.toList().reversed.toList() : oldestFirst.toList();
+
   static Future<void> setWorkLine(String? accountId) async {
     await _p.setBool('workLineChosen', true);
     if (accountId == null) {
