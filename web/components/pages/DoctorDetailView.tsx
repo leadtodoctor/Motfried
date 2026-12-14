@@ -7,7 +7,8 @@ import { clinicLink } from '../../lib/clinic-link';
 import { ApiError, apiRequest } from '../../lib/http';
 import { withAl } from '../../lib/terms';
 import { linkPasswordError } from '../../lib/validate';
-import { useTerms } from '../shell/TermsProvider';
+import { messageBodyHint, messageTitleHint } from '../../lib/examples';
+import { useIndustry, useTerms } from '../shell/TermsProvider';
 import { askConfirm } from '../ui/ConfirmHost';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
@@ -157,6 +158,7 @@ function Ring({ value, label }: { value: number; label: string }) {
 
 function Messages({ doctorId, messages, placeholders, onChange }: { doctorId: number; messages: Message[]; placeholders: string[]; onChange: () => void }) {
   const t = useTerms();
+  const industry = useIndustry();
   const [editing, setEditing] = useState<number | 'new' | null>(messages.length ? null : 'new');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -224,7 +226,7 @@ function Messages({ doctorId, messages, placeholders, onChange }: { doctorId: nu
         {editing !== null ? (
           <motion.div key="editor" className="cw-msg" initial={{ opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.25, ease: EASE }}>
             <div className="cw-msg-top">
-              <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان الرسالة (مثال: تأكيد الحجز)" aria-label="عنوان الرسالة" />
+              <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} placeholder={messageTitleHint(t)} aria-label="عنوان الرسالة" />
             </div>
             <div className="cw-chips">
               <span className="cw-chips-label">أدرج متغيرًا:</span>
@@ -234,7 +236,7 @@ function Messages({ doctorId, messages, placeholders, onChange }: { doctorId: nu
                 </motion.button>
               ))}
             </div>
-            <textarea ref={area} rows={6} value={body} maxLength={4000} onChange={(e) => setBody(e.target.value)} placeholder={'السلام عليكم يا {{case_name}}\nتم تأكيد حجز حضرتك…'} aria-label="نص الرسالة" />
+            <textarea ref={area} rows={6} value={body} maxLength={4000} onChange={(e) => setBody(e.target.value)} placeholder={messageBodyHint(t, industry, false)} aria-label="نص الرسالة" />
             {error && <p className="cw-error" role="alert">{error}</p>}
             <div className="dd-msg-actions">
               {messages.length > 0 && <button type="button" className="cw-btn-ghost" onClick={() => setEditing(null)} disabled={busy}>إلغاء</button>}

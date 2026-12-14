@@ -122,7 +122,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {!me.view_as && (
         <GuidedSetup terms={readTerms(me.company?.terms)} userId={me.id} name={me.name} navIds={navIds} groups={groupTitles} canSetUp={canSetUp} autoStart={canSetUp} />
       )}
-      <TermsProvider terms={me.company?.terms}>
+      <TermsProvider terms={me.company?.terms} industry={me.company?.industry}>
       {open ? children : (
         <div className="forbidden">
           <span className="material-symbols-outlined" aria-hidden="true">lock</span>

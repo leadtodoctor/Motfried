@@ -16,7 +16,9 @@ import {
 } from '../../lib/campaigns';
 import { ApiError, apiRequest, errorMessage } from '../../lib/http';
 import { DEFAULT_SYNC, formatDateTime, syncLabel } from '../../lib/sheet-sync';
+import { examplesFor, messageBodyHint, messageTitleHint } from '../../lib/examples';
 import { withAl, type Terms } from '../../lib/terms';
+import { useIndustry } from '../shell/TermsProvider';
 import type { Doctor, Service } from '../../lib/types';
 import { FileDrop } from '../ui/FileDrop';
 import { Select } from '../ui/Select';
@@ -225,6 +227,7 @@ const Reveal = ({ show, children }: { show: boolean; children: ReactNode }) => (
 // ───────────────────────────── step 1 ─────────────────────────────
 
 function BasicsStep({ t, campaign, services, onServices, onSaved }: { t: Terms; campaign: CampaignDetail | null; services: Service[]; onServices: (s: Service[]) => void; onSaved: (c: CampaignDetail) => void }) {
+  const industry = useIndustry();
   const [name, setName] = useState(campaign?.name ?? '');
   const [serviceId, setServiceId] = useState(campaign?.service ? String(campaign.service.id) : '');
   const [newService, setNewService] = useState('');
@@ -267,7 +270,7 @@ function BasicsStep({ t, campaign, services, onServices, onSaved }: { t: Terms; 
       <div className="cw-grid-2">
         <div className="field">
           <label htmlFor="cw-name">اسم {withAl(t.campaign)}</label>
-          <input id="cw-name" type="text" maxLength={255} value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: حملة زراعة الأسنان - نوفمبر" autoFocus />
+          <input id="cw-name" type="text" maxLength={255} value={name} onChange={(e) => setName(e.target.value)} placeholder={`مثال: ${examplesFor(industry).campaignName}`} autoFocus />
         </div>
         <div className="field">
           <label htmlFor="cw-service">{t.service}</label>
@@ -444,6 +447,7 @@ function MessagesEditor({ t, campaign, doctorId, doctorName, initial, onSaved, o
   t: Terms; campaign: CampaignDetail; doctorId: number | null; doctorName: string | null; initial: CampaignMessageDraft[];
   onSaved: (c: CampaignDetail, count: number) => void; onBack: () => void;
 }) {
+  const industry = useIndustry();
   // a campaign without general messages starts with the ready ones, to edit or delete before saving
   const startsReady = !initial.length && doctorId == null;
   const [list, setList] = useState<CampaignMessageDraft[]>(initial.length ? initial : startsReady ? READY_MESSAGES.map((m) => ({ ...m })) : []);
@@ -585,7 +589,7 @@ function MessagesEditor({ t, campaign, doctorId, doctorName, initial, onSaved, o
           {list.map((m, i) => (
             <motion.div key={keys[i]} className="cw-msg" layout initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 30, height: 0, marginBottom: 0 }} transition={{ duration: 0.28, ease: EASE }}>
               <div className="cw-msg-top">
-                <input value={m.title} maxLength={60} onChange={(e) => update(i, { title: e.target.value })} placeholder="عنوان الرسالة (مثال: تأكيد الحجز)" aria-label={`عنوان الرسالة ${i + 1}`} />
+                <input value={m.title} maxLength={60} onChange={(e) => update(i, { title: e.target.value })} placeholder={messageTitleHint(t)} aria-label={`عنوان الرسالة ${i + 1}`} />
                 <button type="button" className="cw-icon-btn danger" onClick={() => remove(i)} aria-label={`حذف الرسالة ${i + 1}`} title="حذف">
                   <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>
                 </button>
@@ -596,7 +600,7 @@ function MessagesEditor({ t, campaign, doctorId, doctorName, initial, onSaved, o
                 maxLength={4000}
                 onChange={(e) => update(i, { body: e.target.value })}
                 onFocus={(e) => (focused.current = { index: i, el: e.currentTarget })}
-                placeholder={'السلام عليكم يا {{case_name}}\nتم تأكيد حجز حضرتك مع {{doctor_name}}…'}
+                placeholder={messageBodyHint(t, industry)}
                 aria-label={`نص الرسالة ${i + 1}`}
               />
             </motion.div>

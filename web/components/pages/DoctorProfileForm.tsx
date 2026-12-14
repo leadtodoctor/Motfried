@@ -6,6 +6,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
 import { DOCTOR_SPECIALTIES, OTHER_SPECIALTY, OTHER_SPECIALTY_LABEL, specialtyChoice } from '../../lib/specialties';
 import { Select } from '../ui/Select';
+import { examplesFor } from '../../lib/examples';
 import { withAl, type Terms } from '../../lib/terms';
 import type { Doctor } from '../../lib/types';
 import { nameError, phoneError, urlError } from '../../lib/validate';
@@ -116,7 +117,7 @@ export function DoctorProfileForm({ doctor, terms: t, industry, canEdit }: { doc
 
       {group('الأساسية', 0, (
         <>
-          {field('name', `اسم ${withAl(t.unit)}`, { placeholder: 'مثال: د. زياد كمال' })}
+          {field('name', `اسم ${withAl(t.unit)}`, { placeholder: `مثال: ${examplesFor(industry).unitName}` })}
           {listed ? (
             <>
               <div className={`field dp-field${choice !== specialtyChoice(base.specialty) ? ' dirty' : ''}`}>
@@ -130,7 +131,7 @@ export function DoctorProfileForm({ doctor, terms: t, industry, canEdit }: { doc
               {choice === OTHER_SPECIALTY && field('specialty', 'اسم التخصص', { placeholder: 'مثال: زراعة الشعر' })}
             </>
           ) : (
-            field('specialty', 'التخصص', { placeholder: 'مثال: وحدات سكنية في التجمع' })
+            field('specialty', 'التخصص', { placeholder: `مثال: ${examplesFor(industry).specialty}` })
           )}
           {field('experience', 'الخبرة', { placeholder: 'مثال: 15 سنة' })}
           {field('bio', 'نبذة ووصف', { area: true, wide: true, placeholder: `اكتب نبذة قصيرة عن ${withAl(t.unit)}: الشهادات، الخبرات، ما يميّزه…` })}

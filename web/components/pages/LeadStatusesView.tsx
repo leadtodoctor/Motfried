@@ -3,9 +3,11 @@
 import { AnimatePresence, Reorder, motion, useDragControls, useReducedMotion } from 'motion/react';
 import { useRef, useState } from 'react';
 import type { LeadStatus, StatusKindInfo } from '../../lib/campaigns';
+import { examplesFor } from '../../lib/examples';
 import { ApiError, apiRequest } from '../../lib/http';
 import { Select } from '../ui/Select';
 import { useToasts } from '../ui/useToasts';
+import { useIndustry } from '../shell/TermsProvider';
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 const PALETTE = ['#059669', '#0d9488', '#2563eb', '#7c3aed', '#c026d3', '#db2777', '#b45309', '#b91c1c', '#475569'];
@@ -110,6 +112,7 @@ export function LeadStatusesView({ initial, kinds, max, canWrite }: { initial: L
 function StatusRow({ s, kinds, kindHelp, canWrite, reduce, onChange, onRemove }: {
   s: Row; kinds: StatusKindInfo[]; kindHelp: string; canWrite: boolean; reduce: boolean; onChange: (p: Partial<Row>) => void; onRemove: () => void;
 }) {
+  const industry = useIndustry();
   const drag = useDragControls();
   const [palette, setPalette] = useState(false);
   return (
@@ -142,7 +145,7 @@ function StatusRow({ s, kinds, kindHelp, canWrite, reduce, onChange, onRemove }:
           )}
         </AnimatePresence>
       </div>
-      <input className="ls-label" value={s.label} maxLength={60} onChange={(e) => onChange({ label: e.target.value })} placeholder="اسم الحالة (مثال: كمّل الخطة)" disabled={!canWrite} aria-label="اسم الحالة" />
+      <input className="ls-label" value={s.label} maxLength={60} onChange={(e) => onChange({ label: e.target.value })} placeholder={`اسم الحالة (مثال: ${examplesFor(industry).statusLabel})`} disabled={!canWrite} aria-label="اسم الحالة" />
       <div className="ls-kind">
         <Select value={s.kind} onChange={(e) => onChange({ kind: e.target.value })} disabled={!canWrite} aria-label="نوع الحالة">
           {kinds.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
