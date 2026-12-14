@@ -379,8 +379,9 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       setState(() {
         if (withRows) {
           final rows = ((r[1]['items'] as List?) ?? const []).map((e) => _Row(Map<String, dynamic>.from(e as Map))).toList();
-          // the server's order: by time, the nearest to now first (the visits done, the most recent first)
-          _rows = rows;
+          // the server sends them by time, earliest first (the visits done, the most recent first); the app shows them
+          // in the rep's chosen order
+          _rows = Session.inOrder(kind == 'examined' ? rows.reversed : rows);
         }
         _counts = FollowUpCounts(r[0]);
         _loading = false;
@@ -775,14 +776,10 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       (passed ? past : upcoming).add(x);
     }
     int byTime((_Row, DateTime?) a, (_Row, DateTime?) b) => (a.$2 ?? DateTime(9999)).compareTo(b.$2 ?? DateTime(9999));
-    // nearest to now first, then farther (the person's rule for the follow-ups, 2026-12-14): the ones ahead from the
-    // soonest, the ones gone past from the most recent; the «فات موعدها» view is all past, so it runs back from now too
-    if (_bk && _sub == 'passed') {
-      upcoming.sort((a, b) => byTime(b, a));
-    } else {
-      upcoming.sort(byTime);
-    }
-    past.sort((a, b) => byTime(b, a));
+    // by time in the rep's chosen order: oldest first (the default) puts the nearest appointment ahead at the top
+    int order((_Row, DateTime?) a, (_Row, DateTime?) b) => Session.newestFirst ? byTime(b, a) : byTime(a, b);
+    upcoming.sort(order);
+    past.sort(order);
     final out = <Widget>[];
     var i = 0;
     String? day;
@@ -915,6 +912,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
         if (_error != null) ErrorBox(_error!, reload),
         if (!_loading && _error == null) ..._filterBar(),
+        if (!_loading && _error == null && _rows.isNotEmpty)
+          Align(alignment: AlignmentDirectional.centerStart, child: SortToggle(onChanged: () => setState(() => _rows = _rows.reversed.toList()))),
         if (!_loading && _error == null && _rows.isNotEmpty && ((kind == 'bookings' && _sub == 'all') || kind == 'reminders')) _weekdayFilter(),
         if (!_loading && _error == null && _rows.isNotEmpty && _bk) _colorLegend(),
         if (!_loading && _error == null && _rows.isEmpty && kind != 'examined') EmptyBox(_emptyText(kind)),

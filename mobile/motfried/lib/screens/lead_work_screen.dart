@@ -887,6 +887,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
 
                   if (_events.isNotEmpty || _phoneCalls.isNotEmpty) ...[
                     const SectionTitle('السجل'),
+                    Align(alignment: AlignmentDirectional.centerStart, child: SortToggle(onChanged: () => setState(() => _events = _events.reversed.toList()))),
                     for (final e in _events) _EventRow(e),
                     if (_phoneCalls.isNotEmpty) ...[
                       Padding(
