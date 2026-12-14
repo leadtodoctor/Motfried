@@ -150,6 +150,8 @@ export function resolveStatus(lead: { status: string; claimed_at: Stamp }, booki
   if (booking && booking.status === 'scheduled') return 'booked';
   if (lead.status === 'examined') return 'attended';
   if (lead.status === 'no_show') return 'no_show';
+  // a no-show is back in «متابعة لاحقة» (leadStatusAfterVisit): the sheet says «لم يحضر» while that visit is the latest word
+  if (lead.status === 'follow_up' && booking?.status === 'no_show') return 'no_show';
   if (lead.status === 'not_interested') return 'not_interested';
   if (lead.status === 'unreachable') return 'unreachable';
   if (lead.status === 'follow_up') return 'follow_up';

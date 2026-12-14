@@ -309,7 +309,7 @@ describe('Mobile bookings (/api/mobile)', () => {
       await mkBooking('ns', 'rep1', hours(4));
       const res = await post('rep1', `/bookings/${ids.b_ns}/attendance`, { attended: false });
       expect(res.body.outcome).toBe('no_show');
-      expect(await lead('ns')).toMatchObject({ status: 'no_show' });
+      expect(await lead('ns')).toMatchObject({ status: 'follow_up', status_id: null });
       const rem = await repo(Reminder).findOneByOrFail({ company_id: ids.A, lead_id: ids.ns });
       expect(rem).toMatchObject({ user_id: ids.rep1, reason: 'no_show' });
       expect(rem.remind_at.getTime()).toBe(cairoDateTime(addDays(cairoDay(), 1), '10:00').getTime());

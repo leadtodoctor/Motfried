@@ -83,6 +83,15 @@ export async function scheduleNextDayCall(em: EntityManager, companyId: string, 
 }
 
 /**
+ * The lead after its visit's result (the person's rule): a client who came is «تم الكشف»; one who did not come goes back
+ * to «متابعة لاحقة», to be called again and booked anew. The visit itself keeps «لم يحضر» on the booking, which is what
+ * the visit counts read. The status id goes too, so the badge is the company's own follow-up status.
+ */
+export function leadStatusAfterVisit(outcome: 'examined' | 'no_show'): { status: Lead['status']; status_id?: null } {
+  return outcome === 'no_show' ? { status: 'follow_up', status_id: null } : { status: 'examined' };
+}
+
+/**
  * Everything that recording an attendance means: the booking's status, the lead's, the line on the booking's timeline
  * and the audit row in call_results. The audit row is kind 'manual' (nobody made a call by recording an attendance)
  * and on a correction it is rewritten rather than joined by a second one.
@@ -94,7 +103,7 @@ export async function recordBookingAttendance(
 ) {
   await em.getRepository(Booking).update({ id: p.bookingId, company_id: companyId }, { status: p.outcome });
   await logBookingEvent(em, companyId, p.bookingId, p.outcome, p.detail ?? null, p.byUserId);
-  await em.getRepository(Lead).update({ id: p.leadId, company_id: companyId }, { status: p.outcome });
+  await em.getRepository(Lead).update({ id: p.leadId, company_id: companyId }, leadStatusAfterVisit(p.outcome));
   await dropAutoReminders(em, companyId, p.leadId);
   if (p.outcome === 'no_show') await scheduleNextDayCall(em, companyId, p.bookingId, 'no_show');
   const results = em.getRepository(CallResult);

@@ -11,6 +11,7 @@ import { Booking } from '../../domain/history/booking.entity';
 import { BookingEvent } from '../../domain/history/booking-event.entity';
 import { CallResult } from '../../domain/history/call-result.entity';
 import { Reminder } from '../../domain/history/reminder.entity';
+import { leadStatusAfterVisit } from '../../domain/booking-lifecycle';
 import { Company } from '../../modules/companies/entities/company.entity';
 import { effectiveProfile } from '../../modules/companies/industry/industries';
 import { CompanyMembership, MembershipStatus } from '../../modules/company-memberships/entities/company-membership.entity';
@@ -255,7 +256,8 @@ export class BookingsService {
           }
           await em.getRepository(Booking).update({ company_id: s.companyId, id: b.id }, { status: outcome! });
           await this.event(em, s, b.id, outcome!, user.id);
-          await em.getRepository(Lead).update({ company_id: s.companyId, id: b.lead_id }, { status: outcome! });
+          // a no-show goes back to «متابعة لاحقة» (leadStatusAfterVisit); the booking keeps «لم يحضر»
+          await em.getRepository(Lead).update({ company_id: s.companyId, id: b.lead_id }, leadStatusAfterVisit(outcome!));
           // The visit is over either way: a "call before the visit" reminder has nothing left to say.
           await this.dropAutoReminders(em, s, b.lead_id);
           if (outcome === 'no_show') await this.scheduleNextDayCall(em, s, b);

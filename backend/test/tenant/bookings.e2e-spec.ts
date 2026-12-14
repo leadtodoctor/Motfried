@@ -108,6 +108,9 @@ describe('Bookings', () => {
     expect((await h.post('owner_A', '/bookings/attendance', { booking_ids: [ids.past], attended: false })).body.reasons).toMatchObject({ already_recorded: 1 });
     expect((await h.post('owner_A', '/bookings/attendance', { booking_ids: [ids.past], attended: false, force: true })).body.updated).toBe(1);
     expect(await h.db.getRepository(CallResult).find({ where: { booking_id: ids.past } })).toEqual([expect.objectContaining({ outcome: 'no_show' })]);
+    // the visit stays «لم يحضر», the client goes back to «متابعة لاحقة»
+    expect((await bookingRow(ids.past)).status).toBe('no_show');
+    expect(await leadStatus(b.lead_id)).toBe('follow_up');
     // a no-show gets the next-day call, for the rep holding the lead, at 10:00 Cairo
     const call = await h.db.getRepository(Reminder).findOneByOrFail({ lead_id: b.lead_id, reason: 'no_show' });
     expect(call.user_id).toBe(ids.sales_A);

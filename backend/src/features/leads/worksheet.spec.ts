@@ -73,6 +73,9 @@ describe('worksheet', () => {
     const l = (status: string, claimed_at: any = null) => ({ status, claimed_at });
     expect(resolveStatus(l('examined'), null, null, 3)).toBe('attended');
     expect(resolveStatus(l('no_show'), null, null, 3)).toBe('no_show');
+    // a no-show's lead is back in «متابعة لاحقة»; the sheet still says «لم يحضر» while that visit is the latest
+    expect(resolveStatus(l('follow_up'), { status: 'no_show' }, null, 3)).toBe('no_show');
+    expect(resolveStatus(l('follow_up'), { status: 'examined' }, null, 3)).toBe('follow_up');
     expect(resolveStatus(l('not_interested'), null, null, 3)).toBe('not_interested');
     expect(resolveStatus(l('unreachable'), null, null, 3)).toBe('unreachable');
     expect(resolveStatus(l('very_interested'), null, null, 3)).toBe('interested');
