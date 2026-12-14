@@ -53,6 +53,11 @@ String? _s(dynamic v) {
 
 int _i(dynamic v, [int d = 0]) => v is num ? v.toInt() : (int.tryParse('${v ?? ''}') ?? d);
 bool _b(dynamic v) => v == true;
+/// A server stamp in UTC ("yyyy-MM-dd HH:mm:ss"), as local time.
+DateTime? _utc(dynamic v) {
+  final s = _s(v);
+  return s == null ? null : DateTime.tryParse('${s.replaceFirst(' ', 'T')}Z')?.toLocal();
+}
 
 class NextAction {
   NextAction(this.action, this.label, this.callsLeftToday);
@@ -92,6 +97,7 @@ class Lead {
         mine = j['mine'] == null ? true : _b(j['mine']),
         ownerName = _s(j['ownerName']),
         claimedAt = _s(j['claimed_at']),
+        lastContactAt = _utc(j['lastContactAt']),
         closeReason = _s(j['closeReason']),
         locked = _b(j['locked']),
         _statusName = _s(j['statusLabel']);
@@ -137,6 +143,8 @@ class Lead {
   final bool mine;
   final String? ownerName;
   final String? claimedAt;
+  /// «آخر متابعة»: the last call, note, result or message on the lead, by anyone, in local time; null when never followed up.
+  final DateTime? lastContactAt;
   final String? closeReason;
   /// Closed by «لم يرد» on its very last call: no more calls, but it stays in the list for the WhatsApp message until the
   /// rep closes it (that second close takes it off the list).

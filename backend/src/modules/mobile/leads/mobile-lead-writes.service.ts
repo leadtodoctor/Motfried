@@ -305,7 +305,10 @@ export class MobileLeadWritesService {
         updates.client_contact_note = null;
       }
     }
-    if (dto.notes !== undefined) updates.notes = str(dto.notes, MAX_LEAD_NOTES);
+    if (dto.notes !== undefined) {
+      updates.notes = str(dto.notes, MAX_LEAD_NOTES);
+      if ((updates.notes ?? '') !== (lead.notes ?? '')) updates.notes_at = new Date(); // a note is a follow-up
+    }
     if (Object.keys(updates).length === 0) throw new BadRequestException('لا يوجد ما يُحدَّث');
 
     try {

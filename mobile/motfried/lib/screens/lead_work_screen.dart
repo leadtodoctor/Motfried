@@ -731,6 +731,11 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                               if (l.serviceName != null) _Info(Icons.local_offer_rounded, '${Session.terms.service}: ${l.serviceName}'),
                             ]),
                           ),
+                        // «آخر متابعة»: the last call, note, result or message on the lead, by anyone
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: _Info(Icons.update_rounded, l.lastContactAt == null ? 'لم تتم متابعته بعد' : 'آخر متابعة: ${followupTime(l.lastContactAt!)}'),
+                        ),
                         if (l.chasing || l.nextAction != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 8),

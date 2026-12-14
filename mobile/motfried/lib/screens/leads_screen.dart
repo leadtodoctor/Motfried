@@ -547,6 +547,11 @@ class _LeadCard extends StatelessWidget {
                           Text('اسم ${Terms.al(Session.terms['case'])}: ${l.caseName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11.5)),
                         if (l.altPhone != null)
                           Text('رقم آخر: ${[if (l.altName != null) l.altName!, l.altPhone!].join(' — ')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11.5)),
+                        // «آخر متابعة»: the last call, note, result or message on the lead, by anyone
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: _Where(Icons.update_rounded, l.lastContactAt == null ? 'لم تتم متابعته بعد' : 'آخر متابعة: ${followupTime(l.lastContactAt!)}'),
+                        ),
                         const SizedBox(height: 6),
                         Wrap(spacing: 6, runSpacing: 4, children: [
                           StatusChip(l.status, label: l.statusLabel),

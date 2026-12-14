@@ -299,6 +299,17 @@ String prettyDate(DateTime d) {
   return '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]} — $h:${d.minute.toString().padLeft(2, '0')} $ap';
 }
 
+/// «آخر متابعة» in a line: «اليوم 3:20 م», «أمس 9:05 ص», or «الأحد 13 ديسمبر 4:00 م».
+String followupTime(DateTime t) {
+  final now = DateTime.now();
+  final days = DateTime(now.year, now.month, now.day).difference(DateTime(t.year, t.month, t.day)).inDays;
+  final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+  final clock = '$h:${t.minute.toString().padLeft(2, '0')} ${t.hour >= 12 ? 'م' : 'ص'}';
+  if (days == 0) return 'اليوم $clock';
+  if (days == 1) return 'أمس $clock';
+  return '${_days[t.weekday - 1]} ${t.day} ${_months[t.month - 1]}${t.year != now.year ? ' ${t.year}' : ''} $clock';
+}
+
 DateTime? parseWall(String s) {
   if (s.isEmpty) return null;
   return DateTime.tryParse(s.replaceFirst(' ', 'T').replaceAll('Z', ''));

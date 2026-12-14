@@ -16,6 +16,7 @@ import { POOL_LEAD_STATUSES, WORKED_SINCE_CLAIM_SQL } from '../claim/claim.const
 import { decorateLeads } from '../lifecycle/lifecycle';
 import { lockedAmong, lockedHeldIds } from '../lifecycle/lead-lock';
 import { loadAttemptHistory } from '../lifecycle/attempt-history';
+import { loadLastContact } from './last-contact';
 import { loadCallPolicy } from '../lifecycle/call-policy';
 import {
   HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LiveBooking, TERMINAL_LEAD_STATUSES, isWorkNow,
@@ -84,8 +85,11 @@ export class MobileLeadsService {
     const history = await this.historyFor(companyId, rows, em);
     const bookings = await this.liveBookings(companyId, rows.map((l) => Number(l.id)));
     const names = await this.statusNames(companyId);
+    const lastContact = await loadLastContact(em, companyId, rows, history);
     const wire = rows.map((l) => ({
       ...toWireLead(l, history.get(Number(l.id))!.outcomes, bookings.get(Number(l.id)) ?? null),
+      // «آخر متابعة»: the last call, note, result or message on the lead, by anyone (UTC, as the other stamps)
+      lastContactAt: stamp(lastContact.get(Number(l.id))),
       ...names(l),
     }));
     const locked = await lockedAmong(em, companyId, rows.map((l) => Number(l.id)));

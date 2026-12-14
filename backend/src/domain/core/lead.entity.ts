@@ -151,6 +151,10 @@ export class Lead {
   @Column({ type: 'text', nullable: true })
   notes: string | null;
 
+  /** When `notes` was last written: a note counts as a follow-up of the lead. */
+  @Utc('notes_at', true)
+  notes_at: Date | null;
+
   @Column({ type: 'int', unsigned: true, default: 0 })
   whatsapp_count: number;
 
