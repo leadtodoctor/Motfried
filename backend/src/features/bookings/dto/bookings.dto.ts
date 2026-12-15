@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,6 +21,10 @@ export class BookingListQuery {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) doctor_id?: number;
   /** The rep who holds the lead (not today's reminder caller). */
   @IsOptional() @IsString() @MaxLength(40) owner?: string;
+  /** Which page of the list, from 1; past the last one answers the last. */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
+  /** Rows a page, 1000 at most (and by default). */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1000) limit?: number;
 }
 
 export class AttendanceDto {

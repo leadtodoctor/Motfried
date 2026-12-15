@@ -18,6 +18,8 @@ describe('bookings page', () => {
   it('the worklist replaces the visit days but keeps the booked days', () => {
     expect(bookingQuery({ ...EMPTY_BOOKING_FILTERS, needs_attendance: true, from: '2026-11-01', booked_from: '2026-10-01' })).toBe('?needs_attendance=1&booked_from=2026-10-01');
     expect(bookingQuery(EMPTY_BOOKING_FILTERS)).toBe('');
+    expect(bookingQuery(EMPTY_BOOKING_FILTERS, 1)).toBe('');
+    expect(bookingQuery({ ...EMPTY_BOOKING_FILTERS, doctor_id: '4' }, 3)).toBe('?doctor_id=4&page=3');
   });
 
   it('reads a wall time as day, weekday and 12-hour time', () => {

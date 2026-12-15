@@ -93,6 +93,26 @@ describe('Bookings', () => {
     expect(await listIds('owner_A', `?booked_from=${today}&doctor_id=${ids.d1}`)).toHaveLength(3);
   });
 
+  it('pages: page/limit under the same filters, with the counts of the whole list on every page', async () => {
+    const all = (await h.get('owner_A', '/bookings')).body;
+    expect(all).toMatchObject({ total: 4, page: 1, pages: 1, limit: 1000, truncated: false });
+    // the reminder is late on the same clock as the rows say (two are, the one due about now may be by then)
+    expect(all.counts).toEqual({ owed: 4, late: all.bookings.filter((b: any) => b.reminder_late).length, overdue: 0 });
+    expect(all.counts.late).toBeGreaterThanOrEqual(2);
+    const p1 = (await h.get('owner_A', '/bookings?limit=3')).body;
+    const p2 = (await h.get('owner_A', '/bookings?limit=3&page=2')).body;
+    expect(p1).toMatchObject({ total: 4, page: 1, pages: 2, limit: 3, truncated: true });
+    expect(p2).toMatchObject({ total: 4, page: 2, pages: 2, truncated: false });
+    expect([...p1.bookings, ...p2.bookings].map((b: any) => b.id)).toEqual(all.bookings.map((b: any) => b.id));
+    expect(p2.counts).toEqual(all.counts);
+    // past the last page answers the last; the filters page too
+    expect((await h.get('owner_A', '/bookings?limit=3&page=9')).body.page).toBe(2);
+    const d1 = (await h.get('owner_A', `/bookings?doctor_id=${ids.d1}&limit=2&page=2`)).body;
+    expect(d1).toMatchObject({ total: 3, page: 2, pages: 2 });
+    expect(d1.bookings).toHaveLength(1);
+    expect((await h.get('owner_A', '/bookings?limit=1001')).status).toBe(400);
+  });
+
   it('attendance: never for a visit still ahead; once; a correction needs force; null undoes it', async () => {
     const future = await h.post('owner_A', '/bookings/attendance', { booking_ids: [ids.later], attended: true });
     expect(future.status).toBe(400);

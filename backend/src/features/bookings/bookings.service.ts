@@ -20,8 +20,10 @@ import { buildContext, renderTemplate } from '../../modules/mobile/messages/temp
 import { companyTemplate } from '../../modules/mobile/messages/company-templates';
 import { AttendanceDto, BookingListQuery, UpdateBookingDto } from './dto/bookings.dto';
 
-/** The most rows one list answers; the page says when there are more and asks for a narrower filter. */
+/** The most rows one page of the list answers, and its size when none is asked for. */
 export const MAX_BOOKING_ROWS = 1000;
+/** How long a visit may wait for the clinic's answer before the page calls it overdue (the web's RESULT_GRACE_DAYS). */
+const RESULT_GRACE_DAYS = 3;
 /** When the system's own next-day call rings (owner, 2026-09-29): 10:00 Cairo the morning after. */
 const NEXT_DAY_CALL_TIME = '10:00';
 
@@ -103,14 +105,34 @@ export class BookingsService {
     if (f.doctor_id) qb.andWhere('d.id = :doctor', { doctor: f.doctor_id });
     if (f.owner) qb.andWhere('l.owner_user_id = :owner', { owner: f.owner });
 
+    // What the whole list says about itself, every page of it: how many, how many still owe the reminder call, how many
+    // of those are past its time, and how many visits have waited longer than the grace days for their result.
+    const nowWall = cairoWallStamp().slice(0, 16);
+    const today = nowWall.slice(0, 10);
+    const owedSql = "b.status = 'scheduled' AND (b.reminder_call_at IS NULL OR b.reminder_outcome = 'reminder_no_answer')";
+    const sums = await qb
+      .clone()
+      .select('COUNT(DISTINCT b.id)', 'total')
+      .addSelect(`COALESCE(SUM(CASE WHEN ${owedSql} THEN 1 ELSE 0 END), 0)`, 'owed')
+      .addSelect(`COALESCE(SUM(CASE WHEN ${owedSql} AND b.scheduled_for < :lateBefore THEN 1 ELSE 0 END), 0)`, 'late')
+      .addSelect(`COALESCE(SUM(CASE WHEN b.status = 'scheduled' AND b.scheduled_for < :overdueBefore THEN 1 ELSE 0 END), 0)`, 'overdue')
+      // the reminder is due a day before the visit at its time: late once that wall time has passed
+      .setParameter('lateBefore', cairoDateTime(addDays(today, 1), nowWall.slice(11)))
+      .setParameter('overdueBefore', cairoDateTime(addDays(today, -RESULT_GRACE_DAYS)))
+      .getRawOne();
+    const total = Number(sums?.total) || 0;
+    const counts = { owed: Number(sums?.owed) || 0, late: Number(sums?.late) || 0, overdue: Number(sums?.overdue) || 0 };
+    const limit = Math.min(Math.max(Number(f.limit) || MAX_BOOKING_ROWS, 1), MAX_BOOKING_ROWS);
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(Math.max(Number(f.page) || 1, 1), pages);
+
     // Newest booking first: the one an admin looks for is usually the one just added. A day's work (the worklist or
     // a visit-day range) reads in the order the clinic will see people.
     const dayOrder = needs || !!f.from || !!f.to;
     if (dayOrder && text.length < 2) qb.orderBy('b.scheduled_for', 'ASC').addOrderBy('b.id', 'ASC');
     else qb.orderBy('b.created_at', 'DESC').addOrderBy('b.id', 'DESC');
 
-    const total = await qb.getCount();
-    const rows = await qb
+    const rows = !total ? [] : await qb
       .select([
         'b.id AS id', 'b.status AS status', 'b.scheduled_for AS scheduled_for', 'b.contacted_at AS contacted_at', 'b.created_at AS booked_at',
         'b.reminder_call_at AS reminder_call_at', 'b.reminder_outcome AS reminder_outcome', 'b.reminder_message_at AS reminder_message_at',
@@ -120,10 +142,10 @@ export class BookingsService {
         's.name AS service_name', 'd.id AS doctor_id', 'd.name AS doctor_name', 'd.team_id AS team_id',
         'bu.name AS booked_by_name', 'ru.name AS reminder_owner_name',
       ])
-      .limit(MAX_BOOKING_ROWS)
+      .offset((page - 1) * limit)
+      .limit(limit)
       .getRawMany();
 
-    const nowWall = cairoWallStamp().slice(0, 16);
     const bookings = rows.map((r) => {
       const scheduledFor = wall(r.scheduled_for);
       // The reminder's own clock, the one the app's rows carry: due a day before the visit at its time, late once
@@ -160,7 +182,7 @@ export class BookingsService {
         reminder_owner_name: r.reminder_owner_name,
       };
     });
-    return { bookings, total, truncated: total > bookings.length };
+    return { bookings, total, page, pages, limit, counts, truncated: page < pages };
   }
 
   /** One booking in the caller's reach, with its lead's name and owner and its unit's team. */

@@ -53,6 +53,7 @@ export function BookingsView({
 }) {
   const [filters, setFilters] = useState<BookingFilters>(EMPTY_BOOKING_FILTERS);
   const [data, setData] = useState(initial);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -60,13 +61,15 @@ export function BookingsView({
   const [moving, setMoving] = useState<BookingRow | null>(null);
   const [copied, setCopied] = useState<number | null>(null);
   const first = useRef(true);
+  const lastFilters = useRef(filters);
+  const top = useRef<HTMLElement>(null);
   const { toast, toasts } = useToasts();
   const { openDialog, confirmDialog, promptDialog, dialog } = useDialogs();
 
-  const load = useCallback(async (f: BookingFilters) => {
+  const load = useCallback(async (f: BookingFilters, p: number) => {
     setLoading(true);
     try {
-      setData(await apiRequest<BookingList>(`/bookings${bookingQuery(f)}`));
+      setData(await apiRequest<BookingList>(`/bookings${bookingQuery(f, p)}`));
       setSelected(new Set());
     } catch (e) {
       toast(failed(e), 'bad');
@@ -80,15 +83,27 @@ export function BookingsView({
       first.current = false;
       return;
     }
-    load(filters);
-  }, [filters, load]);
+    // new filters start from the first page
+    if (lastFilters.current !== filters) {
+      lastFilters.current = filters;
+      if (page !== 1) {
+        setPage(1);
+        return;
+      }
+    }
+    load(filters, page);
+  }, [filters, page, load]);
 
   useEffect(() => {
     const id = setTimeout(() => setFilters((f) => (f.q === search ? f : { ...f, q: search })), 300);
     return () => clearTimeout(id);
   }, [search]);
 
-  const reload = () => load(filters);
+  const reload = () => load(filters, data.page);
+  const goTo = (p: number) => {
+    setPage(p);
+    top.current?.scrollIntoView({ block: 'start' });
+  };
   const set = <K extends keyof BookingFilters>(k: K, v: BookingFilters[K]) => setFilters((f) => ({ ...f, [k]: v }));
   const rows = data.bookings;
   const isSearch = searching(filters);
@@ -96,9 +111,10 @@ export function BookingsView({
   const today = cairoToday();
 
   // ---- what the list says about itself -------------------------------------------------------------------------
-  const owed = rows.filter(reminderOwed).length;
-  const late = rows.filter((b) => b.reminder_late).length;
-  const lateResults = filters.needs_attendance ? rows.filter((b) => resultOverdue(b, today)).length : 0;
+  // the whole list's counts (every page), from the server
+  const { owed, late } = data.counts;
+  const lateResults = filters.needs_attendance ? data.counts.overdue : 0;
+  const offset = (data.page - 1) * data.limit;
   const B = withoutAl(t.bookings);
   const note = isSearch
     ? rows.length
@@ -131,10 +147,16 @@ export function BookingsView({
       if (!ok) return false;
     }
     try {
-      const res = await apiRequest<{ updated: number; skipped: number }>('/bookings/attendance', {
-        method: 'POST',
-        body: { booking_ids: live.map((b) => b.id), attended: attendedValue(choice), ...(force && { force: true }) },
-      });
+      // the server takes 500 a call; a page can select up to 1000
+      const res = { updated: 0, skipped: 0 };
+      for (let i = 0; i < live.length; i += 500) {
+        const part = await apiRequest<{ updated: number; skipped: number }>('/bookings/attendance', {
+          method: 'POST',
+          body: { booking_ids: live.slice(i, i + 500).map((b) => b.id), attended: attendedValue(choice), ...(force && { force: true }) },
+        });
+        res.updated += part.updated;
+        res.skipped += part.skipped;
+      }
       toast(`سُجِّل ${res.updated} ${t.booking}: ${label}${res.skipped ? ` (${res.skipped} تُركوا: مسجّلون سابقًا أو لم يحن موعدهم بعد)` : ''}`, 'good');
       reload();
       return true;
@@ -220,7 +242,7 @@ export function BookingsView({
   const allSelected = rows.length > 0 && rows.every((b) => selected.has(b.id));
 
   return (
-    <section className="bookings">
+    <section className="bookings" ref={top}>
       <div className="toolbar leads-head">
         <h3 style={{ margin: 0 }}>
           {t.bookings} ومكالمات التذكير
@@ -301,7 +323,6 @@ export function BookingsView({
       {rows.length > 0 && (
         <p className="ws-note" aria-live="polite">
           {note}
-          {data.truncated && ` يظهر أحدث ${rows.length} فقط - ضيّق التصفية لعرض الباقي.`}
         </p>
       )}
 
@@ -496,6 +517,24 @@ export function BookingsView({
           </tbody>
         </table>
       </div>
+
+      {data.pages > 1 && (
+        <div className="pager">
+          <span>
+            {offset + 1}–{offset + rows.length} من {data.total}
+          </span>
+          <span className="spacer" />
+          <button type="button" disabled={loading || data.page <= 1} onClick={() => goTo(data.page - 1)}>
+            → السابق
+          </button>
+          <span>
+            صفحة {data.page} من {data.pages}
+          </span>
+          <button type="button" disabled={loading || data.page >= data.pages} onClick={() => goTo(data.page + 1)}>
+            التالي ←
+          </button>
+        </div>
+      )}
 
       {moving && (
         <MoveVisit

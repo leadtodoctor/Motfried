@@ -34,11 +34,20 @@ export interface BookingRow {
   reminder_owner_name: string | null;
 }
 
+/** GET /api/bookings: one page of the list, how many match, the pages, and what the whole list (every page) counts. */
 export interface BookingList {
   bookings: BookingRow[];
   total: number;
+  page: number;
+  pages: number;
+  limit: number;
+  /** Still owed the reminder call, of those past its time, and visits waiting longer than RESULT_GRACE_DAYS for a result. */
+  counts: { owed: number; late: number; overdue: number };
   truncated: boolean;
 }
+
+/** A page of the list holds 1000 bookings (the server's size when none is asked for). */
+export const BOOKING_PAGE_SIZE = 1000;
 
 export interface BookingFilters {
   q: string;
@@ -55,7 +64,8 @@ export const EMPTY_BOOKING_FILTERS: BookingFilters = { q: '', needs_attendance: 
 /** A name searches everything (two letters or more): the dates step aside for it, as in the original. */
 export const searching = (f: BookingFilters) => f.q.trim().length >= 2;
 
-export function bookingQuery(f: BookingFilters): string {
+/** The filters, and the page when past the first, as a query string. */
+export function bookingQuery(f: BookingFilters, page = 1): string {
   const p = new URLSearchParams();
   if (searching(f)) p.set('q', f.q.trim());
   else {
@@ -68,6 +78,7 @@ export function bookingQuery(f: BookingFilters): string {
     if (f.booked_to) p.set('booked_to', f.booked_to);
   }
   if (f.doctor_id) p.set('doctor_id', f.doctor_id);
+  if (page > 1) p.set('page', String(page));
   const s = p.toString();
   return s ? `?${s}` : '';
 }
