@@ -9,7 +9,7 @@ import { Select } from '../ui/Select';
 import { DateField } from '../ui/DatePicker';
 import { withAl } from '../../lib/terms';
 import { useTerms } from '../shell/TermsProvider';
-import { statusLabel } from '../../lib/leads';
+import { STATUS_COLOR, statusLabel } from '../../lib/leads';
 
 interface CallRow {
   id: number;
@@ -60,24 +60,31 @@ const CAIRO = 'Africa/Cairo';
 const day = (ms: number) => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: CAIRO }).format(new Date(ms));
 const hm = (ms: number) => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: CAIRO }).format(new Date(ms));
 const pct = (v: number) => `${Math.round(v)}%`;
-const KIND_TEXT: Record<string, string> = { answered: 'رد', ring: 'رنّة - مردّش', inbound: 'وارد', missed: 'فايتة' };
+/** Each kind as a badge: its label in standard Arabic, its direction glyph and its tone (calls.css). */
+const KIND_BADGE: Record<string, { label: string; icon: string; tone: string }> = {
+  answered: { label: 'صادرة مُجابة', icon: '↗', tone: 'good' },
+  ring: { label: 'صادرة دون رد', icon: '↗', tone: 'warn' },
+  inbound: { label: 'واردة', icon: '↙', tone: 'in' },
+  missed: { label: 'فائتة', icon: '↙', tone: 'bad' },
+};
+const Empty = () => <span className="calls-empty">—</span>;
 const MEDALS = ['🥇', '🥈', '🥉'];
 /** The per-Setter columns in the old system's order; each one can rank the table. */
 const COLS: { key: SortKey; label: string; show: (r: RepStats) => string; strong?: boolean }[] = [
   { key: 'calls', label: 'كل المكالمات', show: (r) => String(r.calls), strong: true },
   { key: 'talkSeconds', label: 'وقت الكلام', show: (r) => dur(r.talkSeconds) },
-  { key: 'outbound', label: 'صادر', show: (r) => String(r.outbound) },
-  { key: 'answered', label: 'صادر اترد عليه', show: (r) => String(r.answered) },
+  { key: 'outbound', label: 'صادرة', show: (r) => String(r.outbound) },
+  { key: 'answered', label: 'صادرة مُجابة', show: (r) => String(r.answered) },
   { key: 'answerRate', label: 'نسبة الرد', show: (r) => pct(r.answerRate) },
-  { key: 'rings', label: 'رنّة - مردّش', show: (r) => String(r.rings) },
-  { key: 'inbound', label: 'وارد', show: (r) => String(r.inbound) },
-  { key: 'missed', label: 'فايتة', show: (r) => String(r.missed) },
+  { key: 'rings', label: 'صادرة دون رد', show: (r) => String(r.rings) },
+  { key: 'inbound', label: 'واردة', show: (r) => String(r.inbound) },
+  { key: 'missed', label: 'فائتة', show: (r) => String(r.missed) },
   { key: 'avgSeconds', label: 'متوسط المكالمة', show: (r) => dur(r.avgSeconds) },
   { key: 'longestSeconds', label: 'أطول مكالمة', show: (r) => dur(r.longestSeconds) },
-  { key: 'distinctNumbers', label: 'عملاء مختلفين', show: (r) => String(r.distinctNumbers) },
+  { key: 'distinctNumbers', label: 'أرقام مختلفة', show: (r) => String(r.distinctNumbers) },
   { key: 'firstCallAt', label: 'أول مكالمة', show: (r) => (r.firstCallAt ? hm(r.firstCallAt) : '—') },
   { key: 'lastCallAt', label: 'آخر مكالمة', show: (r) => (r.lastCallAt ? hm(r.lastCallAt) : '—') },
-  { key: 'lastUploadAt', label: 'آخر رفع من التليفون', show: (r) => (r.lastUploadAt ? `${day(r.lastUploadAt)} ${hm(r.lastUploadAt)}` : '—') },
+  { key: 'lastUploadAt', label: 'آخر رفع من الهاتف', show: (r) => (r.lastUploadAt ? `${day(r.lastUploadAt)} ${hm(r.lastUploadAt)}` : '—') },
 ];
 const KINDS = [['', 'كل الأنواع'], ['answered', 'صادرة مُجابة'], ['ring', 'صادرة دون رد'], ['inbound', 'واردة'], ['missed', 'فائتة']];
 
@@ -158,6 +165,8 @@ export function CallsView() {
   const sortBy = (k: SortKey) => { if (k === sortKey) setSortDir((d) => (d === 'desc' ? 'asc' : 'desc')); else { setSortKey(k); setSortDir('desc'); } };
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
   const filtered = !!(type || repId || match || recording || notes || search);
+  // the recording / note column shows only when this page has one, or a filter asks for them
+  const extras = !!data && (!!recording || !!notes || data.rows.some((r) => r.recordingId || r.note));
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card calls-filters">
@@ -186,8 +195,8 @@ export function CallsView() {
       {data && data.byRep.length > 0 && (
         <div style={{ display: 'grid', gap: 8 }}>
           <div className="calls-rank">
-            <span>رتّب السيلز حسب</span>
-            <Select value={sortKey} onChange={(e) => { setSortKey(e.target.value as SortKey); }} aria-label="رتّب السيلز حسب">{COLS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</Select>
+            <span>رتّب الموظفين حسب</span>
+            <Select value={sortKey} onChange={(e) => { setSortKey(e.target.value as SortKey); }} aria-label="رتّب الموظفين حسب">{COLS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</Select>
             <Select value={sortDir} onChange={(e) => setSortDir(e.target.value as 'desc' | 'asc')} aria-label="اتجاه الترتيب"><option value="desc">الأعلى أولًا ↓</option><option value="asc">الأقل أولًا ↑</option></Select>
           </div>
           <div className="table-wrap calls-reps">
@@ -212,27 +221,45 @@ export function CallsView() {
         </div>
       )}
       {data && (
-        <div className="table-wrap" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity 150ms' }}>
+        <div className="table-wrap calls-log" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity 150ms' }}>
           <table>
-            <thead><tr><th>الوقت</th><th>الموظف</th><th>النوع</th><th>المدة</th><th>الرقم</th><th>العميل</th><th>{withAl(terms.unit)}</th><th>تسجيل</th><th>ملاحظة الموظف</th></tr></thead>
+            <thead><tr>
+              <th className="nowrap">الوقت</th><th>الموظف</th><th className="nowrap">النوع</th><th className="nowrap">المدة</th>
+              <th>العميل</th><th>{withAl(terms.unit)}</th>{extras && <th>التسجيل والملاحظة</th>}
+            </tr></thead>
             <tbody>
-              {data.rows.length === 0 && <tr><td colSpan={9} className="hint">{filtered ? 'لا توجد مكالمات تطابق هذه الفلاتر.' : 'لا توجد مكالمات في هذه الفترة.'}</td></tr>}
-              {data.rows.map((r) => (
-                <tr key={r.id}>
-                  <td className="nowrap">{day(r.occurredAt)}<div className="hint calls-sub">{hm(r.occurredAt)}</div></td>
-                  <td>{r.repName}</td>
-                  <td className="nowrap">{KIND_TEXT[r.kind] ?? r.kindLabel}</td>
-                  <td className="nowrap">{dur(r.durationSeconds)}</td>
-                  <td dir="ltr" className="nowrap">{r.phoneNumber}</td>
-                  <td>
-                    {r.leadId ? <Link href={`/leads/${r.leadId}`}>{r.leadName}</Link> : <span className="hint">{r.cachedName || 'غير مرتبطة بعميل'}</span>}
-                    {r.leadId && r.leadStatus && <div className="hint calls-sub">{statusLabel(r.leadStatus, terms)}</div>}
-                  </td>
-                  <td>{r.doctorName || <span className="hint">—</span>}</td>
-                  <td>{r.recordingId ? (r.leadId ? <Link href={`/leads/${r.leadId}`} className="calls-rec">مسجّلة</Link> : <span className="calls-rec">مسجّلة</span>) : <span className="hint">—</span>}</td>
-                  <td className="calls-note">{r.note || <span className="hint">—</span>}</td>
-                </tr>
-              ))}
+              {data.rows.length === 0 && <tr><td colSpan={extras ? 7 : 6} className="calls-none">{filtered ? 'لا توجد مكالمات تطابق هذه الفلاتر.' : 'لا توجد مكالمات في هذه الفترة.'}</td></tr>}
+              {data.rows.map((r) => {
+                const k = KIND_BADGE[r.kind];
+                const sc = r.leadStatus ? STATUS_COLOR[r.leadStatus] ?? 'var(--text-muted)' : '';
+                return (
+                  <tr key={r.id}>
+                    <td className="nowrap"><b className="calls-time">{hm(r.occurredAt)}</b><div className="calls-sub" dir="ltr">{day(r.occurredAt)}</div></td>
+                    <td className="calls-rep">{r.repName}</td>
+                    <td className="nowrap">
+                      {k ? <span className={`calls-kind ${k.tone}`}><i aria-hidden="true">{k.icon}</i>{k.label}</span> : <span className="calls-kind">{r.kindLabel}</span>}
+                    </td>
+                    <td className="nowrap calls-dur">{r.durationSeconds > 0 ? dur(r.durationSeconds) : <Empty />}</td>
+                    <td className="calls-lead">
+                      <div className="calls-lead-top">
+                        {r.leadId ? <Link href={`/leads/${r.leadId}`}>{r.leadName}</Link> : <span className="calls-unmatched">{r.cachedName || 'غير مرتبطة بعميل'}</span>}
+                        {r.leadId && r.leadStatus && (
+                          <span className="calls-status" style={{ color: sc, background: `color-mix(in srgb, ${sc} 12%, transparent)` }}>{statusLabel(r.leadStatus, terms)}</span>
+                        )}
+                      </div>
+                      <div className="calls-phone" dir="ltr">{r.phoneNumber}</div>
+                    </td>
+                    <td>{r.doctorName || <Empty />}</td>
+                    {extras && (
+                      <td className="calls-extra">
+                        {r.recordingId ? (r.leadId ? <Link href={`/leads/${r.leadId}`} className="calls-rec">● مسجّلة</Link> : <span className="calls-rec">● مسجّلة</span>) : null}
+                        {r.note ? <div className="calls-note">{r.note}</div> : null}
+                        {!r.recordingId && !r.note && <Empty />}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           {data.total > 0 && (

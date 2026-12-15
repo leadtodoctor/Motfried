@@ -12,8 +12,33 @@
 .calls-sort.on { color: var(--brand); }
 .calls-medal { font-size: 16px; line-height: 1; }
 .calls-reps th:first-child, .calls-place { text-align: center; width: 40px; }
-.calls-sub { font-size: 11.5px; margin-top: 2px; }
+.calls-sub { font-size: 11.5px; margin-top: 2px; color: var(--text-muted); }
+/* The call log: time over date, a tinted badge per kind, the client with its status and number, and one
+   column for the recording and the note that shows only when the page has either. */
+.calls-log th { white-space: nowrap; }
+.calls-log td { padding-block: 11px; }
+.calls-time { font-weight: 600; color: var(--heading); }
+.calls-log .calls-sub[dir="ltr"] { text-align: end; font-family: var(--font-mono); font-size: 11px; }
+.calls-rep { font-weight: 500; min-width: 110px; }
+.calls-kind { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--surface-3); color: var(--text-secondary); }
+.calls-kind i { font-style: normal; font-size: 13px; line-height: 1; }
+.calls-kind.good { background: var(--good-soft); color: var(--good); }
+.calls-kind.warn { background: var(--warning-soft); color: var(--warning); }
+.calls-kind.in { background: var(--brand-soft); color: var(--brand); }
+.calls-kind.bad { background: var(--critical-soft); color: var(--critical); }
+.calls-dur { font-family: var(--font-mono); font-size: 12px; }
+.calls-lead { min-width: 190px; }
+.calls-lead-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.calls-lead a { font-weight: 600; text-decoration: none; }
+.calls-lead a:hover { text-decoration: underline; }
+.calls-unmatched { color: var(--text-muted); font-style: italic; }
+.calls-status { padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.calls-phone { margin-top: 3px; font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); text-align: end; }
+.calls-empty { color: var(--text-muted); opacity: 0.6; }
+.calls-extra { min-width: 160px; }
 .calls-note { max-width: 320px; white-space: pre-wrap; line-height: 1.6; font-size: 13px; }
+.calls-rec + .calls-note { margin-top: 6px; }
+.calls-none { padding: 32px 12px; text-align: center; color: var(--text-muted); }
 @media (max-width: 600px) {
   .calls-f { flex: 1 1 calc(50% - 6px); min-width: 0; }
   .calls-f.wide { flex-basis: 100%; }
