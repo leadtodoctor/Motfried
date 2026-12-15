@@ -108,9 +108,6 @@ export class MobileCallLogService {
     let synced = 0;
     let updated = 0;
     let skipped = 0;
-    // calls to a number that is no lead of the company: not stored and counted nowhere (not a refusal either, so an
-    // older build does not tell the rep the server threw their calls away)
-    let ignored = 0;
     // Why each refused entry was refused, so "the server threw your calls away" can be diagnosed, not only counted.
     const skippedDetail: { reason: string; occurredAt: number | null }[] = [];
     const consumed = new Set<number>();
@@ -142,10 +139,6 @@ export class MobileCallLogService {
         if (workLine && phoneAccountId && phoneAccountId !== workLine && !lead) { refuse('other_line', row); continue; }
         if (!lead && keepAfter && occurredAt < keepAfter) { refuse('retention', row); continue; }
         const stored = await this.findStored(companyId, userId, phoneNumber, occurredAt, direction, deviceCallId, consumed);
-        // A number that is no lead of the company is not the company's business: the call is not stored, so it reaches no
-        // log, count or minute. The phone resends its last hours on every sync (6 h overlap), so a caller who is made a
-        // lead within that time still has the call stored then. A row already linked to a lead keeps being updated.
-        if (!lead && !stored?.lead_id) { ignored++; continue; }
         if (stored) {
           consumed.add(stored.id);
           // Last write wins: the device is the source of truth and its later report is its better one. A lead link
@@ -197,8 +190,8 @@ export class MobileCallLogService {
     }
     // one line per batch, so "the call log page is empty" can be answered from the logs
     const reasons = skippedDetail.reduce<Record<string, number>>((m, d) => ({ ...m, [d.reason]: (m[d.reason] ?? 0) + 1 }), {});
-    this.logger.log(`company ${companyId} rep ${userId}: got ${entries.length}, new ${synced}, updated ${updated}, not a lead ${ignored}, skipped ${skipped}${skipped ? ` ${JSON.stringify(reasons)}` : ''}`);
-    return { ok: true, synced, updated, ignored, skipped, skippedDetail };
+    this.logger.log(`company ${companyId} rep ${userId}: got ${entries.length}, new ${synced}, updated ${updated}, skipped ${skipped}${skipped ? ` ${JSON.stringify(reasons)}` : ''}`);
+    return { ok: true, synced, updated, skipped, skippedDetail };
   }
 
   /**
@@ -264,8 +257,6 @@ export class MobileCallLogService {
       .createQueryBuilder('e')
       .leftJoinAndSelect('e.lead', 'lead')
       .where('e.company_id = :companyId AND e.user_id = :userId', { companyId, userId })
-      // a call with a number that is no lead (one an older server kept) is no longer the company's business
-      .andWhere('e.lead_id IS NOT NULL')
       // rows an older build uploaded from before the rep joined (another company's calls on the same phone) stay hidden
       .andWhere('e.occurred_at >= :floor', { floor: await callsFloor(this.calls.manager, companyId, userId) })
       .orderBy('e.occurred_at', 'DESC')

@@ -36,6 +36,8 @@ const SELECT = `
   LEFT JOIN leads l ON l.company_id = e.company_id AND l.id = e.lead_id
   LEFT JOIN campaigns camp ON camp.company_id = l.company_id AND camp.id = l.campaign_id
   LEFT JOIN doctors doc ON doc.company_id = camp.company_id AND doc.id = COALESCE(l.doctor_id, camp.doctor_id)`;
+/** A call with one of the company's leads: the only calls that count as work. */
+const LED = 'e.lead_id IS NOT NULL';
 const FROM_ONLY = `FROM call_log_entries e
   JOIN company_memberships cm ON cm.company_id = e.company_id AND cm.user_id = e.user_id
   JOIN users u ON u.id = e.user_id
@@ -55,8 +57,7 @@ export class CallLogService {
     if (kind && !KIND_SQL[kind]) throw new BadRequestException('نوع المكالمة غير معروف');
     const companyId = tenantScope(user) as string;
     // stopped staff (and their calls) are left out of the log, its per-rep table and its rep filter
-    // only calls with a lead of the company: a call with any other number (stored by an older build) counts nowhere
-    const clauses = ['e.company_id = ?', 'e.lead_id IS NOT NULL', 'e.occurred_at >= ?', 'e.occurred_at < ?', liveUser('u')];
+    const clauses = ['e.company_id = ?', 'e.occurred_at >= ?', 'e.occurred_at < ?', liveUser('u')];
     const params: any[] = [companyId, cairoDateTime(from, '00:00').getTime(), cairoDateTime(addDays(to, 1), '00:00').getTime()];
     if (q.repId) { clauses.push('e.user_id = ?'); params.push(q.repId); }
     if (!hasPermission(user, 'scope.all_teams')) {
@@ -64,9 +65,9 @@ export class CallLogService {
       else { clauses.push('cm.team_id = ?'); params.push(user.team_id); }
     }
     if (kind) clauses.push(KIND_SQL[kind]);
-    // «الربط» from an older dashboard: every listed call is linked, so «غير مرتبطة» lists none
-    if (q.match === 'unmatched') clauses.push('1 = 0');
-    else if (q.match && q.match !== 'matched') throw new BadRequestException('فلتر الربط غير معروف');
+    if (q.match === 'matched') clauses.push('e.lead_id IS NOT NULL');
+    else if (q.match === 'unmatched') clauses.push('e.lead_id IS NULL');
+    else if (q.match) throw new BadRequestException('فلتر الربط غير معروف');
     if (q.recording === 'with') clauses.push(HAS_REC);
     else if (q.recording === 'without') clauses.push(`e.duration_seconds > 0 AND e.direction <> 'missed' AND NOT ${HAS_REC}`);
     else if (q.recording) throw new BadRequestException('فلتر التسجيل غير معروف');
@@ -89,11 +90,14 @@ export class CallLogService {
     const page = Math.max(1, Math.floor(Number(q.page) || 1));
     const pageSize = Math.min(CALL_LOG_PAGE_MAX, Math.max(1, Math.floor(Number(q.pageSize) || 100)));
     const [t] = await this.ds.query(
-      `SELECT COUNT(*) AS listed, SUM(e.direction <> 'missed') AS calls,
-              SUM(e.direction = 'outbound' AND e.duration_seconds = 0) AS rings,
-              SUM(e.direction = 'outbound' AND e.duration_seconds > 0) AS answered,
-              SUM(e.direction = 'inbound') AS inbound, SUM(e.direction = 'missed') AS missed,
-              SUM(e.duration_seconds) AS talkSeconds, SUM(e.lead_id IS NULL) AS unmatched
+      // Calls with a number that is no lead are listed (who rang whom, for how long) but are no work: every figure
+      // below counts lead calls only, and the unmatched ones are counted apart.
+      `SELECT COUNT(*) AS listed, SUM(${LED} AND e.direction <> 'missed') AS calls,
+              SUM(${LED} AND e.direction = 'outbound' AND e.duration_seconds = 0) AS rings,
+              SUM(${LED} AND e.direction = 'outbound' AND e.duration_seconds > 0) AS answered,
+              SUM(${LED} AND e.direction = 'inbound') AS inbound, SUM(${LED} AND e.direction = 'missed') AS missed,
+              SUM(CASE WHEN ${LED} THEN e.duration_seconds ELSE 0 END) AS talkSeconds,
+              SUM(e.lead_id IS NULL) AS unmatched, SUM(CASE WHEN e.lead_id IS NULL THEN e.duration_seconds ELSE 0 END) AS unmatchedSeconds
        ${FROM_ONLY} WHERE ${f.where}`,
       f.params,
     );
@@ -112,7 +116,7 @@ export class CallLogService {
               COUNT(DISTINCT CASE WHEN e.direction <> 'missed' THEN e.phone_number END) AS distinctNumbers,
               MIN(CASE WHEN e.direction <> 'missed' THEN e.occurred_at END) AS firstCallAt,
               MAX(CASE WHEN e.direction <> 'missed' THEN e.occurred_at END) AS lastCallAt
-       ${FROM_ONLY} WHERE ${f.where} GROUP BY e.user_id, u.name ORDER BY calls DESC`,
+       ${FROM_ONLY} WHERE ${f.where} AND ${LED} GROUP BY e.user_id, u.name ORDER BY calls DESC`,
       f.params,
     );
     // «آخر رفع من التليفون»: the latest of the last call row the phone uploaded (any day) and the last sync it reported.
@@ -134,7 +138,7 @@ export class CallLogService {
     return {
       from: f.from, to: f.to, page, pageSize,
       total: n(t.listed),
-      totals: { listed: n(t.listed), calls: n(t.calls), rings: n(t.rings), answered: n(t.answered), inbound: n(t.inbound), missed: n(t.missed), talkSeconds: n(t.talkSeconds), unmatched: n(t.unmatched) },
+      totals: { listed: n(t.listed), calls: n(t.calls), rings: n(t.rings), answered: n(t.answered), inbound: n(t.inbound), missed: n(t.missed), talkSeconds: n(t.talkSeconds), unmatched: n(t.unmatched), unmatchedSeconds: n(t.unmatchedSeconds) },
       byRep: byRep.map((r) => {
         const outbound = n(r.outbound), answered = n(r.answered), talkSeconds = n(r.talkSeconds), connected = n(r.connected);
         return {

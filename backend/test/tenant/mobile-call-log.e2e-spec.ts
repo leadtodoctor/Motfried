@@ -71,9 +71,6 @@ describe('Mobile call log (/api/mobile)', () => {
     await mkContact('Pool', A.id, ids.srcA, { owner_user_id: null, phone: P.pool, status: 'new' });
     await mkContact('WithAlt', A.id, ids.srcA, { ...mine, phone: '01021000099', alt_phone: P.alt });
     await mkContact('Foreign', A.id, ids.srcA, { ...mine, phone: P.foreign });
-    // leads too, so the calls to them are stored (a call to a number that is no lead never is)
-    await mkContact('Other', A.id, ids.srcA, { ...mine, phone: P.other });
-    await mkContact('Fresh', A.id, ids.srcA, { ...mine, phone: P.fresh });
     await mkContact('LB', B.id, ids.srcB, { owner_user_id: ids.repB, claimed_at: now, first_claimed_at: now, phone: P.b });
     // rep A1 once worked the pool lead and L2 (so "worked before" ranks them)
     await f.mkResult(A.id, ids.Pool, ids.repA1, 'no_answer', new Date(Date.now() - 3 * DAY));
@@ -84,7 +81,7 @@ describe('Mobile call log (/api/mobile)', () => {
     it('stores entries in the canonical number shape, links the rep\'s own lead, and reports the counts', async () => {
       const res = await sync('repA1', [entry('+20 10 2100 0001', { direction: 'outbound', durationSeconds: 45, cachedName: 'ليد ١', phoneAccountId: 'sim-1' })]);
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ ok: true, synced: 1, updated: 0, ignored: 0, skipped: 0, skippedDetail: [] });
+      expect(res.body).toEqual({ ok: true, synced: 1, updated: 0, skipped: 0, skippedDetail: [] });
       const [row] = await rowsOf('repA1');
       expect(row).toMatchObject({ company_id: ids.A, phone_number: P.l1, direction: 'outbound', duration_seconds: 45, cached_name: 'ليد ١', phone_account_id: 'sim-1', lead_id: ids.L1 });
       expect(typeof row.occurred_at).toBe('number');
@@ -183,37 +180,33 @@ describe('Mobile call log (/api/mobile)', () => {
       expect((await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repA1, phone_number: '249912345678' } as any)).lead_id).toBe(ids.Foreign);
     });
 
-    it('never links to another company\'s lead, even with the same number: to company A it is no lead, so it is not stored', async () => {
-      const res = await sync('repA1', [entry(P.b, { occurredAt: minutesAgo(65) })]); // company B's lead number, synced by a company A rep
-      expect(res.body).toMatchObject({ synced: 0, ignored: 1, skipped: 0, skippedDetail: [] });
-      expect(await repo(CallLogEntry).findOneBy({ user_id: ids.repA1, phone_number: P.b } as any)).toBeNull();
+    it('never links to another company\'s lead, even with the same number', async () => {
+      await sync('repA1', [entry(P.b, { occurredAt: minutesAgo(65) })]); // company B's lead number, synced by a company A rep
+      const row = await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repA1, phone_number: P.b } as any);
+      expect(row.lead_id).toBeNull();
+      expect(row.company_id).toBe(ids.A);
     });
 
-    it('a call with a number that is no lead is not stored; resent after the number became a lead, it is, inside the company only', async () => {
-      const a = entry('01021000071', { occurredAt: minutesAgo(70) });
-      const b = entry('01021000071', { occurredAt: minutesAgo(71) });
-      expect((await sync('repA1', [a])).body).toMatchObject({ synced: 0, ignored: 1 });
-      await sync('repB', [b]); // company B, same number, no lead there
-      expect(await repo(CallLogEntry).findOneBy({ user_id: ids.repA1, phone_number: '01021000071' } as any)).toBeNull();
+    it('calls synced before the lead existed attach when it is created, but only within the company', async () => {
+      await sync('repA1', [entry('01021000071', { occurredAt: minutesAgo(70) })]);
+      await sync('repB', [entry('01021000071', { occurredAt: minutesAgo(71) })]); // company B, same number, no lead yet
       const created = await h.post('repA1', '/mobile/leads', { name: 'جديد', phone: '01021000071' });
       expect(created.status).toBe(201);
-      // the phone resends its last hours on every sync
-      expect((await sync('repA1', [a])).body).toMatchObject({ synced: 1, ignored: 0 });
-      expect((await sync('repB', [b])).body).toMatchObject({ synced: 0, ignored: 1 });
       const aRow = await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repA1, phone_number: '01021000071' } as any);
       expect(aRow.lead_id).not.toBeNull();
-      expect(await repo(CallLogEntry).findOneBy({ user_id: ids.repB, phone_number: '01021000071' } as any)).toBeNull();
+      const bRow = await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repB, phone_number: '01021000071' } as any);
+      expect(bRow.lead_id).toBeNull();
     });
 
-    it('a second number the rep adds counts the calls made to it from then on (resent ones included)', async () => {
-      const e = entry('01021000072', { occurredAt: minutesAgo(72) });
-      expect((await sync('repA1', [e])).body).toMatchObject({ ignored: 1 });
+    it('a second number the rep adds picks up the calls already made to it', async () => {
+      await sync('repA1', [entry('01021000072', { occurredAt: minutesAgo(72) })]);
       const patch = await h.patch('repA1', `/mobile/leads/${mob.L1}`, { altPhone: '01021000072' });
       expect(patch.status).toBe(200);
-      await sync('repA1', [e]);
       expect((await repo(CallLogEntry).findOneByOrFail({ user_id: ids.repA1, phone_number: '01021000072' } as any)).lead_id).toBe(ids.L1);
     });
+  });
 
+  describe('POST /call-log/lead-numbers', () => {
     it('tells the app which numbers are leads of the company, in the form they were sent', async () => {
       const res = await h.post('repA1', '/mobile/call-log/lead-numbers', { numbers: ['+20 10 2100 0001', P.alt, '01029999999', P.b, '00249912345678'] });
       expect(res.status).toBe(200);
@@ -316,16 +309,16 @@ describe('Mobile call log (/api/mobile)', () => {
       h.tokenFor('repA3', ids.repA3);
     });
 
-    it('keeps the phonebook name only for a lead\'s number (a call with anyone else is not stored at all)', async () => {
+    it('keeps the phonebook name only for a lead\'s number', async () => {
       await sync('repA3', [entry(STRANGER, { cachedName: 'أمي', occurredAt: minutesAgo(30) }), entry(P.l2, { cachedName: 'ليد ٢', occurredAt: minutesAgo(29) })]);
       const rows = await rowsOf('repA3');
-      expect(rows.find((r) => r.phone_number === STRANGER)).toBeUndefined();
+      expect(rows.find((r) => r.phone_number === STRANGER)?.cached_name).toBeNull();
       expect(rows.find((r) => r.phone_number === P.l2)?.cached_name).toBe('ليد ٢');
     });
 
     it('refuses another SIM\'s calls to non-leads, keeps another SIM\'s lead calls, and removes old private-line rows', async () => {
       // an older build uploaded a personal-SIM call before the work line was reported
-      await repo(CallLogEntry).insert({ company_id: ids.A, user_id: ids.repA3, phone_number: '01029999902', direction: 'outbound', occurred_at: minutesAgo(28), phone_account_id: 'sim-personal', device_call_id: ++deviceSeq } as any);
+      await sync('repA3', [entry('01029999902', { phoneAccountId: 'sim-personal', occurredAt: minutesAgo(28) })]);
       expect((await rowsOf('repA3')).some((r) => r.phone_number === '01029999902')).toBe(true);
       const res = await syncLine('repA3', 'sim-work', [
         entry('01029999903', { phoneAccountId: 'sim-personal', occurredAt: minutesAgo(27) }),
@@ -333,12 +326,12 @@ describe('Mobile call log (/api/mobile)', () => {
         entry('01029999904', { phoneAccountId: 'sim-work', occurredAt: minutesAgo(25) }),
       ]);
       expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({ synced: 1, ignored: 1, skipped: 1 });
+      expect(res.body).toMatchObject({ synced: 2, skipped: 1 });
       expect(res.body.skippedDetail[0].reason).toBe('other_line');
       const numbers = (await rowsOf('repA3')).map((r) => r.phone_number);
       expect(numbers).not.toContain('01029999902'); // the old private-line row is gone
       expect(numbers).not.toContain('01029999903');
-      expect(numbers).not.toContain('01029999904'); // the work line, but no lead
+      expect(numbers).toContain('01029999904');
       expect(numbers.filter((n) => n === P.l2).length).toBe(2); // the lead call on the other SIM stays
     });
   });
@@ -349,15 +342,15 @@ describe('Mobile call log (/api/mobile)', () => {
       ids.repNew = (await mkUser('repNew', 'cl-repNew@t.test', ids.A, 'sales') as any).id;
       h.tokenFor('repNew', ids.repNew);
       await h.db.query('UPDATE company_memberships SET created_at = ? WHERE user_id = ?', [new Date(), ids.repNew]);
-      const res = await sync('repNew', [entry(P.l2, { occurredAt: minutesAgo(60) }), entry(P.pool, { occurredAt: minutesAgo(3) })]);
+      const res = await sync('repNew', [entry('01021000081', { occurredAt: minutesAgo(60) }), entry('01021000082', { occurredAt: minutesAgo(3) })]);
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({ synced: 1, skipped: 1 });
       expect(res.body.skippedDetail[0].reason).toBe('before_joined');
-      expect((await rowsOf('repNew')).map((r) => r.phone_number)).toEqual([P.pool]);
+      expect((await rowsOf('repNew')).map((r) => r.phone_number)).toEqual(['01021000082']);
 
       await repo(CallLogEntry).insert({ company_id: ids.A, user_id: ids.repNew, phone_number: '01021000083', direction: 'outbound', occurred_at: minutesAgo(120), device_call_id: ++deviceSeq } as any);
       const listed = (await recent('repNew')).body.entries.map((e: any) => e.phoneNumber);
-      expect(listed).toContain(P.pool);
+      expect(listed).toContain('01021000082');
       expect(listed).not.toContain('01021000083');
     });
   });

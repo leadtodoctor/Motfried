@@ -31,7 +31,7 @@ interface CallLog {
   total: number;
   page: number;
   pageSize: number;
-  totals: { calls: number; answered: number; inbound: number; missed: number; rings: number; talkSeconds: number };
+  totals: { calls: number; answered: number; inbound: number; missed: number; rings: number; talkSeconds: number; unmatched: number; unmatchedSeconds?: number };
   byRep: RepStats[];
   rows: CallRow[];
 }
@@ -98,6 +98,7 @@ export function CallsView() {
   const [to, setTo] = useState(today);
   const [type, setType] = useState('');
   const [repId, setRepId] = useState('');
+  const [match, setMatch] = useState('');
   const [recording, setRecording] = useState('');
   const [notes, setNotes] = useState('');
   const [q, setQ] = useState('');
@@ -113,11 +114,12 @@ export function CallsView() {
     const p = new URLSearchParams({ from, to });
     if (type) p.set('type', type);
     if (repId) p.set('repId', repId);
+    if (match) p.set('match', match);
     if (recording) p.set('recording', recording);
     if (notes) p.set('notes', notes);
     if (search) p.set('q', search);
     return p;
-  }, [from, to, type, repId, recording, notes, search]);
+  }, [from, to, type, repId, match, recording, notes, search]);
 
   // a changed filter starts again from the first page
   useEffect(() => { setPage(1); }, [params]);
@@ -162,7 +164,7 @@ export function CallsView() {
   ranked.forEach((r, i) => { places.push(i > 0 && (Number(r[sortKey]) || 0) === (Number(ranked[i - 1][sortKey]) || 0) ? places[i - 1] : i + 1); });
   const sortBy = (k: SortKey) => { if (k === sortKey) setSortDir((d) => (d === 'desc' ? 'asc' : 'desc')); else { setSortKey(k); setSortDir('desc'); } };
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
-  const filtered = !!(type || repId || recording || notes || search);
+  const filtered = !!(type || repId || match || recording || notes || search);
   // the recording / note column shows only when this page has one, or a filter asks for them
   const extras = !!data && (!!recording || !!notes || data.rows.some((r) => r.recordingId || r.note));
   return (
@@ -172,6 +174,7 @@ export function CallsView() {
         <div className="calls-f"><span>إلى</span><DateField value={to} min={from} max={today} onChange={setTo} aria-label="إلى" /></div>
         <label className="calls-f"><span>النوع</span><Select value={type} onChange={(e) => setType(e.target.value)}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
         <label className="calls-f"><span>Call Center</span><Select value={repId} onChange={(e) => setRepId(e.target.value)}><option value="">الكل</option>{reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></label>
+        <label className="calls-f"><span>الربط</span><Select value={match} onChange={(e) => setMatch(e.target.value)}><option value="">الكل</option><option value="matched">مرتبطة بعميل</option><option value="unmatched">غير مرتبطة (لا تُحتسب)</option></Select></label>
         <label className="calls-f"><span>التسجيل</span><Select value={recording} onChange={(e) => setRecording(e.target.value)}><option value="">الكل</option><option value="with">بتسجيل</option><option value="without">مُجابة بلا تسجيل</option></Select></label>
         <label className="calls-f"><span>الملاحظات</span><Select value={notes} onChange={(e) => setNotes(e.target.value)}><option value="">الكل</option><option value="with">بملاحظة</option></Select></label>
         <label className="calls-f wide"><span>بحث</span><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="رقم، اسم أو كلمة في الملاحظة" /></label>
@@ -186,6 +189,7 @@ export function CallsView() {
           <div className="tile"><span className="bar" style={{ background: 'var(--teal)' }} /><div className="label">واردة</div><div className="value">{t.inbound}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">فائتة</div><div className="value">{t.missed}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--violet)' }} /><div className="label">مدة المكالمات</div><div className="value">{dur(t.talkSeconds)}</div></div>
+          <div className="tile"><span className="bar" style={{ background: 'var(--text-muted)' }} /><div className="label">غير مرتبطة بعميل</div><div className="value">{t.unmatched}</div><div className="calls-sub">{t.unmatchedSeconds ? `${dur(t.unmatchedSeconds)} · ` : ''}لا تُحتسب ضمن العمل</div></div>
         </div>
       )}
       {data && data.byRep.length > 0 && (
