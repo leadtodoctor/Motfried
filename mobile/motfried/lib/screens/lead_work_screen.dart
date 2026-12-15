@@ -153,7 +153,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       });
       if (widget.autoDial && !_autoDialed && lead.callBlock == null) {
         _autoDialed = true;
-        _call(lead.phone);
+        _callAsk();
       }
       Api.get('/leads/${widget.leadId}/activity').then((a) {
         if (mounted) {
@@ -170,6 +170,58 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     } catch (e) {
       if (mounted) setState(() => _error = errorText(e));
     }
+  }
+
+  /// Every number this lead can be rung on, each once: the main one, the WhatsApp one when it differs, the other contact.
+  List<(String, String, IconData)> _numbers(Lead l) {
+    String key(String n) {
+      final d = digits(n).replaceAll('+', '');
+      return d.length > 9 ? d.substring(d.length - 9) : d;
+    }
+    final out = <(String, String, IconData)>[];
+    final seen = <String>{};
+    void add(String? n, String label, IconData icon) {
+      if (n == null || n.trim().isEmpty) return;
+      final k = key(n);
+      if (k.isEmpty || !seen.add(k)) return;
+      out.add((label, n.trim(), icon));
+    }
+    add(l.phone, 'الرقم الأساسي', Icons.phone_rounded);
+    add(l.whatsappPhone, 'رقم الواتساب', Icons.chat_rounded);
+    add(l.altPhone, l.altName == null ? 'الرقم الآخر' : 'الرقم الآخر (${l.altName})', Icons.contact_phone_rounded);
+    return out;
+  }
+
+  /// «اتصل», «إعادة الاتصال» and the auto dialer: one number rings at once; with more, the rep picks which one to ring.
+  Future<void> _callAsk() async {
+    final l = _lead;
+    if (l == null) return;
+    if (l.callBlock != null) {
+      toast(context, l.callBlock!);
+      return;
+    }
+    final nums = _numbers(l);
+    if (nums.length <= 1) return _call(l.phone);
+    final last = _lastDialed == null ? null : digits(_lastDialed!);
+    final to = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Pal.high,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(title: const Text('الاتصال على أي رقم؟', style: TextStyle(fontWeight: FontWeight.w800)), subtitle: Text('لهذا ${Terms.al(Session.terms.client)} أكثر من رقم، اختر الرقم الذي تتصل به')),
+          for (final (label, number, icon) in nums)
+            ListTile(
+              leading: Icon(icon, color: Pal.teal),
+              title: Text(label),
+              subtitle: Text(number, textDirection: TextDirection.ltr, textAlign: TextAlign.right),
+              trailing: last != null && digits(number) == last ? Text('آخر اتصال', style: TextStyle(color: Pal.muted, fontSize: 12)) : Icon(Icons.call, color: Pal.teal),
+              onTap: () => Navigator.pop(c, number),
+            ),
+        ]),
+      ),
+    );
+    if (to == null || !mounted) return;
+    await _call(to);
   }
 
   Future<void> _call(String phone) async {
@@ -373,7 +425,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   Future<Map<String, dynamic>> _evidence(Lead l) async {
     if (!await DeviceCalls.hasPermission()) return {};
     final rows = await DeviceCalls.since(_openedAt.subtract(const Duration(minutes: 2)));
-    final tail = digits(l.phone).replaceAll('+', '');
+    final tail = digits(_lastDialed ?? l.phone).replaceAll('+', '');
     final key = tail.length > 8 ? tail.substring(tail.length - 8) : tail;
     for (final e in rows) {
       if (digits(e.number ?? '').contains(key)) {
@@ -402,7 +454,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       }
       setState(() => _recorded = true);
       // the call's recording, offered only when the phone's log shows an answered call to this lead
-      await RecordingSheet.maybeShow(context, leadId: l.id, phone: l.phone, openedAt: _openedAt, onlyConnected: true);
+      await RecordingSheet.maybeShow(context, leadId: l.id, phone: _lastDialed ?? l.phone, openedAt: _openedAt, onlyConnected: true);
       if (!mounted) return;
       await _finish('booked', picked.label);
       return;
@@ -437,7 +489,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       setState(() => _recorded = true);
       topToast(context, 'تم التسجيل ✓');
       // the result is recorded; attaching the call's recording is offered after it and can always be skipped
-      await RecordingSheet.maybeShow(context, leadId: l.id, phone: l.phone, openedAt: _openedAt);
+      await RecordingSheet.maybeShow(context, leadId: l.id, phone: _lastDialed ?? l.phone, openedAt: _openedAt);
       if (!mounted) return;
       await _finish(outcome, picked.label);
     } on ApiException catch (e) {
@@ -846,7 +898,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                   // last try is WhatsApp, and the call button stays beside it. Answered: either.
                   if (l.lastStep)
                     Row(children: [
-                      Expanded(child: GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone), color: l.callBlock == null ? null : Pal.muted)),
+                      Expanded(child: GreenButton(Session.terms['act_call'], Icons.call, () => _callAsk(), color: l.callBlock == null ? null : Pal.muted)),
                       const SizedBox(width: 10),
                       Expanded(
                         child: GreenButton('راسله عبر واتساب${l.whatsappCount > 0 ? ' ✓${l.whatsappCount}' : ''}', Icons.chat, _whatsappNow,
@@ -854,10 +906,10 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                       ),
                     ])
                   else if (l.chasing)
-                    GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone), color: l.callBlock == null ? null : Pal.muted)
+                    GreenButton(Session.terms['act_call'], Icons.call, () => _callAsk(), color: l.callBlock == null ? null : Pal.muted)
                   else
                     Row(children: [
-                      Expanded(child: GreenButton(Session.terms['act_call'], Icons.call, () => _call(l.phone), color: l.callBlock == null ? null : Pal.muted)),
+                      Expanded(child: GreenButton(Session.terms['act_call'], Icons.call, () => _callAsk(), color: l.callBlock == null ? null : Pal.muted)),
                       const SizedBox(width: 10),
                       Expanded(
                         child: GreenButton('${Session.terms['act_whatsapp']}${l.whatsappCount > 0 ? ' ✓${l.whatsappCount}' : ''}', Icons.chat, _whatsappNow,
@@ -867,7 +919,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                   if (_checkingCall)
                     const Padding(padding: EdgeInsets.only(top: 10), child: LinearProgressIndicator(minHeight: 2))
                   else if (_lastCall != null && !_recorded)
-                    _CallBanner(call: _lastCall!, onRedial: () => _call(_lastDialed ?? l.phone)),
+                    _CallBanner(call: _lastCall!, onRedial: _callAsk),
                   // The ready WhatsApp messages open any time, even mid-chase: to send one, copy it or forward it, or
                   // to open an empty chat with the client.
                   if (l.lastStep || !l.chasing)
