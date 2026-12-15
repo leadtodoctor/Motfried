@@ -30,6 +30,8 @@ export class DailyStat {
   @Column({ type: 'int', unsigned: true, default: 0 }) ring_all_seconds: number;
   @Column({ type: 'int', unsigned: true, default: 0 }) outgoing_line_seconds: number;
   @Column({ type: 'int', unsigned: true, default: 0 }) incoming_line_seconds: number;
+  /** Counted over calls with the company's leads only (app 1.0.106 on, or worked out here from the synced calls). */
+  @Column({ type: 'tinyint', default: 0 }) leads_only: number;
   @UtcNow('updated_at') updated_at: Date;
 }
 

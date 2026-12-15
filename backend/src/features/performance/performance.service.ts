@@ -88,6 +88,12 @@ export class PerformanceService {
    * device call log, which reps clear by hand, and a blind overwrite turned real days into 0/0/0. The two work-window stamps
    * keep the earliest start and the latest end seen; ring timing is replaced only when the report carries it.
    */
+  /**
+   * The phone's figures for a day. Only calls with the company's leads count: app 1.0.106 on counts them itself and says
+   * so (`leadsOnly`); within a day such a report only ever grows. An older build counts every call on the work line, so
+   * its numbers are not taken: the day is worked out here from the calls it synced (stored only when they are a lead's),
+   * and never over a day a newer build already reported.
+   */
   async saveDailyStats(companyId: string, userId: string, body: Record<string, any>) {
     const { date } = body;
     if (!date || body.answeredCount == null || body.noAnswerCount == null || body.talkSeconds == null) {
@@ -95,40 +101,58 @@ export class PerformanceService {
     }
     if (typeof date !== 'string' || !ISO_DATE_RE.test(date)) throw new BadRequestException('date must be YYYY-MM-DD');
     if (date > addDays(cairoDay(), 1)) throw new BadRequestException('date is in the future');
+    const leadsOnly = body.leadsOnly === true;
+    const f: Record<string, any> = leadsOnly ? body : await this.leadCallsDay(companyId, userId, date);
     const c = (v: unknown, max: number) => clampCount(v ?? 0, max);
-    const ringSent = body.ringSecondsTotal != null || body.ringSampleCount != null ? 1 : 0;
+    const ringSent = f.ringSecondsTotal != null || f.ringSampleCount != null ? 1 : 0;
+    // a leads-only row grows with each leads-only report; a row from an older build is replaced by it; an older build
+    // never touches a leads-only row (leads_only is assigned last, so every line above reads the stored value)
+    const set = (col: string) =>
+      leadsOnly ? `${col} = IF(leads_only = 1, GREATEST(${col}, VALUES(${col})), VALUES(${col}))` : `${col} = IF(leads_only = 1, ${col}, VALUES(${col}))`;
+    const ring = (col: string) =>
+      leadsOnly ? `${col} = IF(${ringSent} OR leads_only = 0, VALUES(${col}), ${col})` : `${col} = IF(leads_only = 1, ${col}, VALUES(${col}))`;
+    const startAt = leadsOnly
+      ? 'work_start_at = IF(leads_only = 1, LEAST(COALESCE(work_start_at, VALUES(work_start_at)), COALESCE(VALUES(work_start_at), work_start_at)), VALUES(work_start_at))'
+      : 'work_start_at = IF(leads_only = 1, work_start_at, VALUES(work_start_at))';
+    const endAt = leadsOnly
+      ? 'work_end_at = IF(leads_only = 1, GREATEST(COALESCE(work_end_at, VALUES(work_end_at)), COALESCE(VALUES(work_end_at), work_end_at)), VALUES(work_end_at))'
+      : 'work_end_at = IF(leads_only = 1, work_end_at, VALUES(work_end_at))';
+    const counts = ['answered_count', 'no_answer_count', 'talk_seconds', 'active_work_seconds', 'incoming_count', 'outgoing_count', 'missed_count', 'incoming_talk_seconds', 'line_seconds', 'ring_all_seconds', 'outgoing_line_seconds', 'incoming_line_seconds'];
     await this.ds.query(
       `INSERT INTO daily_stats (company_id, user_id, stat_date, answered_count, no_answer_count, talk_seconds, active_work_seconds, work_start_at, work_end_at,
          incoming_count, outgoing_count, missed_count, incoming_talk_seconds, ring_seconds_total, ring_sample_count,
-         line_seconds, ring_all_seconds, outgoing_line_seconds, incoming_line_seconds)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         line_seconds, ring_all_seconds, outgoing_line_seconds, incoming_line_seconds, leads_only)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        ON DUPLICATE KEY UPDATE
-         answered_count = GREATEST(answered_count, VALUES(answered_count)),
-         no_answer_count = GREATEST(no_answer_count, VALUES(no_answer_count)),
-         talk_seconds = GREATEST(talk_seconds, VALUES(talk_seconds)),
-         active_work_seconds = GREATEST(active_work_seconds, VALUES(active_work_seconds)),
-         work_start_at = LEAST(COALESCE(work_start_at, VALUES(work_start_at)), COALESCE(VALUES(work_start_at), work_start_at)),
-         work_end_at = GREATEST(COALESCE(work_end_at, VALUES(work_end_at)), COALESCE(VALUES(work_end_at), work_end_at)),
-         incoming_count = GREATEST(incoming_count, VALUES(incoming_count)),
-         outgoing_count = GREATEST(outgoing_count, VALUES(outgoing_count)),
-         missed_count = GREATEST(missed_count, VALUES(missed_count)),
-         incoming_talk_seconds = GREATEST(incoming_talk_seconds, VALUES(incoming_talk_seconds)),
-         ring_seconds_total = IF(${ringSent}, VALUES(ring_seconds_total), ring_seconds_total),
-         ring_sample_count = IF(${ringSent}, VALUES(ring_sample_count), ring_sample_count),
-         line_seconds = GREATEST(line_seconds, VALUES(line_seconds)),
-         ring_all_seconds = GREATEST(ring_all_seconds, VALUES(ring_all_seconds)),
-         outgoing_line_seconds = GREATEST(outgoing_line_seconds, VALUES(outgoing_line_seconds)),
-         incoming_line_seconds = GREATEST(incoming_line_seconds, VALUES(incoming_line_seconds)),
+         ${[...counts.map(set), startAt, endAt, ring('ring_seconds_total'), ring('ring_sample_count')].join(',\n         ')},
+         leads_only = GREATEST(leads_only, VALUES(leads_only)),
          updated_at = CURRENT_TIMESTAMP(3)`,
       [
-        companyId, userId, date, c(body.answeredCount, MAX_DAILY_CALLS), c(body.noAnswerCount, MAX_DAILY_CALLS), c(body.talkSeconds, SECONDS_PER_DAY), c(body.activeWorkSeconds, SECONDS_PER_DAY),
-        typeof body.workStartAt === 'string' ? body.workStartAt.slice(0, 40) : null, typeof body.workEndAt === 'string' ? body.workEndAt.slice(0, 40) : null,
-        c(body.incomingCount, MAX_DAILY_CALLS), c(body.outgoingCount, MAX_DAILY_CALLS), c(body.missedCount, MAX_DAILY_CALLS), c(body.incomingTalkSeconds, SECONDS_PER_DAY),
-        c(body.ringSecondsTotal, SECONDS_PER_DAY), c(body.ringSampleCount, MAX_DAILY_CALLS),
-        c(body.lineSeconds, SECONDS_PER_DAY), c(body.ringAllSeconds, SECONDS_PER_DAY), c(body.outgoingLineSeconds, SECONDS_PER_DAY), c(body.incomingLineSeconds, SECONDS_PER_DAY),
+        companyId, userId, date, c(f.answeredCount, MAX_DAILY_CALLS), c(f.noAnswerCount, MAX_DAILY_CALLS), c(f.talkSeconds, SECONDS_PER_DAY), c(f.activeWorkSeconds, SECONDS_PER_DAY),
+        typeof f.workStartAt === 'string' ? f.workStartAt.slice(0, 40) : null, typeof f.workEndAt === 'string' ? f.workEndAt.slice(0, 40) : null,
+        c(f.incomingCount, MAX_DAILY_CALLS), c(f.outgoingCount, MAX_DAILY_CALLS), c(f.missedCount, MAX_DAILY_CALLS), c(f.incomingTalkSeconds, SECONDS_PER_DAY),
+        c(f.ringSecondsTotal, SECONDS_PER_DAY), c(f.ringSampleCount, MAX_DAILY_CALLS),
+        c(f.lineSeconds, SECONDS_PER_DAY), c(f.ringAllSeconds, SECONDS_PER_DAY), c(f.outgoingLineSeconds, SECONDS_PER_DAY), c(f.incomingLineSeconds, SECONDS_PER_DAY),
+        leadsOnly ? 1 : 0,
       ],
     );
     return { ok: true };
+  }
+
+  /**
+   * A Cairo day's figures, in the shape the phone reports them, from this rep's synced calls with leads. What the phone
+   * alone knows (when each call really ended, so its ring) is unknown here: a call ends when its talk ends.
+   */
+  async leadCallsDay(companyId: string, userId: string, date: string) {
+    const { start, end } = cairoDayRange(date);
+    const rows: { direction: string; at: number; dur: number }[] = (
+      await this.ds.query(
+        `SELECT direction, occurred_at AS at, duration_seconds AS dur FROM call_log_entries
+          WHERE company_id = ? AND user_id = ? AND lead_id IS NOT NULL AND occurred_at >= ? AND occurred_at < ? ORDER BY occurred_at, id`,
+        [companyId, userId, start.getTime(), end.getTime()],
+      )
+    ).map((r: any) => ({ direction: String(r.direction), at: Number(r.at), dur: Number(r.dur) || 0 }));
+    return dayFiguresOf(rows);
   }
 
   /** Calls and minutes the phone reported for a day. A missed call stays in the log and out of every "calls" total. */
@@ -354,3 +378,46 @@ export class PerformanceService {
   }
 }
 export { cairoDateTime };
+
+/** Work stretches end after a pause longer than this between calls (as in the app). */
+const SESSION_GAP_MS = 15 * 60 * 1000;
+
+/**
+ * The app's day figures (DeviceCalls.statsFor) over calls sorted by start, each ending when its talk ends: counts, talk,
+ * on-line time with overlaps once, and work time with pauses of up to 15 minutes inside a stretch.
+ */
+export function dayFiguresOf(rows: { direction: string; at: number; dur: number }[]) {
+  const f = {
+    answeredCount: 0, noAnswerCount: 0, talkSeconds: 0, activeWorkSeconds: 0, incomingCount: 0, outgoingCount: 0, missedCount: 0,
+    incomingTalkSeconds: 0, lineSeconds: 0, ringAllSeconds: 0, outgoingLineSeconds: 0, incomingLineSeconds: 0,
+    workStartAt: undefined as string | undefined, workEndAt: undefined as string | undefined,
+  };
+  if (!rows.length) return f;
+  const sorted = [...rows].sort((a, b) => a.at - b.at);
+  const ends = sorted.map((r) => r.at + r.dur * 1000);
+  let stretchStart = sorted[0].at, stretchEnd = ends[0], lineStart = stretchStart, lineEnd = stretchEnd;
+  for (let i = 1; i < sorted.length; i++) {
+    const t = sorted[i].at, e = ends[i];
+    if (t - stretchEnd > SESSION_GAP_MS) { f.activeWorkSeconds += Math.floor((stretchEnd - stretchStart) / 1000); stretchStart = t; stretchEnd = e; }
+    else if (e > stretchEnd) stretchEnd = e;
+    if (t > lineEnd) { f.lineSeconds += Math.floor((lineEnd - lineStart) / 1000); lineStart = t; lineEnd = e; }
+    else if (e > lineEnd) lineEnd = e;
+  }
+  f.activeWorkSeconds += Math.floor((stretchEnd - stretchStart) / 1000);
+  f.lineSeconds += Math.floor((lineEnd - lineStart) / 1000);
+  f.workStartAt = new Date(sorted[0].at).toISOString();
+  f.workEndAt = new Date(Math.max(...ends)).toISOString();
+  for (const r of sorted) {
+    if (r.direction === 'outbound') {
+      f.outgoingCount++;
+      f.outgoingLineSeconds += r.dur;
+      if (r.dur > 0) { f.answeredCount++; f.talkSeconds += r.dur; } else f.noAnswerCount++;
+    } else if (r.direction === 'inbound') {
+      f.incomingCount++;
+      f.incomingLineSeconds += r.dur;
+      f.talkSeconds += r.dur;
+      f.incomingTalkSeconds += r.dur;
+    } else f.missedCount++;
+  }
+  return f;
+}

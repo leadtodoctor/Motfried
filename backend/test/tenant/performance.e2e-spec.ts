@@ -17,7 +17,7 @@ describe('Performance: daily stats, targets, badges, attendance', () => {
   const d5 = addDays(today, -5);
   const noon = (day: string) => cairoDateTime(day, '12:00');
   const m = (who: string, url: string, body: any) => h.http().post(`/api/mobile${url}`).set(h.as(who)).send(body);
-  const stats = (day: string, extra: any = {}) => ({ date: day, answeredCount: 10, noAnswerCount: 5, talkSeconds: 1200, ...extra });
+  const stats = (day: string, extra: any = {}) => ({ date: day, answeredCount: 10, noAnswerCount: 5, talkSeconds: 1200, leadsOnly: true, ...extra });
 
   beforeAll(async () => {
     h = await bootstrap({ reset: true, noThrottle: true });
@@ -55,6 +55,25 @@ describe('Performance: daily stats, targets, badges, attendance', () => {
       expect(row).toMatchObject({ answered_count: 10, no_answer_count: 9, talk_seconds: 1200, active_work_seconds: 3600, work_start_at: '2026-01-01T09:00:00Z', work_end_at: '2026-01-01T16:00:00Z', ring_seconds_total: 40 });
       await m('r1', '/daily-stats', stats(yesterday, { ringSecondsTotal: 7, ringSampleCount: 1 }));
       expect((await h.db.getRepository(DailyStat).findOneByOrFail({ company_id: ids.A, user_id: ids.r1, stat_date: yesterday })).ring_seconds_total).toBe(7);
+    });
+    it('an older build\'s report (every call on the line) is replaced by the day worked out from its synced lead calls, and never touches a leads-only day', async () => {
+      const at = (hhmm: string) => cairoDateTime(d4, hhmm).getTime();
+      const lead = await fx.mkLead(ids.A, ids.camp, 'ليد الأداء', { phone: '01021555001' });
+      const rows = [
+        { direction: 'outbound', occurred_at: at('10:00'), duration_seconds: 60, lead_id: lead.id },
+        { direction: 'outbound', occurred_at: at('10:05'), duration_seconds: 0, lead_id: lead.id },
+        { direction: 'inbound', occurred_at: at('11:00'), duration_seconds: 120, lead_id: lead.id },
+        { direction: 'outbound', occurred_at: at('10:30'), duration_seconds: 900, lead_id: null }, // no lead (an older server kept it)
+      ];
+      let seq = 9000;
+      for (const r of rows) await h.db.query('INSERT INTO call_log_entries (company_id, user_id, phone_number, direction, duration_seconds, occurred_at, lead_id, device_call_id) VALUES (?,?,?,?,?,?,?,?)', [ids.A, ids.r2, '01021555001', r.direction, r.duration_seconds, r.occurred_at, r.lead_id, ++seq]);
+      await m('r2', '/daily-stats', { date: d4, answeredCount: 50, noAnswerCount: 50, talkSeconds: 9000, activeWorkSeconds: 20000 });
+      const row = await h.db.getRepository(DailyStat).findOneByOrFail({ company_id: ids.A, user_id: ids.r2, stat_date: d4 });
+      // 10:00–10:01 and 10:05 are one stretch; 11:00–11:02 starts a new one (55 minutes later)
+      expect(row).toMatchObject({ answered_count: 1, no_answer_count: 1, incoming_count: 1, talk_seconds: 180, incoming_talk_seconds: 120, active_work_seconds: 300 + 120, line_seconds: 60 + 120, leads_only: 0 });
+      await m('r2', '/daily-stats', stats(d4, { answeredCount: 4, noAnswerCount: 2, talkSeconds: 400 }));
+      await m('r2', '/daily-stats', { date: d4, answeredCount: 50, noAnswerCount: 50, talkSeconds: 9000 });
+      expect(await h.db.getRepository(DailyStat).findOneByOrFail({ company_id: ids.A, user_id: ids.r2, stat_date: d4 })).toMatchObject({ answered_count: 4, no_answer_count: 2, talk_seconds: 400, leads_only: 1 });
     });
     it('clamps absurd numbers', async () => {
       await m('r3', '/daily-stats', stats(d5, { answeredCount: 99999, talkSeconds: 9e9 }));

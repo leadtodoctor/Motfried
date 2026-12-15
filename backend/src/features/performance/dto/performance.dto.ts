@@ -41,6 +41,8 @@ export class DailyStatsDto {
   @IsOptional() ringAllSeconds?: number;
   @IsOptional() outgoingLineSeconds?: number;
   @IsOptional() incomingLineSeconds?: number;
+  /** true: the figures count only calls with the company's leads (app 1.0.106 on). */
+  @IsOptional() leadsOnly?: boolean;
 }
 export const MONTH_RE = /^\d{4}-\d{2}$/;
 export const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;

@@ -171,8 +171,11 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (perm) {
         final today = DeviceCalls.startOfToday();
         final rows = await DeviceCalls.since(today.subtract(const Duration(days: 6)));
-        stats = DeviceCalls.statsFor(rows.where((e) => (e.timestamp ?? 0) >= today.millisecondsSinceEpoch).toList());
+        // only calls with leads count (a call with anyone else is no work for the company)
+        final leads = await DeviceCalls.leadNumbers(rows.map((e) => e.number));
+        stats = DeviceCalls.statsFor(rows.where((e) => (e.timestamp ?? 0) >= today.millisecondsSinceEpoch).toList(), leads: leads);
         for (final e in rows) {
+          if (!leads.contains(callKey(e.number))) continue;
           final d = DateTime.fromMillisecondsSinceEpoch(e.timestamp ?? 0);
           final diff = today.difference(DateTime(d.year, d.month, d.day)).inDays;
           if (diff >= 0 && diff < 7 && DeviceCalls.direction(e.callType) == 'outbound') week[6 - diff]++;

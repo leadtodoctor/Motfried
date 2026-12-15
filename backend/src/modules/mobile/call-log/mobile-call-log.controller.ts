@@ -51,6 +51,10 @@ export class CallNoteDto {
   @Allow() note?: unknown;
 }
 
+export class LeadNumbersDto {
+  @Allow() numbers?: unknown;
+}
+
 export class UntrackCallsDto {
   @Allow() deviceCallIds?: unknown;
 }
@@ -82,6 +86,14 @@ export class MobileCallLogController {
   @Throttle({ default: { ttl: 60000, limit: 20 } })
   untrack(@Body() dto: UntrackCallsDto, @Tenant() user: TenantPrincipal) {
     return this.service.untrack(tenantScope(user) as string, user.id, dto.deviceCallIds);
+  }
+
+  /** Which of the phone's numbers are leads: the app counts only calls with those in its day's figures. */
+  @Post('call-log/lead-numbers')
+  @HttpCode(200)
+  @Throttle({ default: { ttl: 60000, limit: 60 } })
+  leadNumbers(@Body() dto: LeadNumbersDto, @Tenant() user: TenantPrincipal) {
+    return this.service.leadNumbers(tenantScope(user) as string, dto.numbers);
   }
 
   @Get('call-log/recent')

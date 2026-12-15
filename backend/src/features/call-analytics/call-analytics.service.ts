@@ -84,7 +84,8 @@ export class CallAnalyticsService {
   private async compute(user: TenantPrincipal, q: AnalyticsQuery) {
     const r = this.range(q);
     const s = this.scope(user, q);
-    const where = [...s.where, 'e.occurred_at >= ?', 'e.occurred_at < ?'];
+    // only calls with a lead of the company: a call with any other number counts nowhere
+    const where = [...s.where, 'e.lead_id IS NOT NULL', 'e.occurred_at >= ?', 'e.occurred_at < ?'];
     const params = [...s.params, r.start.getTime(), r.end.getTime()];
     const dir = String(q.direction ?? '');
     if (dir === 'outbound' || dir === 'inbound' || dir === 'missed') { where.push('e.direction = ?'); params.push(dir); }

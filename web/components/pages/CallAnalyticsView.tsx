@@ -261,7 +261,6 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
     { label: 'مُجابة', value: num(k.answered), sub: `نسبة الرد ${k.answerRate}%`, tone: 'good', def: 'answerRate', key: 'answerRate', good: 'up' },
     { label: 'مدة المكالمات', value: dur(k.totalDuration), sub: `المتوسط ${dur(k.avgDuration)}`, tone: 'brand', def: 'avgDuration', key: 'totalDuration' },
     { label: 'بتسجيل', value: num(k.withRecording), sub: `${num(k.withoutRecording)} مُجابة بلا تسجيل`, tone: 'good', def: 'withRecording', key: 'withRecording', good: 'up' },
-    { label: 'غير مطابقة لليد', value: num(k.unmatched), sub: 'رقم غير موجود في الشركة', tone: 'warn', def: 'unmatched', key: 'unmatched', good: 'down' },
     { label: t.bookings, value: num(k.bookings), sub: 'سجّلها الـ Call Center في الفترة', tone: 'good', def: 'bookings', key: 'bookings', good: 'up' },
   ] : [];
   const prev = data?.previous?.kpi;

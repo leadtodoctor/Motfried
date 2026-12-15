@@ -10,6 +10,7 @@ import { loadCallRetentionDays } from '../lifecycle/call-policy';
 export const CALL_DIRECTIONS = ['outbound', 'inbound', 'missed'];
 export const MAX_CALL_DURATION_SECONDS = 6 * 60 * 60;
 export const MAX_CALL_LOG_SYNC_ENTRIES = 200;
+export const MAX_LEAD_NUMBER_LOOKUP = 500;
 /**
  * How far off the server clock a synced entry may be. The call log is self-reported, and a forged entry dated
  * far ahead used to satisfy "a recent connected call" for ever. An hour tolerates the drift of the cheap
@@ -107,6 +108,9 @@ export class MobileCallLogService {
     let synced = 0;
     let updated = 0;
     let skipped = 0;
+    // calls to a number that is no lead of the company: not stored and counted nowhere (not a refusal either, so an
+    // older build does not tell the rep the server threw their calls away)
+    let ignored = 0;
     // Why each refused entry was refused, so "the server threw your calls away" can be diagnosed, not only counted.
     const skippedDetail: { reason: string; occurredAt: number | null }[] = [];
     const consumed = new Set<number>();
@@ -138,6 +142,10 @@ export class MobileCallLogService {
         if (workLine && phoneAccountId && phoneAccountId !== workLine && !lead) { refuse('other_line', row); continue; }
         if (!lead && keepAfter && occurredAt < keepAfter) { refuse('retention', row); continue; }
         const stored = await this.findStored(companyId, userId, phoneNumber, occurredAt, direction, deviceCallId, consumed);
+        // A number that is no lead of the company is not the company's business: the call is not stored, so it reaches no
+        // log, count or minute. The phone resends its last hours on every sync (6 h overlap), so a caller who is made a
+        // lead within that time still has the call stored then. A row already linked to a lead keeps being updated.
+        if (!lead && !stored?.lead_id) { ignored++; continue; }
         if (stored) {
           consumed.add(stored.id);
           // Last write wins: the device is the source of truth and its later report is its better one. A lead link
@@ -189,8 +197,27 @@ export class MobileCallLogService {
     }
     // one line per batch, so "the call log page is empty" can be answered from the logs
     const reasons = skippedDetail.reduce<Record<string, number>>((m, d) => ({ ...m, [d.reason]: (m[d.reason] ?? 0) + 1 }), {});
-    this.logger.log(`company ${companyId} rep ${userId}: got ${entries.length}, new ${synced}, updated ${updated}, skipped ${skipped}${skipped ? ` ${JSON.stringify(reasons)}` : ''}`);
-    return { ok: true, synced, updated, skipped, skippedDetail };
+    this.logger.log(`company ${companyId} rep ${userId}: got ${entries.length}, new ${synced}, updated ${updated}, not a lead ${ignored}, skipped ${skipped}${skipped ? ` ${JSON.stringify(reasons)}` : ''}`);
+    return { ok: true, synced, updated, ignored, skipped, skippedDetail };
+  }
+
+  /**
+   * Which of these numbers belong to a lead of the company, each answered in the form it was sent. The app counts only
+   * those calls in its own figures (the day's calls, minutes and work hours), so a call with anyone else counts nowhere.
+   */
+  async leadNumbers(companyId: string, numbersParam: unknown): Promise<{ leads: string[] }> {
+    if (!Array.isArray(numbersParam) || numbersParam.length > MAX_LEAD_NUMBER_LOOKUP) throw new BadRequestException(`أرسل قائمة من ${MAX_LEAD_NUMBER_LOOKUP} رقم على الأكثر`);
+    const sent = [...new Set(numbersParam.map((n) => String(n ?? '').trim()).filter(Boolean))];
+    const { keys, tails } = phoneMatchSets(sent);
+    if (!keys.length && !tails.length) return { leads: [] };
+    const clauses: string[] = [];
+    const args: unknown[] = [companyId];
+    if (keys.length) { clauses.push(`phone_key IN (${[...keys, ...keys].map(() => '?').join(',')})`); args.push(...keys, ...keys.map((k) => `+${k}`)); }
+    if (tails.length) { clauses.push(`RIGHT(phone_key, 10) IN (${tails.map(() => '?').join(',')})`); args.push(...tails); }
+    const rows: { k: string }[] = await this.calls.query(`SELECT DISTINCT phone_key AS k FROM lead_phones WHERE company_id = ? AND (${clauses.join(' OR ')})`, args);
+    const foundKeys = new Set(rows.map((r) => String(r.k).replace(/^\+/, '')));
+    const foundTails = new Set(rows.map((r) => callPhoneTail(r.k)).filter(Boolean));
+    return { leads: sent.filter((n) => foundKeys.has(callPhoneKey(n)) || (callPhoneTail(n) != null && foundTails.has(callPhoneTail(n)))) };
   }
 
   /**
@@ -237,6 +264,8 @@ export class MobileCallLogService {
       .createQueryBuilder('e')
       .leftJoinAndSelect('e.lead', 'lead')
       .where('e.company_id = :companyId AND e.user_id = :userId', { companyId, userId })
+      // a call with a number that is no lead (one an older server kept) is no longer the company's business
+      .andWhere('e.lead_id IS NOT NULL')
       // rows an older build uploaded from before the rep joined (another company's calls on the same phone) stay hidden
       .andWhere('e.occurred_at >= :floor', { floor: await callsFloor(this.calls.manager, companyId, userId) })
       .orderBy('e.occurred_at', 'DESC')

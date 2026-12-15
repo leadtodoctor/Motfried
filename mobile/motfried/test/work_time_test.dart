@@ -84,4 +84,20 @@ void main() {
     expect(duration(125), '2 د 5 ث');
     expect(duration(3725), '1 س 2 د 5 ث');
   });
+
+  test('only calls with leads count, and the end of a call with someone else never lengthens a lead call', () {
+    CallLogEntry to(String n, CallType t, int start, int talk) => CallLogEntry(number: n, callType: t, timestamp: start, duration: talk);
+    final rows = [
+      to('01012345678', CallType.outgoing, at(0), 60), // a lead: ends 10:01:10
+      to('01099999999', CallType.incoming, at(2), 600), // someone else: 10:02 to 10:12:05
+      to('+201012345678', CallType.outgoing, at(30), 0), // the lead again, no answer, written another way
+    ];
+    final s = DeviceCalls.statsFor(rows, callEnds: [at(1, 10), at(12, 5), at(30, 20)], leads: {callKey('01012345678')});
+    expect(s.outgoing, 2);
+    expect(s.incoming, 0);
+    expect(s.talkSeconds, 60);
+    expect(s.activeWorkSeconds, 70 + 20); // the other call's 10 minutes are not work, and do not bridge the two
+    expect(s.lineSeconds, 70 + 20);
+    expect(s.incomingLineSeconds, 0);
+  });
 }

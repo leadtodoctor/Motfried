@@ -55,7 +55,8 @@ export class CallLogService {
     if (kind && !KIND_SQL[kind]) throw new BadRequestException('نوع المكالمة غير معروف');
     const companyId = tenantScope(user) as string;
     // stopped staff (and their calls) are left out of the log, its per-rep table and its rep filter
-    const clauses = ['e.company_id = ?', 'e.occurred_at >= ?', 'e.occurred_at < ?', liveUser('u')];
+    // only calls with a lead of the company: a call with any other number (stored by an older build) counts nowhere
+    const clauses = ['e.company_id = ?', 'e.lead_id IS NOT NULL', 'e.occurred_at >= ?', 'e.occurred_at < ?', liveUser('u')];
     const params: any[] = [companyId, cairoDateTime(from, '00:00').getTime(), cairoDateTime(addDays(to, 1), '00:00').getTime()];
     if (q.repId) { clauses.push('e.user_id = ?'); params.push(q.repId); }
     if (!hasPermission(user, 'scope.all_teams')) {
@@ -63,9 +64,9 @@ export class CallLogService {
       else { clauses.push('cm.team_id = ?'); params.push(user.team_id); }
     }
     if (kind) clauses.push(KIND_SQL[kind]);
-    if (q.match === 'matched') clauses.push('e.lead_id IS NOT NULL');
-    else if (q.match === 'unmatched') clauses.push('e.lead_id IS NULL');
-    else if (q.match) throw new BadRequestException('فلتر الربط غير معروف');
+    // «الربط» from an older dashboard: every listed call is linked, so «غير مرتبطة» lists none
+    if (q.match === 'unmatched') clauses.push('1 = 0');
+    else if (q.match && q.match !== 'matched') throw new BadRequestException('فلتر الربط غير معروف');
     if (q.recording === 'with') clauses.push(HAS_REC);
     else if (q.recording === 'without') clauses.push(`e.duration_seconds > 0 AND e.direction <> 'missed' AND NOT ${HAS_REC}`);
     else if (q.recording) throw new BadRequestException('فلتر التسجيل غير معروف');

@@ -129,10 +129,17 @@ class DeviceCalls {
     return out;
   }
 
-  static DayStats statsFor(List<CallLogEntry> rows, {List<int> callEnds = const []}) {
+  /// [leads]: when given, only calls with these numbers (callKey) count. The ends are still matched over every call, so
+  /// the end of a call with someone else never lengthens a lead's call.
+  static DayStats statsFor(List<CallLogEntry> rows, {List<int> callEnds = const [], Set<String>? leads}) {
     final s = DayStats();
-    final sorted = [...rows]..sort((a, b) => (a.timestamp ?? 0).compareTo(b.timestamp ?? 0));
-    final ends = callEndsFor(sorted, callEnds);
+    var sorted = [...rows]..sort((a, b) => (a.timestamp ?? 0).compareTo(b.timestamp ?? 0));
+    var ends = callEndsFor(sorted, callEnds);
+    if (leads != null) {
+      final keep = [for (var i = 0; i < sorted.length; i++) if (leads.contains(callKey(sorted[i].number))) i];
+      sorted = [for (final i in keep) sorted[i]];
+      ends = [for (final i in keep) ends[i]];
+    }
     if (sorted.isNotEmpty) {
       s.workStartAt = DateTime.fromMillisecondsSinceEpoch(sorted.first.timestamp ?? 0);
       s.workEndAt = DateTime.fromMillisecondsSinceEpoch(ends.reduce((a, b) => a > b ? a : b));
@@ -177,7 +184,7 @@ class DeviceCalls {
         s.ringSamples++;
       }
     }
-    for (final e in rows) {
+    for (final e in sorted) {
       final d = direction(e.callType);
       final dur = e.duration ?? 0;
       if (d == 'outbound') {
@@ -326,14 +333,52 @@ class DeviceCalls {
     return (p.getString('call_ends_csv') ?? '').split(',').map((x) => int.tryParse(x.trim())).whereType<int>().toList();
   }
 
-  /// Today's figures from the work line, with the work hours and the ring.
-  static Future<DayStats> today() async => statsFor(await since(startOfToday()), callEnds: await callEnds());
+  /// Which numbers are leads of the company (callKey -> yes/no and when the server said so). A number can become a lead
+  /// any time (a new client who rang the line is added), so a "no" is asked again after a few minutes.
+  static final Map<String, (bool, DateTime)> _leadCache = {};
+  static const _leadYes = Duration(minutes: 30), _leadNo = Duration(minutes: 3);
 
-  /// One day's figures (a call belongs to the day it started on).
-  static Future<DayStats> dayOf(DateTime day) async {
+  /// The numbers among [numbers] (callKey) that belong to a lead of the company. Only calls with them count in the day's
+  /// figures: a call with anyone else is no work for the company. [strict]: throws when the server cannot be asked
+  /// (the day's report is then not sent rather than sent short); otherwise the last answers are used.
+  static Future<Set<String>> leadNumbers(Iterable<String?> numbers, {bool strict = false}) async {
+    final now = DateTime.now();
+    // the number as the phone wrote it is what the server matches (the key is only its last nine digits)
+    final byKey = <String, String>{};
+    for (final n in numbers) {
+      final k = callKey(n);
+      if (k.isNotEmpty) byKey.putIfAbsent(k, () => n!);
+    }
+    final keys = byKey.keys.toSet();
+    final ask = [
+      for (final k in keys)
+        if (_leadCache[k] == null || now.difference(_leadCache[k]!.$2) > (_leadCache[k]!.$1 ? _leadYes : _leadNo)) k
+    ];
+    for (var i = 0; i < ask.length; i += 500) {
+      final part = ask.skip(i).take(500).toList();
+      try {
+        final res = await Api.post('/call-log/lead-numbers', {'numbers': [for (final k in part) byKey[k]]});
+        final yes = {for (final n in (res['leads'] as List? ?? const [])) callKey('$n')};
+        for (final k in part) _leadCache[k] = (yes.contains(k), now);
+      } catch (_) {
+        if (strict) rethrow;
+        break;
+      }
+    }
+    return {for (final k in keys) if (_leadCache[k]?.$1 == true) k};
+  }
+
+  /// Today's figures from the work line, calls with leads only, with the work hours and the ring.
+  static Future<DayStats> today({bool strict = false}) async {
+    final rows = await since(startOfToday());
+    return statsFor(rows, callEnds: await callEnds(), leads: await leadNumbers(rows.map((e) => e.number), strict: strict));
+  }
+
+  /// One day's figures, calls with leads only (a call belongs to the day it started on).
+  static Future<DayStats> dayOf(DateTime day, {bool strict = false}) async {
     final from = DateTime(day.year, day.month, day.day), to = DateTime(day.year, day.month, day.day + 1);
     final rows = (await since(from)).where((e) => (e.timestamp ?? 0) < to.millisecondsSinceEpoch).toList();
-    return statsFor(rows, callEnds: await callEnds());
+    return statsFor(rows, callEnds: await callEnds(), leads: await leadNumbers(rows.map((e) => e.number), strict: strict));
   }
 
   static bool _yesterdaySent = false;
@@ -355,11 +400,14 @@ class DeviceCalls {
   static Future<void> pushDailyStats({DateTime? day}) async {
     if (!await hasPermission()) return;
     final d = day ?? DateTime.now();
-    final s = day == null ? await today() : await dayOf(d);
+    // only calls with leads count; when the server cannot say which numbers are leads, nothing is sent
+    final s = day == null ? await today(strict: true) : await dayOf(d, strict: true);
     if (day != null && s.total == 0) return;
     final date = '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     await Api.post('/daily-stats', {
       'date': date,
+      // the server takes a day's figures from the phone only when they count calls with leads alone
+      'leadsOnly': true,
       'answeredCount': s.answered,
       'noAnswerCount': s.noAnswer,
       'talkSeconds': s.talkSeconds,

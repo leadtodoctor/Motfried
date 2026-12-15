@@ -54,10 +54,10 @@ export class DashboardService {
       one('SELECT COUNT(*) AS n FROM leads WHERE company_id = ?', [companyId]),
       one('SELECT COUNT(*) AS n FROM leads WHERE company_id = ? AND created_at >= ? AND created_at < ?', [companyId, today.start, today.end]),
       one('SELECT COUNT(*) AS n FROM lead_phones WHERE company_id = ?', [companyId]),
-      one("SELECT COUNT(*) AS n FROM call_log_entries WHERE company_id = ? AND direction = 'outbound'", [companyId]),
-      one("SELECT COUNT(*) AS n FROM call_log_entries WHERE company_id = ? AND direction = 'outbound' AND duration_seconds > 0", [companyId]),
-      one("SELECT COUNT(*) AS n FROM call_log_entries WHERE company_id = ? AND direction = 'outbound' AND occurred_at >= ? AND occurred_at < ?", [companyId, today.start.getTime(), today.end.getTime()]),
-      one("SELECT COUNT(*) AS n FROM call_log_entries WHERE company_id = ? AND direction = 'outbound' AND duration_seconds > 0 AND occurred_at >= ? AND occurred_at < ?", [companyId, today.start.getTime(), today.end.getTime()]),
+      one("SELECT COUNT(*) AS n FROM call_log_entries WHERE company_id = ? AND lead_id IS NOT NULL AND direction = 'outbound'", [companyId]),
+      one("SELECT COUNT(*) AS n FROM call_log_entries WHERE company_id = ? AND lead_id IS NOT NULL AND direction = 'outbound' AND duration_seconds > 0", [companyId]),
+      one("SELECT COUNT(*) AS n FROM call_log_entries WHERE company_id = ? AND lead_id IS NOT NULL AND direction = 'outbound' AND occurred_at >= ? AND occurred_at < ?", [companyId, today.start.getTime(), today.end.getTime()]),
+      one("SELECT COUNT(*) AS n FROM call_log_entries WHERE company_id = ? AND lead_id IS NOT NULL AND direction = 'outbound' AND duration_seconds > 0 AND occurred_at >= ? AND occurred_at < ?", [companyId, today.start.getTime(), today.end.getTime()]),
       this.planSalesRepo.count({ where: { company_id: companyId } }),
     ]);
     return { totalLeads, newLeadsToday, totalContacts, totalCalls, answeredCalls, callsToday, answeredToday, totalTasks };
@@ -66,7 +66,7 @@ export class DashboardService {
   /** A Call Center member's own outgoing calls, from their phone's call log. */
   async getCallCenterStats(companyId: string, userId: string) {
     const [row] = await this.ds.query(
-      "SELECT COUNT(*) AS total, SUM(duration_seconds > 0) AS answered FROM call_log_entries WHERE company_id = ? AND user_id = ? AND direction = 'outbound'",
+      "SELECT COUNT(*) AS total, SUM(duration_seconds > 0) AS answered FROM call_log_entries WHERE company_id = ? AND lead_id IS NOT NULL AND user_id = ? AND direction = 'outbound'",
       [companyId, userId],
     );
     return { totalCalls: Number(row?.total ?? 0), answeredCalls: Number(row?.answered ?? 0) };
