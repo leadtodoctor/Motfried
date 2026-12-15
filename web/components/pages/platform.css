@@ -47,3 +47,28 @@
   .company-head-side { flex-direction: row; align-items: center; width: 100%; justify-content: space-between; }
   .review-grid { grid-template-columns: 1fr; }
 }
+
+/* الشكاوى والاقتراحات */
+.complaints-bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.complaints-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+.complaints-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px; align-items: start; }
+.complaint-card { display: grid; gap: 10px; padding: 16px 18px; border-inline-start: 4px solid var(--border); }
+.complaint-card.status-new { border-inline-start-color: var(--critical); }
+.complaint-card.status-reviewing { border-inline-start-color: var(--warning); }
+.complaint-card.status-done { border-inline-start-color: var(--good); }
+.complaint-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.complaint-tags { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.complaint-body { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.75; font-size: 14.5px; color: var(--text-primary); background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 12px; }
+.complaint-thumb { padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2); cursor: zoom-in; justify-self: start; max-width: 100%; }
+.complaint-thumb img { display: block; max-width: 100%; max-height: 220px; object-fit: contain; }
+.complaint-note { border-inline-start: 3px solid var(--brand); padding-inline-start: 10px; }
+.complaint-note p { margin: 2px 0 0; white-space: pre-wrap; word-break: break-word; }
+.complaint-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 10px; }
+.complaint-status { display: flex; gap: 6px; flex-wrap: wrap; }
+.complaint-status button { padding: 4px 10px; font-size: 12.5px; }
+.complaint-more { display: flex; gap: 12px; }
+.complaint-delete { color: var(--critical); }
+.complaint-zoom { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.78); display: grid; place-items: center; align-content: center; gap: 12px; padding: 24px; cursor: zoom-out; }
+.complaint-zoom img { max-width: min(96vw, 1200px); max-height: 84vh; object-fit: contain; border-radius: 8px; background: #fff; }
+.complaint-zoom a { color: #fff; font-size: 14px; }
+@media (max-width: 520px) { .complaints-list { grid-template-columns: 1fr; } }

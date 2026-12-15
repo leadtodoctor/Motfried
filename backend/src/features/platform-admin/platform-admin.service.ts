@@ -4,6 +4,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, QueryRunner } from 'typeorm';
 import { bucketConfig, deletePrefix } from '../recordings/bucket';
 import { companyPrefix } from '../recordings/recordings-storage';
+import { complaintsPrefix } from '../complaints/complaints.service';
 
 const SAFE_NAME = /^[A-Za-z0-9_]+$/;
 const FK_BLOCKED = 1451; // ER_ROW_IS_REFERENCED_2
@@ -101,6 +102,7 @@ export class PlatformAdminService {
         }
         await q.commitTransaction();
         await this.purgeRecordings(companyPrefix(id)).catch((e) => this.logger.error(`Company ${id} was deleted but its recordings were not removed from the bucket: ${e?.message}`));
+        await this.purgeRecordings(complaintsPrefix(id)).catch((e) => this.logger.error(`Company ${id} was deleted but its complaint pictures were not removed from the bucket: ${e?.message}`));
         this.logger.warn(`Company ${id} (${company.name}) was deleted by the platform admin`);
         return { message: 'حُذفت الشركة وجميع بياناتها', tables: total };
       } catch (e) {

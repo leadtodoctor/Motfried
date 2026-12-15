@@ -89,6 +89,35 @@ class Api {
     } catch (_) {
       throw ApiException(0, 'تعذّر الاتصال بالخادم — تحقّق من الاتصال بالإنترنت', const {});
     }
+    return _decode(res, sent);
+  }
+
+  /// A multipart/form-data POST (text fields and, optionally, one file), with the same token, errors and sign-out on
+  /// 401 as [request]. Used for the complaint box's picture.
+  static Future<Map<String, dynamic>> upload(
+    String path, {
+    required Map<String, String> fields,
+    String fileField = 'file',
+    List<int>? fileBytes,
+    String? fileName,
+  }) async {
+    final sent = token;
+    final req = http.MultipartRequest('POST', Uri.parse('$apiBase$path'))
+      ..headers.addAll({'X-App-Version': '$appVersionCode', if (sent != null) 'Authorization': 'Bearer $sent'})
+      ..fields.addAll(fields);
+    if (fileBytes != null && fileBytes.isNotEmpty) {
+      req.files.add(http.MultipartFile.fromBytes(fileField, fileBytes, filename: fileName ?? 'image.jpg'));
+    }
+    http.Response res;
+    try {
+      res = await http.Response.fromStream(await client.send(req).timeout(const Duration(seconds: 60)));
+    } catch (_) {
+      throw ApiException(0, 'تعذّر الاتصال بالخادم — تحقّق من الاتصال بالإنترنت', const {});
+    }
+    return _decode(res, sent);
+  }
+
+  static Map<String, dynamic> _decode(http.Response res, String? sent) {
     Map<String, dynamic> json = {};
     if (res.body.isNotEmpty) {
       try {

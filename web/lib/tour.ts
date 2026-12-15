@@ -205,6 +205,7 @@ const PLATFORM_PAGES: Record<string, Omit<TourStep, 'id' | 'target'>> = {
   'platform-plans': { icon: 'sell', title: 'الباقات والأسعار', body: 'الباقات المعروضة في صفحة الاشتراك. أضف باقة بسعر شهري أو سنوي، وميّز الباقة «الأكثر اختيارًا».' },
   'platform-app-release': { icon: 'system_update', title: 'إصدار التطبيق', body: 'ارفع ملف APK جديدًا لتطبيق الـ Call Center ليحل محل القديم، وتنسخ كل شركة رابط التحميل من لوحتها.' },
   'platform-recordings': { icon: 'graphic_eq', title: 'تسجيلات المكالمات', body: 'تسجيلات مكالمات أي شركة في أي وقت.' },
+  'platform-complaints': { icon: 'feedback', title: 'الشكاوى والاقتراحات', body: 'ما يرسله موظفو الشركات من التطبيق: المشكلة وصورتها، ومن أرسلها ومن أي شركة. غيّر حالتها إلى «قيد المراجعة» ثم «تمت».' },
   'platform-support': { icon: 'support_agent', title: 'الدعم', body: 'محادثات مسؤولي الشركات معك، ويصلهم ردّك في نافذة المحادثة داخل لوحتهم.' },
 };
 

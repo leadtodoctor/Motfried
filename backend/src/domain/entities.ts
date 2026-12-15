@@ -23,6 +23,7 @@ import { ClaimAttempt } from './history/claim-attempt.entity';
 import { CallRecording } from './history/call-recording.entity';
 import { RecordingFeedback } from './history/recording-feedback.entity';
 import { RecordingAlert } from './history/recording-alert.entity';
+import { Complaint } from './history/complaint.entity';
 
 /**
  * The rebuilt tenant domain (docs/rebuild/06). Registered next to the port-era entities, which live on
@@ -30,7 +31,7 @@ import { RecordingAlert } from './history/recording-alert.entity';
  */
 export const DOMAIN_ENTITIES = [
   Team, Doctor, Campaign, Service, Upload, Lead, LeadPhone, UserDoctor, DoctorMessage, DoctorSheet,
-  Booking, CallResult, CallLogEntry, Reminder, BookingEvent, LeadHandover, ClaimAttempt, CallRecording, RecordingFeedback, RecordingAlert,
+  Booking, CallResult, CallLogEntry, Reminder, BookingEvent, LeadHandover, ClaimAttempt, CallRecording, RecordingFeedback, RecordingAlert, Complaint,
   ClinicPortal, CampaignDoctor, CampaignMessage, CampaignPortal, LeadStatusDef,
   ...PERFORMANCE_ENTITIES,
   ...FINANCE_ENTITIES,

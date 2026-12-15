@@ -9,6 +9,7 @@ import '../widgets/auto_record_help.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
 import 'chat_screen.dart';
+import 'complaints_screen.dart';
 import 'feedback_screen.dart';
 import 'login_screen.dart';
 import 'phone_setup_screen.dart';
@@ -114,6 +115,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => const FeedbackScreen()));
                 _loadSetup();
               },
+            ),
+            const Divider(indent: 66),
+            ActionRow(
+              icon: Icons.feedback_outlined,
+              title: 'الشكاوى والاقتراحات',
+              subtitle: 'أبلغ عن مشكلة في التطبيق أو في العمل، أو أرسل اقتراحك',
+              color: Pal.warn,
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ComplaintsScreen())),
             ),
           ]),
           _group('الهاتف', [
