@@ -1,0 +1,18 @@
+/* links.css: one look for every link on the site, so a name in a table, a link in a paragraph and a "more" link all
+   read the same: the heading colour, semi-bold, no underline at rest; the accent colour and an underline on hover;
+   a clear ring for the keyboard. Written with :where() (no specificity), so buttons, the nav and any component that
+   styles its own links keep their look. */
+
+:where(a) {
+  color: var(--heading);
+  text-decoration: none;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  transition: color .15s ease, background-color .15s ease;
+}
+
+/* plain text links: no class of their own, or a link in a table cell or a paragraph that is not a button */
+:where(a:not([class]), td a:not(.btn, .link-btn), p a:not(.btn, .link-btn)) { font-weight: 600; }
+:where(a:not([class]), td a:not(.btn, .link-btn), p a:not(.btn, .link-btn)):hover { color: var(--accent); text-decoration: underline; }
+
+:where(a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }

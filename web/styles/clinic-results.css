@@ -115,7 +115,6 @@
 .cr-pick .cr-btn { font: inherit; font-size: 13px; font-weight: 600; color: #2d1b69; background: #fff; border: 1px solid rgba(45, 27, 105, 0.12); border-radius: 12px; height: 38px; padding: 0 14px; box-shadow: none; text-decoration: none; display: inline-flex; align-items: center; }
 .cr-pick .cr-btn:hover { background: #f5f3ff; }
 .cr-note { flex-basis: 100%; margin: 0; font-size: 13px; line-height: 1.7; color: #8a5300; background: #fff8e6; border: 1px solid #f3e1ad; border-radius: 12px; padding: 10px 14px; }
-.cr-note a { color: #6d28d9; font-weight: 600; }
 .cr-portal { min-height: 100vh; background: #f4f2fb; padding: 20px 16px; box-sizing: border-box; }
 
 /* Results by campaign (DoctorCampaigns): the doctor report and the doctor's own page */

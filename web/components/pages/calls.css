@@ -29,8 +29,6 @@
 .calls-dur { font-family: var(--font-mono); font-size: 12px; }
 .calls-lead { min-width: 190px; }
 .calls-lead-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
-.calls-lead a { font-weight: 600; text-decoration: none; }
-.calls-lead a:hover { text-decoration: underline; }
 .calls-unmatched { color: var(--text-muted); font-style: italic; }
 .calls-status { padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; white-space: nowrap; }
 .calls-phone { margin-top: 3px; font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); text-align: end; }
