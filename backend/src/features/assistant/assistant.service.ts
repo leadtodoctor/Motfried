@@ -8,7 +8,8 @@ import { TenantPrincipal } from '../../common/tenant/tenant-scope';
 import type { Terms } from '../../modules/companies/industry/industries';
 import { AssistantFiles } from './assistant-files';
 import { ActionKind, ActionSummary, AssistantTools, ToolCtx } from './assistant-tools';
-import { LlmClient, LlmMessage } from './llm.client';
+import { LlmClient, LlmMessage, LlmTier } from './llm.client';
+import { foldText } from '../../common/text/arabic-fold';
 
 const MAX_BODY = 2000;
 /** Past messages sent with each question (the model's memory of the conversation). */
@@ -22,6 +23,13 @@ const MAX_TOOL_RESULT = 7000;
 /** How long a prepared action waits for «تأكيد» (under the upload page's 30-minute hold on a previewed file). */
 const ACTION_TTL_MIN = 25;
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
+/** Tools that prepare a change: only a strong model may call them. */
+export const isTaskTool = (name: string) => name.startsWith('propose_');
+/**
+ * Words that ask for a task (folded: no spaces, أ/إ → ا, ة → ه): make, create, add, upload, link a campaign, a sheet or
+ * leads. Matched on the folded text, so «أنشئ لي حملة» and «انشئلي حمله» both count.
+ */
+export const TASK_WORDS = /(انشي|انشا|اعمل|اعملي|اضف|اضيف|ضيف|ارفع|اربط|جهز|نفذ|حملهجديده|حملهجديد|create|add|upload)/;
 
 const env = (k: string, d: number) => Number(process.env[k]) || d;
 const PER_MINUTE = () => env('ASSISTANT_PER_MINUTE', 6);
@@ -161,14 +169,21 @@ export class AssistantService {
 
       let answer = '';
       let tokens = 0;
+      // quick models for conversation and reports; a strong one as soon as the member is asking for a task
+      let tier: LlmTier = (await this.isTask(companyId, user.id, body, !!file)) ? 'strong' : 'fast';
       try {
         const messages: LlmMessage[] = [{ role: 'system', content: await this.systemPrompt(user, companyId, terms) }, ...(await this.past(companyId, user.id, userMsgId))];
         const tools = this.tools.available(user, terms);
         for (let round = 0; round < MAX_ROUNDS && !answer; round++) {
           const last = round === MAX_ROUNDS - 1;
-          const reply = await this.llm.chat(messages, last ? [] : tools);
+          const reply = await this.llm.chat(messages, last ? [] : tools, tier);
           tokens += reply.tokens;
           const calls = (reply.message.tool_calls ?? []).slice(0, MAX_CALLS_PER_ROUND);
+          if (tier === 'fast' && calls.some((c) => isTaskTool(c.function.name))) {
+            // a quick model reached for a task: nothing of it runs, and a strong model takes this round again
+            tier = 'strong';
+            continue;
+          }
           if (!calls.length) {
             answer = stripThinking(reply.message.content ?? '');
             break;
@@ -189,13 +204,25 @@ export class AssistantService {
 
       const out: any = await this.ds.query(
         'INSERT INTO assistant_messages (company_id, user_id, role, body, meta, tokens) VALUES (?, ?, ?, ?, ?, ?)',
-        [companyId, user.id, 'assistant', answer.slice(0, 8000), actionIds.length ? JSON.stringify({ actionIds }) : null, tokens],
+        [companyId, user.id, 'assistant', answer.slice(0, 8000), JSON.stringify({ ...(actionIds.length ? { actionIds } : {}), tier }), tokens],
       );
       const rows = await this.ds.query('SELECT id, role, body, meta, created_at FROM assistant_messages WHERE company_id = ? AND user_id = ? AND id IN (?, ?) ORDER BY id', [companyId, user.id, userMsgId, Number(out.insertId)]);
       return { messages: await this.view(companyId, user.id, rows) };
     } finally {
       this.busy.delete(user.id);
     }
+  }
+
+  /**
+   * Whether this message is about a task, so a strong model answers it: it asks to make or add something, it carries a
+   * file, or it answers a task the assistant was still gathering details for (its last answer was a strong one that
+   * prepared nothing yet).
+   */
+  private async isTask(companyId: string, userId: string, body: string, withFile: boolean): Promise<boolean> {
+    if (withFile || TASK_WORDS.test(foldText(body.replace(/\s+/g, ' ')).replace(/ /g, ''))) return true;
+    const [last] = await this.ds.query("SELECT meta FROM assistant_messages WHERE company_id = ? AND user_id = ? AND role = 'assistant' ORDER BY id DESC LIMIT 1", [companyId, userId]);
+    const m = parse(last?.meta) ?? {};
+    return m.tier === 'strong' && !m.actionIds?.length;
   }
 
   /** The conversation so far, as the model reads it: text only, with a note of each file and each prepared action. */

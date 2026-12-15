@@ -132,3 +132,40 @@ describe('confirming an action', () => {
     expect(params).toEqual([99, OWN, 'u1']);
   });
 });
+
+describe('fast and strong models', () => {
+  function serviceWith(replies: any[]) {
+    let id = 1;
+    const query = jest.fn(async (sql: string) => {
+      if (sql.startsWith('INSERT')) return { insertId: id++ };
+      if (sql.includes('INTERVAL 1 MINUTE')) return [{ minute: 0, day: 0 }];
+      if (sql.includes('SUM(tokens)')) return [{ t: 0 }];
+      return [];
+    });
+    const tiers: string[] = [];
+    const llm = { enabled: true, chat: jest.fn(async (_m: any, _t: any, tier: string) => { tiers.push(tier); return { ...replies.shift(), tokens: 1, tier }; }) };
+    const tools = { available: jest.fn(() => []), run: jest.fn(async () => ({ ok: true })) };
+    return { svc: new AssistantService({ query } as any, llm as any, tools as any, new AssistantFiles()), tiers, tools };
+  }
+  const say = (content: string) => ({ message: { role: 'assistant', content } });
+  const call = (name: string) => ({ message: { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: '{}' } }] } });
+
+  it('answers a question with a quick model', async () => {
+    const { svc, tiers } = serviceWith([say('٢٠ ليد')]);
+    await svc.send(principal(['dashboard.view']), 'كام ليد دخل النهارده؟', undefined);
+    expect(tiers).toEqual(['fast']);
+  });
+
+  it('gives a task to a strong model from the start', async () => {
+    const { svc, tiers } = serviceWith([say('اسم الحملة إيه؟')]);
+    await svc.send(principal(['dashboard.view']), 'أنشئ لي حملة جديدة', undefined);
+    expect(tiers).toEqual(['strong']);
+  });
+
+  it('never lets a quick model prepare a task: a strong one takes the round again', async () => {
+    const { svc, tiers, tools } = serviceWith([call('propose_create_campaign'), say('جاهز')]);
+    await svc.send(principal(['dashboard.view']), 'تمام كده', undefined);
+    expect(tiers).toEqual(['fast', 'strong']);
+    expect(tools.run).not.toHaveBeenCalled();
+  });
+});

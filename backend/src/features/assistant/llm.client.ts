@@ -18,52 +18,73 @@ const list = (v: string | undefined, fallback: string[]) => {
   return out.length ? out : fallback;
 };
 
-/** How long one model may take to answer before the next one is tried. */
-const CALL_TIMEOUT_MS = Number(process.env.ASSISTANT_CALL_TIMEOUT_MS) || 45_000;
-/** The longest answer one call may write. */
-const MAX_OUTPUT_TOKENS = Number(process.env.ASSISTANT_MAX_OUTPUT_TOKENS) || 1200;
+/** How long one model may take to answer before the next one is tried (strong models think longer). */
+const TIMEOUT_MS = { fast: Number(process.env.ASSISTANT_CALL_TIMEOUT_MS) || 30_000, strong: Number(process.env.ASSISTANT_STRONG_TIMEOUT_MS) || 90_000 };
+/** The longest answer one call may write (a strong model's reasoning counts too). */
+const MAX_OUTPUT_TOKENS = { fast: Number(process.env.ASSISTANT_MAX_OUTPUT_TOKENS) || 1200, strong: Number(process.env.ASSISTANT_STRONG_MAX_OUTPUT_TOKENS) || 4000 };
+
+/** Which models answer: quick ones for conversation and reports, strong ones for carrying out a task. */
+export type LlmTier = 'fast' | 'strong';
 
 /**
- * The models behind «المساعد الذكي»: OpenAI-compatible chat completions from OpenRouter and NVIDIA build, tried in order
- * (ASSISTANT_PROVIDERS, default "openrouter,nvidia"), each with its own list of models. A provider without a key is
- * skipped; a model that fails (busy, out of free quota, timed out, no tool support, a broken answer) hands the turn to
- * the next one, so a free model going away does not stop the assistant.
+ * The models behind «المساعد الذكي»: OpenAI-compatible chat completions from OpenRouter and NVIDIA build. There are two
+ * tiers. «fast» answers questions and reports quickly; «strong» takes over when the member asks for a task (gathering
+ * its details and preparing it). Each tier has its own order of providers and its own models per provider. A provider
+ * without a key is skipped; a model that fails (busy, out of free quota, timed out, no tool support, a broken answer)
+ * hands the turn to the next one, and when every strong model fails the fast ones are tried last, so a free model going
+ * away never stops the assistant.
  *
- * Environment: OPENROUTER_API_KEY, ASSISTANT_OPENROUTER_MODELS (default "openrouter/free", the free router, which picks
- * a free model that supports tools); NVIDIA_API_KEY, ASSISTANT_NVIDIA_MODELS (default "meta/llama-3.3-70b-instruct").
+ * Environment (every list comma-separated, every default replaceable without a code change):
+ *   OPENROUTER_API_KEY, NVIDIA_API_KEY
+ *   fast:   ASSISTANT_PROVIDERS (openrouter,nvidia), ASSISTANT_OPENROUTER_MODELS (openrouter/free),
+ *           ASSISTANT_NVIDIA_MODELS (meta/llama-3.3-70b-instruct)
+ *   strong: ASSISTANT_STRONG_PROVIDERS (nvidia,openrouter), ASSISTANT_OPENROUTER_STRONG_MODELS (openrouter/free),
+ *           ASSISTANT_NVIDIA_STRONG_MODELS (nvidia/nemotron-3-super-120b-a12b)
  */
 @Injectable()
 export class LlmClient {
   private readonly log = new Logger('Assistant');
 
-  private providers(): Provider[] {
+  private providers(tier: LlmTier): Provider[] {
+    const strong = tier === 'strong';
     const all: Record<string, Provider> = {
       openrouter: {
         name: 'openrouter', baseUrl: (process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1').replace(/\/+$/, ''),
-        key: process.env.OPENROUTER_API_KEY ?? '', models: list(process.env.ASSISTANT_OPENROUTER_MODELS, ['openrouter/free']),
+        key: process.env.OPENROUTER_API_KEY ?? '',
+        models: strong ? list(process.env.ASSISTANT_OPENROUTER_STRONG_MODELS, ['openrouter/free']) : list(process.env.ASSISTANT_OPENROUTER_MODELS, ['openrouter/free']),
         headers: { 'X-Title': 'Motafared CRM', ...(process.env.PUBLIC_BASE_URL ? { 'HTTP-Referer': process.env.PUBLIC_BASE_URL } : {}) },
       },
       nvidia: {
         name: 'nvidia', baseUrl: (process.env.NVIDIA_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, ''),
-        key: process.env.NVIDIA_API_KEY ?? '', models: list(process.env.ASSISTANT_NVIDIA_MODELS, ['meta/llama-3.3-70b-instruct']), headers: {},
+        key: process.env.NVIDIA_API_KEY ?? '',
+        models: strong ? list(process.env.ASSISTANT_NVIDIA_STRONG_MODELS, ['nvidia/nemotron-3-super-120b-a12b']) : list(process.env.ASSISTANT_NVIDIA_MODELS, ['meta/llama-3.3-70b-instruct']),
+        headers: {},
       },
     };
-    return list(process.env.ASSISTANT_PROVIDERS, ['openrouter', 'nvidia']).map((n) => all[n]).filter((p): p is Provider => !!p && !!p.key);
+    const order = strong ? list(process.env.ASSISTANT_STRONG_PROVIDERS, ['nvidia', 'openrouter']) : list(process.env.ASSISTANT_PROVIDERS, ['openrouter', 'nvidia']);
+    return order.map((n) => all[n]).filter((p): p is Provider => !!p && !!p.key);
   }
 
   /** True when at least one provider has a key. */
   get enabled() {
-    return this.providers().length > 0;
+    return this.providers('fast').length > 0;
   }
 
-  async chat(messages: LlmMessage[], tools: LlmTool[]): Promise<LlmReply> {
+  async chat(messages: LlmMessage[], tools: LlmTool[], tier: LlmTier = 'fast'): Promise<LlmReply & { tier: LlmTier }> {
     const failures: string[] = [];
-    for (const p of this.providers()) {
-      for (const model of p.models) {
-        try {
-          return await this.once(p, model, messages, tools);
-        } catch (e: any) {
-          failures.push(`${p.name}/${model}: ${e?.message ?? e}`);
+    const tried = new Set<string>();
+    const rounds: LlmTier[] = tier === 'strong' ? ['strong', 'fast'] : ['fast'];
+    for (const t of rounds) {
+      for (const p of this.providers(t)) {
+        for (const model of p.models) {
+          const key = `${p.name}/${model}`;
+          if (tried.has(key)) continue;
+          tried.add(key);
+          try {
+            return { ...(await this.once(p, model, messages, tools, t)), tier: t };
+          } catch (e: any) {
+            failures.push(`${key}: ${e?.message ?? e}`);
+          }
         }
       }
     }
@@ -71,12 +92,12 @@ export class LlmClient {
     throw new Error('NO_MODEL');
   }
 
-  private async once(p: Provider, model: string, messages: LlmMessage[], tools: LlmTool[]): Promise<LlmReply> {
+  private async once(p: Provider, model: string, messages: LlmMessage[], tools: LlmTool[], tier: LlmTier): Promise<LlmReply> {
     const res = await fetch(`${p.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${p.key}`, ...p.headers },
-      body: JSON.stringify({ model, messages, ...(tools.length ? { tools, tool_choice: 'auto' } : {}), temperature: 0.2, max_tokens: MAX_OUTPUT_TOKENS }),
-      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      body: JSON.stringify({ model, messages, ...(tools.length ? { tools, tool_choice: 'auto' } : {}), temperature: 0.2, max_tokens: MAX_OUTPUT_TOKENS[tier] }),
+      signal: AbortSignal.timeout(TIMEOUT_MS[tier]),
     });
     const text = await res.text();
     if (!res.ok) throw new Error(`HTTP ${res.status} ${text.slice(0, 200)}`);
