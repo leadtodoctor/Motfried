@@ -31,6 +31,8 @@ interface Examination { id: number; day: string | null; leadId: number; name: st
 
 /** The name the API gives leads uploaded with no service picked. */
 const NO_SERVICE = 'غير محدد';
+/** Faint, see-through tints (they sit on light and dark surfaces alike), one per service in the examinations list. */
+const SERVICE_TINTS = [210, 145, 30, 280, 340, 180, 55, 0].map((h) => ({ bg: `hsl(${h} 75% 55% / 0.09)`, edge: `hsl(${h} 70% 45% / 0.55)` }));
 const pctOf = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
 
 /** تقرير الدكتور on GET /api/doctors/:id/report: leads by status, bookings, visits and plans started for a period. */
@@ -43,9 +45,10 @@ export function DoctorReportView({ doctors, terms, clinic = false }: { doctors: 
   const [r, setR] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const [svcFilter, setSvcFilter] = useState<string | null>(null);
 
   useEffect(() => {
-    setR(null); setError(null);
+    setR(null); setError(null); setSvcFilter(null);
     if (!doctorId) return;
     apiRequest<Report>(`/doctors/${doctorId}/report?from=${from}&to=${to}`).then(setR).catch((e) => setError(e instanceof Error ? e.message : 'حدث خطأ'));
   }, [doctorId, from, to]);
@@ -74,6 +77,9 @@ export function DoctorReportView({ doctors, terms, clinic = false }: { doctors: 
   // the examinations list is a clinic's only
   const examinations = clinic ? r?.examinations ?? null : null;
   const examinedByService = Object.entries((examinations ?? []).reduce<Record<string, number>>((a, x) => ({ ...a, [x.service]: (a[x.service] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1]);
+  // each service keeps one faint tint (its chip and its rows), so the services tell apart at a glance
+  const tintOf = (name: string) => SERVICE_TINTS[Math.max(0, examinedByService.findIndex(([n]) => n === name)) % SERVICE_TINTS.length];
+  const shownExams = (examinations ?? []).filter((x) => !svcFilter || x.service === svcFilter);
   const goStarted = () => document.getElementById('report-started')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const ai = r?.ai ? (typeof r.ai === 'string' ? r.ai : r.ai.summary ?? r.ai.text ?? null) : null;
   return (
@@ -156,29 +162,40 @@ export function DoctorReportView({ doctors, terms, clinic = false }: { doctors: 
           {examinations && (
             <section id="report-examinations" className="card" style={{ padding: 16 }}>
               <h3>الكشوفات التي تمت ({examinations.length})</h3>
-              {examinedByService.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '0 0 12px' }}>
-                  {examinedByService.map(([name, n]) => (
-                    <span key={name} className="chip" style={{ padding: '4px 10px', borderRadius: 999, background: 'var(--surface-3)', fontSize: 13 }}>
-                      {name === NO_SERVICE ? 'بدون خدمة' : name}: <b>{n}</b>
-                    </span>
-                  ))}
+              {examinedByService.length > 1 && (
+                <div className="no-print" role="group" aria-label="تصفية حسب الخدمة" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '0 0 12px' }}>
+                  <button type="button" className="chip" aria-pressed={!svcFilter} onClick={() => setSvcFilter(null)}
+                    style={{ padding: '4px 12px', borderRadius: 999, fontSize: 13, cursor: 'pointer', border: `1px solid ${!svcFilter ? 'var(--brand)' : 'transparent'}`, background: 'var(--surface-3)', fontWeight: !svcFilter ? 700 : 400 }}>
+                    الكل: <b>{examinations.length}</b>
+                  </button>
+                  {examinedByService.map(([name, n]) => {
+                    const on = svcFilter === name;
+                    const tint = tintOf(name);
+                    return (
+                      <button key={name} type="button" className="chip" aria-pressed={on} onClick={() => setSvcFilter(on ? null : name)}
+                        style={{ padding: '4px 12px', borderRadius: 999, fontSize: 13, cursor: 'pointer', background: tint.bg, border: `1px solid ${on ? tint.edge : 'transparent'}`, fontWeight: on ? 700 : 400 }}>
+                        {name === NO_SERVICE ? 'بدون خدمة' : name}: <b>{n}</b>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
               <div className="table-wrap">
                 <table className="report-services">
-                  <thead><tr><th>اسم العميل</th><th>الخدمة</th><th>الطبيب</th><th>تاريخ الكشف</th><th>موظف الكول سنتر</th></tr></thead>
+                  <thead><tr><th>اسم العميل</th><th>الخدمة</th><th>تاريخ الكشف</th><th>موظف الكول سنتر</th></tr></thead>
                   <tbody>
-                    {examinations.map((x) => (
-                      <tr key={x.id}>
-                        <td><b>{x.name || '—'}</b></td>
-                        <td>{x.service === NO_SERVICE ? <span className="hint">بدون خدمة</span> : x.service}</td>
-                        <td>{x.doctor || '—'}</td>
-                        <td><span dir="ltr">{x.day || '—'}</span></td>
-                        <td>{x.rep || '—'}</td>
-                      </tr>
-                    ))}
-                    {examinations.length === 0 && <tr><td colSpan={5} className="hint">لا توجد كشوفات في المدة</td></tr>}
+                    {shownExams.map((x) => {
+                      const tint = tintOf(x.service);
+                      return (
+                        <tr key={x.id} style={{ background: tint.bg }}>
+                          <td style={{ boxShadow: `inset -3px 0 0 ${tint.edge}` }}><b>{x.name || '—'}</b></td>
+                          <td>{x.service === NO_SERVICE ? <span className="hint">بدون خدمة</span> : x.service}</td>
+                          <td><span dir="ltr">{x.day || '—'}</span></td>
+                          <td>{x.rep || '—'}</td>
+                        </tr>
+                      );
+                    })}
+                    {shownExams.length === 0 && <tr><td colSpan={4} className="hint">لا توجد كشوفات في المدة</td></tr>}
                   </tbody>
                 </table>
               </div>
