@@ -174,7 +174,7 @@ export function DoctorReportView({ doctors, terms, clinic = false }: { doctors: 
                         <td><b>{x.name || '—'}</b></td>
                         <td>{x.service === NO_SERVICE ? <span className="hint">بدون خدمة</span> : x.service}</td>
                         <td>{x.doctor || '—'}</td>
-                        <td dir="ltr" style={{ textAlign: 'start' }}>{x.day || '—'}</td>
+                        <td><span dir="ltr">{x.day || '—'}</span></td>
                         <td>{x.rep || '—'}</td>
                       </tr>
                     ))}
