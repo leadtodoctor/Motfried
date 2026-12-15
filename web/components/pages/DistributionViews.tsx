@@ -62,7 +62,7 @@ function BacklogTable() {
         <table className="ops-table">
           <thead><tr><th>{t.reps}</th><th>{t.status_follow_up}</th><th>{t.bookings}</th><th>لم يتصل بها أحد</th><th>فات موعدها</th><th>{t.status_examined}</th><th>الإجمالي</th></tr></thead>
           <tbody>
-            {data && reps.length === 0 && <tr><td colSpan={8} className="hint">لا يوجد موظفون.</td></tr>}
+            {data && reps.length === 0 && <tr><td colSpan={7} className="hint">لا يوجد موظفون.</td></tr>}
             {reps.map((r) => (
               <tr key={r.id}>
                 <td>{r.name}</td><td>{r.scheduled}</td><td>{r.bookings}</td>
@@ -74,7 +74,7 @@ function BacklogTable() {
           {data && reps.length > 0 && (
             <tfoot>
               <tr>
-                <th>الإجمالي</th><th>—</th><th>{data.totals.scheduled}</th><th>{data.totals.bookings}</th><th>{data.totals.untouched}</th>
+                <th>الإجمالي</th><th>{data.totals.scheduled}</th><th>{data.totals.bookings}</th><th>{data.totals.untouched}</th>
                 <th>{data.totals.attendance ?? 0}</th><th>{data.totals.examined ?? 0}</th><th>{data.totals.total}</th>
               </tr>
             </tfoot>
