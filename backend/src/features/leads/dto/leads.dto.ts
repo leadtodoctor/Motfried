@@ -1,3 +1,4 @@
+import { OmitType } from '@nestjs/mapped-types';
 import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { LEAD_SOURCES, LEAD_STATUSES } from '../../../domain/core/lead.entity';
@@ -20,6 +21,12 @@ export class LeadListQuery {
   @IsOptional() @Transform(trim) @IsString() @MaxLength(60) q?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
+}
+
+/** The worksheet's filters: the leads list's own, paged by `page` and `limit` (up to 10,000 rows a page). */
+export class WorksheetQuery extends OmitType(LeadListQuery, ['limit', 'offset'] as const) {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(10000) limit?: number;
 }
 
 /** A lead entered by hand (someone who called in, or a correction). */

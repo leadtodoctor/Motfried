@@ -90,6 +90,16 @@ describe('Worksheet', () => {
     expect((await h.get('owner_B', '/worksheet')).body.rows.map((r: any) => r.leadId)).toEqual([ids.foreign]);
   });
 
+  it('pages a big sheet by page and limit instead of refusing it', async () => {
+    const all = [ids.fresh, ids.booked, ids.other].sort((a, b) => a - b);
+    const p1 = (await h.get('owner_A', '/worksheet?limit=2')).body;
+    expect(p1).toMatchObject({ total: 3, page: 1, pages: 2, limit: 2, count: 2 });
+    const p2 = (await h.get('owner_A', '/worksheet?limit=2&page=2')).body;
+    expect(p2).toMatchObject({ total: 3, page: 2, pages: 2, count: 1 });
+    expect([...p1.rows, ...p2.rows].map((r: any) => r.leadId)).toEqual(all);
+    expect((await h.get('owner_A', '/worksheet?limit=10001')).status).toBe(400);
+  });
+
   it('exports the sheet as a right-to-left .xlsx with the original 29 columns', async () => {
     const res = await xlsx('owner_A', `?campaign_id=${ids.c1}`);
     expect(res.status).toBe(200);

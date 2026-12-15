@@ -13,8 +13,8 @@ import { Terms } from '../../modules/companies/industry/industries';
 /** How many call attempts get their own column, matching the sheet reps were using. */
 export const TRACKED_ATTEMPTS = 4;
 
-/** The most rows one worksheet (screen or export) will build. Above it the filter has to narrow first. */
-export const MAX_WORKSHEET_ROWS = 20000;
+/** The most rows one worksheet page builds: a bigger sheet comes in pages (`page` and `limit`), never refused. */
+export const WORKSHEET_PAGE = 10000;
 
 /** Outcomes that mean the client actually picked up. */
 const ANSWERED_OUTCOMES = ['very_interested', 'interested', 'not_interested', 'booked', 'examined', 'follow_up'];

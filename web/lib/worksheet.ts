@@ -44,9 +44,14 @@ export interface WorksheetRow {
   rep: string;
 }
 
+/** One page of the sheet: the server sends at most `limit` (10,000) rows a page, and how many match in all. */
 export interface WorksheetData {
   rows: WorksheetRow[];
   count: number;
+  total: number;
+  page: number;
+  pages: number;
+  limit: number;
 }
 
 /**
@@ -72,11 +77,14 @@ export interface WorksheetFilters {
 }
 export const EMPTY_WORKSHEET_FILTERS: WorksheetFilters = { doctor_id: '', campaign_id: '', owner: '' };
 
-export function worksheetQuery(f: WorksheetFilters): string {
+/** The filters as a query string, plus the search words and the server page when given. */
+export function worksheetQuery(f: WorksheetFilters, extra: { q?: string; page?: number } = {}): string {
   const p = new URLSearchParams();
   if (f.doctor_id) p.set('doctor_id', f.doctor_id);
   if (f.campaign_id) p.set('campaign_id', f.campaign_id);
   if (f.owner) p.set('owner', f.owner);
+  if (extra.q?.trim()) p.set('q', extra.q.trim());
+  if (extra.page && extra.page > 1) p.set('page', String(extra.page));
   const s = p.toString();
   return s ? `?${s}` : '';
 }

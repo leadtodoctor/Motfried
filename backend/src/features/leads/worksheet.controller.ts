@@ -6,7 +6,7 @@ import { Tenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
-import { LeadListQuery } from './dto/leads.dto';
+import { LeadListQuery, WorksheetQuery } from './dto/leads.dto';
 import { WorksheetService } from './worksheet.service';
 
 /** The lead worksheet (the original's /admin/worksheet): one derived row per lead, under the leads list's filters. */
@@ -17,9 +17,8 @@ export class WorksheetController {
 
   @Get()
   @RequirePermission('dashboard.view')
-  async list(@Query() q: LeadListQuery, @Tenant() user: TenantPrincipal) {
-    const { rows } = await this.worksheet.build(user, q);
-    return { rows, count: rows.length };
+  async list(@Query() q: WorksheetQuery, @Tenant() user: TenantPrincipal) {
+    return this.worksheet.page(user, q);
   }
 
   /** Exports are the expensive requests; five a minute is more than anyone downloads by hand. */

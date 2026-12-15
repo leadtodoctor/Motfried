@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { withStatusNames } from '../../common/terms/company-wording';
 import * as ExcelJS from 'exceljs';
 import { DataSource, In } from 'typeorm';
@@ -9,19 +9,19 @@ import { CallLogEntry } from '../../domain/history/call-log-entry.entity';
 import { CallResult } from '../../domain/history/call-result.entity';
 import { Company } from '../../modules/companies/entities/company.entity';
 import { effectiveProfile, Terms } from '../../modules/companies/industry/industries';
-import { LeadListQuery } from './dto/leads.dto';
+import { LeadListQuery, WorksheetQuery } from './dto/leads.dto';
 import { LeadsService } from './leads.service';
 import { loadAttemptHistory } from '../../modules/mobile/lifecycle/attempt-history';
 import { loadCallPolicy } from '../../modules/mobile/lifecycle/call-policy';
-import { buildWorksheet, exportColumns, MAX_WORKSHEET_ROWS, WorksheetBooking, WorksheetCall, WorksheetLead, WorksheetRow } from './worksheet';
+import { buildWorksheet, exportColumns, WorksheetBooking, WorksheetCall, WorksheetLead, WorksheetRow, WORKSHEET_PAGE } from './worksheet';
 
-/** Lead ids per IN (...) list: a twenty-thousand-row sheet is read in slices, never one query per lead. */
+/** Lead ids per IN (...) list: a ten-thousand-row page is read in slices, never one query per lead. */
 const CHUNK = 1000;
 
 /**
  * Feeds the worksheet builder (worksheet.ts) from the database: the leads under the leads list's own filters and
- * team scope, then their calls, dials and bookings in a few batched queries. The row count is checked before
- * anything is built, because building is the whole cost the cap exists to avoid.
+ * team scope, then their calls, dials and bookings in a few batched queries. A sheet is built one page of leads at a
+ * time (oldest first), so however many leads the filter matches, no request builds more than WORKSHEET_PAGE rows.
  */
 @Injectable()
 export class WorksheetService {
@@ -41,17 +41,19 @@ export class WorksheetService {
     return out;
   }
 
-  async build(user: TenantPrincipal, f: LeadListQuery): Promise<{ rows: WorksheetRow[]; terms: Terms }> {
+  /** One page of the sheet, and how many leads the filter matches in all. */
+  async page(user: TenantPrincipal, f: WorksheetQuery) {
+    const limit = Math.min(f.limit ?? WORKSHEET_PAGE, WORKSHEET_PAGE);
+    const total = await this.leads.filtered(user, f).getCount();
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(f.page ?? 1, pages);
+    const { rows } = await this.build(user, f, limit, (page - 1) * limit);
+    return { rows, count: rows.length, total, page, pages, limit };
+  }
+
+  async build(user: TenantPrincipal, f: LeadListQuery, limit: number, offset: number): Promise<{ rows: WorksheetRow[]; terms: Terms }> {
     const companyId = tenantScope(user) as string;
     const terms = await this.terms(companyId);
-    const total = await this.leads.filtered(user, f).getCount();
-    if (total > MAX_WORKSHEET_ROWS) {
-      throw new BadRequestException({
-        message: `الجدول يتجاوز ${MAX_WORKSHEET_ROWS} صف؛ ضيّق الفلتر (${terms.unit} أو ${terms.campaign} أو الفترة) وحاول مرة أخرى`,
-        code: 'WORKSHEET_TOO_BIG',
-        rows: total,
-      });
-    }
 
     const leads: WorksheetLead[] = (
       await this.leads
@@ -66,6 +68,8 @@ export class WorksheetService {
           'u.name AS rep_name', 'c.name AS campaign_name', 'd.name AS doctor_name', 's.name AS service_name',
         ])
         .orderBy('l.id', 'ASC')
+        .limit(limit)
+        .offset(offset)
         .getRawMany()
     ).map((r) => ({ ...r, id: Number(r.id) }));
 
@@ -109,13 +113,19 @@ export class WorksheetService {
 
   /** The same sheet as .xlsx, right-to-left, in the column order of the sheet it replaces. */
   async export(user: TenantPrincipal, f: LeadListQuery): Promise<Buffer> {
-    const { rows, terms } = await this.build(user, f);
+    // the whole sheet, built a page at a time so the derived history never sits in memory for every lead at once
+    let { rows, terms } = await this.build(user, f, WORKSHEET_PAGE, 0);
     const columns = exportColumns(terms);
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('متابعة العملاء', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
     ws.columns = columns.map(([header]) => ({ header, width: header === '#' ? 6 : header.startsWith('ملاحظات') ? 30 : 16 }));
     ws.getRow(1).font = { bold: true };
-    rows.forEach((r, i) => ws.addRow(columns.map(([, read]) => read(r, i) ?? '')));
+    for (let offset = 0; ; ) {
+      rows.forEach((r, i) => ws.addRow(columns.map(([, read]) => read(r, offset + i) ?? '')));
+      if (rows.length < WORKSHEET_PAGE) break;
+      offset += WORKSHEET_PAGE;
+      ({ rows } = await this.build(user, f, WORKSHEET_PAGE, offset));
+    }
     return Buffer.from(await wb.xlsx.writeBuffer());
   }
 }

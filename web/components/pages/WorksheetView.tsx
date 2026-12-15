@@ -9,7 +9,6 @@ import {
   EMPTY_WORKSHEET_FILTERS,
   STATUS_TONE,
   WORKSHEET_STATUSES,
-  worksheetMatches,
   worksheetQuery,
   type WorksheetData,
   type WorksheetFilters,
@@ -24,11 +23,14 @@ import { Select } from '../ui/Select';
 import { CopyPhone } from '../ui/CopyPhone';
 
 const PAGE_SIZE = 50;
+/** The search goes to the server only after the typing has stopped this long; each new key starts the wait again. */
+const SEARCH_DELAY_MS = 5000;
 
 /**
  * متابعة العملاء (the original's #/worksheet) on /api/worksheet: the tracking sheet reps used to fill in by hand,
- * every column derived by the API. The page has no input but the filters and the search box; the API sends the whole
- * sheet for the filters, so searching, the status chips and paging run over what is already here.
+ * every column derived by the API. The filters and the search words go to the API, which sends the sheet in pages of up
+ * to 10,000 rows; the status chips and the 50-row paging run over the page that is here. The search is sent five
+ * seconds after the last key, so typing a name is one request, not one per letter.
  */
 export function WorksheetView({
   terms: t,
@@ -51,6 +53,10 @@ export function WorksheetView({
   const [loading, setLoading] = useState(false);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [search, setSearch] = useState('');
+  // the words the rows on screen were searched with: `search` catches up with it five seconds after the typing stops
+  const [query, setQuery] = useState('');
+  const [serverPage, setServerPage] = useState(1);
+  const [meta, setMeta] = useState({ total: initial?.total ?? initial?.rows.length ?? 0, pages: initial?.pages ?? 1, limit: initial?.limit ?? 0 });
   const [status, setStatus] = useState<WorksheetStatus | ''>('');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -59,14 +65,15 @@ export function WorksheetView({
   const { toast, toasts } = useToasts();
   const { openDialog, confirmDialog, promptDialog, dialog } = useDialogs();
 
-  const load = useCallback(async (f: WorksheetFilters) => {
+  const load = useCallback(async (f: WorksheetFilters, q: string, sp: number) => {
     setLoading(true);
     try {
-      const data = await apiRequest<WorksheetData>(`/worksheet${worksheetQuery(f)}`);
+      const data = await apiRequest<WorksheetData>(`/worksheet${worksheetQuery(f, { q, page: sp })}`);
       setRows(data.rows);
+      setMeta({ total: data.total, pages: data.pages, limit: data.limit });
       setError(null);
     } catch (e) {
-      // too big for one sheet, or the connection: the table says so where the rows would be
+      // the connection: the table says so where the rows would be
       setRows([]);
       setError(e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى');
     } finally {
@@ -81,18 +88,31 @@ export function WorksheetView({
       return;
     }
     setPage(1);
-    load(filters);
-  }, [filters, load]);
+    load(filters, query, serverPage);
+  }, [filters, query, serverPage, load]);
+
+  // debounce: every key restarts the five seconds; only the words standing when they run out are searched
+  useEffect(() => {
+    if (search === query) return;
+    const timer = setTimeout(() => {
+      setServerPage(1);
+      setQuery(search);
+    }, SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [search, query]);
 
   useEffect(() => {
     if (!filters.doctor_id) return setCampaigns([]);
     apiRequest<Campaign[]>(`/doctors/${filters.doctor_id}/campaigns`).then(setCampaigns).catch(() => setCampaigns([]));
   }, [filters.doctor_id]);
 
-  const setFilter = (k: keyof WorksheetFilters, v: string) => setFilters((f) => ({ ...f, [k]: v, ...(k === 'doctor_id' && { campaign_id: '' }) }));
+  const setFilter = (k: keyof WorksheetFilters, v: string) => {
+    setServerPage(1);
+    setFilters((f) => ({ ...f, [k]: v, ...(k === 'doctor_id' && { campaign_id: '' }) }));
+  };
 
-  // the search runs over the whole sheet, not the page on screen
-  const searched = useMemo(() => (search.trim() ? rows.filter((r) => worksheetMatches(r, search)) : rows), [rows, search]);
+  // the server has already searched: the rows here are the ones that matched
+  const searched = rows;
   const counts = useMemo(() => {
     const c: Partial<Record<WorksheetStatus, number>> = {};
     for (const r of searched) c[r.statusKey] = (c[r.statusKey] ?? 0) + 1;
@@ -110,7 +130,8 @@ export function WorksheetView({
   const visible = shown.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
   const booked = shown.filter((r) => r.booked === 'نعم').length;
   const uncalled = shown.filter((r) => r.called === 'لا').length;
-  const narrowed = !!(search.trim() || status);
+  const narrowed = !!(query.trim() || status);
+  const firstOfServerPage = (serverPage - 1) * meta.limit;
   const filtered = !!(filters.doctor_id || filters.owner || narrowed);
 
   const toggle = (id: number, on: boolean) =>
@@ -135,7 +156,7 @@ export function WorksheetView({
   }
 
   async function bulk(kind: LeadBulkKind) {
-    if (await runLeadBulk(kind, [...selected], { terms: t, reps, confirmDialog, promptDialog, toast })) load(filters);
+    if (await runLeadBulk(kind, [...selected], { terms: t, reps, confirmDialog, promptDialog, toast })) load(filters, query, serverPage);
   }
 
   async function exportExcel() {
@@ -164,10 +185,7 @@ export function WorksheetView({
             id="worksheet-search"
             placeholder="ابحث بالاسم أو الرقم أو أي كلمة"
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => setSearch(e.target.value)}
           />
           <button type="button" id="worksheet-export-btn" onClick={exportExcel} disabled={exporting || !rows.length}>
             {exporting ? 'جاري التحضير…' : '⭳ تصدير Excel'}
@@ -227,8 +245,10 @@ export function WorksheetView({
             className="link-btn"
             onClick={() => {
               setSearch('');
+              setQuery('');
               setStatus('');
               setPage(1);
+              setServerPage(1);
               setFilters(EMPTY_WORKSHEET_FILTERS);
             }}
           >
@@ -252,7 +272,11 @@ export function WorksheetView({
 
       {!error && (
         <p className="ws-note" aria-live="polite">
-          {narrowed ? `${shown.length} من ${rows.length} ${t.client}` : `${shown.length} ${t.client}`} — {booked} {booked === 1 ? 'لديه' : 'لديهم'} {t.booking}، {uncalled} لم يتصل بهم أحد بعد.
+          {meta.pages > 1
+            ? `${shown.length} ${t.client} في هذه الدفعة (من ${meta.total})`
+            : narrowed
+              ? `${shown.length} من ${meta.total} ${t.client}`
+              : `${shown.length} ${t.client}`} — {booked} {booked === 1 ? 'لديه' : 'لديهم'} {t.booking}، {uncalled} لم يتصل بهم أحد بعد.
         </p>
       )}
 
@@ -395,6 +419,23 @@ export function WorksheetView({
           </span>
           <button type="button" disabled={current >= pages} onClick={() => setPage(current + 1)}>
             التالي ←
+          </button>
+        </div>
+      )}
+      {meta.pages > 1 && (
+        <div className="pager">
+          <span>
+            {t.clients} {firstOfServerPage + 1}–{firstOfServerPage + rows.length} من {meta.total}
+          </span>
+          <span className="spacer" />
+          <button type="button" disabled={loading || serverPage <= 1} onClick={() => setServerPage(serverPage - 1)}>
+            → الدفعة السابقة
+          </button>
+          <span>
+            دفعة {serverPage} من {meta.pages}
+          </span>
+          <button type="button" disabled={loading || serverPage >= meta.pages} onClick={() => setServerPage(serverPage + 1)}>
+            الدفعة التالية ←
           </button>
         </div>
       )}

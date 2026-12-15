@@ -33,4 +33,9 @@ describe('worksheet search', () => {
     expect(worksheetQuery({ doctor_id: '', campaign_id: '', owner: '' })).toBe('');
     expect(worksheetQuery({ doctor_id: '3', campaign_id: '9', owner: 'none' })).toBe('?doctor_id=3&campaign_id=9&owner=none');
   });
+
+  it('adds the search words and a later page, never page 1 or blank words', () => {
+    expect(worksheetQuery({ doctor_id: '', campaign_id: '', owner: '' }, { q: '  ', page: 1 })).toBe('');
+    expect(worksheetQuery({ doctor_id: '3', campaign_id: '', owner: '' }, { q: ' سارة ', page: 2 })).toBe(`?doctor_id=3&q=${encodeURIComponent('سارة')}&page=2`);
+  });
 });
