@@ -42,6 +42,7 @@ import { RecordingsModule } from './features/recordings/recordings.module';
 import { DoctorReportModule } from './features/doctor-report/doctor-report.module';
 import { MediaModule } from './features/media/media.module';
 import { ChatModule } from './features/chat/chat.module';
+import { AssistantModule } from './features/assistant/assistant.module';
 import { FinanceModule } from './features/finance/finance.module';
 import { ReportsModule } from './features/reports/reports.module';
 import { NoWorkModule } from './features/no-work/no-work.module';
@@ -173,6 +174,7 @@ import { LiveChangesInterceptor } from './features/live/live-changes.interceptor
     MediaModule,
     LiveModule,
     ChatModule,
+    AssistantModule,
     AppReleaseModule,
     OnboardingModule,
     UsageModule,

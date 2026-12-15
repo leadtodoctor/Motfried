@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
+import { AssistantChat } from './AssistantChat';
 
 export interface ChatThread {
   id: number; kind: 'support' | 'internal'; companyId: string; memberId: string | null; title: string; subtitle: string;
@@ -58,9 +59,9 @@ function useChatSocket(onMessage: (p: { threadId: number; message: ChatMessage }
 
 /**
  * المحادثات: the threads the signed-in user has (support with the platform; a company's members with its CRM Admins) and
- * one open conversation. `layout="page"` shows list and conversation side by side; `layout="widget"` one at a time.
+ * one open conversation, and «المساعد الذكي» when `withAssistant` (the dashboard's window). `layout="page"` shows list and conversation side by side; `layout="widget"` one at a time.
  */
-export function ChatPanel({ layout, onUnread }: { layout: 'page' | 'widget'; onUnread?: (n: number) => void }) {
+export function ChatPanel({ layout, onUnread, withAssistant = false }: { layout: 'page' | 'widget'; onUnread?: (n: number) => void; withAssistant?: boolean }) {
   const [threads, setThreads] = useState<ChatThread[] | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -69,6 +70,8 @@ export function ChatPanel({ layout, onUnread }: { layout: 'page' | 'widget'; onU
   const [sending, setSending] = useState(false);
   const [members, setMembers] = useState<Member[] | null>(null);
   const [picking, setPicking] = useState(false);
+  /** «المساعد الذكي» is open instead of a thread. */
+  const [assistant, setAssistant] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<number | null>(null);
   activeRef.current = activeId;
@@ -78,8 +81,6 @@ export function ChatPanel({ layout, onUnread }: { layout: 'page' | 'widget'; onU
       const r = await apiRequest<{ threads: ChatThread[]; unread: number }>('/chat/threads');
       setThreads(r.threads);
       onUnread?.(r.unread);
-      // a member has one conversation: open it straight away
-      if (layout === 'widget' && r.threads.length === 1 && r.threads[0].kind === 'internal' && r.threads[0].side === 'asker' && activeRef.current === null) setActiveId(r.threads[0].id);
     } catch (e) {
       setError(errText(e));
     }
@@ -177,10 +178,17 @@ export function ChatPanel({ layout, onUnread }: { layout: 'page' | 'widget'; onU
           <button type="button" className="chat-picker-close" onClick={() => setPicking(false)}>إلغاء</button>
         </div>
       )}
+      {withAssistant && <button type="button" className={`chat-item${assistant ? ' on' : ''}`} onClick={() => { setActiveId(null); setAssistant(true); }}>
+        <span className="chat-avatar assistant" aria-hidden="true"><span className="material-symbols-outlined">smart_toy</span></span>
+        <span className="chat-item-body">
+          <b>المساعد الذكي</b>
+          <span>تقارير، شرح الخطوات، وتجهيز المهام</span>
+        </span>
+      </button>}
       {threads === null && <p className="hint chat-pad">جاري التحميل…</p>}
       {threads?.length === 0 && <p className="hint chat-pad">لا توجد محادثات بعد.</p>}
       {threads?.map((t) => (
-        <button type="button" key={t.id} className={`chat-item${t.id === activeId ? ' on' : ''}`} onClick={() => setActiveId(t.id)}>
+        <button type="button" key={t.id} className={`chat-item${t.id === activeId ? ' on' : ''}`} onClick={() => { setAssistant(false); setActiveId(t.id); }}>
           <span className={`chat-avatar ${t.kind}`} aria-hidden="true">{t.kind === 'support' ? '🛟' : t.title.slice(0, 1)}</span>
           <span className="chat-item-body">
             <b>{t.title}</b>
@@ -192,10 +200,12 @@ export function ChatPanel({ layout, onUnread }: { layout: 'page' | 'widget'; onU
     </div>
   );
 
-  const conversation = active ? (
+  const conversation = assistant ? (
+    <AssistantChat onBack={layout === 'widget' ? () => setAssistant(false) : undefined} />
+  ) : active ? (
     <div className="chat-conv">
       <div className="chat-conv-head">
-        {layout === 'widget' && !(threads?.length === 1 && active.side === 'asker' && active.kind === 'internal') && (
+        {layout === 'widget' && (
           <button type="button" className="chat-back" onClick={() => setActiveId(null)} aria-label="رجوع">→</button>
         )}
         <div>
@@ -227,7 +237,7 @@ export function ChatPanel({ layout, onUnread }: { layout: 'page' | 'widget'; onU
     <div className="chat-conv chat-empty"><p className="hint">اختار محادثة من القايمة.</p></div>
   );
 
-  if (layout === 'widget') return <div className="chat chat-widget">{active ? conversation : list}</div>;
+  if (layout === 'widget') return <div className="chat chat-widget">{active || assistant ? conversation : list}</div>;
   return (
     <div className="chat chat-page">
       {list}

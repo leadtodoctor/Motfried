@@ -57,3 +57,33 @@
   .chat-fab { bottom: 16px; inset-inline-end: 16px; }
   .chat-window { inset-inline-end: 16px; bottom: 82px; }
 }
+
+/* «المساعد الذكي»: its avatar, the cards it prepares for «تأكيد», and the file it is given */
+.chat-avatar.assistant { background: var(--brand-container); color: var(--brand-ink); }
+.chat-avatar.assistant .material-symbols-outlined { font-size: 21px; }
+.chat-conv.assistant .chat-conv-head > div { flex: 1; }
+.assistant-clear { width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--surface-3); box-shadow: none; }
+.assistant-clear .material-symbols-outlined { font-size: 18px; }
+.assistant-hello { display: grid; gap: 10px; padding: 8px 2px; }
+.assistant-hello p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--text-secondary); }
+.assistant-suggest { display: flex; flex-wrap: wrap; gap: 6px; }
+.assistant-suggest button { height: 30px; font-size: 12px; padding: 0 12px; background: var(--surface-1); border: 1px solid var(--border); box-shadow: none; font-weight: 500; }
+.assistant-card { display: grid; gap: 6px; margin-top: 6px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }
+.assistant-card > b { font-size: 13px; color: var(--heading); }
+.assistant-card dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 12px; }
+.assistant-card dt { color: var(--text-muted); }
+.assistant-card dd { margin: 0; color: var(--text-primary); word-break: break-word; }
+.assistant-warn { margin: 0; font-size: 12px; color: var(--warning, var(--critical)); }
+.assistant-card-actions { display: flex; gap: 6px; }
+.assistant-card-actions button { height: 32px; font-size: 13px; padding: 0 14px; }
+.assistant-card-actions button:not(.primary) { background: var(--surface-1); box-shadow: none; }
+.assistant-status { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.assistant-card.done .assistant-status { color: var(--success, var(--brand)); }
+.assistant-card.failed .assistant-status { color: var(--critical); }
+.assistant-link { font-size: 13px; font-weight: 700; color: var(--brand-ink); }
+.assistant-file { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--surface-3); color: var(--text-secondary); width: fit-content; }
+.assistant-file .material-symbols-outlined { font-size: 15px; }
+.assistant-file button { width: 18px; height: 18px; padding: 0; background: transparent; box-shadow: none; color: inherit; }
+.assistant-compose { flex: 1; display: grid; gap: 4px; min-width: 0; }
+.assistant-attach { width: 38px; padding: 0; background: var(--surface-3); box-shadow: none; color: var(--text-secondary); }
+.assistant-typing p { color: var(--text-muted); }

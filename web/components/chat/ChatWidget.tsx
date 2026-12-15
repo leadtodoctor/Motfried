@@ -23,7 +23,7 @@ export function ChatWidget() {
     <>
       {open && (
         <div className="chat-window" role="dialog" aria-label="المحادثات">
-          <ChatPanel layout="widget" onUnread={onUnread} />
+          <ChatPanel layout="widget" onUnread={onUnread} withAssistant />
         </div>
       )}
       <button type="button" className="chat-fab" onClick={() => setOpen((v) => !v)} aria-label="المحادثات" aria-expanded={open}>
