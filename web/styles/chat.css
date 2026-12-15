@@ -102,3 +102,6 @@
 .assistant-thread-open span { font-size: 11px; color: var(--text-muted); font-weight: 400; }
 .assistant-thread-del { width: 32px; height: 32px; padding: 0; background: transparent; box-shadow: none; color: var(--text-muted); }
 .assistant-thread-del .material-symbols-outlined { font-size: 18px; }
+.assistant-working { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 12px; color: var(--text-muted); }
+.assistant-working .material-symbols-outlined { font-size: 16px; animation: assistant-spin 1.2s linear infinite; }
+@keyframes assistant-spin { to { transform: rotate(360deg); } }

@@ -243,17 +243,40 @@ describe('fast and strong models', () => {
     expect(tiers).toEqual(['fast']);
   });
 
-  it('gives a task to a strong model from the start', async () => {
-    const { svc, tiers } = serviceWith([say('اسم الحملة إيه؟')]);
-    await svc.send(principal(['dashboard.view']), 'أنشئ لي حملة جديدة', undefined);
+  it('hands a task to a strong model in the background and answers the member at once', async () => {
+    const { svc, tiers, query } = serviceWith([say('اسم الحملة إيه؟')]);
+    const r: any = await svc.send(principal(['dashboard.view']), 'أنشئ لي حملة جديدة', undefined, 5);
+    expect(r.messages.length).toBeGreaterThanOrEqual(0);
+    await svc.idle();
     expect(tiers).toEqual(['strong']);
+    const posted = query.mock.calls.filter(([sql, p]) => sql.startsWith('INSERT INTO assistant_messages') && p.includes('assistant'));
+    expect(posted.map(([, p]) => JSON.parse(p[5]))).toEqual([expect.objectContaining({ tier: 'fast', handedOff: true }), expect.objectContaining({ tier: 'strong', background: true })]);
   });
 
-  it('never lets a quick model prepare a task: a strong one takes the round again', async () => {
+  it('never lets a quick model prepare a task: it hands it to the background without running it', async () => {
     const { svc, tiers, tools } = serviceWith([call('propose_create_campaign'), say('جاهز')]);
     await svc.send(principal(['dashboard.view']), 'تمام كده', undefined);
+    await svc.idle();
     expect(tiers).toEqual(['fast', 'strong']);
     expect(tools.run).not.toHaveBeenCalled();
+  });
+
+  it('keeps talking while a task runs in the background, and delivers the task into the same conversation', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((res) => { release = res; });
+    const { svc, llm, query } = serviceWith([]);
+    llm.chat.mockImplementation(async (_m: any, _t: any, tier: string) => {
+      if (tier === 'strong') { await gate; return { ...say('جهزت الحملة'), tokens: 1 }; }
+      return { ...say('عندك ٢٠ ليد'), tokens: 1 };
+    });
+    const u = principal(['dashboard.view']);
+    await svc.send(u, 'أنشئ لي حملة', undefined, 8);
+    const quick: any = await svc.send(u, 'كام ليد النهارده؟', undefined, 8);
+    expect(quick.thread.working).toBe(true);
+    release();
+    await svc.idle();
+    const bg = query.mock.calls.find(([sql, p]) => sql.startsWith('INSERT INTO assistant_messages') && p[4] === 'جهزت الحملة');
+    expect(bg![1][2]).toBe(8);
   });
 
   it('keeps each conversation to its own history', async () => {

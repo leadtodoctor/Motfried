@@ -20,8 +20,11 @@ const MAX_ROUNDS = 6;
 const MAX_CALLS_PER_ROUND = 4;
 /** Tool calls in all for one question: past this the model must answer with what it has. */
 const MAX_TOOL_CALLS = 12;
-/** Time one question may take before the model must answer with what it has (no more tools). */
-const TIME_BUDGET_MS = 100_000;
+/** Time the quick model may take on a question, and a background task in all, before it must answer with what it has. */
+const FRONT_BUDGET_MS = 40_000;
+const TASK_BUDGET_MS = 240_000;
+/** What the quick model says when it hands a task to the one working in the background. */
+const HANDED_OFF = 'تمام، بدأت أشتغل على طلبك في الخلفية، وأول ما يجهز هيظهر لك هنا. تقدر تكمل كلامك معايا أو تسأل في أي حاجة تانية لحد ما أخلص.';
 /** Conversations shown in the list. */
 const MAX_THREADS = 30;
 /** The longest tool result passed to the model. */
@@ -51,7 +54,7 @@ const parse = (v: unknown) => { try { return typeof v === 'string' ? JSON.parse(
 const stripThinking = (s: string) => s.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*<\/think>/i, '').trim();
 
 export interface AssistantAction { id: number; kind: string; status: string; summary: ActionSummary; result: string | null; expiresAt: string }
-export interface AssistantThread { id: number; title: string; updatedAt: string; busy: boolean }
+export interface AssistantThread { id: number; title: string; updatedAt: string; busy: boolean; working: boolean }
 export interface AssistantMessage { id: number; role: 'user' | 'assistant'; body: string; at: string; file?: { name: string; rows: number } | null; link?: string | null; actions: AssistantAction[] }
 
 /**
@@ -68,6 +71,13 @@ export class AssistantService {
    */
   private readonly busy = new Map<string, Set<number>>();
   private pendingSeq = 0;
+  /**
+   * Tasks being worked on in the background, by member and conversation (what was asked): the quick model answers the
+   * member at once and hands the task to a strong one here, which posts its result into the same conversation.
+   */
+  private readonly working = new Map<string, Map<number, string>>();
+  /** The background tasks still running (tests wait on them). */
+  private readonly jobs = new Set<Promise<void>>();
 
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
@@ -100,7 +110,8 @@ export class AssistantService {
       [companyId, userId, MAX_THREADS],
     );
     const busy = this.busy.get(userId);
-    return rows.map((r: any) => ({ id: Number(r.id), title: r.title || 'محادثة', updatedAt: iso(r.updated_at), busy: !!busy?.has(Number(r.id)) }));
+    const working = this.working.get(userId);
+    return rows.map((r: any) => ({ id: Number(r.id), title: r.title || 'محادثة', updatedAt: iso(r.updated_at), busy: !!busy?.has(Number(r.id)), working: !!working?.has(Number(r.id)) }));
   }
 
   /** One conversation of the member's own, or NotFound (another member's or company's is never found). */
@@ -109,7 +120,7 @@ export class AssistantService {
     if (!Number.isInteger(id) || id <= 0) throw new NotFoundException('المحادثة غير موجودة');
     const [t] = await this.ds.query('SELECT id, title, updated_at FROM assistant_threads WHERE id = ? AND company_id = ? AND user_id = ?', [id, companyId, userId]);
     if (!t) throw new NotFoundException('المحادثة غير موجودة');
-    return { id: Number(t.id), title: t.title as string, updatedAt: iso(t.updated_at), busy: !!this.busy.get(userId)?.has(Number(t.id)) };
+    return { id: Number(t.id), title: t.title as string, updatedAt: iso(t.updated_at), busy: !!this.busy.get(userId)?.has(Number(t.id)), working: !!this.working.get(userId)?.has(Number(t.id)) };
   }
 
   async thread(user: TenantPrincipal, idRaw: unknown) {
@@ -203,75 +214,35 @@ export class AssistantService {
       const userMsgId = Number(ins.insertId);
 
       const terms = await companyTerms(this.ds, companyId);
-      const actionIds: number[] = [];
-      const ctx: ToolCtx = {
-        user, companyId, terms,
-        propose: async (kind: ActionKind, payload: unknown, summary: ActionSummary) => {
-          const r: any = await this.ds.query(
-            `INSERT INTO assistant_actions (company_id, user_id, thread_id, kind, payload, summary, expires_at) VALUES (?, ?, ?, ?, ?, ?, NOW(3) + INTERVAL ${ACTION_TTL_MIN} MINUTE)`,
-            [companyId, user.id, threadId, kind, JSON.stringify(payload), JSON.stringify(summary)],
-          );
-          const id = Number(r.insertId);
-          actionIds.push(id);
-          return id;
-        },
-      };
-
+      const running = this.working.get(user.id)?.get(threadId);
+      // a task goes to the background straight away; anything else the quick model answers, and hands over a task it meets
+      let handOff = await this.isTask(companyId, user.id, threadId, body, !!file);
       let answer = '';
       let tokens = 0;
-      // quick models for conversation and reports; a strong one as soon as the member is asking for a task
-      let tier: LlmTier = (await this.isTask(companyId, user.id, threadId, body, !!file)) ? 'strong' : 'fast';
-      try {
-        const messages: LlmMessage[] = [{ role: 'system', content: await this.systemPrompt(user, companyId, terms) }, ...(await this.past(companyId, user.id, threadId, userMsgId))];
-        const tools = this.tools.available(user, terms);
-        const started = Date.now();
-        // guards against a model that keeps calling tools: the same call twice is not run again, and past a number of
-        // calls or a time budget it must answer with what it already has
-        const seen = new Set<string>();
-        let toolCalls = 0;
-        let stuck = 0;
-        for (let round = 0; round < MAX_ROUNDS && !answer; round++) {
-          const last = round === MAX_ROUNDS - 1 || toolCalls >= MAX_TOOL_CALLS || stuck >= 2 || Date.now() - started > TIME_BUDGET_MS;
-          if (last && round > 0) messages.push({ role: 'user', content: '[تنبيه من النظام: لا مزيد من الأدوات في هذا الطلب. أجب الآن بما لديك، أو اطلب من المستخدم ما ينقص.]' });
-          const reply = await this.llm.chat(messages, last ? [] : tools, tier);
-          tokens += reply.tokens;
-          const calls = (reply.message.tool_calls ?? []).slice(0, MAX_CALLS_PER_ROUND);
-          if (tier === 'fast' && calls.some((c) => isTaskTool(c.function.name))) {
-            // a quick model reached for a task: nothing of it runs, and a strong model takes this round again
-            tier = 'strong';
-            continue;
-          }
-          if (!calls.length) {
-            answer = stripThinking(reply.message.content ?? '');
-            break;
-          }
-          messages.push({ role: 'assistant', content: reply.message.content ?? '', tool_calls: calls });
-          let fresh = 0;
-          for (const c of calls) {
-            const key = `${c.function.name}:${c.function.arguments ?? ''}`;
-            if (seen.has(key)) {
-              messages.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ ok: false, message: 'استدعيت هذه الأداة بنفس المدخلات من قبل في هذا الطلب؛ استخدم نتيجتها السابقة ولا تكررها.' }) });
-              continue;
-            }
-            seen.add(key);
-            fresh++;
-            toolCalls++;
-            const result = await this.tools.run(ctx, c.function.name, c.function.arguments);
-            let text = JSON.stringify({ data: result });
-            if (text.length > MAX_TOOL_RESULT) text = `${text.slice(0, MAX_TOOL_RESULT)}…(مقطوع)`;
-            messages.push({ role: 'tool', tool_call_id: c.id, content: text });
-          }
-          stuck = fresh ? 0 : stuck + 1;
-        }
-      } catch (e: any) {
-        if (e?.message !== 'NO_MODEL') this.log.error(e?.stack ?? e);
-        answer = 'عذرًا، المساعد غير متاح الآن. حاول مرة أخرى بعد قليل.';
+      const actionIds: number[] = [];
+      if (!handOff) {
+        const note = running ? `مهمة يعمل عليها زميلك في الخلفية الآن في هذه المحادثة: «${running.slice(0, 200)}». إن سأل المستخدم عنها فقل إنها قيد التنفيذ وستظهر نتيجتها هنا.` : undefined;
+        const r = await this.answer(this.ctxOf(user, companyId, terms, threadId, actionIds), threadId, userMsgId, 'fast', { handOff: true, note });
+        tokens = r.tokens;
+        handOff = r.handOff;
+        answer = r.answer;
       }
-      if (!answer) answer = actionIds.length ? 'جهّزت الطلب، راجعه واضغط «تأكيد» للتنفيذ.' : 'لم أستطع إكمال الطلب، حاول صياغته بشكل أبسط.';
+      let started = false;
+      if (handOff) {
+        const mineWork = this.working.get(user.id);
+        if (running) answer = `لسه شغال على «${running.slice(0, 80)}» في الخلفية. أول ما أخلّصه ابعتلي الطلب ده تاني، أو افتح محادثة جديدة وأنا أشتغل عليه هناك في نفس الوقت.`;
+        else if ((mineWork?.size ?? 0) >= PARALLEL()) answer = `عندي ${mineWork!.size} مهام شغالة لك في الخلفية دلوقتي؛ أول ما تخلص واحدة ابعتلي الطلب ده تاني.`;
+        else {
+          this.startTask(user, companyId, terms, threadId, userMsgId, body);
+          started = true;
+          answer = HANDED_OFF;
+        }
+      }
+      if (!answer) answer = 'لم أستطع إكمال الطلب، حاول صياغته بشكل أبسط.';
 
       const out: any = await this.ds.query(
         'INSERT INTO assistant_messages (company_id, user_id, thread_id, role, body, meta, tokens) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [companyId, user.id, threadId, 'assistant', answer.slice(0, 8000), JSON.stringify({ ...(actionIds.length ? { actionIds } : {}), tier }), tokens],
+        [companyId, user.id, threadId, 'assistant', answer.slice(0, 8000), JSON.stringify({ ...(actionIds.length ? { actionIds } : {}), tier: 'fast', ...(started ? { handedOff: true } : {}) }), tokens],
       );
       await this.ds.query('UPDATE assistant_threads SET updated_at = NOW(3) WHERE id = ? AND company_id = ?', [threadId, companyId]);
       const rows = await this.ds.query('SELECT id, role, body, meta, created_at FROM assistant_messages WHERE company_id = ? AND user_id = ? AND id IN (?, ?) ORDER BY id', [companyId, user.id, userMsgId, Number(out.insertId)]);
@@ -281,6 +252,110 @@ export class AssistantService {
       mine.delete(threadId);
       if (!mine.size && this.busy.get(user.id) === mine) this.busy.delete(user.id);
     }
+  }
+
+  /** What the tools act as: the signed-in member, in their company; a prepared action is kept under this conversation. */
+  private ctxOf(user: TenantPrincipal, companyId: string, terms: Terms, threadId: number, actionIds: number[]): ToolCtx {
+    return {
+      user, companyId, terms,
+      propose: async (kind: ActionKind, payload: unknown, summary: ActionSummary) => {
+        const r: any = await this.ds.query(
+          `INSERT INTO assistant_actions (company_id, user_id, thread_id, kind, payload, summary, expires_at) VALUES (?, ?, ?, ?, ?, ?, NOW(3) + INTERVAL ${ACTION_TTL_MIN} MINUTE)`,
+          [companyId, user.id, threadId, kind, JSON.stringify(payload), JSON.stringify(summary)],
+        );
+        const id = Number(r.insertId);
+        actionIds.push(id);
+        return id;
+      },
+    };
+  }
+
+  /**
+   * One model working on the conversation up to a message, with the tools, until it answers. The quick model
+   * (handOff) stops as soon as it reaches for a task, without running it, so the task can go to the background.
+   * Guards against a model that keeps calling tools: the same call twice is not run again, and past a number of calls,
+   * two rounds of only repeats or a time budget it must answer with what it already has.
+   */
+  private async answer(ctx: ToolCtx, threadId: number, uptoId: number, tier: LlmTier, opts: { handOff?: boolean; note?: string } = {}) {
+    let tokens = 0;
+    try {
+      const messages: LlmMessage[] = [
+        { role: 'system', content: await this.systemPrompt(ctx.user, ctx.companyId, ctx.terms, opts.note) },
+        ...(await this.past(ctx.companyId, ctx.user.id, threadId, uptoId)),
+      ];
+      const tools = this.tools.available(ctx.user, ctx.terms);
+      const budget = tier === 'fast' ? FRONT_BUDGET_MS : TASK_BUDGET_MS;
+      const started = Date.now();
+      const seen = new Set<string>();
+      let toolCalls = 0;
+      let stuck = 0;
+      for (let round = 0; round < MAX_ROUNDS; round++) {
+        const last = round === MAX_ROUNDS - 1 || toolCalls >= MAX_TOOL_CALLS || stuck >= 2 || Date.now() - started > budget;
+        if (last && round > 0) messages.push({ role: 'user', content: '[تنبيه من النظام: لا مزيد من الأدوات في هذا الطلب. أجب الآن بما لديك، أو اطلب من المستخدم ما ينقص.]' });
+        const reply = await this.llm.chat(messages, last ? [] : tools, tier);
+        tokens += reply.tokens;
+        const calls = (reply.message.tool_calls ?? []).slice(0, MAX_CALLS_PER_ROUND);
+        if (opts.handOff && calls.some((c) => isTaskTool(c.function.name))) return { answer: '', tokens, handOff: true };
+        if (!calls.length) return { answer: stripThinking(reply.message.content ?? ''), tokens, handOff: false };
+        messages.push({ role: 'assistant', content: reply.message.content ?? '', tool_calls: calls });
+        let fresh = 0;
+        for (const c of calls) {
+          const key = `${c.function.name}:${c.function.arguments ?? ''}`;
+          if (seen.has(key)) {
+            messages.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ ok: false, message: 'استدعيت هذه الأداة بنفس المدخلات من قبل في هذا الطلب؛ استخدم نتيجتها السابقة ولا تكررها.' }) });
+            continue;
+          }
+          seen.add(key);
+          fresh++;
+          toolCalls++;
+          const result = await this.tools.run(ctx, c.function.name, c.function.arguments);
+          let text = JSON.stringify({ data: result });
+          if (text.length > MAX_TOOL_RESULT) text = `${text.slice(0, MAX_TOOL_RESULT)}…(مقطوع)`;
+          messages.push({ role: 'tool', tool_call_id: c.id, content: text });
+        }
+        stuck = fresh ? 0 : stuck + 1;
+      }
+      return { answer: '', tokens, handOff: false };
+    } catch (e: any) {
+      if (e?.message !== 'NO_MODEL') this.log.error(e?.stack ?? e);
+      return { answer: 'عذرًا، المساعد غير متاح الآن. حاول مرة أخرى بعد قليل.', tokens, handOff: false };
+    }
+  }
+
+  /**
+   * The task in the background: a strong model works on the conversation as it stood when the task was asked, and
+   * posts its answer (with the card to confirm, or the question for what is missing) into the same conversation.
+   */
+  private startTask(user: TenantPrincipal, companyId: string, terms: Terms, threadId: number, uptoId: number, request: string) {
+    const mine = this.working.get(user.id) ?? new Map<number, string>();
+    mine.set(threadId, request);
+    this.working.set(user.id, mine);
+    const job = (async () => {
+      const actionIds: number[] = [];
+      try {
+        const r = await this.answer(this.ctxOf(user, companyId, terms, threadId, actionIds), threadId, uptoId, 'strong');
+        const text = r.answer || (actionIds.length ? 'جهّزت الطلب، راجعه واضغط «تأكيد» للتنفيذ.' : 'لم أستطع إكمال الطلب، حاول صياغته بشكل أبسط.');
+        await this.ds.query(
+          'INSERT INTO assistant_messages (company_id, user_id, thread_id, role, body, meta, tokens) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [companyId, user.id, threadId, 'assistant', text.slice(0, 8000), JSON.stringify({ ...(actionIds.length ? { actionIds } : {}), tier: 'strong', background: true }), r.tokens],
+        );
+        await this.ds.query('UPDATE assistant_threads SET updated_at = NOW(3) WHERE id = ? AND company_id = ?', [threadId, companyId]);
+      } catch (e: any) {
+        this.log.error(e?.stack ?? e);
+        await this.ds.query('INSERT INTO assistant_messages (company_id, user_id, thread_id, role, body, meta) VALUES (?, ?, ?, ?, ?, ?)',
+          [companyId, user.id, threadId, 'assistant', 'تعذّر إكمال المهمة، حاول مرة أخرى.', JSON.stringify({ tier: 'strong', background: true })]).catch(() => undefined);
+      } finally {
+        mine.delete(threadId);
+        if (!mine.size && this.working.get(user.id) === mine) this.working.delete(user.id);
+      }
+    })();
+    this.jobs.add(job);
+    void job.finally(() => this.jobs.delete(job));
+  }
+
+  /** Resolves once no task is running in the background (tests). */
+  async idle() {
+    while (this.jobs.size) await Promise.all([...this.jobs]);
   }
 
   /**
@@ -318,7 +393,7 @@ export class AssistantService {
     });
   }
 
-  private async systemPrompt(user: TenantPrincipal, companyId: string, t: Terms) {
+  private async systemPrompt(user: TenantPrincipal, companyId: string, t: Terms, note?: string) {
     const [c] = await this.ds.query('SELECT name FROM companies WHERE id = ?', [companyId]);
     return [
       `أنت «المساعد الذكي»، موظف مساعد داخل نظام CRM لشركة «${c?.name ?? ''}». تتحدث مع ${user.name || 'مستخدم'} (${ROLE_NAMES[user.role ?? ''] ?? user.role ?? 'عضو'}). تاريخ اليوم ${cairoDay()} (توقيت القاهرة).`,
@@ -334,6 +409,7 @@ export class AssistantService {
       '- للمهام على موظف أو حملة أو عميل: ابحث عنه أولًا بأدوات القوائم (list_call_center، list_campaigns، find_leads...) لتأخذ معرّفه، وإن تطابق أكثر من واحد فاسأل المستخدم أيهم يقصد.',
       '- لا تستطيع حذف أي شيء، ولا تغيير الأدوار والصلاحيات، ولا الاشتراك والدفع، ولا إيقاف الحسابات؛ وجّه المستخدم للصفحة المناسبة لذلك.',
       '- اكتب ردودًا قصيرة وواضحة بالعربية (بلهجة المستخدم إن كتب بالعامية)، وقوائم مرقمة للخطوات.',
+      ...(note ? [note] : []),
     ].join('\n');
   }
 
@@ -393,8 +469,8 @@ export class AssistantService {
   async remove(user: TenantPrincipal, threadIdRaw?: unknown) {
     const companyId = this.member(user);
     const one = threadIdRaw === undefined ? null : await this.threadOf(companyId, user.id, threadIdRaw);
-    if (one?.busy) throw new BadRequestException('المساعد يرد الآن في هذه المحادثة؛ انتظر حتى ينتهي');
-    if (!one && this.busy.get(user.id)?.size) throw new BadRequestException('المساعد يرد الآن في إحدى محادثاتك؛ انتظر حتى ينتهي');
+    if (one?.busy || one?.working) throw new BadRequestException('المساعد يعمل الآن في هذه المحادثة؛ انتظر حتى ينتهي');
+    if (!one && (this.busy.get(user.id)?.size || this.working.get(user.id)?.size)) throw new BadRequestException('المساعد يرد الآن في إحدى محادثاتك؛ انتظر حتى ينتهي');
     const where = one ? 'company_id = ? AND user_id = ? AND thread_id = ?' : "company_id = ? AND user_id = ? AND role <> 'usage'";
     const args = one ? [companyId, user.id, one.id] : [companyId, user.id];
     const [u] = await this.ds.query(`SELECT COALESCE(SUM(tokens), 0) AS t FROM assistant_messages WHERE ${where} AND created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')`, args);

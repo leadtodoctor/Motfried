@@ -41,7 +41,7 @@ async function uploadFile(file: File): Promise<Attached> {
   return body as Attached;
 }
 
-interface AssistantThread { id: number; title: string; updatedAt: string; busy: boolean }
+interface AssistantThread { id: number; title: string; updatedAt: string; busy: boolean; working: boolean }
 /** The conversation on screen: one of the member's (its id), or a new one not sent yet (a negative stand-in). */
 type Key = number;
 let drafts = 0;
@@ -72,6 +72,10 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
   const [uploading, setUploading] = useState(false);
   const [busyAction, setBusyAction] = useState<number | null>(null);
   const [secrets, setSecrets] = useState<Record<number, string[]>>({});
+  /** Conversations with a task running in the background: watched until its result arrives. */
+  const [working, setWorking] = useState<number[]>([]);
+  const sendingRef = useRef(sendingIn);
+  sendingRef.current = sendingIn;
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const currentRef = useRef<Key>(current);
@@ -82,7 +86,7 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
 
   const loadThreads = () =>
     apiRequest<{ enabled: boolean; threads: AssistantThread[] }>('/assistant')
-      .then((r) => { setEnabled(r.enabled); setThreads(r.threads); return r.threads; })
+      .then((r) => { setEnabled(r.enabled); setThreads(r.threads); setWorking(r.threads.filter((t) => t.working).map((t) => t.id)); return r.threads; })
       .catch((e) => { setError(errText(e)); setThreads([]); return [] as AssistantThread[]; });
 
   async function open(key: Key) {
@@ -92,14 +96,33 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
     setAttached(null);
     if (isDraft(key) || sendingIn[String(key)]) return;
     try {
-      const r = await apiRequest<{ messages: AssistantMessage[] }>(`/assistant/threads/${key}`);
+      const r = await apiRequest<{ messages: AssistantMessage[]; thread: AssistantThread }>(`/assistant/threads/${key}`);
       setByThread((cur) => ({ ...cur, [String(key)]: r.messages }));
+      if (r.thread.working) setWorking((w) => (w.includes(key) ? w : [...w, key]));
     } catch (e) {
       setError(errText(e));
     }
   }
 
   useEffect(() => { loadThreads(); }, []);
+
+  // a task in the background posts its result into its conversation: check those conversations until it is there
+  useEffect(() => {
+    if (!working.length) return;
+    const timer = setInterval(async () => {
+      for (const id of working) {
+        if (sendingRef.current[String(id)]) continue;
+        const r = await apiRequest<{ messages: AssistantMessage[]; thread: AssistantThread }>(`/assistant/threads/${id}`).catch(() => null);
+        if (!r) continue;
+        setByThread((cur) => ({ ...cur, [String(id)]: r.messages }));
+        if (!r.thread.working) {
+          setWorking((w) => w.filter((x) => x !== id));
+          loadThreads();
+        }
+      }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [working]);
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [messages?.length, sending, current]);
 
   const put = (key: Key, f: (cur: AssistantMessage[]) => AssistantMessage[]) => setByThread((all) => ({ ...all, [String(key)]: f(all[String(key)] ?? []) }));
@@ -116,7 +139,7 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
     const file = attached;
     setAttached(null);
     try {
-      const r = await apiRequest<{ threadId: number; messages: AssistantMessage[] }>('/assistant/messages', { method: 'POST', body: { body, fileId: file?.fileId, ...(isDraft(key) ? {} : { threadId: key }) } });
+      const r = await apiRequest<{ threadId: number; thread: AssistantThread; messages: AssistantMessage[] }>('/assistant/messages', { method: 'POST', body: { body, fileId: file?.fileId, ...(isDraft(key) ? {} : { threadId: key }) } });
       if (isDraft(key)) {
         // the new conversation now has its id: its messages move under it, and the screen follows if it is still open
         setByThread((all) => { const next = { ...all, [String(r.threadId)]: r.messages }; delete next[String(key)]; return next; });
@@ -124,6 +147,7 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
       } else {
         put(key, (cur) => [...cur.filter((m) => m.id !== temp.id), ...r.messages]);
       }
+      if (r.thread.working) setWorking((w) => (w.includes(r.threadId) ? w : [...w, r.threadId]));
       loadThreads();
     } catch (e) {
       put(key, (cur) => cur.filter((m) => m.id !== temp.id));
@@ -182,7 +206,8 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
   }
 
   const title = isDraft(current) ? 'محادثة جديدة' : threads?.find((t) => t.id === current)?.title ?? 'المساعد الذكي';
-  const running = Object.entries(sendingIn).filter(([, v]) => v).length;
+  const running = new Set([...Object.entries(sendingIn).filter(([, v]) => v).map(([k]) => k), ...working.map(String)]).size;
+  const taskHere = !isDraft(current) && working.includes(current);
 
   return (
     <div className="chat-conv assistant">
@@ -207,9 +232,9 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
             <div key={t.id} className={`assistant-thread${t.id === current ? ' current' : ''}`}>
               <button type="button" className="assistant-thread-open" onClick={() => open(t.id)}>
                 <b>{t.title}</b>
-                <span>{sendingIn[String(t.id)] || t.busy ? 'يكتب الآن…' : when(t.updatedAt)}</span>
+                <span>{working.includes(t.id) || t.working ? 'ينفّذ مهمة في الخلفية…' : sendingIn[String(t.id)] || t.busy ? 'يكتب الآن…' : when(t.updatedAt)}</span>
               </button>
-              <button type="button" className="assistant-thread-del" onClick={() => remove(t)} disabled={!!sendingIn[String(t.id)] || t.busy} title="حذف المحادثة" aria-label="حذف المحادثة">
+              <button type="button" className="assistant-thread-del" onClick={() => remove(t)} disabled={!!sendingIn[String(t.id)] || t.busy || working.includes(t.id) || t.working} title="حذف المحادثة" aria-label="حذف المحادثة">
                 <span className="material-symbols-outlined">delete</span>
               </button>
             </div>
@@ -258,6 +283,7 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
           </div>
         ))}
         {sending && <div className="chat-msg theirs assistant-typing"><span className="chat-who">المساعد الذكي</span><p>يكتب…</p></div>}
+        {taskHere && !sending && <p className="assistant-working"><span className="material-symbols-outlined">progress_activity</span>جارٍ تنفيذ المهمة في الخلفية، وستظهر النتيجة هنا. يمكنك متابعة الحديث.</p>}
         <div ref={endRef} />
       </div>
       )}
