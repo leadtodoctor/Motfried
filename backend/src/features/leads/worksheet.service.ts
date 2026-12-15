@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { withStatusNames } from '../../common/terms/company-wording';
 import * as ExcelJS from 'exceljs';
-import { DataSource, In } from 'typeorm';
+import { DataSource, In, SelectQueryBuilder } from 'typeorm';
+import { escapeLike, foldSql, foldText } from '../../common/text/arabic-fold';
+import { Lead } from '../../domain/core/lead.entity';
 import { TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { Service } from '../../domain/core/service.entity';
 import { Booking } from '../../domain/history/booking.entity';
@@ -13,7 +15,7 @@ import { LeadListQuery, WorksheetQuery } from './dto/leads.dto';
 import { LeadsService } from './leads.service';
 import { loadAttemptHistory } from '../../modules/mobile/lifecycle/attempt-history';
 import { loadCallPolicy } from '../../modules/mobile/lifecycle/call-policy';
-import { buildWorksheet, exportColumns, WorksheetBooking, WorksheetCall, WorksheetLead, WorksheetRow, WORKSHEET_PAGE } from './worksheet';
+import { buildWorksheet, exportColumns, WorksheetBooking, WorksheetCall, WorksheetLead, WorksheetRow, WORKSHEET_PAGE, WORKSHEET_STATUSES, statusLabels } from './worksheet';
 
 /** Lead ids per IN (...) list: a ten-thousand-row page is read in slices, never one query per lead. */
 const CHUNK = 1000;
@@ -41,23 +43,74 @@ export class WorksheetService {
     return out;
   }
 
-  /** One page of the sheet, and how many leads the filter matches in all. */
-  async page(user: TenantPrincipal, f: WorksheetQuery) {
-    const limit = Math.min(f.limit ?? WORKSHEET_PAGE, WORKSHEET_PAGE);
-    const total = await this.leads.filtered(user, f).getCount();
-    const pages = Math.max(1, Math.ceil(total / limit));
-    const page = Math.min(f.page ?? 1, pages);
-    const { rows } = await this.build(user, f, limit, (page - 1) * limit);
-    return { rows, count: rows.length, total, page, pages, limit };
+  /**
+   * The leads under the filters whose own records hold the search words: name, second name, phones (four digits or
+   * more search the phones alone), the lead's notes and service, and its bookings' case name, notes and service.
+   */
+  private matching(user: TenantPrincipal, f: LeadListQuery, q: string): SelectQueryBuilder<Lead> {
+    const qb = this.leads.filtered(user, { ...f, q: undefined });
+    const text = q.trim();
+    if (!text) return qb;
+    const digits = text.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '');
+    if (digits.length >= 4) {
+      const plain = (col: string) => `REPLACE(REPLACE(REPLACE(COALESCE(${col}, ''), ' ', ''), '-', ''), '+', '')`;
+      return qb.andWhere(`(${plain('l.phone')} LIKE :wd OR ${plain('l.whatsapp_phone')} LIKE :wd OR ${plain('l.alt_phone')} LIKE :wd)`, {
+        wd: `%${escapeLike(digits.replace(/^0+/, ''))}%`,
+      });
+    }
+    return qb.andWhere(
+      `(${foldSql('l.name')} LIKE :wt OR ${foldSql('l.alt_name')} LIKE :wt OR ${foldSql('l.notes')} LIKE :wt
+        OR EXISTS (SELECT 1 FROM services wsv WHERE wsv.id = l.service_id AND wsv.company_id = l.company_id AND ${foldSql('wsv.name')} LIKE :wt)
+        OR EXISTS (SELECT 1 FROM bookings wb LEFT JOIN services wbs ON wbs.id = wb.service_id AND wbs.company_id = wb.company_id
+          WHERE wb.company_id = l.company_id AND wb.lead_id = l.id
+            AND (${foldSql('wb.case_name')} LIKE :wt OR ${foldSql('wb.notes')} LIKE :wt OR ${foldSql('wbs.name')} LIKE :wt)))`,
+      { wt: `%${escapeLike(foldText(text))}%` },
+    );
   }
 
-  async build(user: TenantPrincipal, f: LeadListQuery, limit: number, offset: number): Promise<{ rows: WorksheetRow[]; terms: Terms }> {
+  /**
+   * One page of the sheet, and how many rows match in all. The status column is worked out from each lead's history,
+   * not stored, so words that name a status («لا يرد») are matched on built rows: the sheet is then built a page at a
+   * time and only the requested page is kept. Every other search is a plain query and builds just its own page.
+   */
+  async page(user: TenantPrincipal, f: WorksheetQuery) {
+    const limit = Math.min(f.limit ?? WORKSHEET_PAGE, WORKSHEET_PAGE);
+    const q = (f.q ?? '').trim();
+    const folded = foldText(q);
+    const labels = statusLabels(await this.terms(tenantScope(user) as string));
+    const keys = new Set(folded && !/\d{4}/.test(q) ? WORKSHEET_STATUSES.filter((k) => foldText(labels[k]).includes(folded)) : []);
+
+    if (!keys.size) {
+      const total = await this.matching(user, f, q).getCount();
+      const pages = Math.max(1, Math.ceil(total / limit));
+      const page = Math.min(f.page ?? 1, pages);
+      const { rows } = await this.build(user, f, limit, (page - 1) * limit, q);
+      return { rows, count: rows.length, total, page, pages, limit };
+    }
+
+    const byText = new Set((await this.matching(user, f, q).select('l.id', 'id').getRawMany()).map((r) => Number(r.id)));
+    const page = f.page ?? 1;
+    const from = (page - 1) * limit;
+    const rows: WorksheetRow[] = [];
+    let total = 0;
+    for (let offset = 0; ; offset += WORKSHEET_PAGE) {
+      const built = (await this.build(user, f, WORKSHEET_PAGE, offset, '')).rows;
+      for (const r of built) {
+        if (!keys.has(r.statusKey) && !byText.has(r.leadId)) continue;
+        if (total >= from && rows.length < limit) rows.push(r);
+        total++;
+      }
+      if (built.length < WORKSHEET_PAGE) break;
+    }
+    return { rows, count: rows.length, total, page, pages: Math.max(1, Math.ceil(total / limit)), limit };
+  }
+
+  async build(user: TenantPrincipal, f: LeadListQuery, limit: number, offset: number, q = f.q ?? ''): Promise<{ rows: WorksheetRow[]; terms: Terms }> {
     const companyId = tenantScope(user) as string;
     const terms = await this.terms(companyId);
 
     const leads: WorksheetLead[] = (
-      await this.leads
-        .filtered(user, f)
+      await this.matching(user, f, q)
         .leftJoin('l.owner', 'm')
         .leftJoin('m.user', 'u')
         .leftJoin(Service, 's', 's.id = l.service_id AND s.company_id = l.company_id')

@@ -90,6 +90,15 @@ describe('Worksheet', () => {
     expect((await h.get('owner_B', '/worksheet')).body.rows.map((r: any) => r.leadId)).toEqual([ids.foreign]);
   });
 
+  it('searches the notes and the status column too', async () => {
+    const ids_ = async (q: string) => (await h.get('owner_A', `/worksheet?q=${encodeURIComponent(q)}`)).body.rows.map((r: any) => r.leadId);
+    expect(await ids_('عايز الصبح')).toEqual([ids.booked]);
+    expect(await ids_('أول زيارة')).toEqual([ids.booked]);
+    expect(await ids_('حجز موعد')).toEqual([ids.booked]);
+    expect(await ids_('يحتاج اتصال')).toContain(ids.fresh);
+    expect(await ids_('يحتاج اتصال')).not.toContain(ids.booked);
+  });
+
   it('pages a big sheet by page and limit instead of refusing it', async () => {
     const all = [ids.fresh, ids.booked, ids.other].sort((a, b) => a - b);
     const p1 = (await h.get('owner_A', '/worksheet?limit=2')).body;
