@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { followupQuery, followupTabs, itemMatches, reasonLabel, tabNote, transferNote, type FollowupItem } from '../lib/followups';
+import { EMPTY_OVERDUE_FILTERS, followupQuery, overdueQuery, followupTabs, itemMatches, reasonLabel, tabNote, transferNote, type FollowupItem } from '../lib/followups';
 import { CLINIC_TERMS } from '../lib/terms';
 
 const item = (over: Partial<FollowupItem> = {}): FollowupItem => ({
@@ -32,5 +32,15 @@ describe('follow-ups board', () => {
     expect(itemMatches(item(), 'تقويم')).toBe(true);
     expect(itemMatches(item(), '+20 100 123 4567')).toBe(true);
     expect(itemMatches(item(), 'تبييض')).toBe(false);
+  });
+});
+
+describe('overdue query', () => {
+  it('leaves out blanks, page 1 and the default page size', () => {
+    expect(overdueQuery(EMPTY_OVERDUE_FILTERS, { q: '  ', page: 1, limit: 50 })).toBe('');
+  });
+  it('sends every filter, the trimmed words, a later page and another size', () => {
+    expect(overdueQuery({ owner: 'u1', doctor_id: '3', campaign_id: '9', reason: 'no_show', from: '2026-12-01', to: '2026-12-15' }, { q: ' هدى ', page: 2, limit: 100 }))
+      .toBe('?owner=u1&doctor_id=3&campaign_id=9&reason=no_show&from=2026-12-01&to=2026-12-15&q=%D9%87%D8%AF%D9%89&page=2&limit=100');
   });
 });

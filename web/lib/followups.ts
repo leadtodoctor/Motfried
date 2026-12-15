@@ -114,3 +114,35 @@ export function emptyText(kind: FollowupKind, t: Terms): [string, string] {
 
 export const itemMatches = (it: FollowupItem, q: string) =>
   matchesQuery(q, [it.lead_name, it.case_name, it.doctor_name, it.service_name, it.rep_name, it.notes, it.alt_name], [it.lead_phone, it.alt_phone]);
+
+/** المتابعات المتأخرة's filters: rep, unit or campaign, reason (the rep's promise or a next-day call), and the call's days. */
+export interface OverdueFilters {
+  owner: string;
+  doctor_id: string;
+  campaign_id: string;
+  reason: '' | 'promise' | 'no_show' | 'unconfirmed';
+  from: string;
+  to: string;
+}
+export const EMPTY_OVERDUE_FILTERS: OverdueFilters = { owner: '', doctor_id: '', campaign_id: '', reason: '', from: '', to: '' };
+
+/** GET /api/followups/overdue: one page of passed calls, how many match in all, and the reps who hold any (stopped staff left out). */
+export interface OverduePage {
+  items: FollowupItem[];
+  total: number;
+  page: number;
+  pages: number;
+  limit: number;
+  reps: { id: string; name: string }[];
+}
+
+/** The filters, search words, page and page size as a query string; blanks, page 1 and the default size are left out. */
+export function overdueQuery(f: OverdueFilters, extra: { q?: string; page?: number; limit?: number } = {}): string {
+  const p = new URLSearchParams();
+  for (const k of ['owner', 'doctor_id', 'campaign_id', 'reason', 'from', 'to'] as const) if (f[k]) p.set(k, f[k]);
+  if (extra.q?.trim()) p.set('q', extra.q.trim());
+  if (extra.page && extra.page > 1) p.set('page', String(extra.page));
+  if (extra.limit && extra.limit !== 50) p.set('limit', String(extra.limit));
+  const s = p.toString();
+  return s ? `?${s}` : '';
+}

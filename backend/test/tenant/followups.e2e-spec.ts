@@ -73,6 +73,38 @@ describe('Follow-ups board', () => {
     expect(await list('owner_B', '?kind=scheduled')).toEqual([]);
   });
 
+  it('overdue: only the passed calls, filtered, searched and paged on the server; the rep filter skips stopped staff', async () => {
+    const x = await lead('هدى المتأخرة');
+    const y = await lead('Late Two', ids.c1, ids.sales2_A);
+    const old = await remind(x, cairoDateTime(addDays(today, -5), '10:00'), ids.sales_A, 'no_show');
+    const recent = await remind(y, new Date(Date.now() - 2 * 3600e3), ids.sales2_A);
+    const get = async (query = '') => (await h.get('owner_A', `/followups/overdue${query}`)).body;
+
+    const all = await get();
+    const mine = all.items.map((i: any) => i.id);
+    expect(mine).toEqual(expect.arrayContaining([ids.late, old, recent]));
+    expect(mine).not.toContain(ids.tomorrow); // not due yet
+    expect(mine.indexOf(old)).toBeLessThan(mine.indexOf(recent)); // oldest first
+    expect(all).toMatchObject({ page: 1, pages: 1, limit: 50, total: mine.length });
+    expect(all.reps.map((r: any) => r.name)).toEqual(['Rep One', 'Rep Two']); // the gone rep is not offered
+
+    expect((await get(`?owner=${ids.sales2_A}`)).items.map((i: any) => i.id)).toEqual([recent]);
+    expect((await get('?reason=no_show')).items.map((i: any) => i.id)).toEqual([old]);
+    expect((await get('?reason=promise')).items.map((i: any) => i.id)).not.toContain(old);
+    expect((await get(`?from=${addDays(today, -5)}&to=${addDays(today, -5)}`)).items.map((i: any) => i.id)).toEqual([old]);
+    expect((await get(`?q=${encodeURIComponent('هدي')}`)).items.map((i: any) => i.id)).toEqual([old]); // ى/ي folded
+    expect((await get(`?q=${encodeURIComponent('لم يحضر')}`)).items.map((i: any) => i.id)).toEqual([old]);
+    const phoneOf = (await h.db.getRepository(Lead).findOneByOrFail({ id: y })).phone;
+    expect((await get(`?q=${phoneOf.slice(-6)}`)).items.map((i: any) => i.id)).toEqual([recent]);
+
+    const p2 = await get('?limit=1&page=2');
+    expect(p2).toMatchObject({ page: 2, limit: 1, total: mine.length, pages: mine.length });
+    expect(p2.items.map((i: any) => i.id)).toEqual([mine[1]]);
+    expect((await h.get('owner_A', '/followups/overdue?limit=500')).status).toBe(400);
+    expect((await h.get('owner_B', '/followups/overdue')).body.total).toBe(0);
+    expect((await h.get('sales_A', '/followups/overdue')).status).toBe(403);
+  });
+
   it('untouched: claimed before today and never rung since; a call or a claim today takes it off', async () => {
     const waiting = await lead('مستني');
     await claim(waiting, new Date(Date.now() - 3 * DAY));

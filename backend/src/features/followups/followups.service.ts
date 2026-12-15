@@ -14,13 +14,23 @@ import { CompanyMembership, MembershipStatus } from '../../modules/company-membe
 import {
   LIFECYCLE_STATUSES, nextAction, parseWeeklyOffDays, previousWorkingDay, summarizeAttempts, WEEKLY_OFF_KEY,
 } from '../../modules/mobile/lifecycle/lifecycle';
-import { FollowupKind, FollowupQuery, TransferDto } from './dto/followups.dto';
+import { FollowupKind, FollowupQuery, OverdueFollowupQuery, OverdueReason, TransferDto } from './dto/followups.dto';
+import { escapeLike, foldSql, foldText } from '../../common/text/arabic-fold';
+import { liveUser } from '../../common/users/live-user';
 import { loadAttemptHistory } from '../../modules/mobile/lifecycle/attempt-history';
 import { loadCallPolicy } from '../../modules/mobile/lifecycle/call-policy';
 import { WORKED_SINCE_CLAIM_SQL as WORKED_SINCE_CLAIM } from '../../modules/mobile/claim/claim.constants';
 
 /** Rows one tab answers at most. */
 export const FOLLOWUP_LIMIT = 500;
+/** Rows a page of المتابعات المتأخرة holds unless the caller asks for another size (at most 200). */
+export const OVERDUE_PAGE = 50;
+/** The words each reason is shown with on the page, so searching «لم يحضر» or «وعد» finds its rows. */
+const REASON_WORDS: Record<OverdueReason, string> = {
+  promise: 'وعد الموظف',
+  no_show: 'لم يحضر الكشف لم يحضر الحجز تواصل معه واحجز موعدا جديدا',
+  unconfirmed: 'حجز ولم يؤكد اتصل به لتأكيد الموعد',
+};
 /** A visit counts as gone by two hours after its slot (the original's VISIT_GRACE_MINUTES). */
 const VISIT_GRACE_MS = 120 * 60 * 1000;
 
@@ -192,6 +202,81 @@ export class FollowupsService {
     return { kind: f.kind, items: rows.map((r) => ({ ...this.common(r), id: Number(r.id), at: wall(r.at), next_action: next.get(Number(r.lead_id)) ?? null })) };
   }
 
+
+  /**
+   * المتابعات المتأخرة: the promised calls whose time has passed (oldest first), with the board's own scope (the caller's
+   * team, active reps, live leads), narrowed by rep, unit or campaign, reason, the call's day and the search words, one
+   * page at a time. Also names the reps who have overdue calls (stopped accounts left out), for the rep filter.
+   */
+  async overdue(user: TenantPrincipal, f: OverdueFollowupQuery) {
+    const s = this.scope(user);
+    const now = new Date();
+    const base = () => {
+      const qb = this.dataSource
+        .getRepository(Reminder)
+        .createQueryBuilder('r')
+        .innerJoin(Lead, 'l', "l.id = r.lead_id AND l.company_id = r.company_id AND l.status <> 'archived'")
+        .where('r.company_id = :company', { company: s.companyId });
+      this.leadJoins(qb, s, 'r.user_id');
+      return qb.andWhere('r.remind_at < :now', { now });
+    };
+
+    const qb = base();
+    if (f.owner) qb.andWhere('r.user_id = :owner', { owner: f.owner });
+    if (f.campaign_id) qb.andWhere('l.campaign_id = :campaign', { campaign: f.campaign_id });
+    else if (f.doctor_id) qb.andWhere('d.id = :doctor', { doctor: f.doctor_id });
+    if (f.reason === 'promise') qb.andWhere("(r.reason IS NULL OR r.reason = '')");
+    else if (f.reason) qb.andWhere('r.reason = :reason', { reason: f.reason });
+    if (f.from) qb.andWhere('r.remind_at >= :from', { from: cairoDateTime(f.from) });
+    if (f.to) qb.andWhere('r.remind_at < :to', { to: cairoDateTime(addDays(f.to, 1)) });
+    const text = (f.q ?? '').trim();
+    if (text) {
+      const digits = text.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '');
+      if (digits.length >= 4) {
+        const plain = (col: string) => `REPLACE(REPLACE(REPLACE(COALESCE(${col}, ''), ' ', ''), '-', ''), '+', '')`;
+        qb.andWhere(`(${plain('l.phone')} LIKE :od OR ${plain('l.alt_phone')} LIKE :od)`, { od: `%${escapeLike(digits.replace(/^0+/, ''))}%` });
+      } else {
+        const folded = foldText(text);
+        const reasons = (Object.keys(REASON_WORDS) as OverdueReason[]).filter((k) => foldText(REASON_WORDS[k]).includes(folded));
+        const byReason = reasons.map((k) => (k === 'promise' ? "(r.reason IS NULL OR r.reason = '')" : `r.reason = '${k}'`));
+        qb.andWhere(
+          `(${foldSql('l.name')} LIKE :ot OR ${foldSql('l.alt_name')} LIKE :ot OR ${foldSql('u.name')} LIKE :ot OR ${foldSql('r.reason')} LIKE :ot
+            OR EXISTS (SELECT 1 FROM bookings ob WHERE ob.company_id = l.company_id AND ob.lead_id = l.id AND ${foldSql('ob.case_name')} LIKE :ot)
+            ${byReason.map((c) => `OR ${c}`).join(' ')})`,
+          { ot: `%${escapeLike(folded)}%` },
+        );
+      }
+    }
+
+    const limit = Math.min(Math.max(Number(f.limit) || OVERDUE_PAGE, 1), 200);
+    const total = await qb.getCount();
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(Math.max(Number(f.page) || 1, 1), pages);
+    const rows = await qb
+      .select([
+        ...FollowupsService.LEAD_FIELDS, 'r.id AS id', 'r.user_id AS rep_id', 'r.remind_at AS at', 'r.reason AS reason',
+        "(SELECT COALESCE(NULLIF(TRIM(b.case_name), ''), l.name) FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id ORDER BY b.scheduled_for DESC, b.id DESC LIMIT 1) AS case_name",
+      ])
+      .orderBy('r.remind_at', 'ASC')
+      .addOrderBy('r.id', 'ASC')
+      .offset((page - 1) * limit)
+      .limit(limit)
+      .getRawMany();
+
+    // the rep filter: whoever holds an overdue call in reach, stopped accounts left out
+    const reps: { id: string; name: string }[] = (
+      await base().andWhere(liveUser('u')).select(['r.user_id AS id', 'u.name AS name']).groupBy('r.user_id').addGroupBy('u.name').orderBy('u.name', 'ASC').getRawMany()
+    ).map((r) => ({ id: r.id, name: r.name }));
+
+    return {
+      items: rows.map((r) => ({ ...this.common(r), id: Number(r.id), at: wall(r.at), reason: r.reason, case_name: r.case_name, overdue: true })),
+      total,
+      page,
+      pages,
+      limit,
+      reps,
+    };
+  }
 
   /**
    * Per rep, how many rows each list holds (the dashboard's header over the board): promised calls and bookings on `date`,

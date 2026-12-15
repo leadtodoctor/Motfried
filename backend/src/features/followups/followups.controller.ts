@@ -3,7 +3,7 @@ import { Tenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
-import { FollowupQuery, TransferDto } from './dto/followups.dto';
+import { FollowupQuery, OverdueFollowupQuery, TransferDto } from './dto/followups.dto';
 import { FollowupsService } from './followups.service';
 
 /** The follow-ups board (the original's /admin/followups). Reading needs the dashboard; handing over needs leads.manage. */
@@ -16,6 +16,13 @@ export class FollowupsController {
   @RequirePermission('dashboard.view')
   counts(@Query('date') date: string | undefined, @Tenant() user: TenantPrincipal) {
     return this.followups.counts(user, date);
+  }
+
+  /** المتابعات المتأخرة, filtered, searched and paged on the server. */
+  @Get('overdue')
+  @RequirePermission('dashboard.view')
+  overdue(@Query() q: OverdueFollowupQuery, @Tenant() user: TenantPrincipal) {
+    return this.followups.overdue(user, q);
   }
 
   @Get()
