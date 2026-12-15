@@ -10,6 +10,7 @@ import { DateField } from '../ui/DatePicker';
 import { withAl } from '../../lib/terms';
 import { useTerms } from '../shell/TermsProvider';
 import { STATUS_COLOR, statusLabel } from '../../lib/leads';
+import { ModalShell } from '../ui/ModalShell';
 
 interface CallRow {
   id: number;
@@ -45,6 +46,8 @@ interface RepStats {
 type SortKey = Exclude<keyof RepStats, 'repId' | 'repName' | 'connected'>;
 
 const PAGE_SIZE = 100;
+/** The popup lists this many unmatched calls at most; the total still shows. */
+const UNMATCHED_LIST = 300;
 /** Exact talk time from whole seconds: «23 د 13 ث», «46 ث», «1 س 2 د 5 ث»; nothing talked shows «—». */
 const dur = (total: number) => {
   const sec = Math.max(0, Math.floor(total || 0));
@@ -89,6 +92,64 @@ const COLS: { key: SortKey; label: string; show: (r: RepStats) => string; strong
 const KINDS = [['', 'كل الأنواع'], ['answered', 'صادرة مُجابة'], ['ring', 'صادرة دون رد'], ['inbound', 'واردة'], ['missed', 'فائتة']];
 
 /** سجل المكالمات on GET /api/call-log: the team's synced phone log, its filters, notes and recordings, with a ranked per-Setter stats table (all durations exact to the second). */
+/** The popup behind the «غير مرتبطة بعميل» tile: who rang which number, when, and for how long, with the same date and rep filters. */
+function UnmatchedCallsModal({ query, onClose }: { query: string; onClose: () => void }) {
+  const [rows, setRows] = useState<CallRow[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const p = new URLSearchParams(query);
+    p.set('match', 'unmatched');
+    p.set('page', '1');
+    p.set('pageSize', String(UNMATCHED_LIST));
+    apiRequest<CallLog>(`/call-log?${p}`)
+      .then((d) => { if (alive) { setRows(d.rows); setTotal(d.total); } })
+      .catch((e) => { if (alive) setError(e instanceof Error ? e.message : 'حدث خطأ'); });
+    return () => { alive = false; };
+  }, [query]);
+
+  const seconds = (rows ?? []).reduce((sum, r) => sum + (r.durationSeconds || 0), 0);
+  return (
+    <ModalShell title="مكالمات غير مرتبطة بعميل" onClose={onClose} wide>
+      {error && <p className="hint" role="alert">{error}</p>}
+      {!rows && !error && <p className="hint">جارٍ التحميل…</p>}
+      {rows && (
+        <>
+          <p className="hint">
+            {total} مكالمة · مدتها {dur(seconds)} · لا تُحتسب ضمن دقايق الشغل ولا الإحصائيات
+            {total > rows.length ? ` · بتعرض أول ${rows.length}` : ''}
+          </p>
+          {rows.length === 0 ? (
+            <p className="calls-none">لا توجد مكالمات غير مرتبطة في هذه الفترة.</p>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>الوقت</th><th>الموظف</th><th>النوع</th><th>المدة</th><th>الرقم</th><th>الاسم من الهاتف</th></tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <td className="nowrap"><b className="calls-time">{hm(r.occurredAt)}</b><div className="calls-sub" dir="ltr">{day(r.occurredAt)}</div></td>
+                      <td className="calls-rep">{r.repName}</td>
+                      <td className="nowrap">{r.kindLabel}</td>
+                      <td className="nowrap calls-dur">{r.durationSeconds > 0 ? dur(r.durationSeconds) : <Empty />}</td>
+                      <td dir="ltr" className="nowrap">{r.phoneNumber}</td>
+                      <td>{r.cachedName || <Empty />}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </ModalShell>
+  );
+}
+
 export function CallsView() {
   const terms = useTerms();
   const today = cairoToday();
@@ -109,6 +170,7 @@ export function CallsView() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [unmatchedOpen, setUnmatchedOpen] = useState(false);
 
   const params = useCallback(() => {
     const p = new URLSearchParams({ from, to });
@@ -181,6 +243,7 @@ export function CallsView() {
         <button type="button" className="calls-export" onClick={exportXlsx} disabled={exporting || !data?.total}>{exporting ? 'جارٍ التصدير…' : 'تصدير Excel'}</button>
       </div>
       {error && <p className="hint" role="alert">{error}</p>}
+      {unmatchedOpen && <UnmatchedCallsModal query={params().toString()} onClose={() => setUnmatchedOpen(false)} />}
       {t && (
         <div className="tiles">
           <div className="tile"><span className="bar" style={{ background: 'var(--brand)' }} /><div className="label">المكالمات</div><div className="value">{t.calls}</div></div>
@@ -189,7 +252,10 @@ export function CallsView() {
           <div className="tile"><span className="bar" style={{ background: 'var(--teal)' }} /><div className="label">واردة</div><div className="value">{t.inbound}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">فائتة</div><div className="value">{t.missed}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--violet)' }} /><div className="label">مدة المكالمات</div><div className="value">{dur(t.talkSeconds)}</div></div>
-          <div className="tile"><span className="bar" style={{ background: 'var(--text-muted)' }} /><div className="label">غير مرتبطة بعميل</div><div className="value">{t.unmatched}</div><div className="calls-sub">{t.unmatchedSeconds ? `${dur(t.unmatchedSeconds)} · ` : ''}لا تُحتسب ضمن العمل</div></div>
+          <button type="button" className="tile" onClick={() => setUnmatchedOpen(true)} aria-haspopup="dialog" style={{ cursor: 'pointer', border: 0, font: 'inherit', color: 'inherit', textAlign: 'inherit' }}>
+            <span className="bar" style={{ background: 'var(--text-muted)' }} /><div className="label">غير مرتبطة بعميل</div><div className="value">{t.unmatched}</div>
+            <div className="calls-sub">{t.unmatchedSeconds ? `${dur(t.unmatchedSeconds)} · ` : ''}لا تُحتسب ضمن العمل · اضغط للتفاصيل</div>
+          </button>
         </div>
       )}
       {data && data.byRep.length > 0 && (
