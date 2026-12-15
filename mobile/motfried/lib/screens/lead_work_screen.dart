@@ -691,6 +691,49 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     );
   }
 
+  /// The lead's whole story in a sheet over the screen: its events (in the rep's chosen order) and its last phone calls.
+  Future<void> _showHistory() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Pal.card,
+        builder: (_) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.75,
+          minChildSize: 0.4,
+          maxChildSize: 0.95,
+          builder: (_, scroll) => StatefulBuilder(
+            builder: (sheet, setSheet) => SafeArea(
+              child: ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), children: [
+                Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Pal.border, borderRadius: BorderRadius.circular(2)))),
+                const SizedBox(height: 8),
+                Row(children: [
+                  const Expanded(child: Text('السجل', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
+                  IconButton(tooltip: 'إغلاق', onPressed: () => Navigator.pop(sheet), icon: const Icon(Icons.close_rounded)),
+                ]),
+                if (_events.isNotEmpty) ...[
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: SortToggle(onChanged: () {
+                      setState(() => _events = _events.reversed.toList());
+                      setSheet(() {});
+                    }),
+                  ),
+                  for (final e in _events) _EventRow(e),
+                ],
+                if (_phoneCalls.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12, bottom: 4),
+                    child: Text('مكالمات التليفون', style: TextStyle(color: Pal.muted, fontWeight: FontWeight.w700, fontSize: 13)),
+                  ),
+                  // enough to answer "when did anyone last get through", not the whole log
+                  for (final c in Session.inOrder(_phoneCalls.take(8).toList().reversed)) _PhoneCallRow(c), // the last 8, in the rep's chosen order
+                ],
+              ]),
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final l = _lead;
@@ -711,6 +754,15 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
           : l == null
               ? const Center(child: CircularProgressIndicator())
               : ListView(padding: const EdgeInsets.all(16), children: [
+                  // the lead's story comes first, folded into one button that opens it whole
+                  if (_events.isNotEmpty || _phoneCalls.isNotEmpty) ...[
+                    OutlinedButton.icon(
+                      onPressed: _showHistory,
+                      icon: const Icon(Icons.history_rounded),
+                      label: Text(_events.isEmpty ? 'السجل' : 'السجل (${_events.length})'),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(14),
@@ -905,19 +957,6 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                     TextButton(onPressed: _closing ? null : _closeLead, child: Text(_closing ? 'جارٍ الإغلاق…' : Session.terms['act_close'], style: TextStyle(color: Pal.error))),
                   ],
 
-                  if (_events.isNotEmpty || _phoneCalls.isNotEmpty) ...[
-                    const SectionTitle('السجل'),
-                    Align(alignment: AlignmentDirectional.centerStart, child: SortToggle(onChanged: () => setState(() => _events = _events.reversed.toList()))),
-                    for (final e in _events) _EventRow(e),
-                    if (_phoneCalls.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12, bottom: 4),
-                        child: Text('مكالمات التليفون', style: TextStyle(color: Pal.muted, fontWeight: FontWeight.w700, fontSize: 13)),
-                      ),
-                      // enough to answer "when did anyone last get through", not the whole log
-                      for (final c in Session.inOrder(_phoneCalls.take(8).toList().reversed)) _PhoneCallRow(c), // the last 8, in the rep's chosen order
-                    ],
-                  ],
                 ]),
       ),
     );
