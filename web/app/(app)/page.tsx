@@ -11,6 +11,29 @@ import { abilities, getSession, serverGet } from '../../lib/server-api';
 
 export const dynamic = 'force-dynamic';
 
+const ROWS = 8;
+const num = (n: number) => n.toLocaleString('ar-EG');
+
+const BOOKING_STATUS: Record<string, { label: string; tone: string }> = {
+  scheduled: { label: 'بانتظار الموعد', tone: 'warn' },
+  examined: { label: 'تم الكشف', tone: 'good' },
+  no_show: { label: 'لم يحضر', tone: 'bad' },
+  cancelled: { label: 'ملغي', tone: 'muted' },
+};
+
+/** "متأخرة منذ يومين" from the follow-up's due wall time and Cairo's today. */
+function lateBy(at: string | null | undefined, today: string): string {
+  const d = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(at ?? ''));
+  if (!d) return 'متأخرة';
+  const [y, m, dd] = today.split('-').map(Number);
+  const days = Math.round((Date.UTC(y, m - 1, dd) - Date.UTC(+d[1], +d[2] - 1, +d[3])) / 86400000);
+  if (days <= 0) return 'اليوم';
+  if (days === 1) return 'منذ يوم';
+  if (days === 2) return 'منذ يومين';
+  if (days <= 10) return `منذ ${num(days)} أيام`;
+  return `منذ ${num(days)} يومًا`;
+}
+
 interface Stats {
   totalLeads?: number;
   newLeadsToday?: number;
@@ -66,49 +89,78 @@ export default async function OverviewPage() {
 
       {ab?.has('dashboard.view') && <OverviewBoard canManage={ab.has('leads.manage')} />}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
-        <section className="card" style={{ padding: 16 }}>
-          <div className="section-head">
-            <h3>{`${t?.bookings ?? 'الحجوزات'} اليوم`}</h3>
-            <Link href="/bookings" className="hint">كل الحجوزات ←</Link>
+      <div className="ov-pair">
+        <section className="card ov-panel">
+          <div className="ov-panel-head">
+            <h3>{`${t?.bookings ?? 'الحجوزات'} اليوم`} <span className="pill muted">{todays.length}</span></h3>
+            <Link href="/bookings" className="ov-more">عرض الكل ←</Link>
           </div>
           {todays.length === 0 ? (
-            <p className="hint">لا توجد حجوزات اليوم.</p>
+            <p className="ov-empty">لا توجد حجوزات اليوم.</p>
           ) : (
-            <table className="ov-list">
-              <tbody>
-                {todays.slice(0, 8).map((b) => (
-                  <tr key={b.id}>
-                    <td className="nowrap" dir="ltr">{splitWall(b.scheduled_for).time}</td>
-                    <td><Link href={`/leads/${b.lead_id}`}>{b.lead_name}</Link></td>
-                    <td className="hint">{b.doctor_name}</td>
+            <div className="ov-tbl-wrap">
+              <table className="ov-tbl">
+                <thead>
+                  <tr>
+                    <th className="nowrap">الموعد</th>
+                    <th>الاسم</th>
+                    <th>الطبيب</th>
+                    <th>الخدمة</th>
+                    <th className="nowrap">الحالة</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {todays.slice(0, ROWS).map((b) => {
+                    const st = BOOKING_STATUS[b.status] ?? BOOKING_STATUS.scheduled;
+                    return (
+                      <tr key={b.id}>
+                        <td className="nowrap"><span className="ov-time">{splitWall(b.scheduled_for).time}</span></td>
+                        <td><Link href={`/leads/${b.lead_id}`}>{b.case_name || b.lead_name}</Link></td>
+                        <td className="ov-sub">{b.doctor_name || '—'}</td>
+                        <td className="ov-sub">{b.service_name || '—'}</td>
+                        <td className="nowrap"><span className={`pill ${st.tone}`}>{b.status === 'examined' ? (t?.status_examined ?? st.label) : b.status === 'no_show' ? (t?.status_no_show ?? st.label) : st.label}</span></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
+          {todays.length > ROWS && <Link href="/bookings" className="ov-rest">و{num(todays.length - ROWS)} غيرها، عرض الكل ←</Link>}
         </section>
 
-        <section className="card" style={{ padding: 16 }}>
-          <div className="section-head">
-            <h3>متابعات متأخرة</h3>
-            <Link href="/overdue" className="hint">الكل ←</Link>
+        <section className="card ov-panel">
+          <div className="ov-panel-head">
+            <h3>متابعات متأخرة <span className={`pill ${overdue.length ? 'bad' : 'good'}`}>{overdue.length}</span></h3>
+            <Link href="/overdue" className="ov-more">عرض الكل ←</Link>
           </div>
           {overdue.length === 0 ? (
-            <p className="hint">لا توجد متابعات متأخرة.</p>
+            <p className="ov-empty">لا توجد متابعات متأخرة، جميعها في موعدها.</p>
           ) : (
-            <table className="ov-list">
-              <tbody>
-                {overdue.slice(0, 8).map((i) => (
-                  <tr key={`${i.id}-${i.lead_id}`}>
-                    <td><Link href={`/leads/${i.lead_id}`}>{i.lead_name}</Link></td>
-                    <td className="nowrap" dir="ltr">{i.lead_phone}</td>
-                    <td className="hint">{i.rep_name}</td>
+            <div className="ov-tbl-wrap">
+              <table className="ov-tbl">
+                <thead>
+                  <tr>
+                    <th>الاسم</th>
+                    <th className="nowrap">الهاتف</th>
+                    <th className="nowrap">التأخير</th>
+                    <th>المسؤول</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {overdue.slice(0, ROWS).map((i) => (
+                    <tr key={`${i.id}-${i.lead_id}`}>
+                      <td><Link href={`/leads/${i.lead_id}`}>{i.lead_name}</Link></td>
+                      <td className="nowrap"><a className="ov-phone" href={`tel:${i.lead_phone}`} dir="ltr">{i.lead_phone}</a></td>
+                      <td className="nowrap"><span className="pill bad">{lateBy(i.at, today)}</span></td>
+                      <td className="ov-sub">{i.rep_name || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
+          {overdue.length > ROWS && <Link href="/overdue" className="ov-rest">و{num(overdue.length - ROWS)} غيرها، عرض الكل ←</Link>}
         </section>
       </div>
     </div>
