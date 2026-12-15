@@ -341,9 +341,7 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
                 <div className="ca-insight">
                   <span className="material-symbols-outlined" aria-hidden="true">schedule</span>
                   <div>
-                    <b>أفضل وقت للاتصال: الساعة {data.bestHour.hour}:00</b>
-                    <small>نسبة الرد على الصادرة {data.bestHour.answerRate}% من {num(data.bestHour.outgoing)} مكالمة. تُقارن فقط الساعات التي فيها {data.bestHour.minCalls} مكالمة صادرة أو أكثر.</small>
-                  </div>
+                    <b>أفضل وقت للاتصال: الساعة {data.bestHour.hour}:00</b>                  </div>
                 </div>
               )}
               <div className="ca-row-btns">
