@@ -29,7 +29,7 @@ export const isTaskTool = (name: string) => name.startsWith('propose_');
  * Words that ask for a task (folded: no spaces, أ/إ → ا, ة → ه): make, create, add, upload, link a campaign, a sheet or
  * leads. Matched on the folded text, so «أنشئ لي حملة» and «انشئلي حمله» both count.
  */
-export const TASK_WORDS = /(انشي|انشا|اعمل|اعملي|اضف|اضيف|ضيف|ارفع|اربط|جهز|نفذ|حملهجديده|حملهجديد|create|add|upload)/;
+export const TASK_WORDS = /(انشي|انشا|اعمل|اعملي|اضف|اضيف|ضيف|ارفع|اربط|جهز|نفذ|حملهجديده|حملهجديد|وقف|اوقف|شغل|انقل|وزع|حول|سجل|غياب|اجازه|تارجت|اسحب|حسابجديد|create|add|upload|stop|move)/;
 
 const env = (k: string, d: number) => Number(process.env[k]) || d;
 const PER_MINUTE = () => env('ASSISTANT_PER_MINUTE', 6);
@@ -261,13 +261,15 @@ export class AssistantService {
       '- قبل أي مهمة: اسأل عن كل البيانات الناقصة، واعرض الاختيارات المتاحة بالأسماء (من أدوات القوائم) ليختار منها. لا تعرض المعرّفات (id) على المستخدم.',
       '- أدوات propose_* لا تنفّذ شيئًا؛ تعرض بطاقة عليها زر «تأكيد». بعد استدعائها قل للمستخدم أن يراجع البطاقة ويضغط «تأكيد». لا تقل أبدًا إن المهمة تمت قبل أن يؤكدها.',
       '- إن رجعت الأداة ok=false فاشرح السبب للمستخدم بوضوح واطلب ما ينقص.',
+      '- للمهام على موظف أو حملة أو عميل: ابحث عنه أولًا بأدوات القوائم (list_call_center، list_campaigns، find_leads...) لتأخذ معرّفه، وإن تطابق أكثر من واحد فاسأل المستخدم أيهم يقصد.',
+      '- لا تستطيع حذف أي شيء، ولا تغيير الأدوار والصلاحيات، ولا الاشتراك والدفع، ولا إيقاف الحسابات؛ وجّه المستخدم للصفحة المناسبة لذلك.',
       '- اكتب ردودًا قصيرة وواضحة بالعربية (بلهجة المستخدم إن كتب بالعامية)، وقوائم مرقمة للخطوات.',
     ].join('\n');
   }
 
   // ───────────────────────────── confirming ─────────────────────────────
 
-  async confirm(user: TenantPrincipal, id: number) {
+  async confirm(user: TenantPrincipal, id: number, baseUrl = '') {
     const companyId = this.member(user);
     if (user.view_as) throw new ForbiddenException('العرض للقراءة فقط');
     // one press wins: the row moves out of "pending" before anything runs
@@ -284,11 +286,14 @@ export class AssistantService {
     const terms = await companyTerms(this.ds, companyId);
     let text: string;
     let link: string | undefined;
+    // a password made for this action: shown once on the card, never stored and never given to the model
+    let secret: string[] = [];
     let status = 'done';
     try {
-      const out = await this.tools.execute(user, terms, a.kind, parse(a.payload));
-      text = out.lines.join('\n');
+      const out = await this.tools.execute(user, terms, a.kind, parse(a.payload), { baseUrl });
+      text = out.lines.join('\n') || 'تم.';
       link = out.link;
+      secret = out.secret ?? [];
     } catch (e: any) {
       status = 'failed';
       const res = e instanceof HttpException ? (e.getResponse() as any) : null;
@@ -299,7 +304,7 @@ export class AssistantService {
     const ins: any = await this.ds.query('INSERT INTO assistant_messages (company_id, user_id, role, body, meta) VALUES (?, ?, ?, ?, ?)', [companyId, user.id, 'assistant', text, link ? JSON.stringify({ link }) : null]);
     const rows = await this.ds.query('SELECT id, role, body, meta, created_at FROM assistant_messages WHERE id = ?', [Number(ins.insertId)]);
     const [after] = await this.ds.query('SELECT id, kind, status, summary, result, expires_at FROM assistant_actions WHERE id = ?', [id]);
-    return { action: this.actionView(after), messages: await this.view(companyId, user.id, rows) };
+    return { action: this.actionView(after), messages: await this.view(companyId, user.id, rows), ...(secret.length ? { secret } : {}) };
   }
 
   async cancel(user: TenantPrincipal, id: number) {

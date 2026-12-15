@@ -1,6 +1,8 @@
 import { NotFoundException } from '@nestjs/common';
 import { PRESETS } from '../../modules/companies/industry/industries';
 import { AssistantFiles } from './assistant-files';
+import { AssistantReads } from './assistant-reads';
+import { AssistantTasks } from './assistant-tasks';
 import { searchGuide } from './assistant-guide';
 import { AssistantTools, ToolCtx } from './assistant-tools';
 import { AssistantService } from './assistant.service';
@@ -12,10 +14,18 @@ const OTHER = '22222222-2222-2222-2222-222222222222';
 const principal = (permissions: string[], extra: Record<string, unknown> = {}) =>
   ({ id: 'u1', email: '', name: 'Admin', company_id: OWN, role: 'owner', permissions, platform_role: null, team_id: null, must_change_password: false, ...extra }) as any;
 
-function toolsWith(query = jest.fn().mockResolvedValue([])) {
-  const services = { browse: jest.fn(), detail: jest.fn(), create: jest.fn(), setDoctors: jest.fn(), setSetters: jest.fn() };
-  const tools = new AssistantTools({ query } as any, {} as any, {} as any, services as any, {} as any, {} as any, new AssistantFiles(), { assertRoom: jest.fn() } as any);
-  return { tools, query, services };
+function toolsWith(query: jest.Mock = jest.fn().mockResolvedValue([]), deps: Record<string, any> = {}) {
+  const services = { browse: jest.fn(), detail: jest.fn(), create: jest.fn(), setDoctors: jest.fn(), setSetters: jest.fn(), setActive: jest.fn(), setters: jest.fn(), update: jest.fn() };
+  const ds = { query } as any;
+  const limits = { assertRoom: jest.fn() };
+  const svc = {
+    distribution: { redistribute: jest.fn(), returnToPool: jest.fn() }, users: { create: jest.fn() }, leads: { get: jest.fn(), update: jest.fn(), create: jest.fn(), list: jest.fn() },
+    perf: { record: jest.fn(), setTarget: jest.fn() }, ...deps,
+  };
+  const reads = new AssistantReads(ds, svc.leads as any, {} as any, svc.distribution as any, {} as any, {} as any, {} as any, {} as any);
+  const tasks = new AssistantTasks(ds, services as any, {} as any, {} as any, svc.distribution as any, svc.perf as any, {} as any, {} as any, svc.users as any, {} as any, svc.leads as any, limits as any);
+  const tools = new AssistantTools(ds, {} as any, {} as any, services as any, {} as any, {} as any, new AssistantFiles(), limits as any, reads, tasks);
+  return { tools, query, services, svc, limits };
 }
 const ctxOf = (user: any): ToolCtx => ({ user, companyId: user.company_id, terms, propose: jest.fn().mockResolvedValue(7) });
 
@@ -73,6 +83,82 @@ describe('assistant tools', () => {
     const r: any = await tools.run(ctx, 'propose_create_campaign', JSON.stringify({ name: 'حملة', service_id: 1, all_units: true, call_center_ids: [OTHER] }));
     expect(r.ok).toBe(false);
     expect(ctx.propose).not.toHaveBeenCalled();
+  });
+});
+
+describe('assistant tasks', () => {
+  const SETTER = '33333333-3333-3333-3333-333333333333';
+  const SETTER2 = '44444444-4444-4444-4444-444444444444';
+  const manager = principal(['dashboard.view', 'leads.manage', 'doctors.manage', 'accounts.manage', 'services.manage', 'uploads.manage']);
+
+  it('offers the new tasks by permission, and none of them in the read-only company view', () => {
+    const { tools } = toolsWith();
+    const names = (u: any) => tools.available(u, terms).map((t) => t.function.name);
+    expect(names(principal(['dashboard.view']))).toEqual(expect.arrayContaining(['find_leads', 'list_lead_statuses', 'overdue_leads']));
+    expect(names(principal(['dashboard.view']))).not.toContain('propose_move_leads');
+    expect(names(manager)).toEqual(expect.arrayContaining(['propose_move_leads', 'propose_attendance', 'propose_create_account', 'propose_update_lead', 'propose_campaign_active']));
+    expect(names({ ...manager, view_as: true }).filter((n) => n.startsWith('propose_'))).toEqual([]);
+  });
+
+  it('prepares a campaign stop as a card, and stops it only on confirm', async () => {
+    const query = jest.fn(async (sql: string) => (sql.includes('FROM campaigns') ? [{ id: 9, name: 'حملة الصيف', active: 1 }] : []));
+    const { tools, services } = toolsWith(query);
+    const ctx = ctxOf(manager);
+    const r: any = await tools.run(ctx, 'propose_campaign_active', JSON.stringify({ campaign_id: 9, active: false, company_id: OTHER }));
+    expect(r.ok).toBe(true);
+    expect(ctx.propose).toHaveBeenCalledWith('campaign_active', { campaignId: 9, active: false }, expect.objectContaining({ title: expect.stringContaining('حملة الصيف') }));
+    expect(services.setActive).not.toHaveBeenCalled();
+    for (const [, params] of query.mock.calls) expect(params[0]).toBe(OWN);
+    await tools.execute(manager, terms, 'campaign_active', { campaignId: 9, active: false });
+    expect(services.setActive).toHaveBeenCalledWith(manager, 9, { active: false });
+  });
+
+  it('moves leads only between active Call Center members of the company', async () => {
+    const query = jest.fn(async (sql: string, params: any[]) => {
+      if (sql.includes('company_memberships')) return params.slice(1).filter((id: string) => id !== OTHER).map((id: string) => ({ id, name: id === SETTER ? 'سارة' : 'منى' }));
+      if (sql.includes('COUNT(*)')) return [{ c: 12 }];
+      return [];
+    });
+    const { tools, svc } = toolsWith(query);
+    const ctx = ctxOf(manager);
+    const bad: any = await tools.run(ctx, 'propose_move_leads', JSON.stringify({ from_user_id: SETTER, to_user_ids: [OTHER] }));
+    expect(bad.ok).toBe(false);
+    const ok: any = await tools.run(ctx, 'propose_move_leads', JSON.stringify({ from_user_id: SETTER, to_user_ids: [SETTER2], count: 5 }));
+    expect(ok.ok).toBe(true);
+    expect(ctx.propose).toHaveBeenCalledTimes(1);
+    expect(ctx.propose).toHaveBeenCalledWith('move_leads', expect.objectContaining({ fromUserId: SETTER, toUserIds: [SETTER2], count: 5 }), expect.anything());
+    expect(svc.distribution.redistribute).not.toHaveBeenCalled();
+  });
+
+  it('checks a task against the page DTO before preparing it', async () => {
+    const query = jest.fn(async (sql: string, params: any[]) => (sql.includes('company_memberships') ? [{ id: params[1], name: 'سارة' }] : []));
+    const { tools } = toolsWith(query);
+    const ctx = ctxOf(manager);
+    const r: any = await tools.run(ctx, 'propose_attendance', JSON.stringify({ user_id: SETTER, kind: 'holiday' }));
+    expect(r.ok).toBe(false);
+    expect(ctx.propose).not.toHaveBeenCalled();
+  });
+
+  it('creates accounts only with a Call Center or Media Buyer role, and keeps the password off the conversation', async () => {
+    const { tools, svc } = toolsWith(jest.fn().mockResolvedValue([]), { users: { create: jest.fn().mockResolvedValue({ id: SETTER }) } });
+    const ctx = ctxOf(manager);
+    const admin: any = await tools.run(ctx, 'propose_create_account', JSON.stringify({ name: 'أحمد علي', email: 'a@x.com', role: 'admin' }));
+    expect(admin.ok).toBe(false);
+    const ok: any = await tools.run(ctx, 'propose_create_account', JSON.stringify({ name: 'أحمد علي', email: 'a@x.com', role: 'sales' }));
+    expect(ok.ok).toBe(true);
+    const payload = (ctx.propose as jest.Mock).mock.calls[0][1];
+    expect(payload).not.toHaveProperty('password');
+    const out = await tools.execute(manager, terms, 'create_account', payload);
+    const dto = svc.users.create.mock.calls[0][0];
+    expect(dto.role).toBe('sales');
+    expect(out.lines.join(' ')).not.toContain(dto.password);
+    expect(out.secret?.join(' ')).toContain(dto.password);
+  });
+
+  it('refuses to run a confirmed task for a member who lost the permission', async () => {
+    const { tools, services } = toolsWith();
+    await expect(tools.execute(principal(['dashboard.view']), terms, 'campaign_active', { campaignId: 9, active: false })).rejects.toThrow();
+    expect(services.setActive).not.toHaveBeenCalled();
   });
 });
 

@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { hasPermission, TenantPrincipal } from '../../common/tenant/tenant-scope';
@@ -13,53 +13,14 @@ import { RepsReportService } from '../reports/reps-report.service';
 import { DoctorSheetsService } from '../uploads/doctor-sheets.service';
 import { UploadsService } from '../uploads/uploads.service';
 import { AssistantFiles } from './assistant-files';
+import { ActionSummary, al, Args, errText, fail, ids, isDay, isRefusal, MAX_LIST, marks, posInt, str, Tool, ToolCtx, uuids } from './assistant-common';
+import { AssistantReads } from './assistant-reads';
+import { AssistantTasks } from './assistant-tasks';
 import { searchGuide } from './assistant-guide';
 import type { LlmTool } from './llm.client';
 
-/**
- * Everything a tool knows about who is asking. It is built by the server from the signed-in principal (the JWT, resolved
- * against the database on every request); no tool takes a company, a user or a permission from the model's arguments.
- */
-export interface ToolCtx {
-  user: TenantPrincipal;
-  companyId: string;
-  terms: Terms;
-  /** Called by a proposing tool: stores the action for the member to confirm and returns its id. */
-  propose: (kind: ActionKind, payload: unknown, summary: ActionSummary) => Promise<number>;
-}
-
-export type ActionKind = 'create_campaign' | 'add_leads';
-export interface ActionSummary { title: string; rows: { label: string; value: string }[]; warnings: string[] }
-
-interface Tool {
-  name: string;
-  /** Every permission listed is needed for the tool to be offered and run. */
-  needs: string[];
-  /** A tool that prepares a change (offered only to members who may change things, never in the read-only company view). */
-  write?: boolean;
-  description: (t: Terms) => string;
-  parameters: Record<string, unknown>;
-  run: (ctx: ToolCtx, args: Record<string, unknown>) => Promise<unknown>;
-}
-
-const MAX_LIST = 40;
-const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
-const posInt = (v: unknown): number | null => (Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) < 2 ** 31 ? Number(v) : null);
-const str = (v: unknown, max = 255): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
-const ids = (v: unknown): number[] => (Array.isArray(v) ? [...new Set(v.map(posInt).filter((x): x is number => x !== null))].slice(0, 200) : []);
-const uuids = (v: unknown): string[] =>
-  Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x)))].slice(0, 200) : [];
-const marks = (a: unknown[]) => a.map(() => '?').join(',');
-/** A refusal the model reads and explains: missing details, a wrong id, a plan limit. */
-const fail = (message: string, extra: Record<string, unknown> = {}) => ({ ok: false, message, ...extra });
-const errText = (e: unknown) => {
-  if (e instanceof HttpException) {
-    const r: any = e.getResponse();
-    const m = typeof r === 'string' ? r : Array.isArray(r?.message) ? r.message.join('، ') : r?.message;
-    return String(m ?? e.message);
-  }
-  return 'تعذّر تنفيذ الطلب';
-};
+export type { ToolCtx, ActionSummary } from './assistant-common';
+export type ActionKind = string;
 
 const COLUMN_PARAMS = {
   phone_column: { type: 'string', description: 'اسم عمود رقم الجوال كما في الملف، فقط إذا لم يُتعرّف عليه تلقائيًا' },
@@ -83,6 +44,8 @@ export class AssistantTools {
     private readonly uploads: UploadsService,
     private readonly files: AssistantFiles,
     private readonly limits: PlanLimitsService,
+    private readonly reads: AssistantReads,
+    private readonly tasks: AssistantTasks,
   ) {}
 
   private readonly tools: Tool[] = [
@@ -200,8 +163,26 @@ export class AssistantTools {
     return this.allowed(user).map((x) => ({ type: 'function', function: { name: x.name, description: x.description(t), parameters: x.parameters } }));
   }
 
+  /** Every tool: the ones here, the extra reads, and each task as a tool that only prepares its card. */
+  private all(): Tool[] {
+    return [
+      ...this.tools,
+      ...this.reads.tools(),
+      ...this.tasks.list().map((t): Tool => ({
+        name: t.name, needs: t.needs, write: true, parameters: t.parameters,
+        description: (terms) => `${t.description(terms)} (يجهّز بطاقة تأكيد فقط، لا ينفّذ شيئًا بنفسه)`,
+        run: async (ctx, a) => {
+          const r = await t.prepare(ctx, a);
+          if (isRefusal(r)) return r;
+          const id = await ctx.propose(t.kind, r.payload, r.summary);
+          return { ok: true, action_id: id, status: 'بانتظار تأكيد المستخدم بزر «تأكيد» تحت رسالتك. لم يُنفّذ شيء بعد.', summary: r.summary };
+        },
+      })),
+    ];
+  }
+
   private allowed(user: TenantPrincipal) {
-    return this.tools.filter((x) => x.needs.every((p) => hasPermission(user, p)) && !(x.write && user.view_as));
+    return this.all().filter((x) => x.needs.every((p) => hasPermission(user, p)) && !(x.write && user.view_as));
   }
 
   /** Runs one tool call. A tool this member may not use is refused here as well, whatever the model asked for. */
@@ -456,7 +437,12 @@ export class AssistantTools {
    * services, so every check they make (the company, permissions, plan limits, active staff) applies again now.
    * Returns the lines of the result message.
    */
-  async execute(user: TenantPrincipal, terms: Terms, kind: string, payload: any): Promise<{ lines: string[]; link?: string }> {
+  async execute(user: TenantPrincipal, terms: Terms, kind: string, payload: any, env?: { baseUrl: string }): Promise<{ lines: string[]; link?: string; secret?: string[] }> {
+    const task = this.tasks.list().find((t) => t.kind === kind);
+    if (task) {
+      if (!task.needs.every((p) => hasPermission(user, p))) throw new BadRequestException('ليست لديك صلاحية تنفيذ هذا الإجراء');
+      return task.execute(user, terms, payload, env);
+    }
     const lines: string[] = [];
     if (kind === 'create_campaign') {
       if (!hasPermission(user, 'doctors.manage')) throw new BadRequestException('ليست لديك صلاحية إدارة الحملات');
@@ -509,4 +495,3 @@ export class AssistantTools {
   }
 }
 
-const al = (w: string) => (w.startsWith('ال') || /\s/.test(w) ? w : `ال${w}`);

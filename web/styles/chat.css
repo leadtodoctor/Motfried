@@ -87,3 +87,7 @@
 .assistant-compose { flex: 1; display: grid; gap: 4px; min-width: 0; }
 .assistant-attach { width: 38px; padding: 0; background: var(--surface-3); box-shadow: none; color: var(--text-secondary); }
 .assistant-typing p { color: var(--text-muted); }
+
+.assistant-secret { display: grid; gap: 4px; margin-top: 8px; padding: 8px; border-radius: 8px; background: var(--surface-1, var(--surface-2)); border: 1px dashed var(--border); }
+.assistant-secret code { direction: ltr; text-align: start; user-select: all; font-size: 13px; }
+.assistant-secret small { opacity: 0.75; }

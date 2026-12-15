@@ -13,6 +13,6 @@ import { AppInviteService } from './app-invite.service';
   imports: [TypeOrmModule.forFeature([User, CompanyMembership]), RbacModule, MailModule, AppReleaseModule],
   providers: [UsersService, AppInviteService],
   controllers: [UsersController],
-  exports: [UsersService],
+  exports: [UsersService, AppInviteService],
 })
 export class UsersModule {}

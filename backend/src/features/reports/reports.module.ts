@@ -7,5 +7,5 @@ import { RepsReportService } from './reps-report.service';
 import { ReportsController } from './reports.controller';
 import { TeamWatchService } from './team-watch.service';
 
-@Module({ imports: [PerformanceModule], controllers: [ReportsController], providers: [OverdueService, OverviewService, RepsReportService, RepTodoService, TeamWatchService], exports: [OverviewService, RepsReportService] })
+@Module({ imports: [PerformanceModule], controllers: [ReportsController], providers: [OverdueService, OverviewService, RepsReportService, RepTodoService, TeamWatchService], exports: [OverviewService, RepsReportService, OverdueService] })
 export class ReportsModule {}

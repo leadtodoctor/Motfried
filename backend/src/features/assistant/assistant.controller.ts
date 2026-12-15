@@ -1,10 +1,12 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
+import type { Request } from 'express';
 import { Tenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
+import { baseUrlOf } from '../app-release/app-release.service';
 import { AssistantService } from './assistant.service';
 
 /**
@@ -31,7 +33,7 @@ export class AssistantController {
   attach(@UploadedFile() file: { buffer: Buffer; originalname?: string } | undefined, @Tenant() u: TenantPrincipal) { return this.service.attach(u, file); }
 
   @Post('actions/:id/confirm') @HttpCode(200)
-  confirm(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.confirm(u, id); }
+  confirm(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal, @Req() req: Request) { return this.service.confirm(u, id, baseUrlOf(req)); }
 
   @Post('actions/:id/cancel') @HttpCode(200)
   cancel(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.cancel(u, id); }

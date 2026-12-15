@@ -19,6 +19,13 @@ function Rich({ text }: { text: string }) {
   return <>{text.split(/(\*\*[^*\n]+\*\*)/g).map((p, i) => (p.startsWith('**') && p.endsWith('**') ? <b key={i}>{p.slice(2, -2)}</b> : <Fragment key={i}>{p}</Fragment>))}</>;
 }
 
+/** The button under a result, by the page it opens. */
+function linkLabel(link: string) {
+  if (link.startsWith('/campaigns')) return 'افتح الحملة';
+  if (link.startsWith('/leads/')) return 'افتح العميل';
+  return 'افتح الصفحة';
+}
+
 /** A file to the API as multipart (apiRequest sends JSON only). */
 async function uploadFile(file: File): Promise<Attached> {
   const form = new FormData();
@@ -95,13 +102,16 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
   const patchAction = (a: Partial<AssistantAction> & { id: number }) =>
     setMessages((cur) => (cur ?? []).map((m) => ({ ...m, actions: m.actions.map((x) => (x.id === a.id ? { ...x, ...a } : x)) })));
 
+  const [secrets, setSecrets] = useState<Record<number, string[]>>({});
+
   async function decide(id: number, how: 'confirm' | 'cancel') {
     setBusyAction(id);
     setError(null);
     if (how === 'confirm') patchAction({ id, status: 'running' });
     try {
-      const r = await apiRequest<{ action: AssistantAction; messages?: AssistantMessage[] }>(`/assistant/actions/${id}/${how}`, { method: 'POST', body: {} });
+      const r = await apiRequest<{ action: AssistantAction; messages?: AssistantMessage[]; secret?: string[] }>(`/assistant/actions/${id}/${how}`, { method: 'POST', body: {} });
       patchAction(r.action);
+      if (r.secret?.length) setSecrets((cur) => ({ ...cur, [id]: r.secret! }));
       if (r.messages?.length) setMessages((cur) => [...(cur ?? []), ...r.messages!]);
     } catch (e) {
       setError(errText(e));
@@ -149,12 +159,18 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
             {m.role === 'assistant' && <span className="chat-who">المساعد الذكي</span>}
             {m.file && <span className="assistant-file"><span className="material-symbols-outlined">description</span>{m.file.name} · {m.file.rows} صف</span>}
             <p><Rich text={m.body} /></p>
-            {m.link && <Link href={m.link} className="assistant-link">افتح الحملة</Link>}
+            {m.link && <Link href={m.link} className="assistant-link">{linkLabel(m.link)}</Link>}
             {m.actions.map((a) => (
               <div key={a.id} className={`assistant-card ${a.status}`}>
                 <b>{a.summary?.title}</b>
                 <dl>{a.summary?.rows.map((r) => <Fragment key={r.label}><dt>{r.label}</dt><dd>{r.value}</dd></Fragment>)}</dl>
                 {a.summary?.warnings.map((w) => <p key={w} className="assistant-warn">{w}</p>)}
+                {secrets[a.id] && (
+                  <div className="assistant-secret">
+                    {secrets[a.id].map((x) => <code key={x}>{x}</code>)}
+                    <small>انسخها الآن؛ لن تظهر مرة أخرى هنا.</small>
+                  </div>
+                )}
                 {a.status === 'pending' ? (
                   <div className="assistant-card-actions">
                     <button type="button" className="primary" disabled={busyAction !== null} onClick={() => decide(a.id, 'confirm')}>تأكيد</button>
