@@ -139,11 +139,11 @@ function ManualTable({ data, error, onChanged }: { data: { reps: WorkRep[] } | n
   const max = Math.max(1, ...reps.map((r) => r.activeCount));
 
   async function back(r: WorkRep) {
-    if (!(await askConfirm(`إرجاع ليدات ${r.name} إلى المخزون؟`, { sub: 'تعود الليدز الجديدة و«لم يرد» إلى مخزون حملاتها ليسحبها غيره. تبقى الليدز المهتمة والمحجوزة معه.', confirmLabel: 'إرجاع' }))) return;
+    if (!(await askConfirm(`إعادة عملاء ${r.name} إلى المخزون؟`, { sub: 'يعود العملاء الجدد ومن «لم يرد» إلى مخزون حملاتهم ليسحبهم غيره، ويبقى المهتمون والمحجوزون معه.', confirmLabel: 'إعادة' }))) return;
     setBusy(true); setNote(null);
     try {
       const out = await apiRequest<{ returnedCount: number; keptCount: number }>('/distribution/return-to-pool', { method: 'POST', body: { fromUserId: r.id } });
-      setNote({ tone: 'good', text: `عاد ${out.returnedCount} ${t.lead} إلى المخزون${out.keptCount ? `، وبقي ${out.keptCount} مهتم أو محجوز مع ${r.name}` : ''}.` });
+      setNote({ tone: 'good', text: `عاد ${out.returnedCount} من العملاء إلى المخزون${out.keptCount ? `، وبقي ${out.keptCount} من المهتمين أو المحجوزين مع ${r.name}` : ''}.` });
       onChanged();
     } catch (e) { setNote({ tone: 'bad', text: errText(e) }); } finally { setBusy(false); }
   }
@@ -151,11 +151,11 @@ function ManualTable({ data, error, onChanged }: { data: { reps: WorkRep[] } | n
   async function hand(r: WorkRep) {
     if (!targets.length) return;
     const names = reps.filter((x) => targets.includes(x.id)).map((x) => x.name).join('، ');
-    if (!(await askConfirm(`توزيع ليدات ${r.name} على ${names}؟`, { sub: 'تُقسَّم ليداته المفتوحة بالتساوي على الموظفين المختارين.', confirmLabel: 'توزيع', danger: false }))) return;
+    if (!(await askConfirm(`توزيع عملاء ${r.name} على ${names}؟`, { sub: 'يُقسَّم عملاؤه المفتوحون بالتساوي على الموظفين المختارين.', confirmLabel: 'توزيع', danger: false }))) return;
     setBusy(true); setNote(null);
     try {
       const out = await apiRequest<{ movedCount?: number; moved?: number }>('/distribution/redistribute', { method: 'POST', body: { fromUserId: r.id, toUserIds: targets } });
-      setNote({ tone: 'good', text: `وُزّع ${out.movedCount ?? out.moved ?? ''} ${t.lead} من ${r.name}.` });
+      setNote({ tone: 'good', text: `وُزِّع ${out.movedCount ?? out.moved ?? ''} من عملاء ${r.name}.` });
       setHanding(null); setTargets([]);
       onChanged();
     } catch (e) { setNote({ tone: 'bad', text: errText(e) }); } finally { setBusy(false); }
@@ -164,7 +164,7 @@ function ManualTable({ data, error, onChanged }: { data: { reps: WorkRep[] } | n
   return (
     <section className="card ops-card">
       <h3>حمل العمل الحالي</h3>
-      <p className="hint">لليوم الذي يغيب فيه موظف: وزّع ليداته المفتوحة على زملائه، أو أرجعها إلى المخزون ليسحبها غيره.</p>
+      <p className="hint">عند غياب أحد الموظفين، وزِّع عملاءه المفتوحين على زملائه، أو أعِدهم إلى المخزون ليسحبهم غيره.</p>
       {error && <p className="hint" role="alert">{error}</p>}
       {note && <p className="hint" role="status" style={{ color: note.tone === 'good' ? 'var(--good)' : 'var(--critical)' }}>{note.text}</p>}
       {data && (
@@ -189,8 +189,8 @@ function ManualTable({ data, error, onChanged }: { data: { reps: WorkRep[] } | n
                     <td className="nowrap">
                       {r.activeCount > 0 && (
                         <span style={{ display: 'inline-flex', gap: 6 }}>
-                          <button type="button" className="btn" disabled={busy} onClick={() => { setHanding(handing === r.id ? null : r.id); setTargets([]); }}>وزّع ليداته</button>
-                          <button type="button" className="btn" disabled={busy} onClick={() => back(r)}>أرجعها للمخزون</button>
+                          <button type="button" className="btn" disabled={busy} onClick={() => { setHanding(handing === r.id ? null : r.id); setTargets([]); }}>توزيع عملائه</button>
+                          <button type="button" className="btn" disabled={busy} onClick={() => back(r)}>إعادتهم إلى المخزون</button>
                         </span>
                       )}
                     </td>
@@ -199,7 +199,7 @@ function ManualTable({ data, error, onChanged }: { data: { reps: WorkRep[] } | n
                     <tr>
                       <td colSpan={6} style={{ background: 'var(--surface-2)' }}>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-                          <span className="hint">وزّع على:</span>
+                          <span className="hint">التوزيع على:</span>
                           {reps.filter((x) => x.id !== r.id && x.active).map((x) => (
                             <label key={x.id} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                               <input type="checkbox" checked={targets.includes(x.id)} onChange={(e) => setTargets((v) => (e.target.checked ? [...v, x.id] : v.filter((id) => id !== x.id)))} />
