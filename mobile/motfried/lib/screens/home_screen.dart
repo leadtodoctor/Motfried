@@ -319,6 +319,61 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// A span of seconds as large numbers with small unit letters: «1 س 05 د 09 ث», «12 د 34 ث», «40 ث».
+  /// With a minutes [target], a thin bar under it shows how far the talk time has come.
+  Widget _clock(int seconds, {int? target, double size = 18}) {
+    final h = seconds ~/ 3600, m = (seconds % 3600) ~/ 60, sec = seconds % 60;
+    final big = TextStyle(fontSize: size, fontWeight: FontWeight.w800, color: Pal.heading, fontFeatures: const [FontFeature.tabularFigures()]);
+    final unit = TextStyle(fontSize: size * 0.62, fontWeight: FontWeight.w700, color: Pal.muted);
+    String two(int v) => v.toString().padLeft(2, '0');
+    final parts = <InlineSpan>[
+      if (h > 0) ...[TextSpan(text: '$h', style: big), TextSpan(text: ' س  ', style: unit)],
+      if (h > 0 || m > 0) ...[TextSpan(text: h > 0 ? two(m) : '$m', style: big), TextSpan(text: ' د  ', style: unit)],
+      TextSpan(text: (h > 0 || m > 0) ? two(sec) : '$sec', style: big),
+      TextSpan(text: ' ث', style: unit),
+    ];
+    final text = Text.rich(TextSpan(children: parts), maxLines: 1, softWrap: false);
+    if (target == null || target <= 0) return FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: text);
+    final p = (seconds / (target * 60)).clamp(0.0, 1.0);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: text),
+      const SizedBox(height: 4),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(99),
+        child: LinearProgressIndicator(value: p, minHeight: 4, backgroundColor: Pal.high, color: p >= 1 ? Pal.teal : Pal.accent),
+      ),
+    ]);
+  }
+
+  /// The day's time, beside the counts: time on the line (ring + talk), actual work time, and the average answered call.
+  /// Built from the same lead-only day as every other number on the card.
+  Widget _timeStrip() {
+    final picked = _stats.answered + _stats.incoming;
+    final avg = picked == 0 ? 0 : (_stats.talkSeconds / picked).round();
+    Widget tile(IconData icon, String label, int seconds, Color color) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            decoration: BoxDecoration(color: Pal.card, borderRadius: BorderRadius.circular(14), border: Border.all(color: Pal.border)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(icon, size: 14, color: color),
+                const SizedBox(width: 4),
+                Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11, fontWeight: FontWeight.w600))),
+              ]),
+              const SizedBox(height: 6),
+              _clock(seconds, size: 15),
+            ]),
+          ),
+        );
+    return Row(children: [
+      tile(Icons.phone_in_talk_rounded, 'على الخط', _stats.lineSeconds, Pal.teal),
+      const SizedBox(width: 8),
+      tile(Icons.schedule_rounded, 'وقت العمل', _stats.activeWorkSeconds, Pal.primary),
+      const SizedBox(width: 8),
+      tile(Icons.av_timer_rounded, 'متوسط المكالمة', avg, Pal.accent),
+    ]);
+  }
+
   String get _greeting {
     final h = DateTime.now().hour;
     return h < 12 ? 'صباح الخير' : 'مساء الخير';
@@ -368,7 +423,6 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final t = _target;
     final callsT = t?.callsTarget;
-    final minutes = _stats.talkSeconds ~/ 60;
     final progress = (callsT == null || callsT == 0) ? 0.0 : (_stats.outgoing / callsT).clamp(0.0, 1.0);
     final reached = callsT != null && callsT > 0 && _stats.outgoing >= callsT;
     final maxWeek = _week.fold<int>(1, (a, b) => b > a ? b : a);
@@ -470,13 +524,15 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Expanded(
                   child: Column(children: [
                     _miniStat(Icons.call_received_rounded, 'تم الرد', CountUp(_stats.answered), Pal.teal),
-                    _miniStat(Icons.timer_outlined, t?.minutesTarget != null ? 'دقيقة من ${t!.minutesTarget}' : 'مدة المكالمات',
-                        t?.minutesTarget != null ? CountUp(minutes) : Text(duration(_stats.talkSeconds)), Pal.accent),
+                    _miniStat(Icons.timer_outlined, t?.minutesTarget != null ? 'وقت الكلام من ${t!.minutesTarget} د' : 'وقت الكلام',
+                        _clock(_stats.talkSeconds, target: t?.minutesTarget), Pal.accent),
                     _miniStat(Icons.event_available_rounded, Session.terms.bookings, CountUp(_bookings), Pal.primary),
                     _miniStat(Icons.trending_up_rounded, 'نسبة الرد', Text('${_stats.outgoing == 0 ? 0 : (_stats.answered * 100 / _stats.outgoing).round()}%'), Pal.teal),
                   ]),
                 ),
               ]),
+              const SizedBox(height: 12),
+              _timeStrip(),
               if (callsT != null && callsT > 0) ...[
                 const SizedBox(height: 10),
                 Text(_cheer(progress, reached), style: TextStyle(color: Pal.muted, fontSize: 13, fontWeight: FontWeight.w600)),
