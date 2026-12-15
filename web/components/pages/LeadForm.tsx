@@ -103,7 +103,7 @@ export function LeadForm({
     if (!form.campaign_id) return setError(`اختر ${withAl(t.unit)} و${withAl(t.campaign)}`);
     if (pastVisit && !visit.day) return setError(`اختر تاريخ ${withAl(t.visit)}`);
     if (!pastVisit) {
-      const bad = pickError(pick, lead, t);
+      const bad = pickError(pick, lead, t, statuses);
       if (bad) return setError(bad);
     }
     if (pastVisit && `${visit.day}T${visit.time || '12:00'}` > `${todayStr}T${new Date().toTimeString().slice(0, 5)}`) return setError(`تاريخ ${withAl(t.visit)} لازم يكون فات`);
@@ -121,7 +121,7 @@ export function LeadForm({
       owner_user_id: form.owner_user_id || null,
       service_id: form.service_id ? Number(form.service_id) : null,
       notes: opt(form.notes),
-      ...(!pastVisit && pickBody(pick, lead, { service_id: form.service_id ? Number(form.service_id) : null, doctor_id: doctorId || null })),
+      ...(!pastVisit && pickBody(pick, lead, { service_id: form.service_id ? Number(form.service_id) : null, doctor_id: doctorId || null }, statuses)),
     };
     try {
       if (lead) await apiRequest(`/leads/${lead.id}`, { method: 'PATCH', body });

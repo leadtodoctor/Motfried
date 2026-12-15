@@ -19,7 +19,7 @@ import { LeadHandover } from '../../domain/history/lead-handover.entity';
 import { Reminder } from '../../domain/history/reminder.entity';
 import { CompanyMembership, MembershipStatus } from '../../modules/company-memberships/entities/company-membership.entity';
 import { CreateLeadDto, LeadListQuery, PastVisitDto, UpdateLeadDto } from './dto/leads.dto';
-import { dropAutoReminders, logBookingEvent, recordPastVisit } from '../../domain/booking-lifecycle';
+import { dropAutoReminders, logBookingEvent, recordPastVisit, upsertReminder } from '../../domain/booking-lifecycle';
 import { LeadStatusDef } from '../../domain/core/lead-status.entity';
 import { unlockLead } from '../../modules/mobile/lifecycle/lead-lock';
 
@@ -46,9 +46,14 @@ type PhoneKind = 'phone' | 'whatsapp' | 'alt';
 const VISIT_RESULTS: readonly string[] = ['examined', 'no_show'];
 /** Statuses that close the lead: its follow-ups go, as when a rep closes it. */
 const CLOSING: readonly string[] = ['not_interested', 'unreachable', 'won'];
+/** Statuses still being worked: a call-back day and hour may go with them (and must, with «متابعة لاحقة»). */
+const OPEN: readonly string[] = ['new', 'no_answer', 'interested', 'very_interested', 'follow_up'];
 
 /** A status chosen by hand, checked and ready to write. */
 interface StatusChoice {
+  /** False when only a call-back is being set on the status the lead already has. */
+  changed: boolean;
+  remindAt: Date | null;
   status: LeadStatus;
   statusId: number | null;
   booking: { at: Date; wall: string; serviceId: number | null; doctorId: number | null; caseName: string | null } | null;
@@ -332,7 +337,7 @@ export class LeadsService {
       if (dto.service_id) await this.assertService(s.companyId, dto.service_id);
       changes.service_id = dto.service_id;
     }
-    const choice = dto.status === undefined && !dto.status_id
+    const choice = dto.status === undefined && !dto.status_id && !dto.remind_at
       ? null
       : await this.statusChoice(
           s,
@@ -437,7 +442,7 @@ export class LeadsService {
   private async statusChoice(
     s: Scope,
     campaign: Campaign,
-    dto: { status?: string; status_id?: number | null; booking?: { scheduled_for: string; service_id?: number | null; doctor_id?: number | null; case_name?: string | null } },
+    dto: { status?: string; status_id?: number | null; remind_at?: string | null; booking?: { scheduled_for: string; service_id?: number | null; doctor_id?: number | null; case_name?: string | null } },
     current: Lead | null,
   ): Promise<StatusChoice | null> {
     let status = dto.status as LeadStatus | undefined;
@@ -449,17 +454,28 @@ export class LeadsService {
       status = def.kind as LeadStatus;
       statusId = Number(def.id);
     }
+    if (!status && dto.remind_at && current) status = current.status;
     if (!status) return null;
     const unchanged =
       current && status === current.status && (!dto.status_id || statusId === (current.status_id == null ? null : Number(current.status_id)));
+    // the call-back the manager set (the app's «متابعة لاحقة»: a day and an hour, the holder is reminded then)
+    let remindAt: Date | null = null;
+    if (dto.remind_at) {
+      if (!OPEN.includes(status)) throw new BadRequestException({ message: 'موعد الاتصال يُحدَّد مع حالة ما زالت قيد المتابعة فقط', code: 'REMIND_NOT_OPEN' });
+      const [rd, rt] = dto.remind_at.replace(' ', 'T').split('T');
+      remindAt = cairoDateTime(rd, rt);
+      if (Number.isNaN(remindAt.getTime())) throw new BadRequestException({ message: 'موعد الاتصال غير صحيح', code: 'BAD_DATE' });
+      if (remindAt.getTime() <= Date.now()) throw new BadRequestException({ message: 'موعد الاتصال مضى، اختر موعدًا قادمًا', code: 'REMIND_IN_PAST' });
+    }
     // the edit form sends the status it was opened with: unchanged is not a change (a booking with it is ignored)
-    if (unchanged) return null;
-    if (!current && status === 'new' && !statusId) return null;
+    if (unchanged) return remindAt ? { changed: false, remindAt, status, statusId, booking: null } : null;
+    if (status === 'follow_up' && !remindAt) throw new BadRequestException({ message: 'اختر يوم وساعة الاتصال', code: 'REMIND_REQUIRED' });
+    if (!current && status === 'new' && !statusId && !remindAt) return null;
     if (status === 'archived') throw new BadRequestException({ message: 'استخدم «حذف» لنقل العميل إلى المحذوفين', code: 'USE_DELETE' });
     if (VISIT_RESULTS.includes(status)) {
       throw new BadRequestException({ message: 'نتيجة الزيارة تُسجَّل من صفحة الحجوزات، أو بخيار «كشف تم بالفعل» عند الإضافة', code: 'USE_ATTENDANCE' });
     }
-    if (status !== 'booked') return { status, statusId, booking: null };
+    if (status !== 'booked') return { changed: true, remindAt, status, statusId, booking: null };
 
     const b = dto.booking;
     if (!b?.scheduled_for) throw new BadRequestException({ message: 'حدد موعد الحجز (التاريخ والساعة)', code: 'BOOKING_REQUIRED' });
@@ -479,7 +495,7 @@ export class LeadsService {
       doctorId = wanted;
     }
     const caseName = b.case_name && b.case_name !== current?.name ? b.case_name : null;
-    return { status, statusId: null, booking: { at, wall: `${day} ${time}`, serviceId: b.service_id ?? null, doctorId, caseName } };
+    return { changed: true, remindAt: null, status, statusId: null, booking: { at, wall: `${day} ${time}`, serviceId: b.service_id ?? null, doctorId, caseName } };
   }
 
   /**
@@ -516,8 +532,12 @@ export class LeadsService {
       await dropAutoReminders(em, companyId, leadId);
       return;
     }
-    await em.getRepository(CallResult).insert({ company_id: companyId, lead_id: leadId, user_id: byUserId, outcome: c.status, status_id: c.statusId, kind: 'manual' });
-    await leads.update({ id: leadId, company_id: companyId }, { status: c.status, status_id: c.statusId });
+    if (c.changed) {
+      await em.getRepository(CallResult).insert({ company_id: companyId, lead_id: leadId, user_id: byUserId, outcome: c.status, status_id: c.statusId, kind: 'manual' });
+      await leads.update({ id: leadId, company_id: companyId }, { status: c.status, status_id: c.statusId });
+    }
+    // the call-back is the holder's to make (whoever set it, when the lead is in the pool)
+    if (c.remindAt) await upsertReminder(em, companyId, leadId, creditUserId, c.remindAt);
     if (CLOSING.includes(c.status)) {
       await em.getRepository(Reminder).delete({ company_id: companyId, lead_id: leadId });
       await unlockLead(em, companyId, leadId);

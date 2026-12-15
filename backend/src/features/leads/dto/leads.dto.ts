@@ -57,6 +57,8 @@ export class CreateLeadDto {
   /** The company's own status (lead_statuses.id); its kind is the status. */
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(1) status_id?: number | null;
   @IsOptional() @ValidateNested() @Type(() => LeadBookingDto) booking?: LeadBookingDto;
+  /** The day and hour to call back (Cairo wall time 'YYYY-MM-DDTHH:MM'), with a status still being worked; required with «متابعة لاحقة». */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @Matches(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$/) remind_at?: string | null;
 }
 
 /** «كشف قديم»: a visit that already happened, recorded on its own day as examined. */
@@ -87,6 +89,8 @@ export class UpdateLeadDto {
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(1) status_id?: number | null;
   /** Required when the status becomes «booked». */
   @IsOptional() @ValidateNested() @Type(() => LeadBookingDto) booking?: LeadBookingDto;
+  /** The day and hour to call back (Cairo wall time 'YYYY-MM-DDTHH:MM'), with a status still being worked; required with «متابعة لاحقة». */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @Matches(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$/) remind_at?: string | null;
 }
 
 /** A selection of leads for one bulk action. `dry_run` answers what would happen without changing anything. */

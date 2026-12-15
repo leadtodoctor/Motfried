@@ -1,3 +1,4 @@
+import '../../../../components/pages/leads.css';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { LeadRecordings } from '../../../../components/pages/LeadRecordings';
@@ -7,7 +8,10 @@ import { LeadStatusEditor } from '../../../../components/pages/LeadStatusEditor'
 import { PlanLeadButton, type PlanLead } from '../../../../components/pages/PlanLeadStarter';
 import { formatDate } from '../../../../lib/billing';
 import { SOURCE_LABEL, STATUS_COLOR, statusLabel, type LeadRow } from '../../../../lib/leads';
+import type { Terms } from '../../../../lib/terms';
 import { abilities, serverGet } from '../../../../lib/server-api';
+import type { LeadStatus as CompanyStatus } from '../../../../lib/campaigns';
+import type { Service } from '../../../../lib/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +21,8 @@ interface ActivityEvent {
   by?: string | null;
   source?: string | null;
   outcome?: string;
-  label?: string;
+  label?: string | null;
+  call_kind?: string;
   note?: string | null;
   reason?: string | null;
   from?: string | null;
@@ -27,10 +32,12 @@ interface ActivityEvent {
   next_on?: string | null;
 }
 
-function describe(e: ActivityEvent, bookingWord: string): string {
+function describe(e: ActivityEvent, bookingWord: string, terms: Terms): string {
   switch (e.kind) {
     case 'created': return `سُجّل${e.source ? ` (${SOURCE_LABEL[e.source] ?? e.source})` : ''}`;
-    case 'call_result': return `نتيجة مكالمة: ${e.outcome ?? ''}`;
+    case 'call_result':
+      if (e.call_kind === 'manual') return `تغيّرت الحالة إلى «${e.label || statusLabel(e.outcome ?? '', terms)}»`;
+      return `نتيجة مكالمة: ${e.label || statusLabel(e.outcome ?? '', terms)}`;
     case 'handover': return `حُوِّل${e.from ? ` من ${e.from}` : ''}${e.to ? ` إلى ${e.to}` : ''}${e.reason ? ` — ${e.reason}` : ''}`;
     case 'reminder': return `متابعة لاحقة${e.remind_at ? ` ${formatDate(e.remind_at)}` : ''}${e.reason ? ` — ${e.reason}` : ''}`;
     case 'booking': return `${bookingWord}${e.scheduled_for ? ` ${formatDate(e.scheduled_for)}` : ''}`;
@@ -44,12 +51,14 @@ export default async function LeadProfilePage({ params }: { params: { id: string
   if (!Number.isInteger(id) || id < 1) notFound();
   const ab = await abilities();
   const canHear = !!ab?.has('recordings.manage');
-  const [lead, activity, recordings, plan] = await Promise.all([
+  const [lead, activity, recordings, plan, statuses, services] = await Promise.all([
     serverGet<LeadRow & { whatsapp_count?: number }>(`/leads/${id}`),
     serverGet<ActivityEvent[]>(`/leads/${id}/activity`),
     canHear ? serverGet<{ items: RecordingRow[] }>(`/recordings?lead_id=${id}`) : Promise.resolve(null),
     // «بدأ الخطة العلاجية» on any lead: the server answers allowed only for a clinic's CRM Admin
     ab?.has('leads.manage') ? serverGet<{ allowed: boolean; lead: PlanLead | null }>(`/plan-leads/${id}`) : Promise.resolve(null),
+    serverGet<{ statuses: CompanyStatus[] }>('/lead-statuses'),
+    serverGet<Service[]>('/services'),
   ]);
   if (!lead.ok) {
     if (lead.status === 404) notFound();
@@ -90,7 +99,12 @@ export default async function LeadProfilePage({ params }: { params: { id: string
         <section className="card" style={{ padding: 16 }}>
           <h3>تحديث</h3>
           {ab!.canWrite ? (
-            <LeadStatusEditor id={l.id} status={l.status} notes={l.notes ?? ''} terms={terms} />
+            <LeadStatusEditor
+              lead={l}
+              terms={terms}
+              statuses={statuses.ok ? statuses.data.statuses : []}
+              services={services.ok ? services.data : []}
+            />
           ) : (
             <p className="hint">{l.notes || 'لا يوجد ملاحظات.'}</p>
           )}
@@ -121,7 +135,7 @@ export default async function LeadProfilePage({ params }: { params: { id: string
             {activity.data.map((e, i) => (
               <li key={i} style={{ display: 'flex', gap: 12, borderBottom: '1px solid var(--gridline)', paddingBottom: 10 }}>
                 <span className="hint nowrap" style={{ minWidth: 130 }}>{formatDate(e.at)}</span>
-                <span>{describe(e, terms.booking)}{e.by ? <span className="hint"> · {e.by}</span> : null}</span>
+                <span>{describe(e, terms.booking, terms)}{e.by ? <span className="hint"> · {e.by}</span> : null}</span>
               </li>
             ))}
           </ol>

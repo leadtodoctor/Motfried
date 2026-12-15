@@ -21,18 +21,42 @@ export interface StatusPick {
   day: string;
   time: string;
   case_name: string;
+  /** The call-back day and hour (the app's «متابعة لاحقة»), with a status still being worked. */
+  remind_day: string;
+  remind_time: string;
 }
+
+/** Statuses still being worked: a call-back may go with them, and must with «متابعة لاحقة». */
+const OPEN = ['new', 'no_answer', 'interested', 'very_interested', 'follow_up'];
+
+/** What the pick means to the system: the status itself, or the kind of the company's own status. */
+export function pickKind(pick: StatusPick, statuses: CompanyStatus[], lead: Pick<LeadRow, 'status'> | null): string {
+  if (pick.value.startsWith('s:')) return statuses.find((s) => s.id === Number(pick.value.slice(2)))?.kind ?? '';
+  if (pick.value.startsWith('k:')) return pick.value.slice(2);
+  return pick.value === 'booked' && lead?.status === 'booked' ? 'booked' : pick.value;
+}
+
+/** Whether a call-back can be set with the pick. */
+export const canRemind = (pick: StatusPick, statuses: CompanyStatus[], lead: Pick<LeadRow, 'status'> | null) => OPEN.includes(pickKind(pick, statuses, lead));
 
 export function initialPick(lead: Pick<LeadRow, 'status' | 'status_id'> | null): StatusPick {
   const value = !lead || lead.status === 'new' ? 'new' : lead.status_id ? `s:${lead.status_id}` : lead.status === 'booked' ? 'booked' : `k:${lead.status}`;
-  return { value, day: '', time: '12:00', case_name: '' };
+  return { value, day: '', time: '12:00', case_name: '', remind_day: '', remind_time: '' };
 }
 
 /** Whether the pick needs an appointment typed in: «حجز» on a lead that is not booked already. */
 export const needsBooking = (pick: StatusPick, lead: Pick<LeadRow, 'status'> | null) => pick.value === 'booked' && lead?.status !== 'booked';
 
 /** A problem with the pick, in words, or null. */
-export function pickError(pick: StatusPick, lead: Pick<LeadRow, 'status'> | null, t: Terms): string | null {
+export function pickError(pick: StatusPick, lead: Pick<LeadRow, 'status'> | null, t: Terms, statuses: CompanyStatus[]): string | null {
+  if (canRemind(pick, statuses, lead)) {
+    const kind = pickKind(pick, statuses, lead);
+    if (!pick.remind_day && !pick.remind_time) return kind === 'follow_up' && pick.value !== initialPick(lead as LeadRow | null).value ? 'اختر يوم وساعة الاتصال' : null;
+    if (!pick.remind_day) return 'اختر يوم الاتصال';
+    if (!pick.remind_time) return 'اختر ساعة الاتصال';
+    if (new Date(`${pick.remind_day}T${pick.remind_time}`) <= new Date()) return 'موعد الاتصال مضى، اختر موعدًا قادمًا';
+    return null;
+  }
   if (!needsBooking(pick, lead)) return null;
   if (!pick.day) return `حدد تاريخ ${withAl(t.booking)}`;
   if (!pick.time) return `حدد ساعة ${withAl(t.booking)}`;
@@ -41,10 +65,11 @@ export function pickError(pick: StatusPick, lead: Pick<LeadRow, 'status'> | null
 }
 
 /** The pick as the API's fields (POST /leads and PATCH /leads/:id). */
-export function pickBody(pick: StatusPick, lead: Pick<LeadRow, 'status'> | null, extra: { service_id: number | null; doctor_id: number | null }) {
-  if (pick.value === 'new') return { status: 'new' };
-  if (pick.value.startsWith('s:')) return { status_id: Number(pick.value.slice(2)) };
-  if (pick.value.startsWith('k:')) return { status: pick.value.slice(2) };
+export function pickBody(pick: StatusPick, lead: Pick<LeadRow, 'status'> | null, extra: { service_id: number | null; doctor_id: number | null }, statuses: CompanyStatus[]) {
+  const remind = canRemind(pick, statuses, lead) && pick.remind_day && pick.remind_time ? { remind_at: `${pick.remind_day}T${pick.remind_time}` } : {};
+  if (pick.value === 'new') return { status: 'new', ...remind };
+  if (pick.value.startsWith('s:')) return { status_id: Number(pick.value.slice(2)), ...remind };
+  if (pick.value.startsWith('k:')) return { status: pick.value.slice(2), ...remind };
   if (!needsBooking(pick, lead)) return { status: 'booked' };
   return {
     status: 'booked',
@@ -90,6 +115,23 @@ export function LeadStatusFields({
           {lead && pick.value.startsWith('k:') && <option value={pick.value}>{lead.status_label || statusLabel(lead.status, t)} (الحالية)</option>}
         </Select>
       </div>
+      {canRemind(pick, statuses, lead) && (
+        <>
+          <div className="lead-form-row">
+            <div className="field">
+              <label htmlFor={`${idPrefix}-remind-day`}>يوم الاتصال{pickKind(pick, statuses, lead) === 'follow_up' ? '' : ' (اختياري)'}</label>
+              <DateField id={`${idPrefix}-remind-day`} min={today} value={pick.remind_day} onChange={(d) => set('remind_day', d)} clearable />
+            </div>
+            <div className="field">
+              <label htmlFor={`${idPrefix}-remind-time`}>الساعة</label>
+              <input id={`${idPrefix}-remind-time`} type="time" dir="ltr" value={pick.remind_time} onChange={(e) => set('remind_time', e.target.value)} />
+            </div>
+          </div>
+          {pick.remind_day && (
+            <p className="hint">يصل تذكير في هذا الموعد إلى {withAl(t.rep)} المسؤول عن {withAl(t.client)}، ويظهر في المتابعات.</p>
+          )}
+        </>
+      )}
       {needsBooking(pick, lead as Pick<LeadRow, 'status'> | null) && (
         <div className="lead-form-row">
           <div className="field">
@@ -135,16 +177,16 @@ export function LeadStatusDialog({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    const problem = pickError(pick, lead, t);
+    const problem = pickError(pick, lead, t, statuses);
     if (problem) return setError(problem);
     setBusy(true);
     setError('');
     try {
       await apiRequest(`/leads/${lead.id}`, {
         method: 'PATCH',
-        body: pickBody(pick, lead, { service_id: serviceId ? Number(serviceId) : null, doctor_id: lead.doctor_id || null }),
+        body: pickBody(pick, lead, { service_id: serviceId ? Number(serviceId) : null, doctor_id: lead.doctor_id || null }, statuses),
       });
-      onSaved(booking ? `سُجّل ${withAl(t.booking)} لـ${lead.name} يوم ${pick.day}` : `تغيّرت حالة ${lead.name}`);
+      onSaved(booking ? `سُجّل ${withAl(t.booking)} لـ${lead.name} يوم ${pick.day}` : `حُفظت حالة ${lead.name}`);
     } catch (ex) {
       setBusy(false);
       setError(ex instanceof ApiError ? ex.message : 'حدثت مشكلة، حاول مرة أخرى');
