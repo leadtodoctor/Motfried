@@ -112,7 +112,7 @@ function UnmatchedCallsModal({ query, onClose }: { query: string; onClose: () =>
 
   const seconds = (rows ?? []).reduce((sum, r) => sum + (r.durationSeconds || 0), 0);
   return (
-    <ModalShell title="مكالمات غير مرتبطة بعميل" onClose={onClose} wide>
+    <ModalShell title="مكالمات غير مرتبطة بعميل" onClose={onClose} xwide>
       {error && <p className="hint" role="alert">{error}</p>}
       {!rows && !error && <p className="hint">جارٍ التحميل…</p>}
       {rows && (
@@ -124,8 +124,8 @@ function UnmatchedCallsModal({ query, onClose }: { query: string; onClose: () =>
           {rows.length === 0 ? (
             <p className="calls-none">لا توجد مكالمات غير مرتبطة في هذه الفترة.</p>
           ) : (
-            <div className="table-wrap">
-              <table>
+            <div className="table-wrap calls-unmatched-table">
+              <table className="calls-log">
                 <thead>
                   <tr><th>الوقت</th><th>الموظف</th><th>النوع</th><th>المدة</th><th>الرقم</th><th>الاسم من الهاتف</th></tr>
                 </thead>
@@ -252,7 +252,7 @@ export function CallsView() {
           <div className="tile"><span className="bar" style={{ background: 'var(--teal)' }} /><div className="label">واردة</div><div className="value">{t.inbound}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--critical)' }} /><div className="label">فائتة</div><div className="value">{t.missed}</div></div>
           <div className="tile"><span className="bar" style={{ background: 'var(--violet)' }} /><div className="label">مدة المكالمات</div><div className="value">{dur(t.talkSeconds)}</div></div>
-          <button type="button" className="tile" onClick={() => setUnmatchedOpen(true)} aria-haspopup="dialog" style={{ cursor: 'pointer', border: 0, font: 'inherit', color: 'inherit', textAlign: 'inherit' }}>
+          <button type="button" className="tile clickable calls-tile-open" onClick={() => setUnmatchedOpen(true)} aria-haspopup="dialog">
             <span className="bar" style={{ background: 'var(--text-muted)' }} /><div className="label">غير مرتبطة بعميل</div><div className="value">{t.unmatched}</div>
             <div className="calls-sub">{t.unmatchedSeconds ? `${dur(t.unmatchedSeconds)} · ` : ''}لا تُحتسب ضمن العمل · اضغط للتفاصيل</div>
           </button>

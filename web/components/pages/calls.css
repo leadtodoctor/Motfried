@@ -13,6 +13,13 @@
 .calls-medal { font-size: 16px; line-height: 1; }
 .calls-reps th:first-child, .calls-place { text-align: center; width: 40px; }
 .calls-sub { font-size: 11.5px; margin-top: 2px; color: var(--text-muted); }
+/* The «غير مرتبطة بعميل» tile as a button: laid out like the other tiles, text from the start edge. */
+.tile.calls-tile-open { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 100%; height: auto; padding: 16px; font: inherit; color: inherit; text-align: start; border: 0; cursor: pointer; }
+.calls-tile-open .value { line-height: 34px; margin: 0; }
+.calls-tile-open .calls-sub { margin-top: 0; }
+/* The unmatched popup: as wide as the screen allows, the table scrolls inside it. */
+.calls-unmatched-table { max-height: 60vh; overflow: auto; }
+.calls-unmatched-table table { min-width: 720px; width: 100%; }
 /* The call log: time over date, a tinted badge per kind, the client with its status and number, and one
    column for the recording and the note that shows only when the page has either. */
 .calls-log th { white-space: nowrap; }

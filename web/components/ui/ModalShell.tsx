@@ -9,7 +9,7 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([di
  * The original's modal frame (openModalShell in app.js) for forms richer than useDialogs offers: Escape and a
  * click outside close it, Tab stays inside, focus starts on the first field and returns where it was.
  */
-export function ModalShell({ title, onClose, wide, busy, children }: { title: string; onClose: () => void; wide?: boolean; busy?: boolean; children: ReactNode }) {
+export function ModalShell({ title, onClose, wide, xwide, busy, children }: { title: string; onClose: () => void; wide?: boolean; xwide?: boolean; busy?: boolean; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
@@ -41,7 +41,7 @@ export function ModalShell({ title, onClose, wide, busy, children }: { title: st
   return (
     <BodyPortal>
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()} onKeyDown={onKeyDown}>
-      <div ref={panel} className={`modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div ref={panel} className={`modal${wide ? ' wide' : ''}${xwide ? ' xwide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <h2 id={titleId}>{title}</h2>
         {children}
       </div>
