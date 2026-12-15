@@ -52,6 +52,10 @@ class PlanCase {
   final String? planStartedOn;
   final String? closedReasonLabel;
 
+  /// Still waiting for its first call: no outcome recorded on it yet (a note alone does not count). Its card is
+  /// marked and comes first, so the rep starts with the new ones.
+  bool get fresh => state == 'pending' && lastOutcomeLabel == null;
+
   String get title => (caseName ?? '').trim().isEmpty ? '${Session.terms['case']} بدون اسم' : caseName!.trim();
   String? get mainPhone => phone ?? (phones.isEmpty ? null : phones.first);
   String? get altPhone {
@@ -403,7 +407,10 @@ class _PlanPanelState extends State<PlanPanel> {
   Widget _card(PlanCase c) {
     final alt = c.altPhone;
     final main = c.mainPhone;
+    final fresh = !widget.startOnly && c.fresh;
     return Card(
+      color: fresh ? Color.alphaBlend(Pal.accent.withValues(alpha: 0.13), Pal.card) : null,
+      shape: fresh ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: Pal.accent.withValues(alpha: 0.7), width: 1.5)) : null,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -448,6 +455,7 @@ class _PlanPanelState extends State<PlanPanel> {
           ),
           const SizedBox(height: 8),
           Wrap(spacing: 6, runSpacing: 4, children: [
+            if (fresh) Chip2('لم يُتصل به بعد', color: Pal.accent),
             if (c.state == 'started') Chip2('بدأ ${_day(c.planStartedOn)}', color: Pal.teal),
             if (c.state == 'closed') Chip2(c.closedReasonLabel ?? 'أُغلقت', color: Pal.error),
             if (c.state == 'pending') Chip2(c.due ? 'حان موعد الاتصال' : 'المتابعة ${_day(c.nextOn)}', color: c.due ? Pal.warn : Pal.muted),
@@ -564,6 +572,11 @@ class _PlanPanelState extends State<PlanPanel> {
           padding: const EdgeInsets.only(bottom: 8),
           child: Text('${_counts['due']} منهم حان موعد متابعتهم — اتصل بهم واعرف متى سيبدؤون', style: TextStyle(color: Pal.warn, fontWeight: FontWeight.w700, fontSize: 13)),
         ),
+      if (!_loading && _error == null && _shown.any((c) => c.fresh))
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text('${_shown.where((c) => c.fresh).length} لم يُتصل بهم بعد — في أول القائمة بإطار ملوّن', style: TextStyle(color: Pal.accent, fontWeight: FontWeight.w700, fontSize: 13)),
+        ),
       if (searching && !_loading) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('${_shown.length} نتيجة من كل ${Terms.al(Session.terms['cases'])}', style: TextStyle(color: Pal.muted, fontSize: 12))),
       if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
       if (_error != null) ErrorBox(_error!, _load),
@@ -585,8 +598,12 @@ class _PlanPanelState extends State<PlanPanel> {
   /// The cases under the doctor and visit-age filters, whatever their state (the search's state pills count these).
   List<PlanCase> _byUnitAndAge(List<PlanCase> cases) => cases.where((c) => (_unit == null || c.clinicName == _unit) && _ageOk(c)).toList();
 
-  /// The cases under the doctor, state and visit-age filters.
-  List<PlanCase> get _shown => _inUnit.where(_ageOk).toList();
+  /// The cases under the doctor, state and visit-age filters; the ones nobody has called yet first, each part in
+  /// the chosen order.
+  List<PlanCase> get _shown {
+    final all = _inUnit.where(_ageOk).toList();
+    return [...all.where((c) => c.fresh), ...all.where((c) => !c.fresh)];
+  }
 
   /// By doctor (or the company's own word for it), once the cases in hand belong to more than one.
   Widget _unitFilter() {
