@@ -212,7 +212,11 @@ export function LeadStatusDialog({
             </Select>
           </div>
         )}
-        <p className="hint">يُسجَّل التغيير في سجل {withAl(t.client)} باسمك.</p>
+        <p className="hint">
+          {lead.owner_name
+            ? `يُسجَّل التغيير باسم ${lead.owner_name} (${t.rep} المسؤول عن ${withAl(t.client)})، كأنه هو من سجّله.`
+            : `${withAl(t.client)} في ${t.pool}، فيُسجَّل التغيير باسمك.`}
+        </p>
         <p className="error" role="alert">
           {error}
         </p>

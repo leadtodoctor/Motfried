@@ -500,8 +500,9 @@ export class LeadsService {
 
   /**
    * Writes a status chosen by hand, the way the rep's own outcomes are written: the lead's status, and a line in its
-   * history (call_results, kind 'manual': no call is claimed). «booked» books the appointment, credited to the lead's
-   * holder (else to whoever entered it); a closing status takes the lead's follow-ups off.
+   * history (call_results, kind 'manual': no call is claimed). Everything (the status line, the booking, the call-back)
+   * is the lead's holder's, as if the Call Center had recorded it (the owner's rule): the manager only enters it, and
+   * only a lead in the pool is credited to the manager. A closing status takes the lead's follow-ups off.
    */
   private async applyStatus(em: EntityManager, companyId: string, leadId: number, c: StatusChoice, byUserId: string, creditUserId: string) {
     const leads = em.getRepository(Lead);
@@ -523,8 +524,8 @@ export class LeadsService {
         throw e;
       });
       const bookingId = Number(saved.id);
-      await logBookingEvent(em, companyId, bookingId, 'booked', { scheduledFor: c.booking.wall, byManager: true }, byUserId);
-      await em.getRepository(CallResult).insert({ company_id: companyId, lead_id: leadId, user_id: byUserId, outcome: 'booked', kind: 'manual', booking_id: bookingId });
+      await logBookingEvent(em, companyId, bookingId, 'booked', { scheduledFor: c.booking.wall, enteredBy: byUserId }, creditUserId);
+      await em.getRepository(CallResult).insert({ company_id: companyId, lead_id: leadId, user_id: creditUserId, outcome: 'booked', kind: 'manual', booking_id: bookingId });
       const changes: Partial<Lead> = { status: 'booked', status_id: null };
       if (c.booking.doctorId !== null) changes.doctor_id = c.booking.doctorId;
       if (c.booking.serviceId !== null) changes.service_id = c.booking.serviceId;
@@ -533,7 +534,7 @@ export class LeadsService {
       return;
     }
     if (c.changed) {
-      await em.getRepository(CallResult).insert({ company_id: companyId, lead_id: leadId, user_id: byUserId, outcome: c.status, status_id: c.statusId, kind: 'manual' });
+      await em.getRepository(CallResult).insert({ company_id: companyId, lead_id: leadId, user_id: creditUserId, outcome: c.status, status_id: c.statusId, kind: 'manual' });
       await leads.update({ id: leadId, company_id: companyId }, { status: c.status, status_id: c.statusId });
     }
     // the call-back is the holder's to make (whoever set it, when the lead is in the pool)
