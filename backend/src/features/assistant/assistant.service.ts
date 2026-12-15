@@ -18,6 +18,12 @@ const HISTORY = 16;
 const MAX_ROUNDS = 6;
 /** Tool calls the model may make in one round. */
 const MAX_CALLS_PER_ROUND = 4;
+/** Tool calls in all for one question: past this the model must answer with what it has. */
+const MAX_TOOL_CALLS = 12;
+/** Time one question may take before the model must answer with what it has (no more tools). */
+const TIME_BUDGET_MS = 100_000;
+/** Conversations shown in the list. */
+const MAX_THREADS = 30;
 /** The longest tool result passed to the model. */
 const MAX_TOOL_RESULT = 7000;
 /** How long a prepared action waits for «تأكيد» (under the upload page's 30-minute hold on a previewed file). */
@@ -35,6 +41,8 @@ const env = (k: string, d: number) => Number(process.env[k]) || d;
 const PER_MINUTE = () => env('ASSISTANT_PER_MINUTE', 6);
 const PER_DAY = () => env('ASSISTANT_PER_DAY', 150);
 const MONTHLY_TOKENS = () => env('ASSISTANT_COMPANY_MONTHLY_TOKENS', 3_000_000);
+/** Conversations of one member that may be answering at the same time. */
+const PARALLEL = () => env('ASSISTANT_PARALLEL', 3);
 
 const ROLE_NAMES: Record<string, string> = { owner: 'CRM Admin (مدير الشركة)', sales: 'Call Center', media_buyer: 'Media Buyer' };
 const iso = (v: unknown) => new Date(v as any).toISOString();
@@ -43,6 +51,7 @@ const parse = (v: unknown) => { try { return typeof v === 'string' ? JSON.parse(
 const stripThinking = (s: string) => s.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*<\/think>/i, '').trim();
 
 export interface AssistantAction { id: number; kind: string; status: string; summary: ActionSummary; result: string | null; expiresAt: string }
+export interface AssistantThread { id: number; title: string; updatedAt: string; busy: boolean }
 export interface AssistantMessage { id: number; role: 'user' | 'assistant'; body: string; at: string; file?: { name: string; rows: number } | null; link?: string | null; actions: AssistantAction[] }
 
 /**
@@ -53,8 +62,12 @@ export interface AssistantMessage { id: number; role: 'user' | 'assistant'; body
 @Injectable()
 export class AssistantService {
   private readonly log = new Logger('Assistant');
-  /** Members with a question in flight: one at a time each. */
-  private readonly busy = new Set<string>();
+  /**
+   * Conversations with a question in flight, by member: one question at a time in each conversation, and a few
+   * conversations at once, each with its own history, so a long task in one never holds up (or muddles) another.
+   */
+  private readonly busy = new Map<string, Set<number>>();
+  private pendingSeq = 0;
 
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
@@ -75,13 +88,38 @@ export class AssistantService {
 
   // ───────────────────────────── the conversation ─────────────────────────────
 
+  /** The member's conversations, newest first. */
   async history(user: TenantPrincipal) {
     const companyId = this.member(user);
+    return { enabled: this.llm.enabled, threads: await this.threads(companyId, user.id) };
+  }
+
+  private async threads(companyId: string, userId: string): Promise<AssistantThread[]> {
     const rows = await this.ds.query(
-      "SELECT * FROM (SELECT id, role, body, meta, created_at FROM assistant_messages WHERE company_id = ? AND user_id = ? AND role IN ('user', 'assistant') ORDER BY id DESC LIMIT 100) x ORDER BY id",
-      [companyId, user.id],
+      'SELECT id, title, updated_at FROM assistant_threads WHERE company_id = ? AND user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?',
+      [companyId, userId, MAX_THREADS],
     );
-    return { enabled: this.llm.enabled, messages: await this.view(companyId, user.id, rows) };
+    const busy = this.busy.get(userId);
+    return rows.map((r: any) => ({ id: Number(r.id), title: r.title || 'محادثة', updatedAt: iso(r.updated_at), busy: !!busy?.has(Number(r.id)) }));
+  }
+
+  /** One conversation of the member's own, or NotFound (another member's or company's is never found). */
+  private async threadOf(companyId: string, userId: string, idRaw: unknown) {
+    const id = Number(idRaw);
+    if (!Number.isInteger(id) || id <= 0) throw new NotFoundException('المحادثة غير موجودة');
+    const [t] = await this.ds.query('SELECT id, title, updated_at FROM assistant_threads WHERE id = ? AND company_id = ? AND user_id = ?', [id, companyId, userId]);
+    if (!t) throw new NotFoundException('المحادثة غير موجودة');
+    return { id: Number(t.id), title: t.title as string, updatedAt: iso(t.updated_at), busy: !!this.busy.get(userId)?.has(Number(t.id)) };
+  }
+
+  async thread(user: TenantPrincipal, idRaw: unknown) {
+    const companyId = this.member(user);
+    const t = await this.threadOf(companyId, user.id, idRaw);
+    const rows = await this.ds.query(
+      "SELECT * FROM (SELECT id, role, body, meta, created_at FROM assistant_messages WHERE company_id = ? AND user_id = ? AND thread_id = ? AND role IN ('user', 'assistant') ORDER BY id DESC LIMIT 100) x ORDER BY id",
+      [companyId, user.id, t.id],
+    );
+    return { enabled: this.llm.enabled, thread: t, messages: await this.view(companyId, user.id, rows) };
   }
 
   private async view(companyId: string, userId: string, rows: any[]): Promise<AssistantMessage[]> {
@@ -136,20 +174,32 @@ export class AssistantService {
     return { fileId: f.id, name: f.name, rows: f.rows, headers: f.headers.slice(0, 30) };
   }
 
-  async send(user: TenantPrincipal, bodyRaw: unknown, fileIdRaw: unknown) {
+  async send(user: TenantPrincipal, bodyRaw: unknown, fileIdRaw: unknown, threadIdRaw?: unknown) {
     const companyId = this.member(user);
     const body = String(bodyRaw ?? '').trim();
     if (!body) throw new BadRequestException('اكتب رسالة');
     if (body.length > MAX_BODY) throw new BadRequestException(`الرسالة أطول من ${MAX_BODY} حرف`);
     const file = fileIdRaw ? this.files.get(fileIdRaw, companyId, user.id) : null;
     if (fileIdRaw && !file) throw new BadRequestException('انتهت صلاحية الملف، أرفقه مرة أخرى');
-    if (this.busy.has(user.id)) throw new HttpException('انتظر حتى يرد المساعد على رسالتك السابقة', HttpStatus.TOO_MANY_REQUESTS);
-    await this.guard(user, companyId);
-
-    this.busy.add(user.id);
+    const known = threadIdRaw !== undefined && threadIdRaw !== null && threadIdRaw !== '' ? await this.threadOf(companyId, user.id, threadIdRaw) : null;
+    const mine = this.busy.get(user.id) ?? new Set<number>();
+    if (known && mine.has(known.id)) throw new HttpException('انتظر حتى يرد المساعد على رسالتك السابقة في هذه المحادثة، أو ابدأ محادثة جديدة', HttpStatus.TOO_MANY_REQUESTS);
+    if (mine.size >= PARALLEL()) throw new HttpException(`يعمل المساعد الآن على ${mine.size} محادثات لك؛ انتظر حتى ينتهي من إحداها`, HttpStatus.TOO_MANY_REQUESTS);
+    // the place is taken now, before anything is awaited (a new conversation holds a stand-in until it has its id)
+    let threadId = known?.id ?? -++this.pendingSeq;
+    mine.add(threadId);
+    this.busy.set(user.id, mine);
     try {
+      await this.guard(user, companyId);
+      if (!known) {
+        // a message without a conversation starts a new one, named after it
+        const created = Number((await this.ds.query('INSERT INTO assistant_threads (company_id, user_id, title) VALUES (?, ?, ?)', [companyId, user.id, body.replace(/\s+/g, ' ').slice(0, 60)])).insertId);
+        mine.delete(threadId);
+        threadId = created;
+        mine.add(threadId);
+      }
       const meta = file ? { file: { id: file.id, name: file.name, rows: file.rows, headers: file.headers.slice(0, 30) } } : null;
-      const ins: any = await this.ds.query('INSERT INTO assistant_messages (company_id, user_id, role, body, meta) VALUES (?, ?, ?, ?, ?)', [companyId, user.id, 'user', body, meta ? JSON.stringify(meta) : null]);
+      const ins: any = await this.ds.query('INSERT INTO assistant_messages (company_id, user_id, thread_id, role, body, meta) VALUES (?, ?, ?, ?, ?, ?)', [companyId, user.id, threadId, 'user', body, meta ? JSON.stringify(meta) : null]);
       const userMsgId = Number(ins.insertId);
 
       const terms = await companyTerms(this.ds, companyId);
@@ -158,8 +208,8 @@ export class AssistantService {
         user, companyId, terms,
         propose: async (kind: ActionKind, payload: unknown, summary: ActionSummary) => {
           const r: any = await this.ds.query(
-            `INSERT INTO assistant_actions (company_id, user_id, kind, payload, summary, expires_at) VALUES (?, ?, ?, ?, ?, NOW(3) + INTERVAL ${ACTION_TTL_MIN} MINUTE)`,
-            [companyId, user.id, kind, JSON.stringify(payload), JSON.stringify(summary)],
+            `INSERT INTO assistant_actions (company_id, user_id, thread_id, kind, payload, summary, expires_at) VALUES (?, ?, ?, ?, ?, ?, NOW(3) + INTERVAL ${ACTION_TTL_MIN} MINUTE)`,
+            [companyId, user.id, threadId, kind, JSON.stringify(payload), JSON.stringify(summary)],
           );
           const id = Number(r.insertId);
           actionIds.push(id);
@@ -170,12 +220,19 @@ export class AssistantService {
       let answer = '';
       let tokens = 0;
       // quick models for conversation and reports; a strong one as soon as the member is asking for a task
-      let tier: LlmTier = (await this.isTask(companyId, user.id, body, !!file)) ? 'strong' : 'fast';
+      let tier: LlmTier = (await this.isTask(companyId, user.id, threadId, body, !!file)) ? 'strong' : 'fast';
       try {
-        const messages: LlmMessage[] = [{ role: 'system', content: await this.systemPrompt(user, companyId, terms) }, ...(await this.past(companyId, user.id, userMsgId))];
+        const messages: LlmMessage[] = [{ role: 'system', content: await this.systemPrompt(user, companyId, terms) }, ...(await this.past(companyId, user.id, threadId, userMsgId))];
         const tools = this.tools.available(user, terms);
+        const started = Date.now();
+        // guards against a model that keeps calling tools: the same call twice is not run again, and past a number of
+        // calls or a time budget it must answer with what it already has
+        const seen = new Set<string>();
+        let toolCalls = 0;
+        let stuck = 0;
         for (let round = 0; round < MAX_ROUNDS && !answer; round++) {
-          const last = round === MAX_ROUNDS - 1;
+          const last = round === MAX_ROUNDS - 1 || toolCalls >= MAX_TOOL_CALLS || stuck >= 2 || Date.now() - started > TIME_BUDGET_MS;
+          if (last && round > 0) messages.push({ role: 'user', content: '[تنبيه من النظام: لا مزيد من الأدوات في هذا الطلب. أجب الآن بما لديك، أو اطلب من المستخدم ما ينقص.]' });
           const reply = await this.llm.chat(messages, last ? [] : tools, tier);
           tokens += reply.tokens;
           const calls = (reply.message.tool_calls ?? []).slice(0, MAX_CALLS_PER_ROUND);
@@ -189,12 +246,22 @@ export class AssistantService {
             break;
           }
           messages.push({ role: 'assistant', content: reply.message.content ?? '', tool_calls: calls });
+          let fresh = 0;
           for (const c of calls) {
+            const key = `${c.function.name}:${c.function.arguments ?? ''}`;
+            if (seen.has(key)) {
+              messages.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ ok: false, message: 'استدعيت هذه الأداة بنفس المدخلات من قبل في هذا الطلب؛ استخدم نتيجتها السابقة ولا تكررها.' }) });
+              continue;
+            }
+            seen.add(key);
+            fresh++;
+            toolCalls++;
             const result = await this.tools.run(ctx, c.function.name, c.function.arguments);
             let text = JSON.stringify({ data: result });
             if (text.length > MAX_TOOL_RESULT) text = `${text.slice(0, MAX_TOOL_RESULT)}…(مقطوع)`;
             messages.push({ role: 'tool', tool_call_id: c.id, content: text });
           }
+          stuck = fresh ? 0 : stuck + 1;
         }
       } catch (e: any) {
         if (e?.message !== 'NO_MODEL') this.log.error(e?.stack ?? e);
@@ -203,13 +270,16 @@ export class AssistantService {
       if (!answer) answer = actionIds.length ? 'جهّزت الطلب، راجعه واضغط «تأكيد» للتنفيذ.' : 'لم أستطع إكمال الطلب، حاول صياغته بشكل أبسط.';
 
       const out: any = await this.ds.query(
-        'INSERT INTO assistant_messages (company_id, user_id, role, body, meta, tokens) VALUES (?, ?, ?, ?, ?, ?)',
-        [companyId, user.id, 'assistant', answer.slice(0, 8000), JSON.stringify({ ...(actionIds.length ? { actionIds } : {}), tier }), tokens],
+        'INSERT INTO assistant_messages (company_id, user_id, thread_id, role, body, meta, tokens) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [companyId, user.id, threadId, 'assistant', answer.slice(0, 8000), JSON.stringify({ ...(actionIds.length ? { actionIds } : {}), tier }), tokens],
       );
+      await this.ds.query('UPDATE assistant_threads SET updated_at = NOW(3) WHERE id = ? AND company_id = ?', [threadId, companyId]);
       const rows = await this.ds.query('SELECT id, role, body, meta, created_at FROM assistant_messages WHERE company_id = ? AND user_id = ? AND id IN (?, ?) ORDER BY id', [companyId, user.id, userMsgId, Number(out.insertId)]);
-      return { messages: await this.view(companyId, user.id, rows) };
+      mine.delete(threadId);
+      return { threadId, thread: await this.threadOf(companyId, user.id, threadId), messages: await this.view(companyId, user.id, rows) };
     } finally {
-      this.busy.delete(user.id);
+      mine.delete(threadId);
+      if (!mine.size && this.busy.get(user.id) === mine) this.busy.delete(user.id);
     }
   }
 
@@ -218,18 +288,18 @@ export class AssistantService {
    * file, or it answers a task the assistant was still gathering details for (its last answer was a strong one that
    * prepared nothing yet).
    */
-  private async isTask(companyId: string, userId: string, body: string, withFile: boolean): Promise<boolean> {
+  private async isTask(companyId: string, userId: string, threadId: number, body: string, withFile: boolean): Promise<boolean> {
     if (withFile || TASK_WORDS.test(foldText(body.replace(/\s+/g, ' ')).replace(/ /g, ''))) return true;
-    const [last] = await this.ds.query("SELECT meta FROM assistant_messages WHERE company_id = ? AND user_id = ? AND role = 'assistant' ORDER BY id DESC LIMIT 1", [companyId, userId]);
+    const [last] = await this.ds.query("SELECT meta FROM assistant_messages WHERE company_id = ? AND user_id = ? AND thread_id = ? AND role = 'assistant' ORDER BY id DESC LIMIT 1", [companyId, userId, threadId]);
     const m = parse(last?.meta) ?? {};
     return m.tier === 'strong' && !m.actionIds?.length;
   }
 
-  /** The conversation so far, as the model reads it: text only, with a note of each file and each prepared action. */
-  private async past(companyId: string, userId: string, uptoId: number): Promise<LlmMessage[]> {
+  /** This conversation so far, as the model reads it: text only, with a note of each file and each prepared action. */
+  private async past(companyId: string, userId: string, threadId: number, uptoId: number): Promise<LlmMessage[]> {
     const rows = await this.ds.query(
-      "SELECT * FROM (SELECT id, role, body, meta FROM assistant_messages WHERE company_id = ? AND user_id = ? AND role IN ('user', 'assistant') AND id <= ? ORDER BY id DESC LIMIT ?) x ORDER BY id",
-      [companyId, userId, uptoId, HISTORY],
+      "SELECT * FROM (SELECT id, role, body, meta FROM assistant_messages WHERE company_id = ? AND user_id = ? AND thread_id = ? AND role IN ('user', 'assistant') AND id <= ? ORDER BY id DESC LIMIT ?) x ORDER BY id",
+      [companyId, userId, threadId, uptoId, HISTORY],
     );
     const ids = rows.flatMap((r: any) => parse(r.meta)?.actionIds ?? []).map(Number);
     const st = new Map<number, string>();
@@ -301,7 +371,8 @@ export class AssistantService {
       if (!(e instanceof HttpException)) this.log.error(e?.stack ?? e);
     }
     await this.ds.query('UPDATE assistant_actions SET status = ?, result = ?, done_at = NOW(3) WHERE id = ?', [status, text.slice(0, 4000), id]);
-    const ins: any = await this.ds.query('INSERT INTO assistant_messages (company_id, user_id, role, body, meta) VALUES (?, ?, ?, ?, ?)', [companyId, user.id, 'assistant', text, link ? JSON.stringify({ link }) : null]);
+    const ins: any = await this.ds.query('INSERT INTO assistant_messages (company_id, user_id, thread_id, role, body, meta) VALUES (?, ?, ?, ?, ?, ?)', [companyId, user.id, a.thread_id ?? null, 'assistant', text, link ? JSON.stringify({ link }) : null]);
+    if (a.thread_id) await this.ds.query('UPDATE assistant_threads SET updated_at = NOW(3) WHERE id = ? AND company_id = ?', [a.thread_id, companyId]);
     const rows = await this.ds.query('SELECT id, role, body, meta, created_at FROM assistant_messages WHERE id = ?', [Number(ins.insertId)]);
     const [after] = await this.ds.query('SELECT id, kind, status, summary, result, expires_at FROM assistant_actions WHERE id = ?', [id]);
     return { action: this.actionView(after), messages: await this.view(companyId, user.id, rows), ...(secret.length ? { secret } : {}) };
@@ -315,13 +386,21 @@ export class AssistantService {
     return { action: this.actionView(a) };
   }
 
-  /** Starts the conversation over (the member's own messages only; prepared actions are left as they are). */
-  async clear(user: TenantPrincipal) {
+  /**
+   * Deletes one of the member's conversations, or all of them (prepared actions are left as they are). The month's
+   * token count lives on the messages: it is kept on an empty row so deleting does not reset the company's cap.
+   */
+  async remove(user: TenantPrincipal, threadIdRaw?: unknown) {
     const companyId = this.member(user);
-    // the month's token count lives on these rows: keep it on one empty row so clearing does not reset the company's cap
-    const [u] = await this.ds.query("SELECT COALESCE(SUM(tokens), 0) AS t FROM assistant_messages WHERE company_id = ? AND user_id = ? AND created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')", [companyId, user.id]);
+    const one = threadIdRaw === undefined ? null : await this.threadOf(companyId, user.id, threadIdRaw);
+    if (one?.busy) throw new BadRequestException('المساعد يرد الآن في هذه المحادثة؛ انتظر حتى ينتهي');
+    if (!one && this.busy.get(user.id)?.size) throw new BadRequestException('المساعد يرد الآن في إحدى محادثاتك؛ انتظر حتى ينتهي');
+    const where = one ? 'company_id = ? AND user_id = ? AND thread_id = ?' : "company_id = ? AND user_id = ? AND role <> 'usage'";
+    const args = one ? [companyId, user.id, one.id] : [companyId, user.id];
+    const [u] = await this.ds.query(`SELECT COALESCE(SUM(tokens), 0) AS t FROM assistant_messages WHERE ${where} AND created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')`, args);
     await this.ds.transaction(async (em) => {
-      await em.query('DELETE FROM assistant_messages WHERE company_id = ? AND user_id = ?', [companyId, user.id]);
+      await em.query(`DELETE FROM assistant_messages WHERE ${where}`, args);
+      await em.query(`DELETE FROM assistant_threads WHERE company_id = ? AND user_id = ?${one ? ' AND id = ?' : ''}`, one ? [companyId, user.id, one.id] : [companyId, user.id]);
       if (Number(u?.t)) await em.query("INSERT INTO assistant_messages (company_id, user_id, role, body, tokens) VALUES (?, ?, 'usage', '', ?)", [companyId, user.id, Number(u.t)]);
     });
     return { ok: true };

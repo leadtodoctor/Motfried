@@ -23,9 +23,16 @@ export class AssistantController {
   @Get()
   history(@Tenant() u: TenantPrincipal) { return this.service.history(u); }
 
+  @Get('threads/:id')
+  thread(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.thread(u, id); }
+
+  @Delete('threads/:id')
+  removeThread(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.remove(u, id); }
+
+  /** Without threadId the message starts a new conversation. */
   @Post('messages') @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  send(@Body() body: { body?: string; fileId?: string } | undefined, @Tenant() u: TenantPrincipal) { return this.service.send(u, body?.body, body?.fileId); }
+  send(@Body() body: { body?: string; fileId?: string; threadId?: number } | undefined, @Tenant() u: TenantPrincipal) { return this.service.send(u, body?.body, body?.fileId, body?.threadId); }
 
   @Post('files') @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
@@ -39,5 +46,5 @@ export class AssistantController {
   cancel(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.cancel(u, id); }
 
   @Delete()
-  clear(@Tenant() u: TenantPrincipal) { return this.service.clear(u); }
+  clear(@Tenant() u: TenantPrincipal) { return this.service.remove(u); }
 }

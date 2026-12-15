@@ -91,3 +91,14 @@
 .assistant-secret { display: grid; gap: 4px; margin-top: 8px; padding: 8px; border-radius: 8px; background: var(--surface-1, var(--surface-2)); border: 1px dashed var(--border); }
 .assistant-secret code { direction: ltr; text-align: start; user-select: all; font-size: 13px; }
 .assistant-secret small { opacity: 0.75; }
+.assistant-clear { position: relative; }
+.assistant-clear.on { background: var(--brand-soft, var(--surface-2)); color: var(--brand-ink); }
+.assistant-badge { position: absolute; top: -3px; inset-inline-end: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: var(--brand); color: #fff; font-size: 10px; line-height: 16px; font-weight: 700; }
+.assistant-threads { display: grid; align-content: start; gap: 6px; }
+.assistant-thread { display: flex; align-items: center; gap: 4px; border-radius: 10px; background: var(--surface-1); border: 1px solid var(--border); }
+.assistant-thread.current { border-color: var(--brand); }
+.assistant-thread-open { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: start; padding: 8px 10px; background: transparent; box-shadow: none; height: auto; color: var(--text-primary); }
+.assistant-thread-open b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-thread-open span { font-size: 11px; color: var(--text-muted); font-weight: 400; }
+.assistant-thread-del { width: 32px; height: 32px; padding: 0; background: transparent; box-shadow: none; color: var(--text-muted); }
+.assistant-thread-del .material-symbols-outlined { font-size: 18px; }

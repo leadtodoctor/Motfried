@@ -222,16 +222,17 @@ describe('confirming an action', () => {
 describe('fast and strong models', () => {
   function serviceWith(replies: any[]) {
     let id = 1;
-    const query = jest.fn(async (sql: string) => {
+    const query = jest.fn(async (sql: string, params: any[] = []) => {
       if (sql.startsWith('INSERT')) return { insertId: id++ };
       if (sql.includes('INTERVAL 1 MINUTE')) return [{ minute: 0, day: 0 }];
       if (sql.includes('SUM(tokens)')) return [{ t: 0 }];
+      if (sql.includes('FROM assistant_threads WHERE id')) return [{ id: params[0], title: 't', updated_at: new Date() }];
       return [];
     });
     const tiers: string[] = [];
     const llm = { enabled: true, chat: jest.fn(async (_m: any, _t: any, tier: string) => { tiers.push(tier); return { ...replies.shift(), tokens: 1, tier }; }) };
     const tools = { available: jest.fn(() => []), run: jest.fn(async () => ({ ok: true })) };
-    return { svc: new AssistantService({ query } as any, llm as any, tools as any, new AssistantFiles()), tiers, tools };
+    return { svc: new AssistantService({ query } as any, llm as any, tools as any, new AssistantFiles()), tiers, tools, llm, query };
   }
   const say = (content: string) => ({ message: { role: 'assistant', content } });
   const call = (name: string) => ({ message: { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: '{}' } }] } });
@@ -253,5 +254,44 @@ describe('fast and strong models', () => {
     await svc.send(principal(['dashboard.view']), 'تمام كده', undefined);
     expect(tiers).toEqual(['fast', 'strong']);
     expect(tools.run).not.toHaveBeenCalled();
+  });
+
+  it('keeps each conversation to its own history', async () => {
+    const { svc, query } = serviceWith([say('تمام')]);
+    const r: any = await svc.send(principal(['dashboard.view']), 'سؤال', undefined, 41);
+    expect(r.threadId).toBe(41);
+    const history = query.mock.calls.find(([sql]) => sql.includes('id <= ?'));
+    expect(history![0]).toContain('thread_id = ?');
+    expect(history![1]).toContain(41);
+  });
+
+  it('starts a new conversation for a message without one', async () => {
+    const { svc, query } = serviceWith([say('تمام')]);
+    const r: any = await svc.send(principal(['dashboard.view']), 'تقرير اليوم', undefined);
+    expect(query.mock.calls.some(([sql]) => sql.startsWith('INSERT INTO assistant_threads'))).toBe(true);
+    expect(r.threadId).toBeGreaterThan(0);
+  });
+
+  it('answers in several conversations at once, but one question at a time in each', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((res) => { release = res; });
+    const { svc, llm } = serviceWith([]);
+    llm.chat.mockImplementation(async () => { await gate; return { ...say('تم'), tokens: 1 }; });
+    const u = principal(['dashboard.view']);
+    const a = svc.send(u, 'سؤال أول', undefined, 1);
+    const b = svc.send(u, 'سؤال تاني', undefined, 2);
+    await new Promise((r) => setTimeout(r, 0));
+    await expect(svc.send(u, 'كمان', undefined, 1)).rejects.toThrow();
+    release();
+    await expect(Promise.all([a, b])).resolves.toHaveLength(2);
+  });
+
+  it('does not run the same tool call twice, and makes the model answer instead of looping', async () => {
+    const loop = () => ({ message: { role: 'assistant', content: null, tool_calls: [{ id: 'c', type: 'function', function: { name: 'list_campaigns', arguments: '{"x":1}' } }] } });
+    const { svc, tools, tiers } = serviceWith([loop(), loop(), loop(), loop(), say('دي الحملات')]);
+    const r: any = await svc.send(principal(['dashboard.view']), 'الحملات', undefined, 3);
+    expect(tools.run).toHaveBeenCalledTimes(1);
+    expect(tiers.length).toBeLessThanOrEqual(5);
+    expect(r.messages.length).toBeGreaterThanOrEqual(0);
   });
 });
