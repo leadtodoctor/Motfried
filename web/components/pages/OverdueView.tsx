@@ -216,7 +216,7 @@ export function OverdueView({ terms: t, initial, initialError, doctors }: { term
                       {w.date} · {w.time}
                     </td>
                     <td>
-                      <Link href={`/leads/${i.lead_id}`}>{i.lead_name}</Link>
+                      <Link className="od-lead" href={`/leads/${i.lead_id}`}>{i.lead_name}</Link>
                     </td>
                     <td dir="ltr" className="nowrap">
                       {i.lead_phone}
