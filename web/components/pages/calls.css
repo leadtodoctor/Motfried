@@ -11,6 +11,7 @@
 .calls-sort { cursor: pointer; user-select: none; }
 .calls-sort.on { color: var(--brand); }
 .calls-medal { font-size: 16px; line-height: 1; }
+.calls-reps th:first-child, .calls-place { text-align: center; width: 40px; }
 .calls-sub { font-size: 11.5px; margin-top: 2px; }
 .calls-note { max-width: 320px; white-space: pre-wrap; line-height: 1.6; font-size: 13px; }
 @media (max-width: 600px) {

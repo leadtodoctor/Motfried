@@ -152,6 +152,9 @@ export function CallsView() {
     const d = (Number(a[sortKey]) || 0) - (Number(b[sortKey]) || 0);
     return (sortDir === 'desc' ? -d : d) || b.calls - a.calls || a.repName.localeCompare(b.repName, 'ar');
   }) : [];
+  // the # follows the rows as shown: equal values on the chosen column share a place (1, 2, 2, 4), and the medals go to the first three places
+  const places: number[] = [];
+  ranked.forEach((r, i) => { places.push(i > 0 && (Number(r[sortKey]) || 0) === (Number(ranked[i - 1][sortKey]) || 0) ? places[i - 1] : i + 1); });
   const sortBy = (k: SortKey) => { if (k === sortKey) setSortDir((d) => (d === 'desc' ? 'asc' : 'desc')); else { setSortKey(k); setSortDir('desc'); } };
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
   const filtered = !!(type || repId || match || recording || notes || search);
@@ -199,7 +202,7 @@ export function CallsView() {
               </tr></thead>
               <tbody>{ranked.map((r, i) => (
                 <tr key={r.repId}>
-                  <td className="nowrap">{i < 3 ? <span className="calls-medal" title={`المركز ${i + 1}`}>{MEDALS[i]}</span> : i + 1}</td>
+                  <td className="nowrap calls-place">{places[i] <= 3 ? <span className="calls-medal" title={`المركز ${places[i]}`}>{MEDALS[places[i] - 1]}</span> : places[i]}</td>
                   <td className="nowrap">{r.repName}</td>
                   {COLS.map((c) => <td key={c.key} className="nowrap">{c.strong ? <b>{c.show(r)}</b> : c.show(r)}</td>)}
                 </tr>
