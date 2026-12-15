@@ -22,6 +22,35 @@ export interface CampaignRow {
   isGeneral?: boolean;
 }
 
+/** الحملات page's tabs, each with its count under the same search and doctor. */
+export const CAMPAIGN_TABS = ['all', 'active', 'inactive', 'noSheet', 'noForm'] as const;
+export type CampaignTab = (typeof CAMPAIGN_TABS)[number];
+
+/** GET /api/campaigns/browse: one page of campaigns, how many match the tab, the pages, and every tab's count. */
+export interface CampaignsPage {
+  items: CampaignRow[];
+  total: number;
+  page: number;
+  pages: number;
+  limit: number;
+  counts: Record<CampaignTab, number>;
+}
+
+/** The page's default size: 50 campaigns a page. */
+export const CAMPAIGN_PAGE_SIZE = 50;
+
+/** The search words, doctor, tab, page and size as a query string; blanks, «all», page 1 and the default size are left out. */
+export function campaignsQuery(f: { q?: string; doctor?: string; tab?: CampaignTab; page?: number; limit?: number }): string {
+  const p = new URLSearchParams();
+  if (f.q?.trim()) p.set('q', f.q.trim());
+  if (f.doctor) p.set('doctor_id', f.doctor);
+  if (f.tab && f.tab !== 'all') p.set('tab', f.tab);
+  if (f.page && f.page > 1) p.set('page', String(f.page));
+  if (f.limit && f.limit !== CAMPAIGN_PAGE_SIZE) p.set('limit', String(f.limit));
+  const s = p.toString();
+  return s ? `?${s}` : '';
+}
+
 export interface CampaignMessageDraft { id?: number; title: string; body: string }
 
 export interface CampaignPortalInfo { slug: string; url: string; enabled: boolean; lastSeenAt: string | null; updatedAt: string | null }

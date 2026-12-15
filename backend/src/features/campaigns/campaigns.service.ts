@@ -13,7 +13,8 @@ import { Service } from '../../domain/core/service.entity';
 import { UserDoctor } from '../../domain/core/user-doctor.entity';
 import { PLACEHOLDER_KEYS, unknownPlaceholders } from '../../modules/mobile/messages/templates';
 import { PATH_SLUG_MAX, RESERVED_TOP, englishSlug, freeSlug, inList, likeArg, renewAlias, typedSlug, withPrev } from '../../common/slug/path-slug';
-import { CampaignDoctorsDto, CampaignFormDto, CampaignFormPathDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto, CampaignActiveDto } from './campaigns.dto';
+import { CampaignDoctorsDto, CampaignFormDto, CampaignFormPathDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto, CampaignActiveDto, CampaignBrowseQuery, CAMPAIGN_TABS, CampaignTab } from './campaigns.dto';
+import { escapeLike, foldSql, foldText } from '../../common/text/arabic-fold';
 import { liveUser } from '../../common/users/live-user';
 import { companyTerms } from '../../common/terms/company-wording';
 import { PlanLimitsService } from '../../modules/subscriptions/plan-limits.service';
@@ -27,6 +28,8 @@ const CHANGED = 'تغيّر رابط الحملة أو أُوقف. يُرجى ط
 const newSlug = () => randomBytes(9).toString('base64url');
 const iso = (v: unknown) => (v ? new Date(v as any).toISOString() : null);
 const n = (v: unknown) => Number(v ?? 0);
+/** الحملات page's default page size. */
+const CAMPAIGN_PAGE = 50;
 /** The general-leads campaign's name (and the one it had before, still recognised). */
 export const GENERAL_NAME = 'ليدز عامة';
 export const GENERAL_NAMES = [GENERAL_NAME, 'ليدز عامة (بدون طبيب)'];
@@ -81,6 +84,52 @@ export class CampaignsService {
 
   async list(user: TenantPrincipal) {
     const companyId = tenantScope(user) as string;
+    return this.rowsOf(companyId, 'c.company_id = ?', [companyId]);
+  }
+
+  /**
+   * الحملات page: the campaigns found by name (or service), on one doctor (a campaign of their own, one they are on, or one
+   * for all doctors), in one tab, one page at a time; with every tab's count under the same search and doctor.
+   */
+  async browse(user: TenantPrincipal, f: CampaignBrowseQuery) {
+    const companyId = tenantScope(user) as string;
+    const where = ['c.company_id = ?'];
+    const args: unknown[] = [companyId];
+    const text = (f.q ?? '').trim();
+    if (text) {
+      where.push(`(${foldSql('c.name')} LIKE ? OR ${foldSql('s.name')} LIKE ?)`);
+      const like = `%${escapeLike(foldText(text))}%`;
+      args.push(like, like);
+    }
+    if (f.doctor_id) {
+      where.push('(c.doctor_id = ? OR (c.doctor_id IS NULL AND (c.all_doctors = 1 OR EXISTS (SELECT 1 FROM campaign_doctors fd WHERE fd.company_id = c.company_id AND fd.campaign_id = c.id AND fd.doctor_id = ?))))');
+      args.push(f.doctor_id, f.doctor_id);
+    }
+    const hasSheet = 'EXISTS (SELECT 1 FROM doctor_sheets ss WHERE ss.company_id = c.company_id AND ss.campaign_id = c.id)';
+    const tabs: Record<CampaignTab, string> = {
+      all: '1 = 1',
+      active: '(c.active IS NULL OR c.active = 1)',
+      inactive: 'c.active = 0',
+      noSheet: `NOT ${hasSheet}`,
+      noForm: 'c.form_slug IS NULL',
+    };
+    const from = 'FROM campaigns c LEFT JOIN services s ON s.company_id = c.company_id AND s.id = c.service_id';
+    const [c] = await this.ds.query(
+      `SELECT ${CAMPAIGN_TABS.map((k) => `COALESCE(SUM(CASE WHEN ${tabs[k]} THEN 1 ELSE 0 END), 0) AS \`${k}\``).join(', ')} ${from} WHERE ${where.join(' AND ')}`,
+      args,
+    );
+    const counts = Object.fromEntries(CAMPAIGN_TABS.map((k) => [k, n(c?.[k])])) as Record<CampaignTab, number>;
+    const tab: CampaignTab = f.tab ?? 'all';
+    const total = counts[tab];
+    const limit = Math.min(Math.max(Number(f.limit) || CAMPAIGN_PAGE, 1), 200);
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(Math.max(Number(f.page) || 1, 1), pages);
+    const items = total ? await this.rowsOf(companyId, [...where, tabs[tab]].join(' AND '), args, { limit, offset: (page - 1) * limit }) : [];
+    return { items, total, page, pages, limit, counts };
+  }
+
+  /** The campaign rows the list and the page show, newest first. `where` may use `c` (campaigns) and `s` (services). */
+  private async rowsOf(companyId: string, where: string, args: unknown[], cut?: { limit: number; offset: number }) {
     const rows: any[] = await this.ds.query(
       `SELECT c.id, c.name, c.doctor_id AS doctorId, c.all_doctors AS allDoctors, c.created_at AS createdAt, c.form_slug AS formSlug, c.form_enabled AS formEnabled, c.active, s.name AS serviceName, d.name AS doctorName,
               (SELECT COUNT(*) FROM campaign_doctors cd WHERE cd.company_id = c.company_id AND cd.campaign_id = c.id) AS doctorCount,
@@ -90,9 +139,9 @@ export class CampaignsService {
          FROM campaigns c
          LEFT JOIN services s ON s.company_id = c.company_id AND s.id = c.service_id
          LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
-        WHERE c.company_id = ?
-        ORDER BY c.id DESC`,
-      [companyId],
+        WHERE ${where}
+        ORDER BY c.id DESC${cut ? ` LIMIT ${Number(cut.limit)} OFFSET ${Number(cut.offset)}` : ''}`,
+      args,
     );
     const links = new Map<number, string>();
     for (const r of rows) if (r.formSlug) links.set(Number(r.id), await this.formUrl(companyId, Number(r.id)));

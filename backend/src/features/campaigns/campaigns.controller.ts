@@ -5,7 +5,7 @@ import { Tenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
-import { CampaignActiveDto, CampaignDoctorsDto, CampaignFormDto, CampaignFormPathDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto } from './campaigns.dto';
+import { CampaignActiveDto, CampaignBrowseQuery, CampaignDoctorsDto, CampaignFormDto, CampaignFormPathDto, CampaignMessagesDto, CampaignPortalDto, CampaignSettersDto, CopyMessagesDto, CreateCampaignDto, UpdateCampaignDto } from './campaigns.dto';
 import { CampaignsService } from './campaigns.service';
 
 /** The campaign wizard's steps. Reading needs the dashboard; every change needs `doctors.manage`. */
@@ -16,6 +16,10 @@ export class CampaignsController {
 
   @Get() @RequirePermission('dashboard.view')
   list(@Tenant() u: TenantPrincipal) { return this.service.list(u); }
+
+  /** الحملات page: searched, filtered by doctor and tab, and paged on the server, with every tab's count. */
+  @Get('browse') @RequirePermission('dashboard.view')
+  browse(@Query() q: CampaignBrowseQuery, @Tenant() u: TenantPrincipal) { return this.service.browse(u, q); }
 
   @Get('message-sources') @RequirePermission('dashboard.view')
   messageSources(@Tenant() u: TenantPrincipal) { return this.service.messageSources(u); }

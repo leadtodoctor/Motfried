@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { emptyToNull, HHMM_MESSAGE, HHMM_RE } from '../../domain/work-hours';
 
 export class CreateCampaignDto {
@@ -109,3 +109,16 @@ export class PortalStatsQuery {
   to?: string;
 }
 
+
+/** الحملات page's tabs: all, active, inactive, without a sheet, without a registration link. */
+export const CAMPAIGN_TABS = ['all', 'active', 'inactive', 'noSheet', 'noForm'] as const;
+export type CampaignTab = (typeof CAMPAIGN_TABS)[number];
+
+/** الحملات page: searched by name, filtered by doctor and tab, paged by `page` and `limit` (50 by default). */
+export class CampaignBrowseQuery {
+  @IsOptional() @IsString() @MaxLength(100) q?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) doctor_id?: number;
+  @IsOptional() @IsIn([...CAMPAIGN_TABS]) tab?: CampaignTab;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
+}
