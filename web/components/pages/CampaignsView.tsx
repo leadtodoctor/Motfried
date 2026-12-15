@@ -169,7 +169,7 @@ export function CampaignsView({ terms: t, initial, doctors, canManage }: { terms
         </div>
         <div className="toolbar cw-tools">
           <label htmlFor="campaigns-search" className="sr-only">بحث في {withAl(t.campaigns)}</label>
-          <input type="search" id="campaigns-search" placeholder={`ابحث باسم ${withAl(t.campaign)} أو ${withAl(t.service)}`} value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 260, minWidth: 0 }} />
+          <input type="search" id="campaigns-search" placeholder={`ابحث باسم ${withAl(t.campaign)} أو ${withAl(t.service)}`} value={search} onChange={(e) => setSearch(e.target.value)} />
           <label className="sr-only" htmlFor="campaigns-doctor">{t.unit}</label>
           <Select id="campaigns-doctor" value={doctor} onChange={(e) => { setPage(1); setDoctor(e.target.value); }}>
             <option value="">كل {t.units}</option>
@@ -178,9 +178,9 @@ export function CampaignsView({ terms: t, initial, doctors, canManage }: { terms
           {filtered && (
             <button type="button" className="link-btn" onClick={() => { setSearch(''); setQuery(''); setDoctor(''); setPage(1); }}>مسح البحث والفلتر</button>
           )}
-          <span className="hint" style={{ margin: 0 }} aria-live="polite">
+          <p className="cw-tools-note" aria-live="polite">
             {waiting ? 'سيبدأ البحث بعد 5 ثوانٍ من آخر حرف…' : loading ? 'جارٍ التحميل…' : ''}
-          </span>
+          </p>
         </div>
         {error && <p className="hint" role="alert" style={{ color: 'var(--critical)' }}>{error}</p>}
         {shown.length === 0 ? (
@@ -235,7 +235,7 @@ export function CampaignsView({ terms: t, initial, doctors, canManage }: { terms
         </div>
         )}
         {data.total > 0 && (
-          <div className="pager">
+          <div className="pager cw-pager">
             <span>{offset + 1}–{offset + shown.length} من {data.total}</span>
             <label className="sr-only" htmlFor="campaigns-limit">عدد {withAl(t.campaigns)} في الصفحة</label>
             <Select id="campaigns-limit" value={String(limit)} onChange={(e) => { setPage(1); setLimit(Number(e.target.value)); }}>

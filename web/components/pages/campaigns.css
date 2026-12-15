@@ -98,6 +98,12 @@
 .cw-seg button.on { color: var(--heading); }
 .cw-seg-pill { position: absolute; inset: 0; z-index: -1; border-radius: 10px; background: #fff; box-shadow: var(--shadow-md); }
 .cw-filter { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
+/* the campaigns page's search and doctor filter: a panel of its own between the tabs and the list */
+.cw-tools { margin: 0 0 18px; padding: 14px 16px; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px var(--border); gap: 12px; }
+.cw-tools input[type="search"] { flex: 1 1 260px; max-width: 360px; }
+.cw-tools .cw-tools-note { flex-basis: 100%; margin: 0; font-size: 12.5px; color: var(--text-muted); }
+.cw-tools .cw-tools-note:empty { display: none; }
+.cw-pager { margin-top: 18px; }
 
 /* leads source */
 .cw-box { display: grid; gap: 10px; padding: 18px; border-radius: 16px; background: var(--surface-2); }
