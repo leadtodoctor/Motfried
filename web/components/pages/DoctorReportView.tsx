@@ -15,6 +15,8 @@ interface Report {
   leads: { total: number; allTime: number; returned?: number; registrations?: number; byStatus: { status: string; label: string; n: number; pct: number }[]; interested: number; veryInterested?: number; interestedOnly?: number; notInterested: number; bySource: { source?: string; label?: string; n: number }[] };
   bookings: { made: number; madeCancelled: number; visits: { total: number; examined: number; noShow?: number; cancelled?: number } };
   cases: { examined: number; started: number; startedList?: StartedCase[] };
+  /** A clinic's examinations in the period; absent for other industries. */
+  examinations?: Examination[];
   funnel: { bookedPct: number; examinedPct: number; startedPct: number };
   services: { name: string; leads: number; booked: number; examined: number; started?: number; byStatus?: Record<string, number> }[];
   campaigns?: DoctorCampaignRow[];
@@ -24,12 +26,15 @@ interface Report {
 /** A client who started the plan in the period, with the service they came for. */
 interface StartedCase { id: number; name: string | null; phone: string | null; day: string; startedOn: string | null; employee: string | null; service: string }
 
+/** One examination (a visit marked «تم الكشف»): the service, who examined, the day, the lead and the call-centre rep responsible. */
+interface Examination { id: number; day: string | null; leadId: number; name: string | null; phone: string | null; service: string; doctor: string | null; rep: string | null }
+
 /** The name the API gives leads uploaded with no service picked. */
 const NO_SERVICE = 'غير محدد';
 const pctOf = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
 
 /** تقرير الدكتور on GET /api/doctors/:id/report: leads by status, bookings, visits and plans started for a period. */
-export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms: { unit: string } }) {
+export function DoctorReportView({ doctors, terms, clinic = false }: { doctors: Doctor[]; terms: { unit: string }; clinic?: boolean }) {
   const t = useTerms();
   const today = cairoToday();
   const [doctorId, setDoctorId] = useState('');
@@ -66,6 +71,9 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
     const at = statusBars.findIndex((s) => s.status === 'examined');
     statusBars.splice(at < 0 ? statusBars.length : at + 1, 0, { status: 'plan_started', label: planWord, n: r.cases.started, pct: pctOf(r.cases.started, r.leads.total), plan: true });
   }
+  // the examinations list is a clinic's only
+  const examinations = clinic ? r?.examinations ?? null : null;
+  const examinedByService = Object.entries((examinations ?? []).reduce<Record<string, number>>((a, x) => ({ ...a, [x.service]: (a[x.service] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1]);
   const goStarted = () => document.getElementById('report-started')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const ai = r?.ai ? (typeof r.ai === 'string' ? r.ai : r.ai.summary ?? r.ai.text ?? null) : null;
   return (
@@ -140,6 +148,37 @@ export function DoctorReportView({ doctors, terms }: { doctors: Doctor[]; terms:
                         <td>{c.employee || '—'}</td>
                       </tr>
                     ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+          {examinations && (
+            <section id="report-examinations" className="card" style={{ padding: 16 }}>
+              <h3>الكشوفات التي تمت ({examinations.length})</h3>
+              {examinedByService.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '0 0 12px' }}>
+                  {examinedByService.map(([name, n]) => (
+                    <span key={name} className="chip" style={{ padding: '4px 10px', borderRadius: 999, background: 'var(--surface-3)', fontSize: 13 }}>
+                      {name === NO_SERVICE ? 'بدون خدمة' : name}: <b>{n}</b>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="table-wrap">
+                <table className="report-services">
+                  <thead><tr><th>اسم العميل</th><th>الخدمة</th><th>الطبيب</th><th>تاريخ الكشف</th><th>موظف الكول سنتر</th></tr></thead>
+                  <tbody>
+                    {examinations.map((x) => (
+                      <tr key={x.id}>
+                        <td><b>{x.name || '—'}</b></td>
+                        <td>{x.service === NO_SERVICE ? <span className="hint">بدون خدمة</span> : x.service}</td>
+                        <td>{x.doctor || '—'}</td>
+                        <td dir="ltr" style={{ textAlign: 'start' }}>{x.day || '—'}</td>
+                        <td>{x.rep || '—'}</td>
+                      </tr>
+                    ))}
+                    {examinations.length === 0 && <tr><td colSpan={5} className="hint">لا توجد كشوفات في المدة</td></tr>}
                   </tbody>
                 </table>
               </div>

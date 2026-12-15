@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { withStatusNames } from '../../common/terms/company-wording';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { addDays, cairoDay, cairoDayRange, cairoWallStamp, sqlStamp } from '../../common/clock/cairo-clock';
+import { addDays, cairoDay, cairoDayOfStamp, cairoDayRange, cairoWallStamp, sqlStamp } from '../../common/clock/cairo-clock';
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { effectiveProfile, statusLabelsOf } from '../../modules/companies/industry/industries';
 import { ReportAi } from './report-ai';
@@ -123,6 +123,23 @@ export class DoctorReportService {
       .map((r: any) => ({ id: Number(r.id), name: r.name, phone: r.phone, day: r.day, startedOn: r.startedOn, employee: r.employee,
         leadId: r.leadId == null ? null : Number(r.leadId), service: r.service || UNSPECIFIED_SERVICE }));
 
+    // A clinic's examinations in the period, one row each: the visits marked «تم الكشف» whose day falls in it, with the
+    // service, the doctor who examined, the lead and the call-centre rep who owns it (else the one who booked it).
+    // Other industries get none: the list is a clinic's.
+    const examinations = c?.industry === 'clinic' ? (await this.ds.query(
+      `SELECT b.id, b.scheduled_for AS at, l.id AS leadId, COALESCE(NULLIF(b.case_name, ''), l.name) AS name, l.phone,
+              COALESCE(sb.name, sl.name) AS service, dr.name AS doctor, COALESCE(uo.name, ub.name) AS rep
+       FROM bookings b JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id ${scope}
+       LEFT JOIN doctors dr ON dr.company_id = l.company_id AND dr.id = COALESCE(l.doctor_id, c.doctor_id)
+       LEFT JOIN services sb ON sb.company_id = b.company_id AND sb.id = b.service_id
+       LEFT JOIN services sl ON sl.company_id = l.company_id AND sl.id = l.service_id
+       LEFT JOIN users uo ON uo.id = l.owner_user_id
+       LEFT JOIN users ub ON ub.id = b.booked_by_user_id
+       WHERE b.company_id = ? AND b.status = 'examined' AND b.scheduled_for >= ? AND b.scheduled_for < ?
+       ORDER BY b.scheduled_for DESC, b.id DESC`, [doctorId, companyId, start, end]))
+      .map((r: any) => ({ id: Number(r.id), day: cairoDayOfStamp(r.at), leadId: Number(r.leadId), name: r.name, phone: r.phone,
+        service: r.service || UNSPECIFIED_SERVICE, doctor: r.doctor ?? d.name, rep: r.rep ?? null })) : undefined;
+
     const serviceMap = new Map<string, { name: string; leads: number; booked: number; examined: number; started: number; byStatus: Record<string, number> }>();
     const service = (name: string | null) => {
       const key = name || UNSPECIFIED_SERVICE;
@@ -184,6 +201,7 @@ export class DoctorReportService {
       },
       bookings: { made: madeN, madeCancelled: Number(made.cancelled), visits },
       cases: { examined: Number(cases.examined), startedOfThese: Number(cases.startedOfThese), started, startedList },
+      examinations,
       // Started is measured against the accounts' examinations, not the system's bookings alone: sheet rows are cases too.
       funnel: { bookedPct: pct(madeN, total), examinedPct: pct(visits.examined, visits.total), startedPct: pct(started, Number(cases.examined)) },
       services,

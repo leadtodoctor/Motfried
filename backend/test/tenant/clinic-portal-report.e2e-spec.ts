@@ -252,6 +252,8 @@ describe('Clinic portal + doctor report', () => {
       expect(r.cases.startedList).toEqual([expect.objectContaining({ name: 'c1', startedOn: today, service: 'غير محدد' })]);
       expect(r.services.find((s: any) => s.name === 'غير محدد').started).toBe(1);
       expect(r.funnel).toEqual({ bookedPct: 50, examinedPct: 33, startedPct: 50 });
+      // a clinic lists each examination: service, doctor, day, lead and the call-centre rep (the booker when nobody owns the lead)
+      expect(r.examinations).toEqual([expect.objectContaining({ name: 'r5', service: 'خدمة ب', doctor: 'د. التقرير', day: today, rep: 'rep1' })]);
     });
 
     it('counts the services, with a neutral name for the ones nobody wrote', async () => {
