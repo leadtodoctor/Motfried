@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { downloadFile } from '../../lib/download';
 import { ApiError, apiRequest } from '../../lib/http';
+import { SEARCH_DELAY_MS } from '../../lib/search';
 import { withAl, withoutAl, type Terms } from '../../lib/terms';
 import type { Campaign, Doctor } from '../../lib/types';
 import {
@@ -23,8 +24,6 @@ import { Select } from '../ui/Select';
 import { CopyPhone } from '../ui/CopyPhone';
 
 const PAGE_SIZE = 50;
-/** The search goes to the server only after the typing has stopped this long; each new key starts the wait again. */
-const SEARCH_DELAY_MS = 5000;
 
 /**
  * متابعة العملاء (the original's #/worksheet) on /api/worksheet: the tracking sheet reps used to fill in by hand,

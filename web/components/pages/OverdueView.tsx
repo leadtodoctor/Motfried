@@ -5,13 +5,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { splitWall } from '../../lib/bookings';
 import { EMPTY_OVERDUE_FILTERS, overdueQuery, reasonLabel, type OverdueFilters, type OverduePage } from '../../lib/followups';
 import { ApiError, apiRequest } from '../../lib/http';
+import { SEARCH_DELAY_MS, SEARCH_DELAY_TEXT } from '../../lib/search';
 import type { Terms } from '../../lib/terms';
 import type { Campaign, Doctor } from '../../lib/types';
 import { DateRangeField } from '../ui/DatePicker';
 import { Select } from '../ui/Select';
 
-/** The search goes to the server only after the typing has stopped this long; each new key starts the wait again. */
-const SEARCH_DELAY_MS = 5000;
 const PAGE_SIZES = [25, 50, 100, 200];
 
 /**
@@ -184,7 +183,7 @@ export function OverdueView({ terms: t, initial, initialError, doctors }: { term
           )}
         </div>
         <p className="hint" style={{ margin: 0 }} aria-live="polite">
-          {waiting ? 'سيبدأ البحث بعد 5 ثوانٍ من آخر حرف…' : loading ? 'جاري التحميل…' : 'يبدأ البحث بعد 5 ثوانٍ من التوقف عن الكتابة.'}
+          {waiting ? `سيبدأ البحث بعد ${SEARCH_DELAY_TEXT} من آخر حرف…` : loading ? 'جاري التحميل…' : `يبدأ البحث بعد ${SEARCH_DELAY_TEXT} من التوقف عن الكتابة.`}
         </p>
       </div>
 

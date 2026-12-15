@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CAMPAIGN_PAGE_SIZE, campaignsQuery, type CampaignRow, type CampaignsPage, type CampaignTab } from '../../lib/campaigns';
 import { ApiError, apiRequest } from '../../lib/http';
+import { SEARCH_DELAY_MS, SEARCH_DELAY_TEXT } from '../../lib/search';
 import type { Doctor } from '../../lib/types';
 import { withAl, type Terms } from '../../lib/terms';
 import { askConfirm } from '../ui/ConfirmHost';
@@ -35,8 +36,6 @@ const FILTERS: [CampaignTab, string][] = [
   ['noForm', 'بدون فورم'],
 ];
 
-/** The search goes to the server only after the typing has stopped this long; each new key starts the wait again. */
-const SEARCH_DELAY_MS = 5000;
 const PAGE_SIZES = [25, 50, 100, 200];
 
 /**
@@ -179,7 +178,7 @@ export function CampaignsView({ terms: t, initial, doctors, canManage }: { terms
             <button type="button" className="link-btn" onClick={() => { setSearch(''); setQuery(''); setDoctor(''); setPage(1); }}>مسح البحث والفلتر</button>
           )}
           <p className="cw-tools-note" aria-live="polite">
-            {waiting ? 'سيبدأ البحث بعد 5 ثوانٍ من آخر حرف…' : loading ? 'جارٍ التحميل…' : ''}
+            {waiting ? `سيبدأ البحث بعد ${SEARCH_DELAY_TEXT} من آخر حرف…` : loading ? 'جارٍ التحميل…' : ''}
           </p>
         </div>
         {error && <p className="hint" role="alert" style={{ color: 'var(--critical)' }}>{error}</p>}
