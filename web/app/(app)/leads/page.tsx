@@ -7,6 +7,7 @@ import { EmptyState, NO_ACCESS } from '../../../components/ui/EmptyState';
 import { EMPTY_FILTERS, leadQuery, type LeadCounts, type LeadPage } from '../../../lib/leads';
 import { abilities, serverGet } from '../../../lib/server-api';
 import type { Doctor, Membership, Service } from '../../../lib/types';
+import type { LeadStatus as CompanyStatus } from '../../../lib/campaigns';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,12 +18,13 @@ export default async function LeadsPage() {
   const TITLE = `قائمة ${can.terms.clients}`;
   if (!can.has('dashboard.view')) return <EmptyState title={TITLE} message={NO_ACCESS} />;
 
-  const [page, counts, doctors, members, services] = await Promise.all([
+  const [page, counts, doctors, members, services, statuses] = await Promise.all([
     serverGet<LeadPage>(`/leads${leadQuery(EMPTY_FILTERS)}`),
     serverGet<LeadCounts>(`/leads/counts`),
     serverGet<Doctor[]>('/doctors'),
     can.has('accounts.view') ? serverGet<Membership[]>('/company-memberships') : Promise.resolve(null),
     serverGet<Service[]>('/services'),
+    serverGet<{ statuses: CompanyStatus[] }>('/lead-statuses'),
   ]);
   if (!page.ok) return <EmptyState title={TITLE} message={page.message} />;
 
@@ -40,6 +42,7 @@ export default async function LeadsPage() {
       doctors={doctors.ok ? doctors.data : []}
       reps={reps}
       services={services.ok ? services.data : []}
+      statuses={statuses.ok ? statuses.data.statuses : []}
       canManage={can.has('leads.manage') && can.canWrite}
     />
   );

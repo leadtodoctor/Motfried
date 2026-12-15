@@ -1,6 +1,6 @@
 import { OmitType } from '@nestjs/mapped-types';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { LEAD_SOURCES, LEAD_STATUSES } from '../../../domain/core/lead.entity';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -29,6 +29,16 @@ export class WorksheetQuery extends OmitType(LeadListQuery, ['limit', 'offset'] 
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(10000) limit?: number;
 }
 
+/** The appointment that goes with the status «حجز» chosen by hand (the dashboard's add and status change). */
+export class LeadBookingDto {
+  /** Cairo wall time, 'YYYY-MM-DDTHH:MM' (or with a space); today or later. */
+  @Matches(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$/) scheduled_for: string;
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(1) service_id?: number | null;
+  /** The doctor (unit) booked with, for a campaign that covers several; ignored when the campaign has its own. */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(1) doctor_id?: number | null;
+  @IsOptional() @ValidateIf((_, v) => v !== null) @Transform(trim) @IsString() @MaxLength(200) case_name?: string | null;
+}
+
 /** A lead entered by hand (someone who called in, or a correction). */
 export class CreateLeadDto {
   @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(255) name: string;
@@ -42,6 +52,11 @@ export class CreateLeadDto {
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() @MaxLength(40) owner_user_id?: string | null;
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(1) service_id?: number | null;
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() @MaxLength(5000) notes?: string | null;
+  /** The status it starts in (default «new»); «booked» needs `booking`. */
+  @IsOptional() @IsIn([...LEAD_STATUSES]) status?: string;
+  /** The company's own status (lead_statuses.id); its kind is the status. */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(1) status_id?: number | null;
+  @IsOptional() @ValidateNested() @Type(() => LeadBookingDto) booking?: LeadBookingDto;
 }
 
 /** «كشف قديم»: a visit that already happened, recorded on its own day as examined. */
@@ -69,6 +84,9 @@ export class UpdateLeadDto {
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() @MaxLength(5000) notes?: string | null;
   /** A correction by a manager; the rep's own outcomes go through the call-result flow. */
   @IsOptional() @IsIn([...LEAD_STATUSES]) status?: string;
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(1) status_id?: number | null;
+  /** Required when the status becomes «booked». */
+  @IsOptional() @ValidateNested() @Type(() => LeadBookingDto) booking?: LeadBookingDto;
 }
 
 /** A selection of leads for one bulk action. `dry_run` answers what would happen without changing anything. */

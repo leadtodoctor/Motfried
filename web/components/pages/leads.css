@@ -10,6 +10,9 @@
 .leads-status { margin-bottom: 10px; }
 .tab-count { font-variant-numeric: tabular-nums; opacity: 0.75; margin-inline-start: 2px; }
 .lead-status { font-weight: 600; }
+/* the status in the list is a button for whoever may change it */
+.lead-status-btn { background: none; border: 1px dashed transparent; border-radius: 8px; padding: 2px 6px; cursor: pointer; font: inherit; font-weight: 600; }
+.lead-status-btn:hover, .lead-status-btn:focus-visible { border-color: currentColor; background: color-mix(in srgb, currentColor 8%, transparent); }
 .cell-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 /* On a narrow screen the table scrolls sideways inside its frame (as in the original) rather than squeezing the
    name into one word per line; a long note stops at two lines (the full text is in the edit form). */

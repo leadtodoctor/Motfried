@@ -53,6 +53,8 @@ export interface LeadRow {
   /** The company's own status the last call ended on (its word), when one was picked. */
   status_label?: string | null;
   status_color?: string | null;
+  /** The company's own status (lead_statuses.id) the lead carries, if any. */
+  status_id?: number | null;
   source: string | null;
   owner_user_id: string | null;
   owner_name: string | null;
@@ -124,6 +126,10 @@ export interface LeadEvent {
   reason?: string | null;
   remind_at?: string;
   scheduled_for?: string;
+  /** call_result: 'lead' (a call), 'manual' (set by hand) or 'reminder'. */
+  call_kind?: string;
+  /** call_result: the company's own word for the status, when one of its list was picked. */
+  label?: string | null;
 }
 
 /** One line of the timeline in plain Arabic. */
@@ -133,7 +139,8 @@ export function eventText(e: LeadEvent, t: Terms): string {
       return `سُجِّل${e.source ? ` (${SOURCE_LABEL[e.source] ?? e.source})` : ''}`;
     case 'call_result':
       if (e.outcome === 'reopened') return `أُعيد إلى قائمة العمل${e.by ? ` — ${e.by}` : ''}`;
-      return `نتيجة مكالمة: ${statusLabel(e.outcome ?? '', t)}${e.by ? ` — ${e.by}` : ''}`;
+      if (e.call_kind === 'manual') return `تغيّرت الحالة إلى «${e.label || statusLabel(e.outcome ?? '', t)}»${e.by ? ` — ${e.by}` : ''}`;
+      return `نتيجة مكالمة: ${e.label || statusLabel(e.outcome ?? '', t)}${e.by ? ` — ${e.by}` : ''}`;
     case 'handover':
       return e.to ? `نُقل ${e.from ? `من ${e.from} ` : ''}لـ${e.to}` : `رجع للمخزون${e.from ? ` من ${e.from}` : ''}`;
     case 'reminder':

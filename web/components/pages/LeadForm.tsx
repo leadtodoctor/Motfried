@@ -2,7 +2,9 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, apiRequest } from '../../lib/http';
-import { LEAD_STATUSES, statusLabel, type LeadRow } from '../../lib/leads';
+import type { LeadRow } from '../../lib/leads';
+import type { LeadStatus as CompanyStatus } from '../../lib/campaigns';
+import { initialPick, LeadStatusFields, pickBody, pickError, type StatusPick } from './LeadStatusFields';
 import { withAl, type Terms } from '../../lib/terms';
 import type { Campaign, Doctor, Service } from '../../lib/types';
 import { canonicalPhone, nameError, phoneError } from '../../lib/validate';
@@ -26,6 +28,7 @@ export function LeadForm({
   doctors,
   reps,
   services,
+  statuses,
   onClose,
   onSaved,
   onOpenLead,
@@ -35,6 +38,8 @@ export function LeadForm({
   doctors: Doctor[];
   reps: Rep[];
   services: Service[];
+  /** The company's own lead statuses (settings → حالات العملاء). */
+  statuses: CompanyStatus[];
   onClose: () => void;
   onSaved: (message: string) => void;
   onOpenLead: (id: number) => void;
@@ -51,7 +56,6 @@ export function LeadForm({
     campaign_id: lead ? String(lead.campaign_id) : '',
     owner_user_id: lead?.owner_user_id ?? '',
     service_id: lead?.service_id ? String(lead.service_id) : '',
-    status: lead?.status ?? 'new',
     notes: lead?.notes ?? '',
   });
   // «كشف قديم»: the client was already examined; the visit is recorded on its own (past) day
@@ -59,6 +63,7 @@ export function LeadForm({
   const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const [pastVisit, setPastVisit] = useState(false);
   const [visit, setVisit] = useState({ day: '', time: '12:00', case_name: '' });
+  const [pick, setPick] = useState<StatusPick>(() => initialPick(lead));
   const [showAlt, setShowAlt] = useState(!!(lead?.alt_phone || lead?.alt_name));
   const [error, setError] = useState('');
   const [existing, setExisting] = useState<number | null>(null);
@@ -97,6 +102,10 @@ export function LeadForm({
     if (problem) return setError(problem);
     if (!form.campaign_id) return setError(`اختر ${withAl(t.unit)} و${withAl(t.campaign)}`);
     if (pastVisit && !visit.day) return setError(`اختر تاريخ ${withAl(t.visit)}`);
+    if (!pastVisit) {
+      const bad = pickError(pick, lead, t);
+      if (bad) return setError(bad);
+    }
     if (pastVisit && `${visit.day}T${visit.time || '12:00'}` > `${todayStr}T${new Date().toTimeString().slice(0, 5)}`) return setError(`تاريخ ${withAl(t.visit)} لازم يكون فات`);
     setBusy(true);
     setError('');
@@ -112,7 +121,7 @@ export function LeadForm({
       owner_user_id: form.owner_user_id || null,
       service_id: form.service_id ? Number(form.service_id) : null,
       notes: opt(form.notes),
-      ...(lead && { status: form.status }),
+      ...(!pastVisit && pickBody(pick, lead, { service_id: form.service_id ? Number(form.service_id) : null, doctor_id: doctorId || null })),
     };
     try {
       if (lead) await apiRequest(`/leads/${lead.id}`, { method: 'PATCH', body });
@@ -249,18 +258,7 @@ export function LeadForm({
             </div>
           )}
         </div>
-        {lead && (
-          <div className="field">
-            <label htmlFor="lead-status">الحالة</label>
-            <Select id="lead-status" value={form.status} onChange={(e) => set('status', e.target.value)}>
-              {LEAD_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {statusLabel(s, t)}
-                </option>
-              ))}
-            </Select>
-          </div>
-        )}
+        {!pastVisit && <LeadStatusFields terms={t} statuses={statuses} lead={lead} pick={pick} onChange={setPick} />}
         {!lead && (
           <div className="field">
             <label className="hint" htmlFor="lead-past-visit">

@@ -28,6 +28,8 @@ import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 import { runLeadBulk, type LeadBulkKind } from './lead-bulk';
 import { LeadForm, type Rep } from './LeadForm';
+import { LeadStatusDialog } from './LeadStatusFields';
+import type { LeadStatus as CompanyStatus } from '../../lib/campaigns';
 import { Select } from '../ui/Select';
 import { CopyPhone } from '../ui/CopyPhone';
 
@@ -43,6 +45,7 @@ export function LeadsView({
   doctors,
   reps,
   services,
+  statuses,
   canManage,
 }: {
   terms: Terms;
@@ -51,6 +54,8 @@ export function LeadsView({
   doctors: Doctor[];
   reps: Rep[];
   services: Service[];
+  /** The company's own lead statuses, for the status picked by hand. */
+  statuses: CompanyStatus[];
   canManage: boolean;
 }) {
   const [filters, setFilters] = useState<LeadFilters>(EMPTY_FILTERS);
@@ -59,6 +64,7 @@ export function LeadsView({
   const [loading, setLoading] = useState(false);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [editing, setEditing] = useState<LeadRow | 'new' | null>(null);
+  const [statusOf, setStatusOf] = useState<LeadRow | null>(null);
   const [history, setHistory] = useState<{ lead: LeadRow; events: LeadEvent[] | null } | null>(null);
   const [search, setSearch] = useState('');
   const first = useRef(true);
@@ -369,9 +375,22 @@ export function LeadsView({
                   </td>
                   <td>{lead.whatsapp_phone ? <CopyPhone phone={lead.whatsapp_phone} /> : <span style={{ color: 'var(--text-muted)' }}>نفس الرقم</span>}</td>
                   <td>
-                    <span className="lead-status" style={{ color: STATUS_COLOR[lead.status] }}>
-                      {lead.status_label && !['booked', 'examined', 'no_show', 'new'].includes(lead.status) ? lead.status_label : statusLabel(lead.status, t)}
-                    </span>
+                    {canManage && lead.status !== ARCHIVED ? (
+                      <button
+                        type="button"
+                        className="lead-status lead-status-btn"
+                        style={{ color: STATUS_COLOR[lead.status] }}
+                        title="تغيير الحالة"
+                        aria-label={`تغيير حالة ${lead.name}`}
+                        onClick={() => setStatusOf(lead)}
+                      >
+                        {lead.status_label && !['booked', 'examined', 'no_show', 'new'].includes(lead.status) ? lead.status_label : statusLabel(lead.status, t)} ▾
+                      </button>
+                    ) : (
+                      <span className="lead-status" style={{ color: STATUS_COLOR[lead.status] }}>
+                        {lead.status_label && !['booked', 'examined', 'no_show', 'new'].includes(lead.status) ? lead.status_label : statusLabel(lead.status, t)}
+                      </span>
+                    )}
                   </td>
                   <td>{lead.owner_name ?? <span style={{ color: 'var(--text-muted)' }}>في {t.pool}</span>}</td>
                   <td>{lead.doctor_name}</td>
@@ -431,6 +450,7 @@ export function LeadsView({
           doctors={doctors}
           reps={reps}
           services={services}
+          statuses={statuses}
           onClose={() => setEditing(null)}
           onSaved={(msg) => {
             setEditing(null);
@@ -440,6 +460,21 @@ export function LeadsView({
           onOpenLead={(id) => {
             setEditing(null);
             openById(id);
+          }}
+        />
+      )}
+
+      {statusOf && (
+        <LeadStatusDialog
+          terms={t}
+          lead={statusOf}
+          statuses={statuses}
+          services={services}
+          onClose={() => setStatusOf(null)}
+          onSaved={(msg) => {
+            setStatusOf(null);
+            toast(msg, 'good');
+            reload();
           }}
         />
       )}

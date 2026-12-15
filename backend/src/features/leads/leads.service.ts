@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { cairoDateTime } from '../../common/clock/cairo-clock';
+import { cairoDateTime, cairoDay } from '../../common/clock/cairo-clock';
 import { toCanonicalPhone } from '../../common/phone/phone';
 import { escapeLike, foldSql, foldText } from '../../common/text/arabic-fold';
 import { OUTCOME_LABELS } from '../plan-followup/plan-followup.logic';
@@ -19,7 +19,9 @@ import { LeadHandover } from '../../domain/history/lead-handover.entity';
 import { Reminder } from '../../domain/history/reminder.entity';
 import { CompanyMembership, MembershipStatus } from '../../modules/company-memberships/entities/company-membership.entity';
 import { CreateLeadDto, LeadListQuery, PastVisitDto, UpdateLeadDto } from './dto/leads.dto';
-import { recordPastVisit } from '../../domain/booking-lifecycle';
+import { dropAutoReminders, logBookingEvent, recordPastVisit } from '../../domain/booking-lifecycle';
+import { LeadStatusDef } from '../../domain/core/lead-status.entity';
+import { unlockLead } from '../../modules/mobile/lifecycle/lead-lock';
 
 const MAX_PAGE = 200;
 const DEFAULT_PAGE = 50;
@@ -39,6 +41,18 @@ interface Scope {
 }
 
 type PhoneKind = 'phone' | 'whatsapp' | 'alt';
+
+/** Statuses that only a booking's result can give (recorded from the bookings page or «كشف تم بالفعل»). */
+const VISIT_RESULTS: readonly string[] = ['examined', 'no_show'];
+/** Statuses that close the lead: its follow-ups go, as when a rep closes it. */
+const CLOSING: readonly string[] = ['not_interested', 'unreachable', 'won'];
+
+/** A status chosen by hand, checked and ready to write. */
+interface StatusChoice {
+  status: LeadStatus;
+  statusId: number | null;
+  booking: { at: Date; wall: string; serviceId: number | null; doctorId: number | null; caseName: string | null } | null;
+}
 
 /**
  * Leads on the rebuilt schema for the dashboard (the original's /admin/leads): the filtered list, counts per
@@ -121,7 +135,7 @@ export class LeadsService {
       .select([
         'l.id AS id', 'l.name AS name', 'l.phone AS phone', 'l.whatsapp_phone AS whatsapp_phone', 'l.alt_name AS alt_name',
         'l.alt_phone AS alt_phone', 'l.status AS status', 'l.source AS source', 'l.owner_user_id AS owner_user_id',
-        'l.campaign_id AS campaign_id', 'l.service_id AS service_id', 'l.notes AS notes', 'l.created_at AS created_at', 'l.version AS version', 'l.contacted_before AS contacted_before',
+        'l.campaign_id AS campaign_id', 'l.service_id AS service_id', 'l.status_id AS status_id', 'l.notes AS notes', 'l.created_at AS created_at', 'l.version AS version', 'l.contacted_before AS contacted_before',
         'c.name AS campaign_name', 'd.id AS doctor_id', 'd.name AS doctor_name', 'u.name AS owner_name', 'ls.label AS status_label', 'ls.color AS status_color',
       ])
       .orderBy('l.id', 'DESC')
@@ -129,7 +143,7 @@ export class LeadsService {
       .offset(offset);
     const [rows, total] = await Promise.all([qb.getRawMany(), this.applyFilters(this.base(s), f).getCount()]);
     return {
-      leads: rows.map((r) => ({ ...r, id: Number(r.id), version: Number(r.version ?? 1), contacted_before: !!Number(r.contacted_before ?? 0), campaign_id: Number(r.campaign_id), doctor_id: Number(r.doctor_id), service_id: r.service_id == null ? null : Number(r.service_id) })),
+      leads: rows.map((r) => ({ ...r, id: Number(r.id), version: Number(r.version ?? 1), contacted_before: !!Number(r.contacted_before ?? 0), campaign_id: Number(r.campaign_id), status_id: r.status_id == null ? null : Number(r.status_id), doctor_id: Number(r.doctor_id), service_id: r.service_id == null ? null : Number(r.service_id) })),
       total,
       limit,
       offset,
@@ -177,12 +191,12 @@ export class LeadsService {
       .select([
         'l.id AS id', 'l.name AS name', 'l.phone AS phone', 'l.whatsapp_phone AS whatsapp_phone', 'l.alt_name AS alt_name',
         'l.alt_phone AS alt_phone', 'l.status AS status', 'l.source AS source', 'l.owner_user_id AS owner_user_id',
-        'l.campaign_id AS campaign_id', 'l.service_id AS service_id', 'l.notes AS notes', 'l.created_at AS created_at', 'l.version AS version', 'l.contacted_before AS contacted_before',
+        'l.campaign_id AS campaign_id', 'l.service_id AS service_id', 'l.status_id AS status_id', 'l.notes AS notes', 'l.created_at AS created_at', 'l.version AS version', 'l.contacted_before AS contacted_before',
         'l.whatsapp_count AS whatsapp_count', 'l.claimed_at AS claimed_at',
         'c.name AS campaign_name', 'd.id AS doctor_id', 'd.name AS doctor_name', 'u.name AS owner_name',
       ])
       .getRawOne();
-    return { ...one, id: Number(one.id), version: Number(one.version ?? 1), contacted_before: !!Number(one.contacted_before ?? 0), campaign_id: Number(one.campaign_id), doctor_id: Number(one.doctor_id), service_id: one.service_id == null ? null : Number(one.service_id) };
+    return { ...one, id: Number(one.id), version: Number(one.version ?? 1), contacted_before: !!Number(one.contacted_before ?? 0), campaign_id: Number(one.campaign_id), status_id: one.status_id == null ? null : Number(one.status_id), doctor_id: Number(one.doctor_id), service_id: one.service_id == null ? null : Number(one.service_id) };
   }
 
   // ---- writes --------------------------------------------------------------------------------------------------
@@ -261,6 +275,7 @@ export class LeadsService {
     const sameAsPhone = !!keys.whatsapp && keys.whatsapp === keys.phone; // the whole number, not a prefix
     if (sameAsPhone) keys.whatsapp = null;
     if (dto.service_id) await this.assertService(s.companyId, dto.service_id);
+    const choice = await this.statusChoice(s, campaign, dto, null);
     return this.dataSource.transaction(async (em) => {
       const now = new Date();
       const lead = await em.getRepository(Lead).save(
@@ -283,6 +298,7 @@ export class LeadsService {
         }),
       );
       await this.writePhones(em, s.companyId, Number(lead.id), keys);
+      if (choice) await this.applyStatus(em, s.companyId, Number(lead.id), choice, user.id, owner ?? user.id);
       return { id: Number(lead.id) };
     });
   }
@@ -316,9 +332,18 @@ export class LeadsService {
       if (dto.service_id) await this.assertService(s.companyId, dto.service_id);
       changes.service_id = dto.service_id;
     }
-    if (dto.status !== undefined) {
-      if (dto.status === 'archived') throw new BadRequestException({ message: 'استخدم «حذف» لنقل العميل إلى المحذوفين', code: 'USE_DELETE' });
-      changes.status = dto.status as LeadStatus;
+    const choice = dto.status === undefined && !dto.status_id
+      ? null
+      : await this.statusChoice(
+          s,
+          (await this.campaigns.findOneOrFail({ where: { company_id: s.companyId, id: changes.campaign_id ?? Number(lead.campaign_id) } as any })),
+          dto,
+          lead,
+        );
+    if (choice) {
+      const live = await this.dataSource.getRepository(Booking).findOne({ where: { company_id: s.companyId, lead_id: id, status: 'scheduled' } });
+      if (live && choice.status === 'booked') throw new ConflictException({ message: 'للعميل حجز قائم بالفعل؛ عدّل موعده من صفحة الحجوزات', code: 'LEAD_HAS_BOOKING' });
+      if (live) throw new ConflictException({ message: 'للعميل حجز قائم؛ ألغِ الحجز من صفحة الحجوزات أولًا ثم غيّر حالته', code: 'LEAD_HAS_BOOKING' });
     }
     const keys: Partial<Record<PhoneKind, string | null>> = {};
     if (dto.phone !== undefined) keys.phone = this.phoneKey(dto.phone, 'رقم الهاتف');
@@ -337,6 +362,10 @@ export class LeadsService {
         await em.getRepository(LeadHandover).save(
           em.getRepository(LeadHandover).create({ company_id: s.companyId, lead_id: id, from_user_id: lead.owner_user_id, to_user_id: changes.owner_user_id, reason: 'manual', attempts: 0 }),
         );
+      }
+      if (choice) {
+        const holder = changes.owner_user_id !== undefined ? changes.owner_user_id : lead.owner_user_id;
+        await this.applyStatus(em, s.companyId, id, choice, user.id, holder || user.id);
       }
     });
     return this.get(user, id);
@@ -398,6 +427,103 @@ export class LeadsService {
     return { id: bookingId, lead_id: id, visited_at: `${day} ${time}`, status: 'examined' };
   }
 
+  // ---- status chosen by hand ----------------------------------------------------------------------------------
+
+  /**
+   * The status a manager picks when adding a lead or from the leads list, checked: the company's own status (its kind
+   * is the status), «new», or «booked» with its appointment. The visit's result comes only from a booking, and
+   * «deleted» only from «حذف». Null when nothing changes.
+   */
+  private async statusChoice(
+    s: Scope,
+    campaign: Campaign,
+    dto: { status?: string; status_id?: number | null; booking?: { scheduled_for: string; service_id?: number | null; doctor_id?: number | null; case_name?: string | null } },
+    current: Lead | null,
+  ): Promise<StatusChoice | null> {
+    let status = dto.status as LeadStatus | undefined;
+    let statusId: number | null = null;
+    if (dto.status_id) {
+      const def = await this.dataSource.getRepository(LeadStatusDef).findOne({ where: { company_id: s.companyId, id: dto.status_id } as any });
+      if (!def || (!def.active && Number(current?.status_id) !== Number(def.id))) throw new BadRequestException({ message: 'الحالة غير موجودة أو متوقفة', code: 'STATUS_NOT_FOUND' });
+      if (status && status !== def.kind) throw new BadRequestException({ message: 'الحالة المختارة لا تطابق نوعها', code: 'STATUS_MISMATCH' });
+      status = def.kind as LeadStatus;
+      statusId = Number(def.id);
+    }
+    if (!status) return null;
+    const unchanged =
+      current && status === current.status && (!dto.status_id || statusId === (current.status_id == null ? null : Number(current.status_id)));
+    // the edit form sends the status it was opened with: unchanged is not a change (a booking with it is ignored)
+    if (unchanged) return null;
+    if (!current && status === 'new' && !statusId) return null;
+    if (status === 'archived') throw new BadRequestException({ message: 'استخدم «حذف» لنقل العميل إلى المحذوفين', code: 'USE_DELETE' });
+    if (VISIT_RESULTS.includes(status)) {
+      throw new BadRequestException({ message: 'نتيجة الزيارة تُسجَّل من صفحة الحجوزات، أو بخيار «كشف تم بالفعل» عند الإضافة', code: 'USE_ATTENDANCE' });
+    }
+    if (status !== 'booked') return { status, statusId, booking: null };
+
+    const b = dto.booking;
+    if (!b?.scheduled_for) throw new BadRequestException({ message: 'حدد موعد الحجز (التاريخ والساعة)', code: 'BOOKING_REQUIRED' });
+    const [day, time] = b.scheduled_for.replace(' ', 'T').split('T');
+    const at = cairoDateTime(day, time);
+    if (Number.isNaN(at.getTime())) throw new BadRequestException({ message: 'موعد الحجز غير صحيح', code: 'BAD_DATE' });
+    if (day < cairoDay()) throw new BadRequestException({ message: 'موعد الحجز فات؛ لزيارة تمت بالفعل اختر «كشف تم بالفعل»', code: 'BOOKING_IN_PAST' });
+    if (b.service_id) await this.assertService(s.companyId, b.service_id);
+    // a campaign with its own doctor answers the question; one covering several needs the doctor booked with
+    let doctorId: number | null = null;
+    if (campaign.doctor_id == null) {
+      const wanted = b.doctor_id ?? (current?.doctor_id != null ? Number(current.doctor_id) : null);
+      if (!wanted) throw new BadRequestException({ message: 'اختر الطبيب الذي سيُحجز عنده', code: 'DOCTOR_REQUIRED' });
+      const qb = this.dataSource.getRepository(Doctor).createQueryBuilder('d').where('d.company_id = :c AND d.id = :id AND d.active = 1', { c: s.companyId, id: wanted });
+      if (!s.all) qb.andWhere(s.teamId === null ? '1 = 0' : 'd.team_id = :team', { team: s.teamId });
+      if (!(await qb.getCount())) throw new BadRequestException({ message: 'الطبيب غير موجود أو متوقف', code: 'DOCTOR_NOT_FOUND' });
+      doctorId = wanted;
+    }
+    const caseName = b.case_name && b.case_name !== current?.name ? b.case_name : null;
+    return { status, statusId: null, booking: { at, wall: `${day} ${time}`, serviceId: b.service_id ?? null, doctorId, caseName } };
+  }
+
+  /**
+   * Writes a status chosen by hand, the way the rep's own outcomes are written: the lead's status, and a line in its
+   * history (call_results, kind 'manual': no call is claimed). «booked» books the appointment, credited to the lead's
+   * holder (else to whoever entered it); a closing status takes the lead's follow-ups off.
+   */
+  private async applyStatus(em: EntityManager, companyId: string, leadId: number, c: StatusChoice, byUserId: string, creditUserId: string) {
+    const leads = em.getRepository(Lead);
+    if (c.booking) {
+      const repo = em.getRepository(Booking);
+      const saved = await repo.save(
+        repo.create({
+          company_id: companyId,
+          lead_id: leadId,
+          booked_by_user_id: creditUserId,
+          service_id: c.booking.serviceId,
+          contacted_at: new Date(),
+          scheduled_for: c.booking.at,
+          reminder_owner_user_id: creditUserId,
+          case_name: c.booking.caseName,
+        }),
+      ).catch((e) => {
+        if (isDuplicate(e)) throw new ConflictException({ message: 'للعميل حجز قائم بالفعل', code: 'LEAD_HAS_BOOKING' });
+        throw e;
+      });
+      const bookingId = Number(saved.id);
+      await logBookingEvent(em, companyId, bookingId, 'booked', { scheduledFor: c.booking.wall, byManager: true }, byUserId);
+      await em.getRepository(CallResult).insert({ company_id: companyId, lead_id: leadId, user_id: byUserId, outcome: 'booked', kind: 'manual', booking_id: bookingId });
+      const changes: Partial<Lead> = { status: 'booked', status_id: null };
+      if (c.booking.doctorId !== null) changes.doctor_id = c.booking.doctorId;
+      if (c.booking.serviceId !== null) changes.service_id = c.booking.serviceId;
+      await leads.update({ id: leadId, company_id: companyId }, changes);
+      await dropAutoReminders(em, companyId, leadId);
+      return;
+    }
+    await em.getRepository(CallResult).insert({ company_id: companyId, lead_id: leadId, user_id: byUserId, outcome: c.status, status_id: c.statusId, kind: 'manual' });
+    await leads.update({ id: leadId, company_id: companyId }, { status: c.status, status_id: c.statusId });
+    if (CLOSING.includes(c.status)) {
+      await em.getRepository(Reminder).delete({ company_id: companyId, lead_id: leadId });
+      await unlockLead(em, companyId, leadId);
+    }
+  }
+
   private async assertService(companyId: string, serviceId: number) {
     const ok = await this.dataSource.getRepository(Service).count({ where: { id: serviceId, company_id: companyId } as any });
     if (!ok) throw new BadRequestException({ message: 'الخدمة غير موجودة', code: 'SERVICE_NOT_FOUND' });
@@ -414,6 +540,10 @@ export class LeadsService {
       (await this.memberships.find({ where: { company_id: s.companyId }, relations: ['user'] })).map((m) => [m.user_id, m.user?.name ?? '']),
     );
     const who = (uid: string | null | undefined) => (uid ? names.get(uid) ?? null : null);
+    // the company's own word for a status picked from its list
+    const labels = new Map(
+      (await this.dataSource.getRepository(LeadStatusDef).find({ where: { company_id: s.companyId } as any })).map((d) => [Number(d.id), d.label]),
+    );
     const [results, handovers, reminders, bookings] = await Promise.all([
       this.dataSource.getRepository(CallResult).find({ where, order: { created_at: 'DESC' }, take: 200 }),
       this.dataSource.getRepository(LeadHandover).find({ where, order: { created_at: 'DESC' }, take: 100 }),
@@ -429,7 +559,7 @@ export class LeadsService {
     const events = [
       { at: lead.created_at, kind: 'created', source: lead.source, by: null as string | null },
       ...plan.map((p) => ({ at: p.at, kind: 'plan_followup', outcome: p.outcome, label: OUTCOME_LABELS[p.outcome] || p.outcome, note: p.note ?? null, next_on: p.nextOn ?? null, by: who(p.userId) })),
-      ...results.map((r) => ({ at: r.created_at, kind: 'call_result', outcome: r.outcome, call_kind: r.kind, by: who(r.user_id) })),
+      ...results.map((r) => ({ at: r.created_at, kind: 'call_result', outcome: r.outcome, label: r.status_id ? labels.get(Number(r.status_id)) ?? null : null, call_kind: r.kind, by: who(r.user_id) })),
       ...handovers.map((h) => ({ at: h.created_at, kind: 'handover', reason: h.reason, from: who(h.from_user_id), to: who(h.to_user_id), by: null })),
       ...reminders.map((r) => ({ at: r.created_at, kind: 'reminder', remind_at: r.remind_at, reason: r.reason, by: who(r.user_id) })),
       ...bookings.map((b) => ({ at: b.contacted_at, kind: 'booking', scheduled_for: b.scheduled_for, by: who(b.booked_by_user_id) })),
