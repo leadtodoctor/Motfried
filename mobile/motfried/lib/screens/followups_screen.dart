@@ -523,7 +523,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     }
   }
 
-  /// WhatsApp with the doctor's ready reminder message written in (an empty chat when there is none).
+  /// WhatsApp with the doctor's ready reminder message written in (an empty chat when there is none). Opening it marks
+  /// the reminder message as sent («أُرسلت رسالة التذكير ✓», logged on the booking), as the card's own link does.
   Future<void> _whatsappReminder(FollowUp f) async {
     String? text;
     try {
@@ -535,6 +536,9 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     if (!mounted) return;
     if (text == null) toast(context, 'لا توجد رسالة تذكير جاهزة لهذا ${Session.terms.unit} — فُتحت المحادثة فارغة');
     await openWhatsapp(context, f.messagingPhone, text: text);
+    if (f.reminderMessageAt == null && f.bookingId != null && Session.canWork && mounted) {
+      await _run(() => Api.post('/bookings/${f.bookingId}/reminder-message'), 'سُجّل أن رسالة التذكير أُرسلت ✓');
+    }
   }
 
   Widget _pill(String label, VoidCallback onTap, {Color? color, bool filled = false}) => filled
