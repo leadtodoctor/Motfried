@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
@@ -26,6 +27,7 @@ import { PricingPlans } from './PricingPlans';
 import { useToasts } from '../ui/useToasts';
 
 const Badge = ({ tone, children }: { tone: Tone; children: React.ReactNode }) => <span className={`badge tone-${tone}`}>{children}</span>;
+const Icon = ({ name }: { name: string }) => <span className="material-symbols-outlined" aria-hidden="true">{name}</span>;
 
 type PayMethod = 'instapay' | 'paymob' | 'stripe';
 
@@ -68,9 +70,9 @@ export function BillingView({
   const priceById = new Map(plans.flatMap((p) => p.plan_prices.map((pp) => [pp.id, { plan: p, price: pp }] as const)));
 
   const available = [
-    methods.instapay ? { id: 'instapay' as const, label: 'InstaPay', hint: 'تحويل ثم تأكيد يدوي' } : null,
-    methods.paymob?.enabled ? { id: 'paymob' as const, label: 'بطاقة (Paymob)', hint: 'دفعة واحدة لكل فترة' } : null,
-    methods.stripe?.enabled ? { id: 'stripe' as const, label: 'بطاقة (Stripe)', hint: 'تجديد تلقائي' } : null,
+    methods.instapay ? { id: 'instapay' as const, label: 'InstaPay', hint: 'تحويل، ثم تفعيل بعد مراجعة رقم العملية' } : null,
+    methods.paymob?.enabled ? { id: 'paymob' as const, label: 'بطاقة أو محفظة (Paymob)', hint: 'دفع فوري، دفعة واحدة لكل فترة' } : null,
+    methods.stripe?.enabled ? { id: 'stripe' as const, label: 'بطاقة (Stripe)', hint: 'دفع فوري مع تجديد تلقائي' } : null,
   ].filter((m): m is { id: PayMethod; label: string; hint: string } => m !== null);
   const [method, setMethod] = useState<PayMethod | null>(available[0]?.id ?? null);
   const [starting, setStarting] = useState<string | null>(null);
@@ -193,209 +195,160 @@ export function BillingView({
 
   const period = periodLine(status);
   const whatsapp = methods.support_whatsapp?.replace(/[^\d]/g, '');
+  const [tab, setTab] = useState<'requests' | 'payments'>(pending.length || payments.length === 0 ? 'requests' : 'payments');
+  const renews = status.state === 'active' || status.state === 'trial';
+  const ICON: Record<PayMethod, string> = { instapay: 'account_balance', paymob: 'credit_card', stripe: 'credit_card' };
 
   return (
-    <div className="billing">
-      {loadErrors.length > 0 && <p className="hint">جزء من البيانات لم يُحمَّل: {loadErrors[0]}</p>}
+    <div className="ac billing">
+      <header className="ac-head">
+        <h2>الاشتراك والدفع</h2>
+        <p>
+          اشتراك المنصة يفتح النظام لفريقك كله. رصيد «المساعد الذكي» منفصل عنه ويُشحن من صفحة{' '}
+          <Link href="/assistant-credits">رصيد المساعد الذكي</Link>.
+        </p>
+      </header>
 
+      {loadErrors.length > 0 && <p className="hint">جزء من البيانات لم يُحمَّل: {loadErrors[0]}</p>}
       {checkout === 'success' && (
         <p className="billing-notice good" role="status">
           وصلنا الدفع{provider ? ` من ${PROVIDER_LABEL[provider] ?? provider}` : ''} وبنأكد الاشتراك خلال لحظات.{' '}
-          <button type="button" onClick={refresh}>
-            حدّث الحالة
-          </button>
+          <button type="button" onClick={refresh}>حدّث الحالة</button>
         </p>
       )}
-      {checkout === 'cancelled' && (
-        <p className="billing-notice" role="status">
-          أُلغي الدفع. يمكنك اختيار طريقة أخرى والمحاولة مرة أخرى.
-        </p>
-      )}
+      {checkout === 'cancelled' && <p className="billing-notice" role="status">أُلغي الدفع. يمكنك اختيار طريقة أخرى والمحاولة مرة أخرى.</p>}
 
-      <section>
-        <h3>اشتراكك</h3>
-        <div className={`card billing-status edge-${info.tone}`}>
-          <div className="billing-status-head">
-            <div>
-              <div className="billing-plan-name">{status.plan?.name ?? 'لا يوجد باقة'}</div>
-              {status.plan && (
-                <div className="billing-muted">
-                  {formatMoney(status.plan.amount, status.plan.currency)} / {INTERVAL[status.plan.interval]?.per ?? status.plan.interval}
-                </div>
-              )}
-            </div>
-            <Badge tone={info.tone}>{info.label}</Badge>
+      <section className={`ac-hero tone-${info.tone}`}>
+        <div className="ac-hero-main">
+          <span className="ac-hero-icon"><Icon name="workspace_premium" /></span>
+          <div className="ac-hero-text">
+            <div className="ac-hero-label">باقتك الحالية</div>
+            <div className="ac-hero-n bl-plan">{status.plan?.name ?? 'لا يوجد باقة'}</div>
+            {status.plan && <div className="ac-hero-label">{formatMoney(status.plan.amount, status.plan.currency)} / {INTERVAL[status.plan.interval]?.per ?? status.plan.interval}</div>}
           </div>
-          <p className="billing-state-text">{info.text}</p>
-          {period && <p className="billing-period">{period}</p>}
-          {pending.length > 0 && (
-            <p className="billing-period">
-              لديك {pending.length === 1 ? 'طلب دفع' : `${pending.length} طلبات دفع`} قيد المراجعة (رقم العملية <bdi>{pending[0].reference}</bdi>).
-            </p>
-          )}
+          <Badge tone={info.tone}>{info.label}</Badge>
+        </div>
+        <dl className="ac-stats">
+          <div><dt>{status.cancel_at_period_end ? 'ينتهي في' : 'الفترة الحالية حتى'}</dt><dd className="bl-stat-text">{status.current_period_end ? formatDate(status.current_period_end) : '—'}</dd></div>
+          <div><dt>التجديد</dt><dd className="bl-stat-text">{!renews ? '—' : status.cancel_at_period_end ? 'أُلغي التجديد' : 'يتجدد'}</dd></div>
+          <div><dt>طلبات دفع قيد المراجعة</dt><dd>{pending.length}</dd></div>
+        </dl>
+        <p className="ac-hero-note"><Icon name="info" /><span>{info.text}{period ? ` ${period}` : ''}{pending.length > 0 && <> · رقم العملية قيد المراجعة <bdi>{pending[0].reference}</bdi></>}</span></p>
+        {(needsPayment && plans.length > 0) || (canManage && renews && !status.cancel_at_period_end && status.subscription_id) ? (
           <div className="billing-actions">
             {needsPayment && plans.length > 0 && (
-              <button type="button" className="primary" onClick={() => document.getElementById('plans')?.scrollIntoView({ behavior: 'smooth' })}>
-                اختر باقة وادفع ↓
-              </button>
+              <button type="button" className="primary" onClick={() => document.getElementById('plans')?.scrollIntoView({ behavior: 'smooth' })}>اختر باقة وادفع</button>
             )}
-            {canManage && (status.state === 'active' || status.state === 'trial') && !status.cancel_at_period_end && status.subscription_id && (
-              <button type="button" className="danger" onClick={cancelRenewal}>
-                إلغاء التجديد
-              </button>
+            {canManage && renews && !status.cancel_at_period_end && status.subscription_id && (
+              <button type="button" className="bl-cancel" onClick={cancelRenewal}>إلغاء التجديد</button>
             )}
           </div>
-        </div>
+        ) : null}
       </section>
 
-      <section id="plans">
-        <h3>الباقات</h3>
-        <div className="card billing-method">
-          <div className="billing-method-main">
-            <div className="billing-muted">طريقة الدفع</div>
-            {available.length === 0 ? (
-              <p className="billing-muted">طريقة الدفع غير جاهزة بعد. تواصل مع الدعم لإتمام الدفع{whatsapp ? '' : '.'}</p>
-            ) : (
-              <div className="pay-methods" role="radiogroup" aria-label="طريقة الدفع">
-                {available.map((option) => (
-                  <label key={option.id} className={`pay-method${selected === option.id ? ' selected' : ''}`}>
-                    <input
-                      type="radio"
-                      name="pay-method"
-                      value={option.id}
-                      checked={selected === option.id}
-                      onChange={() => setMethod(option.id)}
-                    />
-                    <span>
-                      <strong>{option.label}</strong>
-                      <small>{option.hint}</small>
-                    </span>
-                  </label>
-                ))}
+      <div className="ac-steps" id="plans">
+        <section className="ac-step">
+          <h3><span className="ac-step-n">1</span>طريقة الدفع</h3>
+          {available.length === 0 ? (
+            <p className="hint">لا توجد طريقة دفع جاهزة الآن. تواصل مع الدعم لإتمام الدفع.</p>
+          ) : (
+            <div className="ac-methods" role="radiogroup" aria-label="طريقة الدفع">
+              {available.map((m) => (
+                <button type="button" role="radio" key={m.id} aria-checked={selected === m.id} className={`ac-method${selected === m.id ? ' on' : ''}`} onClick={() => setMethod(m.id)}>
+                  <span className="ac-method-icon"><Icon name={ICON[m.id]} /></span>
+                  <span className="ac-method-text"><b>{m.label}</b><small>{m.hint}</small></span>
+                </button>
+              ))}
+            </div>
+          )}
+          {selected === 'instapay' && methods.instapay && (
+            <div className="ac-pay-to">
+              <div className="ac-pay-info">
+                <small>حوّل قيمة الباقة على InstaPay إلى</small>
+                {methods.instapay.address && <strong dir="ltr">{methods.instapay.address}</strong>}
+                {methods.instapay.account_name && <small>باسم {methods.instapay.account_name}</small>}
               </div>
-            )}
-            {selected === 'instapay' && methods.instapay && (
-              <div className="pay-instapay">
-                <div className="billing-muted">حوّل على InstaPay إلى</div>
-                {methods.instapay.address && (
-                  <div className="billing-address" dir="ltr">
-                    {methods.instapay.address}
-                  </div>
-                )}
-                {methods.instapay.account_name && <div className="billing-muted">باسم {methods.instapay.account_name}</div>}
-                {methods.instapay.url && (
-                  <a className="pay-open" href={methods.instapay.url} target="_blank" rel="noopener noreferrer">
-                    افتح InstaPay وحوّل
-                  </a>
-                )}
+              <div className="ac-pay-actions">
+                {methods.instapay.address && <button type="button" onClick={() => copy(methods.instapay!.address as string)}><Icon name="content_copy" />نسخ</button>}
+                {methods.instapay.url && <a href={methods.instapay.url} target="_blank" rel="noopener noreferrer"><Icon name="open_in_new" />افتح InstaPay</a>}
               </div>
-            )}
-            {selected === 'stripe' && (
-              <p className="billing-muted">سيتم تحويلك إلى صفحة Stripe الآمنة، وسيتجدد الاشتراك تلقائيًا. يمكنك إلغاء التجديد من الصفحة نفسها.</p>
-            )}
-            {selected === 'paymob' && (
-              <p className="billing-muted">سيتم تحويلك إلى صفحة Paymob الآمنة. تغطي الدفعة فترة واحدة، وبعدها يمكنك التجديد.</p>
-            )}
-          </div>
-          <div className="billing-method-actions">
-            {selected === 'instapay' && methods.instapay?.address && (
-              <button type="button" onClick={() => copy(methods.instapay!.address as string)}>
-                انسخ العنوان
-              </button>
-            )}
-            {whatsapp && (
-              <a className="billing-support" href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer">
-                تواصل مع الدعم عبر واتساب
-              </a>
-            )}
-          </div>
+            </div>
+          )}
+          {selected === 'instapay' && <p className="hint bl-steps-hint">بعد التحويل اضغط «اشترك» على الباقة واكتب رقم العملية، ونفعّل الاشتراك بعد مراجعته.</p>}
+          {selected === 'stripe' && <p className="hint bl-steps-hint">ستنتقل إلى صفحة Stripe الآمنة، ويتجدد الاشتراك تلقائيًا ويمكنك إلغاء التجديد من هنا.</p>}
+          {selected === 'paymob' && <p className="hint bl-steps-hint">ستنتقل إلى صفحة Paymob الآمنة. تغطي الدفعة فترة واحدة، وبعدها تجدد من هنا.</p>}
+          {whatsapp && (
+            <a className="bl-support" href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer"><Icon name="support_agent" />محتاج مساعدة في الدفع؟ تواصل مع الدعم عبر واتساب</a>
+          )}
+        </section>
+
+        <section className="ac-step">
+          <h3><span className="ac-step-n">2</span>اختر الباقة</h3>
+          {plans.length === 0 ? (
+            <div className="bl-empty">
+              <Icon name="inventory_2" />
+              <strong>لا توجد باقات متاحة الآن</strong>
+              <span>تواصل مع الدعم لنجهّز لك اشتراكًا يناسب فريقك.</span>
+              {whatsapp && <a className="primary-link" href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer">تواصل مع الدعم</a>}
+            </div>
+          ) : (
+            <PricingPlans plans={plans} currentPriceId={status.plan?.plan_price_id} canPay={canPay} busyKey={starting} onPay={pay} />
+          )}
+          {!canManage && <p className="hint">الدفع وإلغاء التجديد لمن لديه صلاحية إدارة الاشتراك والدفع.</p>}
+        </section>
+      </div>
+
+      <section className="ac-log">
+        <div className="section-tabs" role="tablist" aria-label="السجل">
+          <button type="button" role="tab" aria-selected={tab === 'requests'} onClick={() => setTab('requests')}>طلبات الدفع{pending.length ? ` (${pending.length})` : ''}</button>
+          <button type="button" role="tab" aria-selected={tab === 'payments'} onClick={() => setTab('payments')}>المدفوعات</button>
         </div>
-
-        {plans.length === 0 ? (
-          <div className="empty">
-            <strong>لا يوجد باقات متاحة الآن</strong>تواصل مع الدعم لنجهّز لك اشتراكًا.
-          </div>
-        ) : (
-          <PricingPlans plans={plans} currentPriceId={status.plan?.plan_price_id} canPay={canPay} busyKey={starting} onPay={pay} />
-        )}
-        {!canManage && <p className="hint">الدفع وإلغاء التجديد لصاحب الشركة فقط.</p>}
-      </section>
-
-      <section>
-        <h3>طلبات الدفع</h3>
         <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>التاريخ</th>
-                <th>الباقة</th>
-                <th>المبلغ</th>
-                <th>رقم العملية</th>
-                <th>الحالة</th>
-                <th>ملاحظة المراجعة</th>
-              </tr>
-            </thead>
-            <tbody>
-              {requests.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="empty-row">
-                    لا يوجد طلبات دفع بعد
-                  </td>
-                </tr>
-              ) : (
-                requests.map((r) => {
-                  const s = REQUEST_STATUS[r.status];
-                  return (
-                    <tr key={r.id}>
-                      <td>{formatDate(r.created_at)}</td>
-                      <td>{priceById.get(r.plan_price_id)?.plan.name ?? '—'}</td>
-                      <td>{formatMoney(r.expected_amount, r.currency)}</td>
-                      <td dir="ltr">{r.reference}</td>
-                      <td>{s ? <Badge tone={s.tone}>{s.label}</Badge> : r.status}</td>
-                      <td>{r.review_note || '—'}</td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section>
-        <h3>المدفوعات</h3>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>التاريخ</th>
-                <th>المبلغ</th>
-                <th>طريقة الدفع</th>
-                <th>الحالة</th>
-              </tr>
-            </thead>
-            <tbody>
-              {payments.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="empty-row">
-                    لا يوجد مدفوعات مسجّلة بعد
-                  </td>
-                </tr>
-              ) : (
-                payments.map((p) => {
-                  const s = PAYMENT_STATUS[p.status];
-                  return (
-                    <tr key={p.id}>
-                      <td>{formatDate(p.paid_at ?? p.created_at)}</td>
-                      <td>{formatMoney(p.amount, p.currency)}</td>
-                      <td>{PROVIDER_LABEL[p.provider] ?? p.provider}</td>
-                      <td>{s ? <Badge tone={s.tone}>{s.label}</Badge> : p.status}</td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+          {tab === 'requests' ? (
+            <table>
+              <thead><tr><th>التاريخ</th><th>الباقة</th><th>المبلغ</th><th>رقم العملية</th><th>الحالة</th><th>ملاحظة المراجعة</th></tr></thead>
+              <tbody>
+                {requests.length === 0 ? (
+                  <tr><td colSpan={6} className="empty-row">لا يوجد طلبات دفع بعد</td></tr>
+                ) : (
+                  requests.map((r) => {
+                    const st = REQUEST_STATUS[r.status];
+                    return (
+                      <tr key={r.id}>
+                        <td>{formatDate(r.created_at)}</td>
+                        <td>{priceById.get(r.plan_price_id)?.plan.name ?? '—'}</td>
+                        <td>{formatMoney(r.expected_amount, r.currency)}</td>
+                        <td dir="ltr">{r.reference}</td>
+                        <td>{st ? <Badge tone={st.tone}>{st.label}</Badge> : r.status}</td>
+                        <td>{r.review_note || '—'}</td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          ) : (
+            <table>
+              <thead><tr><th>التاريخ</th><th>المبلغ</th><th>طريقة الدفع</th><th>الحالة</th></tr></thead>
+              <tbody>
+                {payments.length === 0 ? (
+                  <tr><td colSpan={4} className="empty-row">لا يوجد مدفوعات مسجّلة بعد</td></tr>
+                ) : (
+                  payments.map((p) => {
+                    const st = PAYMENT_STATUS[p.status];
+                    return (
+                      <tr key={p.id}>
+                        <td>{formatDate(p.paid_at ?? p.created_at)}</td>
+                        <td>{formatMoney(p.amount, p.currency)}</td>
+                        <td>{PROVIDER_LABEL[p.provider] ?? p.provider}</td>
+                        <td>{st ? <Badge tone={st.tone}>{st.label}</Badge> : p.status}</td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          )}
         </div>
       </section>
       {dialog}
