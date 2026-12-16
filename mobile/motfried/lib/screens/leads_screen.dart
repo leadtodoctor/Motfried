@@ -532,37 +532,21 @@ class _LeadCard extends StatelessWidget {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(l.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Pal.heading)),
                         CopyPhone(l.phone),
-                        // where the lead belongs: its campaign and its doctor (or that the doctor is chosen at booking)
-                        if (l.campaignName != null || l.doctorName != null || l.needsDoctor || l.serviceName != null) ...[
-                          const SizedBox(height: 4),
-                          Wrap(spacing: 10, runSpacing: 2, children: [
-                            if (l.campaignName != null) _Where(Icons.campaign_rounded, l.campaignName!),
-                            if (l.serviceName != null) _Where(Icons.local_offer_rounded, l.serviceName!),
-                            if (l.doctorName != null)
-                              _Where(Icons.medical_services_rounded, l.doctorName!)
-                            else if (l.needsDoctor)
-                              _Where(Icons.medical_services_rounded, '${Terms.al(Session.terms.unit)} يُحدَّد عند ${Terms.al(Session.terms.booking)}'),
-                          ]),
-                        ],
-                        if (l.caseName != null && l.caseName != l.name)
-                          Text('اسم ${Terms.al(Session.terms['case'])}: ${l.caseName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11.5)),
-                        if (l.altPhone != null)
-                          Text('رقم آخر: ${[if (l.altName != null) l.altName!, l.altPhone!].join(' — ')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11.5)),
-                        // «آخر متابعة»: the last call, note, result or message on the lead, by anyone
-                        Padding(
-                          padding: const EdgeInsets.only(top: 3),
-                          child: _Where(Icons.update_rounded, l.lastContactAt == null ? 'لم تتم متابعته بعد' : 'آخر متابعة: ${followupTime(l.lastContactAt!)}'),
-                        ),
+                        // Only what the rep needs on the card (the person's rule, 2026-12-16): the service the client asked for,
+                        // and how many calls were made. Campaign, doctor, «آخر متابعة» and the other chips live inside the lead.
+                        if (l.serviceName != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(Icons.local_offer_rounded, size: 16, color: Pal.accent),
+                              const SizedBox(width: 5),
+                              Flexible(child: Text(l.serviceName!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.heading, fontSize: 14, fontWeight: FontWeight.w800))),
+                            ]),
+                          ),
                         const SizedBox(height: 6),
                         Wrap(spacing: 6, runSpacing: 4, children: [
-                          StatusChip(l.status, label: l.statusLabel),
-                          // registered before: this is a new registration of theirs, its earlier ones stay where they were
-                          if (l.version > 1) Chip2(['v${l.version}', if (l.sourceLabel.isNotEmpty) l.sourceLabel].join(' · '), color: Pal.warn),
-                          if (l.contactedBefore) Chip2('تم التواصل معه من قبل', color: Pal.teal),
-                          if (l.whatsappCount > 0) Chip2(l.whatsappCount > 1 ? 'واتساب ✓${l.whatsappCount}' : 'واتساب ✓', color: Pal.whatsapp),
-                          if (l.chasing) Chip2(l.attemptsLabel, color: Pal.muted),
-                          // only «اتصل»: no «انتهت المحاولات / أرسل واتساب» note any more (the person's rule, 2026-12-12)
-                          if (l.nextAction?.action == 'call' && l.nextAction!.label.isNotEmpty) Chip2(l.nextAction!.label, color: Pal.warn),
+                          // still being called: the count of calls says it all; otherwise the outcome
+                          if (l.chasing) Chip2(l.attemptsLabel, color: Pal.muted) else StatusChip(l.status, label: l.statusLabel),
                         ]),
                       ]),
                     ),
@@ -596,22 +580,6 @@ class _LeadCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// One line of where a lead belongs (its campaign, its doctor): a small icon and the name.
-class _Where extends StatelessWidget {
-  const _Where(this.icon, this.text);
-  final IconData icon;
-  final String text;
-  @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, size: 14, color: Pal.accent),
-        const SizedBox(width: 4),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 190),
-          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.text, fontSize: 12, fontWeight: FontWeight.w600)),
-        ),
-      ]);
 }
 
 /// One campaign or doctor the account pulls from, with how many leads wait there now.
