@@ -75,8 +75,8 @@ List<(String, String)> get _closeReasons => [
 ];
 
 Map<String, String> get _doneText => {
-  'will_start': 'سُجّل: سيبدأ — ستظهر لك في موعدها ✓',
-  'undecided': 'سُجّل: لم يقرر بعد — ستظهر لك في موعد المتابعة ✓',
+  'will_start': 'سُجّل: سيبدأ — تجدها في «مؤجلة» حتى موعدها ✓',
+  'undecided': 'سُجّل: لم يقرر بعد — تجدها في «مؤجلة» حتى موعد المتابعة ✓',
   'no_answer': 'سُجّل: لم يرد — تعود إليك بعد يومين ✓',
   'started': 'سُجّل: بدأ ${Session.terms['plan']} ✓',
   'not_continuing': 'سُجّل: لن يستمر — أُغلقت ${Terms.al(Session.terms['case'])} ✓',
@@ -121,6 +121,12 @@ class _PlanPanelState extends State<PlanPanel> {
   /// While searching: the results narrowed to one state (لم يبدأ / بدأ / أُغلقت), all of them when null. The search
   /// itself runs over every state, so the tab pills filter its results here instead of asking the server again.
   String? _inState;
+  /// In «لم يبدأ»: all of them, only the ones whose day has come («due»), or only the ones put off to a later day
+  /// («later»), so a client given «متابعة لاحقًا» is always one tap away until her day comes.
+  String? _when;
+  /// Cards the rep just recorded something on: they stay where they are, under any filter, until the list is loaded
+  /// again, so the card does not jump away the moment its next day moves.
+  final Set<int> _touched = {};
   List<PlanCase> _cases = [];
   Map<String, int> _counts = const {};
   bool _loading = true;
@@ -179,6 +185,7 @@ class _PlanPanelState extends State<PlanPanel> {
       final cases = Session.inOrder(q.isEmpty && _tab == 'pending' ? got : got.reversed);
       setState(() {
         _cases = cases;
+        _touched.clear();
         _counts = counts;
         // a doctor with no case left in the list keeps no filter on
         if (_unit != null && !cases.any((c) => c.clinicName == _unit)) _unit = null;
@@ -198,15 +205,16 @@ class _PlanPanelState extends State<PlanPanel> {
   /// Sends one outcome; when the server asks for a real call first, offers to record that the client wrote instead.
   Future<void> _send(PlanCase c, Map<String, dynamic> body) async {
     if (!requireWork(context)) return;
+    Map<String, dynamic>? after;
     try {
-      await Api.post('/my/plan-followups/${c.id}/outcome', body);
+      after = await Api.post('/my/plan-followups/${c.id}/outcome', body);
       if (mounted) toast(context, _doneText[body['outcome']] ?? 'تم التسجيل ✓');
     } on ApiException catch (e) {
       if (e.code == 'NEEDS_REAL_CALL' && mounted) {
         final w = await askWrittenContact(context, c.title);
         if (w == null) return;
         try {
-          await Api.post('/my/plan-followups/${c.id}/outcome', {...body, 'contactedVia': w.$1, 'contactNote': w.$2});
+          after = await Api.post('/my/plan-followups/${c.id}/outcome', {...body, 'contactedVia': w.$1, 'contactNote': w.$2});
           if (mounted) toast(context, _doneText[body['outcome']] ?? 'تم التسجيل ✓');
         } catch (e2) {
           if (mounted) toast(context, errorText(e2));
@@ -218,7 +226,25 @@ class _PlanPanelState extends State<PlanPanel> {
       if (mounted) toast(context, errorText(e));
     }
     widget.onChanged?.call();
-    _load();
+    if (!_keepInPlace(after)) _load();
+  }
+
+  /// The card the server sent back after an outcome, put where the old one was: the list is not re-sorted (a later
+  /// day would carry the card to the bottom, out of sight) until it is loaded again.
+  bool _keepInPlace(Map<String, dynamic>? after) {
+    final raw = after?['case'];
+    if (!mounted || raw is! Map) return false;
+    final updated = PlanCase(Map<String, dynamic>.from(raw));
+    final i = _cases.indexWhere((x) => x.id == updated.id);
+    if (i < 0) return false;
+    final counts = <String, int>{..._counts};
+    (after?['counts'] as Map?)?.forEach((k, v) => counts['$k'] = (v as num?)?.toInt() ?? 0);
+    setState(() {
+      _cases = [..._cases]..[i] = updated;
+      _touched.add(updated.id);
+      _counts = counts;
+    });
+    return true;
   }
 
   /// «سيبدأ» or «متابعة لاحقًا»: when to ring again (a week by default) and what the client said.
@@ -565,9 +591,21 @@ class _PlanPanelState extends State<PlanPanel> {
           _sincePill(14, 'آخر أسبوعين'),
         ]),
       ),
+      if (!searching && _tab == 'pending')
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: SizedBox(
+            height: 40,
+            child: ListView(scrollDirection: Axis.horizontal, children: [
+              _whenPill(null, 'الكل'),
+              _whenPill('due', 'حان موعدها'),
+              _whenPill('later', 'مؤجلة'),
+            ]),
+          ),
+        ),
       if (!_loading && _error == null) _unitFilter(),
       const SizedBox(height: 8),
-      if (!searching && _tab == 'pending' && (_counts['due'] ?? 0) > 0)
+      if (!searching && _tab == 'pending' && _when != 'later' && (_counts['due'] ?? 0) > 0)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Text('${_counts['due']} منهم حان موعد متابعتهم — اتصل بهم واعرف متى سيبدؤون', style: TextStyle(color: Pal.warn, fontWeight: FontWeight.w700, fontSize: 13)),
@@ -595,13 +633,28 @@ class _PlanPanelState extends State<PlanPanel> {
 
   bool _ageOk(PlanCase c) => _since == null || (c.daysSinceVisit != null && c.daysSinceVisit! <= _since!);
 
+  /// «حان موعدها» / «مؤجلة» in «لم يبدأ»; a card just recorded on stays whatever its new day.
+  bool _whenOk(PlanCase c) {
+    if (_when == null || _tab != 'pending' || _q.trim().isNotEmpty || _touched.contains(c.id)) return true;
+    return _when == 'due' ? c.due : !c.due;
+  }
+
+  Widget _whenPill(String? key, String label) {
+    final inUnit = _inUnit.where(_ageOk);
+    final n = key == null ? inUnit.length : inUnit.where((c) => c.state == 'pending' && (key == 'due' ? c.due : !c.due)).length;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: FilterPill(label: label, count: n, selected: _when == key, onTap: () => setState(() => _when = key)),
+    );
+  }
+
   /// The cases under the doctor and visit-age filters, whatever their state (the search's state pills count these).
   List<PlanCase> _byUnitAndAge(List<PlanCase> cases) => cases.where((c) => (_unit == null || c.clinicName == _unit) && _ageOk(c)).toList();
 
   /// The cases under the doctor, state and visit-age filters; the ones nobody has called yet first, each part in
   /// the chosen order.
   List<PlanCase> get _shown {
-    final all = _inUnit.where(_ageOk).toList();
+    final all = _inUnit.where((c) => _ageOk(c) && _whenOk(c)).toList();
     return [...all.where((c) => c.fresh), ...all.where((c) => !c.fresh)];
   }
 
