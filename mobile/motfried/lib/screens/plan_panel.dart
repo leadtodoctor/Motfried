@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/api.dart';
+import '../core/device_calls.dart';
 import '../core/helpers.dart';
 import '../core/session.dart';
 import '../core/terms.dart';
@@ -207,7 +208,7 @@ class _PlanPanelState extends State<PlanPanel> {
     if (!requireWork(context)) return;
     Map<String, dynamic>? after;
     try {
-      after = await Api.post('/my/plan-followups/${c.id}/outcome', body);
+      after = await _post(c, body);
       if (mounted) toast(context, _doneText[body['outcome']] ?? 'تم التسجيل ✓');
     } on ApiException catch (e) {
       if (e.code == 'NEEDS_REAL_CALL' && mounted) {
@@ -227,6 +228,25 @@ class _PlanPanelState extends State<PlanPanel> {
     }
     widget.onChanged?.call();
     if (!_keepInPlace(after)) _load();
+  }
+
+  /// Posts the outcome at once; when the server has not seen the call yet (the phone uploads its call log a few seconds
+  /// after a call ends), uploads the log here and tries again with a growing wait, as the lead screen does. Only then
+  /// is the rep asked whether the client wrote instead: asked at once, right after a real call, she pressed «رجوع» and
+  /// the result was never saved.
+  Future<Map<String, dynamic>> _post(PlanCase c, Map<String, dynamic> body) async {
+    const delays = [0, 0, 2, 4, 6];
+    for (var i = 0;; i++) {
+      if (delays[i] > 0) await Future.delayed(Duration(seconds: delays[i]));
+      try {
+        return await Api.post('/my/plan-followups/${c.id}/outcome', body);
+      } on ApiException catch (e) {
+        if (e.code != 'NEEDS_REAL_CALL' || i == delays.length - 1) rethrow;
+        try {
+          await DeviceCalls.sync();
+        } catch (_) {}
+      }
+    }
   }
 
   /// The card the server sent back after an outcome, put where the old one was: the list is not re-sorted (a later
