@@ -8,7 +8,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
 import { baseUrlOf } from '../app-release/app-release.service';
-import { AssistantCredits } from './assistant-credits';
+import { AssistantCredits, RECEIPT_MAX_BYTES } from './assistant-credits';
 import { AssistantService } from './assistant.service';
 
 /**
@@ -61,11 +61,17 @@ export class AssistantController {
   @Get('credits')
   balance(@Tenant() u: TenantPrincipal) { return this.credits.summary(u.company_id!); }
 
-  /** A claim that a pack was paid by InstaPay: { pack_id, reference, payer_phone?, note? }. */
+  /**
+   * A claim that the company paid by InstaPay, as multipart/form-data: pack_id, or requests and amount; reference
+   * and/or a picture named `receipt`; payer_phone? and note?.
+   */
   @Post('credits/requests') @HttpCode(200)
   @RequirePermission('billing.manage')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  requestCharge(@Body() body: Record<string, unknown> | undefined, @Tenant() u: TenantPrincipal) { return this.credits.requestCharge(u.company_id!, u.id, body ?? {}); }
+  @UseInterceptors(FileInterceptor('receipt', { limits: { fileSize: RECEIPT_MAX_BYTES, files: 1, fields: 10 } }))
+  requestCharge(@UploadedFile() receipt: { buffer: Buffer } | undefined, @Body() body: Record<string, unknown> | undefined, @Tenant() u: TenantPrincipal) {
+    return this.credits.requestCharge(u.company_id!, u.id, body ?? {}, receipt);
+  }
 
   @Delete()
   clear(@Tenant() u: TenantPrincipal) { return this.service.remove(u); }
@@ -90,7 +96,7 @@ export class PlatformAssistantCreditsController {
   updatePack(@Param('id', ParseIntPipe) id: number, @Body() body: Record<string, unknown> | undefined) { return this.credits.savePack(body ?? {}, id); }
 
   @Post('requests/:id/approve') @HttpCode(200)
-  approve(@Param('id', ParseIntPipe) id: number, @Body() body: { note?: string } | undefined, @Tenant() u: TenantPrincipal) { return this.credits.approve(id, u.id, body?.note); }
+  approve(@Param('id', ParseIntPipe) id: number, @Body() body: { note?: string; requests?: number } | undefined, @Tenant() u: TenantPrincipal) { return this.credits.approve(id, u.id, body?.note, body?.requests); }
 
   @Post('requests/:id/reject') @HttpCode(200)
   reject(@Param('id', ParseIntPipe) id: number, @Body() body: { note?: string } | undefined, @Tenant() u: TenantPrincipal) { return this.credits.reject(id, u.id, body?.note); }

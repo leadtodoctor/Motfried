@@ -74,3 +74,11 @@
 .credit-pack b { font-size: 15px; color: var(--text-primary); }
 .credit-pack-n { font-size: 20px; font-weight: 700; color: var(--brand-ink, var(--brand)); }
 .credit-pack button { margin-top: 6px; }
+button.credit-pack { height: auto; text-align: start; justify-content: stretch; font-weight: 400; cursor: pointer; border: 1px solid var(--border); }
+button.credit-pack.on { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft, transparent); }
+.credit-form { display: grid; gap: 14px; padding: 18px; margin-top: 12px; }
+.credit-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.credit-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.credit-form > button[type="submit"] { justify-self: start; min-width: 180px; }
+.credit-form-error { margin: 0; padding: 8px 12px; border-radius: 8px; font-size: 13px; color: var(--critical); background: var(--critical-soft); }
+.credit-receipt { display: block; width: 100%; max-height: 220px; object-fit: contain; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); }

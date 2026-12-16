@@ -1,10 +1,20 @@
-import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { randomBytes } from 'crypto';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
+import { imageTypeOf } from '../complaints/complaints.service';
+import { bucketConfig, deleteObject, presign } from '../recordings/bucket';
 
 /** Requests a company gets free the first time it uses the assistant, once. */
 export const FREE_REQUESTS = 5;
 const MAX_GRANT = 100_000;
+export const RECEIPT_MAX_BYTES = 8 * 1024 * 1024;
+
+/** Where a company's charge receipts live in the bucket (removed with the company). */
+export const receiptsPrefix = (companyId: string) => {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(companyId)) throw new Error('Invalid company id for a receipts key');
+  return `assistant-receipts/${companyId.toLowerCase()}/`;
+};
 
 const n = (v: unknown) => Number(v ?? 0);
 const iso = (v: unknown) => (v ? new Date(v as any).toISOString() : null);
@@ -75,30 +85,68 @@ export class AssistantCredits {
     };
   }
 
-  /** A claim that a pack was paid for by InstaPay. Amount and requests come from the pack row, never from the browser. */
-  async requestCharge(companyId: string, userId: string, body: Record<string, unknown>) {
-    const packId = n(body.pack_id);
-    const [pack] = await this.ds.query('SELECT * FROM assistant_credit_packs WHERE id = ? AND active = 1', [packId]);
-    if (!pack) throw new BadRequestException('هذه الباقة غير متاحة حاليًا');
+  /**
+   * A claim that the company paid by InstaPay: a pack (its requests and price from the pack row), or any number of
+   * requests with the amount the company says it sent. Proof is the transfer reference, a picture of the receipt, or
+   * both. Nothing is added until the platform admin approves, and the admin decides how many requests to add.
+   */
+  async requestCharge(companyId: string, userId: string, body: Record<string, unknown>, receipt?: { buffer: Buffer }) {
+    let packId: number | null = null;
+    let label: string;
+    let requests: number;
+    let amount: number;
+    let currency: string;
+    if (body.pack_id !== undefined && body.pack_id !== null && String(body.pack_id) !== '') {
+      const [pack] = await this.ds.query('SELECT * FROM assistant_credit_packs WHERE id = ? AND active = 1', [n(body.pack_id)]);
+      if (!pack) throw new BadRequestException('هذه الباقة غير متاحة حاليًا');
+      packId = n(pack.id); label = pack.name; requests = n(pack.requests); amount = n(pack.price); currency = pack.currency;
+    } else {
+      requests = n(body.requests);
+      if (!Number.isInteger(requests) || requests < 1 || requests > MAX_GRANT) throw new BadRequestException('اكتب عدد الطلبات التي تريد شحنها');
+      amount = Number(body.amount);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) throw new BadRequestException('اكتب المبلغ الذي حوّلته');
+      amount = Math.round(amount * 100) / 100;
+      currency = (text(body.currency, 10) ?? 'EGP').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 10) || 'EGP';
+      label = 'شحن مخصّص';
+    }
     const reference = text(body.reference, 100);
-    if (!reference || reference.length < 4) throw new BadRequestException('اكتب رقم عملية التحويل');
-    const key = reference.toLowerCase();
-    // one InstaPay reference pays for one thing only, a subscription or a pack
-    const [usedForPlan] = await this.ds.query('SELECT 1 FROM manual_payment_requests WHERE reference_key = ? LIMIT 1', [key]).catch(() => []);
-    if (usedForPlan) throw new ConflictException('رقم العملية هذا مستخدم من قبل');
+    const hasReceipt = !!receipt?.buffer?.length;
+    if (!reference && !hasReceipt) throw new BadRequestException('أرفق صورة إيصال التحويل أو اكتب رقم العملية');
+    if (reference && reference.length < 4) throw new BadRequestException('رقم العملية قصير جدًا');
+    const key = reference ? reference.toLowerCase() : null;
+    // one InstaPay reference pays for one thing only, a subscription or a charge
+    if (key) {
+      const [usedForPlan] = await this.ds.query('SELECT 1 FROM manual_payment_requests WHERE reference_key = ? LIMIT 1', [key]).catch(() => []);
+      if (usedForPlan) throw new ConflictException('رقم العملية هذا مستخدم من قبل');
+    }
     const [open] = await this.ds.query("SELECT COUNT(*) AS c FROM assistant_credit_requests WHERE company_id = ? AND status = 'pending'", [companyId]);
     if (n(open?.c) >= 3) throw new BadRequestException('لديك طلبات شحن قيد المراجعة؛ انتظر مراجعتها');
+    const receiptKey = hasReceipt ? await this.storeReceipt(companyId, receipt!.buffer) : null;
     try {
       const r: any = await this.ds.query(
-        'INSERT INTO assistant_credit_requests (company_id, pack_id, pack_name, requests, amount, currency, reference, reference_key, payer_phone, note, requested_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [companyId, n(pack.id), pack.name, n(pack.requests), pack.price, pack.currency, reference, key, text(body.payer_phone, 30), text(body.note, 500), userId],
+        'INSERT INTO assistant_credit_requests (company_id, pack_id, pack_name, requests, amount, currency, reference, reference_key, receipt_key, payer_phone, note, requested_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [companyId, packId, label, requests, amount, currency, reference, key, receiptKey, text(body.payer_phone, 30), text(body.note, 500), userId],
       );
       const [row] = await this.ds.query('SELECT * FROM assistant_credit_requests WHERE id = ?', [n(r.insertId)]);
       return this.requestView(row);
     } catch (e: any) {
+      if (receiptKey) { const cfg = bucketConfig(); if (cfg) await deleteObject(cfg, receiptKey).catch(() => undefined); }
       if ((e?.code ?? e?.driverError?.code) === 'ER_DUP_ENTRY') throw new ConflictException('رقم العملية هذا مستخدم من قبل');
       throw e;
     }
+  }
+
+  /** The receipt picture, checked to be an image by its bytes, into the company's folder in the bucket. */
+  private async storeReceipt(companyId: string, buffer: Buffer): Promise<string> {
+    if (buffer.length > RECEIPT_MAX_BYTES) throw new BadRequestException('صورة الإيصال أكبر من 8 ميجابايت');
+    const type = imageTypeOf(buffer);
+    if (!type) throw new BadRequestException('الإيصال لازم يكون صورة (JPG أو PNG أو WEBP)');
+    const cfg = bucketConfig();
+    if (!cfg) throw new ServiceUnavailableException('تعذّر حفظ صورة الإيصال الآن؛ اكتب رقم العملية بدلًا منها أو حاول لاحقًا');
+    const key = `${receiptsPrefix(companyId)}${randomBytes(16).toString('hex')}.${type.ext}`;
+    const res = await fetch(presign(cfg, 'PUT', key, { expires: 600 }), { method: 'PUT', body: new Uint8Array(buffer), headers: { 'Content-Type': type.mime } }).catch(() => null);
+    if (!res?.ok) throw new ServiceUnavailableException('تعذّر حفظ صورة الإيصال، حاول مرة أخرى بعد قليل');
+    return key;
   }
 
   private requestView(r: any) {
@@ -106,6 +154,7 @@ export class AssistantCredits {
       id: n(r.id), companyId: r.company_id, packName: r.pack_name, requests: n(r.requests), amount: n(r.amount), currency: r.currency,
       reference: r.reference, payerPhone: r.payer_phone ?? null, note: r.note ?? null, status: r.status as 'pending' | 'approved' | 'rejected',
       reviewNote: r.review_note ?? null, createdAt: iso(r.created_at), reviewedAt: iso(r.reviewed_at),
+      hasReceipt: !!r.receipt_key,
     };
   }
 
@@ -122,7 +171,10 @@ export class AssistantCredits {
     ]);
     return {
       packs: await this.packs(true),
-      requests: requests.map((r: any) => ({ ...this.requestView(r), companyName: r.company_name })),
+      requests: requests.map((r: any) => {
+        const cfg = r.receipt_key ? bucketConfig() : null;
+        return { ...this.requestView(r), companyName: r.company_name, receiptUrl: cfg ? presign(cfg, 'GET', r.receipt_key, { expires: 3600 }) : null };
+      }),
       companies: companies.map((c: any) => ({ id: c.id, name: c.name, balance: n(c.balance), started: !!n(c.started), usedThisMonth: n(c.used) })),
     };
   }
@@ -154,15 +206,19 @@ export class AssistantCredits {
   }
 
   /** Approves a charge: the request row is locked, so it adds the requests once only. */
-  async approve(id: number, adminId: string, note?: unknown) {
+  /** Adds the requests the admin decides (the asked number unless the admin writes another), once. */
+  async approve(id: number, adminId: string, note?: unknown, requests?: unknown) {
+    const override = requests === undefined || requests === null || requests === '' ? null : n(requests);
+    if (override !== null && (!Number.isInteger(override) || override < 1 || override > MAX_GRANT)) throw new BadRequestException('اكتب عدد الطلبات التي ستُضاف');
     return this.ds.transaction(async (m) => {
       const [r] = await m.query('SELECT * FROM assistant_credit_requests WHERE id = ? FOR UPDATE', [id]);
       if (!r) throw new NotFoundException('الطلب غير موجود');
       if (r.status !== 'pending') throw new ConflictException('تمت مراجعة هذا الطلب من قبل');
       await this.ensure(r.company_id, m);
-      await m.query('UPDATE assistant_credits SET balance = balance + ? WHERE company_id = ?', [n(r.requests), r.company_id]);
-      await m.query("INSERT INTO assistant_credit_ledger (company_id, delta, reason, ref, user_id, note) VALUES (?, ?, 'purchase', ?, ?, ?)", [r.company_id, n(r.requests), `request:${id}`, adminId, r.pack_name]);
-      await m.query("UPDATE assistant_credit_requests SET status = 'approved', reviewed_by = ?, reviewed_at = NOW(3), review_note = ? WHERE id = ?", [adminId, text(note, 500), id]);
+      const add = override ?? n(r.requests);
+      await m.query('UPDATE assistant_credits SET balance = balance + ? WHERE company_id = ?', [add, r.company_id]);
+      await m.query("INSERT INTO assistant_credit_ledger (company_id, delta, reason, ref, user_id, note) VALUES (?, ?, 'purchase', ?, ?, ?)", [r.company_id, add, `request:${id}`, adminId, r.pack_name]);
+      await m.query("UPDATE assistant_credit_requests SET status = 'approved', requests = ?, reviewed_by = ?, reviewed_at = NOW(3), review_note = ? WHERE id = ?", [add, adminId, text(note, 500), id]);
       const [after] = await m.query('SELECT * FROM assistant_credit_requests WHERE id = ?', [id]);
       return this.requestView(after);
     });

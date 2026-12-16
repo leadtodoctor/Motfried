@@ -28,11 +28,14 @@ export function PlatformAssistantCreditsView({ initial }: { initial: Overview })
   async function approve(r: CreditRequest & { companyName: string }) {
     await openDialog({
       title: `قبول شحن ${r.companyName}`,
-      sub: `تأكد أن ${formatMoney(r.amount, r.currency)} وصلت فعلًا على InstaPay برقم العملية ${r.reference}.\nبعد القبول يُضاف ${requestsWord(r.requests)} إلى رصيد الشركة.`,
+      sub: `تأكد أن ${formatMoney(r.amount, r.currency)} وصلت فعلًا على InstaPay${r.reference ? ` برقم العملية ${r.reference}` : ' (راجع صورة الإيصال)'}.\nالشركة طلبت ${requestsWord(r.requests)}، ويمكنك تغيير العدد الذي يُضاف.`,
       confirmLabel: 'اقبل واشحن الرصيد',
-      fields: [{ name: 'note', label: 'ملاحظة (اختياري)', type: 'textarea' }],
+      fields: [
+        { name: 'requests', label: 'عدد الطلبات التي تُضاف', required: true, value: String(r.requests), check: (v) => (intOf(v) > 0 ? null : 'اكتب عددًا أكبر من صفر') },
+        { name: 'note', label: 'ملاحظة للشركة (اختياري)', type: 'textarea' },
+      ],
       submit: async (v) => {
-        await apiRequest(`/platform-admin/assistant-credits/requests/${r.id}/approve`, { method: 'POST', body: v.note ? { note: v.note } : {} });
+        await apiRequest(`/platform-admin/assistant-credits/requests/${r.id}/approve`, { method: 'POST', body: { requests: intOf(v.requests), ...(v.note ? { note: v.note } : {}) } });
         toast(`شُحن رصيد ${r.companyName}`, 'good');
         await reload();
       },
@@ -127,11 +130,18 @@ export function PlatformAssistantCreditsView({ initial }: { initial: Overview })
                 </div>
                 <div className="cell-sub">{r.packName} · {requestsWord(r.requests)}</div>
                 <dl className="review-facts">
-                  <dt>رقم العملية</dt><dd><bdi>{r.reference}</bdi></dd>
+                  <dt>الطلبات المطلوبة</dt><dd>{requestsWord(r.requests)}</dd>
+                  <dt>رقم العملية</dt><dd><bdi>{r.reference || '—'}</bdi></dd>
                   {r.payerPhone && <><dt>حوّل من</dt><dd dir="ltr">{r.payerPhone}</dd></>}
                   {r.note && <><dt>ملاحظة</dt><dd>{r.note}</dd></>}
                   <dt>أُرسل</dt><dd>{formatDate(r.createdAt)}</dd>
                 </dl>
+                {r.receiptUrl ? (
+                  <a href={r.receiptUrl} target="_blank" rel="noopener noreferrer" title="افتح صورة الإيصال كاملة">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img className="credit-receipt" src={r.receiptUrl} alt={`إيصال تحويل ${r.companyName}`} />
+                  </a>
+                ) : r.hasReceipt ? <p className="hint">صورة الإيصال غير متاحة الآن</p> : null}
                 <div className="review-actions">
                   <button type="button" className="primary" onClick={() => approve(r)}>اقبل</button>
                   <button type="button" className="danger" onClick={() => reject(r)}>ارفض</button>
@@ -202,7 +212,7 @@ export function PlatformAssistantCreditsView({ initial }: { initial: Overview })
                     <td><Link href={`/platform/companies/${r.companyId}`}>{r.companyName}</Link></td>
                     <td>{r.packName}</td>
                     <td>{formatMoney(r.amount, r.currency)}</td>
-                    <td dir="ltr">{r.reference}</td>
+                    <td dir="ltr">{r.reference || '—'}{r.receiptUrl && <> · <a href={r.receiptUrl} target="_blank" rel="noopener noreferrer">الإيصال</a></>}</td>
                     <td><span className={`badge tone-${CREDIT_REQUEST_STATUS[r.status].tone}`}>{CREDIT_REQUEST_STATUS[r.status].label}</span></td>
                     <td>{r.reviewNote || '—'}</td>
                   </tr>

@@ -364,6 +364,37 @@ describe('assistant credits', () => {
     expect(b.v).toBe(0);
   });
 
+  it('takes a charge of any number of requests with a reference, and refuses one with no proof or no amount', async () => {
+    const inserted: any[] = [];
+    const query = jest.fn(async (sql: string, p: any[] = []) => {
+      if (sql.startsWith('INSERT INTO assistant_credit_requests')) { inserted.push(p); return { insertId: 7 }; }
+      if (sql.startsWith('SELECT * FROM assistant_credit_requests WHERE id')) return [{ id: 7, company_id: OWN, pack_name: 'شحن مخصّص', requests: 40, amount: 200, currency: 'EGP', reference: 'TX12345', status: 'pending', receipt_key: null }];
+      if (sql.includes('COUNT(*)')) return [{ c: 0 }];
+      return [];
+    });
+    const credits = new AssistantCredits({ query } as any);
+    const r = await credits.requestCharge(OWN, 'u1', { requests: '40', amount: '200', reference: 'TX12345' });
+    expect(r).toMatchObject({ requests: 40, status: 'pending', hasReceipt: false });
+    expect(inserted[0].slice(0, 6)).toEqual([OWN, null, 'شحن مخصّص', 40, 200, 'EGP']);
+    await expect(credits.requestCharge(OWN, 'u1', { requests: '40', amount: '200' })).rejects.toThrow('أرفق صورة');
+    await expect(credits.requestCharge(OWN, 'u1', { requests: '40', reference: 'TX99999' })).rejects.toThrow('المبلغ');
+    await expect(credits.requestCharge(OWN, 'u1', { requests: '0', amount: '5', reference: 'TX99999' })).rejects.toThrow('عدد الطلبات');
+    await expect(credits.requestCharge(OWN, 'u1', { requests: '5', amount: '5' }, { buffer: Buffer.from('not an image') })).rejects.toThrow('صورة');
+  });
+
+  it('adds the number of requests the platform admin decides on approval', async () => {
+    const calls: any[] = [];
+    const m = { query: jest.fn(async (sql: string, p: any[] = []) => {
+      calls.push({ sql, p });
+      if (sql.startsWith('SELECT * FROM assistant_credit_requests WHERE id = ? FOR UPDATE')) return [{ id: 7, company_id: OWN, requests: 40, pack_name: 'شحن مخصّص', status: 'pending' }];
+      if (sql.startsWith('SELECT * FROM assistant_credit_requests')) return [{ id: 7, company_id: OWN, requests: 30, status: 'approved' }];
+      return { affectedRows: 1 };
+    }) };
+    const credits = new AssistantCredits({ query: m.query, transaction: (fn: any) => fn(m) } as any);
+    await credits.approve(7, 'admin', 'وصل 150 بس', 30);
+    expect(calls.find((c) => c.sql.startsWith('UPDATE assistant_credits SET balance = balance + ?')).p[0]).toBe(30);
+    await expect(credits.approve(7, 'admin', null, -3)).rejects.toThrow();
+  });
 });
 
 describe('assistant hand-off words', () => {

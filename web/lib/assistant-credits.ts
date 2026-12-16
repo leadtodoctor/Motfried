@@ -3,7 +3,7 @@ import type { Tone } from './billing';
 export interface CreditPack { id: number; name: string; requests: number; price: number; currency: string; active: boolean }
 export interface CreditRequest {
   id: number; companyId: string; companyName?: string; packName: string; requests: number; amount: number; currency: string;
-  reference: string; payerPhone: string | null; note: string | null; status: 'pending' | 'approved' | 'rejected';
+  reference: string | null; hasReceipt?: boolean; receiptUrl?: string | null; payerPhone: string | null; note: string | null; status: 'pending' | 'approved' | 'rejected';
   reviewNote: string | null; createdAt: string | null; reviewedAt: string | null;
 }
 export interface CreditMove { delta: number; reason: 'free' | 'purchase' | 'grant' | 'refund'; note: string | null; at: string | null }
