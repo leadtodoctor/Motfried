@@ -65,6 +65,9 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
   const [listOpen, setListOpen] = useState(false);
   const [byThread, setByThread] = useState<Record<string, AssistantMessage[]>>({});
   const [enabled, setEnabled] = useState(true);
+  /** The company's requests left (one message is one), and whether the last message was refused for lack of them. */
+  const [balance, setBalance] = useState<number | null>(null);
+  const [noCredit, setNoCredit] = useState(false);
   const [text, setText] = useState('');
   const [sendingIn, setSendingIn] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
@@ -85,8 +88,8 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
   const sending = !!sendingIn[String(current)];
 
   const loadThreads = () =>
-    apiRequest<{ enabled: boolean; threads: AssistantThread[] }>('/assistant')
-      .then((r) => { setEnabled(r.enabled); setThreads(r.threads); setWorking(r.threads.filter((t) => t.working).map((t) => t.id)); return r.threads; })
+    apiRequest<{ enabled: boolean; threads: AssistantThread[]; balance?: number }>('/assistant')
+      .then((r) => { setEnabled(r.enabled); setBalance(r.balance ?? null); if ((r.balance ?? 1) > 0) setNoCredit(false); setThreads(r.threads); setWorking(r.threads.filter((t) => t.working).map((t) => t.id)); return r.threads; })
       .catch((e) => { setError(errText(e)); setThreads([]); return [] as AssistantThread[]; });
 
   async function open(key: Key) {
@@ -152,7 +155,8 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
     } catch (e) {
       put(key, (cur) => cur.filter((m) => m.id !== temp.id));
       if (currentRef.current === key) { setText(body); setAttached(file); }
-      setError(errText(e));
+      if (e instanceof ApiError && e.code === 'ASSISTANT_NO_CREDIT') { setNoCredit(true); setBalance(0); }
+      else setError(errText(e));
     } finally {
       setSendingIn((s) => ({ ...s, [String(key)]: false }));
     }
@@ -216,7 +220,7 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
         <span className="chat-avatar assistant" aria-hidden="true"><span className="material-symbols-outlined">smart_toy</span></span>
         <div>
           <b>المساعد الذكي</b>
-          <span>{listOpen ? 'محادثاتك' : title}</span>
+          <span>{listOpen ? 'محادثاتك' : title}{balance !== null && <> · <Link href="/assistant-credits" className="assistant-balance">{balance} طلب متبقٍ</Link></>}</span>
         </div>
         <button type="button" className={`assistant-clear${listOpen ? ' on' : ''}`} onClick={() => { if (!listOpen) loadThreads(); setListOpen(!listOpen); }} title="محادثاتك" aria-label="محادثاتك">
           <span className="material-symbols-outlined">forum</span>
@@ -286,6 +290,13 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
         {taskHere && !sending && <p className="assistant-working"><span className="material-symbols-outlined">progress_activity</span>جارٍ تنفيذ المهمة في الخلفية، وستظهر النتيجة هنا. يمكنك متابعة الحديث.</p>}
         <div ref={endRef} />
       </div>
+      )}
+      {noCredit && (
+        <div className="assistant-nocredit" role="alert">
+          <b>انتهى رصيد طلبات المساعد الذكي</b>
+          <span>كل رسالة للمساعد تُحسب طلبًا واحدًا. اشحن الرصيد لتكمل.</span>
+          <Link href="/assistant-credits" className="primary">اشحن الرصيد</Link>
+        </div>
       )}
       {error && <p className="chat-error" role="alert">{error}</p>}
       {!listOpen && <form className="chat-input" onSubmit={(e) => { e.preventDefault(); send(); }}>

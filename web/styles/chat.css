@@ -105,3 +105,7 @@
 .assistant-working { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 12px; color: var(--text-muted); }
 .assistant-working .material-symbols-outlined { font-size: 16px; animation: assistant-spin 1.2s linear infinite; }
 @keyframes assistant-spin { to { transform: rotate(360deg); } }
+.assistant-balance { color: inherit; text-decoration: underline dotted; }
+.assistant-nocredit { display: grid; gap: 4px; margin: 6px 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; }
+.assistant-nocredit span { color: var(--text-secondary); font-size: 12px; }
+.assistant-nocredit a { width: fit-content; margin-top: 4px; padding: 6px 14px; border-radius: 8px; background: var(--brand); color: var(--brand-on, #fff); font-weight: 700; text-decoration: none; }

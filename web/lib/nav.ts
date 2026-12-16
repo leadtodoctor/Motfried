@@ -69,6 +69,7 @@ export const SAAS_NAV: NavItem[] = [
   item('lead-statuses', 'حالات العملاء', null, { href: '/settings/lead-statuses', permission: 'settings.manage' }),
   item('roles', 'الأدوار والصلاحيات', null, { href: '/settings/roles', permission: 'roles.view' }),
   item('billing', 'الاشتراك والدفع', null, { permission: 'billing.view' }),
+  item('assistant-credits', 'رصيد المساعد الذكي', null, { permission: 'dashboard.view' }),
   item('recordings', 'تسجيلات المكالمات', null, { permission: 'recordings.manage', badge: 'recordings' }),
 ];
 
@@ -90,6 +91,7 @@ export const PLATFORM_NAV: NavItem[] = [
   item('platform', 'نظرة عامة', 'إدارة المنصة', { href: '/platform' }),
   item('platform-companies', 'الشركات', null, { href: '/platform/companies' }),
   item('platform-payments', 'مراجعة المدفوعات', null, { href: '/platform/payments' }),
+  item('platform-assistant-credits', 'رصيد المساعد الذكي', null, { href: '/platform/assistant-credits' }),
   item('platform-plans', 'الباقات والأسعار', null, { href: '/platform/plans' }),
   item('platform-app-release', 'إصدار التطبيق', null, { href: '/platform/app-release' }),
   item('platform-recordings', 'تسجيلات المكالمات', null, { href: '/platform/recordings' }),
@@ -177,7 +179,7 @@ export const NAV_ICON: Record<string, string> = {
   'plan-start': 'healing', overdue: 'alarm', calls: 'call', reps: 'groups', 'call-analytics': 'monitoring', distribution: 'hub', workload: 'balance',
   attendance: 'event_available', upload: 'database', doctors: 'stethoscope', 'doctor-report': 'summarize', campaigns: 'ads_click', 'clinic-pages': 'storefront', media: 'campaign', finance: 'payments', 'team-watch': 'visibility',
   services: 'tune', templates: 'chat', accounts: 'manage_accounts', 'company-settings': 'settings', 'call-policy': 'phone_in_talk', 'lead-statuses': 'label', recordings: 'graphic_eq', roles: 'admin_panel_settings',
-  billing: 'receipt_long', platform: 'dashboard', 'platform-companies': 'apartment',
+  billing: 'receipt_long', 'assistant-credits': 'smart_toy', 'platform-assistant-credits': 'smart_toy', platform: 'dashboard', 'platform-companies': 'apartment',
   'platform-payments': 'fact_check', 'platform-plans': 'sell', 'platform-app-release': 'system_update', 'platform-recordings': 'graphic_eq', 'platform-complaints': 'feedback', 'platform-support': 'support_agent',
 };
 

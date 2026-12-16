@@ -67,3 +67,10 @@
   .pay-method { flex: 1 1 100%; }
   .plan-price button { min-width: 96px; justify-content: center; }
 }
+
+/* «رصيد المساعد الذكي»: the packs on sale */
+.credit-packs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-top: 12px; }
+.credit-pack { display: grid; gap: 6px; padding: 16px; align-content: start; }
+.credit-pack b { font-size: 15px; color: var(--text-primary); }
+.credit-pack-n { font-size: 20px; font-weight: 700; color: var(--brand-ink, var(--brand)); }
+.credit-pack button { margin-top: 6px; }

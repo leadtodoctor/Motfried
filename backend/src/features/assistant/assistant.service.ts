@@ -6,6 +6,7 @@ import { parseLeadSheet } from '../../common/sheet/lead-sheet';
 import { companyTerms } from '../../common/terms/company-wording';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
 import type { Terms } from '../../modules/companies/industry/industries';
+import { AssistantCredits } from './assistant-credits';
 import { AssistantFiles } from './assistant-files';
 import { ActionKind, ActionSummary, AssistantTools, ToolCtx } from './assistant-tools';
 import { LlmClient, LlmMessage, LlmTier } from './llm.client';
@@ -84,6 +85,7 @@ export class AssistantService {
     private readonly llm: LlmClient,
     private readonly tools: AssistantTools,
     private readonly files: AssistantFiles,
+    private readonly credits: AssistantCredits,
   ) {}
 
   private member(user: TenantPrincipal): string {
@@ -101,7 +103,7 @@ export class AssistantService {
   /** The member's conversations, newest first. */
   async history(user: TenantPrincipal) {
     const companyId = this.member(user);
-    return { enabled: this.llm.enabled, threads: await this.threads(companyId, user.id) };
+    return { enabled: this.llm.enabled, threads: await this.threads(companyId, user.id), balance: await this.credits.balance(companyId) };
   }
 
   private async threads(companyId: string, userId: string): Promise<AssistantThread[]> {
@@ -202,6 +204,8 @@ export class AssistantService {
     this.busy.set(user.id, mine);
     try {
       await this.guard(user, companyId);
+      // one message is one request of the company's balance (given back below when no model answered)
+      await this.credits.take(companyId, user.id);
       if (!known) {
         // a message without a conversation starts a new one, named after it
         const created = Number((await this.ds.query('INSERT INTO assistant_threads (company_id, user_id, title) VALUES (?, ?, ?)', [companyId, user.id, body.replace(/\s+/g, ' ').slice(0, 60)])).insertId);
@@ -226,10 +230,12 @@ export class AssistantService {
         tokens = r.tokens;
         handOff = r.handOff;
         answer = r.answer;
+        if (r.failed) await this.credits.refund(companyId, user.id);
       }
       let started = false;
       if (handOff) {
         const mineWork = this.working.get(user.id);
+        if (running || (mineWork?.size ?? 0) >= PARALLEL()) await this.credits.refund(companyId, user.id);
         if (running) answer = `لسه شغال على «${running.slice(0, 80)}» في الخلفية. أول ما أخلّصه ابعتلي الطلب ده تاني، أو افتح محادثة جديدة وأنا أشتغل عليه هناك في نفس الوقت.`;
         else if ((mineWork?.size ?? 0) >= PARALLEL()) answer = `عندي ${mineWork!.size} مهام شغالة لك في الخلفية دلوقتي؛ أول ما تخلص واحدة ابعتلي الطلب ده تاني.`;
         else {
@@ -295,8 +301,8 @@ export class AssistantService {
         const reply = await this.llm.chat(messages, last ? [] : tools, tier);
         tokens += reply.tokens;
         const calls = (reply.message.tool_calls ?? []).slice(0, MAX_CALLS_PER_ROUND);
-        if (opts.handOff && calls.some((c) => isTaskTool(c.function.name))) return { answer: '', tokens, handOff: true };
-        if (!calls.length) return { answer: stripThinking(reply.message.content ?? ''), tokens, handOff: false };
+        if (opts.handOff && calls.some((c) => isTaskTool(c.function.name))) return { answer: '', tokens, handOff: true, failed: false };
+        if (!calls.length) return { answer: stripThinking(reply.message.content ?? ''), tokens, handOff: false, failed: false };
         messages.push({ role: 'assistant', content: reply.message.content ?? '', tool_calls: calls });
         let fresh = 0;
         for (const c of calls) {
@@ -315,10 +321,10 @@ export class AssistantService {
         }
         stuck = fresh ? 0 : stuck + 1;
       }
-      return { answer: '', tokens, handOff: false };
+      return { answer: '', tokens, handOff: false, failed: false };
     } catch (e: any) {
       if (e?.message !== 'NO_MODEL') this.log.error(e?.stack ?? e);
-      return { answer: 'عذرًا، المساعد غير متاح الآن. حاول مرة أخرى بعد قليل.', tokens, handOff: false };
+      return { answer: 'عذرًا، المساعد غير متاح الآن. حاول مرة أخرى بعد قليل.', tokens, handOff: false, failed: true };
     }
   }
 
@@ -334,6 +340,7 @@ export class AssistantService {
       const actionIds: number[] = [];
       try {
         const r = await this.answer(this.ctxOf(user, companyId, terms, threadId, actionIds), threadId, uptoId, 'strong');
+        if (r.failed) await this.credits.refund(companyId, user.id);
         const text = r.answer || (actionIds.length ? 'جهّزت الطلب، راجعه واضغط «تأكيد» للتنفيذ.' : 'لم أستطع إكمال الطلب، حاول صياغته بشكل أبسط.');
         await this.ds.query(
           'INSERT INTO assistant_messages (company_id, user_id, thread_id, role, body, meta, tokens) VALUES (?, ?, ?, ?, ?, ?, ?)',

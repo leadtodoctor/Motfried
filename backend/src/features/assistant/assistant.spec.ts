@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { PRESETS } from '../../modules/companies/industry/industries';
+import { AssistantCredits, FREE_REQUESTS } from './assistant-credits';
 import { AssistantFiles } from './assistant-files';
 import { AssistantReads } from './assistant-reads';
 import { AssistantTasks } from './assistant-tasks';
@@ -210,7 +211,7 @@ describe('confirming an action', () => {
   it('runs nothing for an action of another member or company', async () => {
     const query = jest.fn(async (sql: string) => (sql.startsWith('UPDATE') ? { affectedRows: 0 } : []));
     const tools = { execute: jest.fn() };
-    const svc = new AssistantService({ query } as any, {} as any, tools as any, new AssistantFiles());
+    const svc = new AssistantService({ query } as any, {} as any, tools as any, new AssistantFiles(), { take: jest.fn(), refund: jest.fn(), balance: jest.fn() } as any);
     await expect(svc.confirm(principal(['dashboard.view', 'doctors.manage']), 99)).rejects.toBeInstanceOf(NotFoundException);
     expect(tools.execute).not.toHaveBeenCalled();
     const [sql, params] = query.mock.calls[0] as any;
@@ -232,7 +233,8 @@ describe('fast and strong models', () => {
     const tiers: string[] = [];
     const llm = { enabled: true, chat: jest.fn(async (_m: any, _t: any, tier: string) => { tiers.push(tier); return { ...replies.shift(), tokens: 1, tier }; }) };
     const tools = { available: jest.fn(() => []), run: jest.fn(async () => ({ ok: true })) };
-    return { svc: new AssistantService({ query } as any, llm as any, tools as any, new AssistantFiles()), tiers, tools, llm, query };
+    const credits = { take: jest.fn(), refund: jest.fn(), balance: jest.fn().mockResolvedValue(5) };
+    return { svc: new AssistantService({ query } as any, llm as any, tools as any, new AssistantFiles(), credits as any), tiers, tools, llm, query, credits };
   }
   const say = (content: string) => ({ message: { role: 'assistant', content } });
   const call = (name: string) => ({ message: { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: '{}' } }] } });
@@ -317,4 +319,47 @@ describe('fast and strong models', () => {
     expect(tiers.length).toBeLessThanOrEqual(5);
     expect(r.messages.length).toBeGreaterThanOrEqual(0);
   });
+
+  it('takes one request for each message, and gives it back when no model answered', async () => {
+    const { svc, credits, llm } = serviceWith([say('تمام')]);
+    await svc.send(principal(['dashboard.view']), 'سؤال', undefined, 2);
+    expect(credits.take).toHaveBeenCalledTimes(1);
+    expect(credits.refund).not.toHaveBeenCalled();
+    llm.chat.mockRejectedValueOnce(new Error('NO_MODEL'));
+    await svc.send(principal(['dashboard.view']), 'سؤال تاني', undefined, 2);
+    expect(credits.take).toHaveBeenCalledTimes(2);
+    expect(credits.refund).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers nothing when the company has no requests left', async () => {
+    const { svc, credits, llm } = serviceWith([say('تمام')]);
+    credits.take.mockRejectedValueOnce(Object.assign(new Error('no credit'), { status: 402 }));
+    await expect(svc.send(principal(['dashboard.view']), 'سؤال', undefined, 2)).rejects.toThrow('no credit');
+    expect(llm.chat).not.toHaveBeenCalled();
+  });
+});
+
+describe('assistant credits', () => {
+  function creditsWith(balance: { v: number | null }) {
+    const ledger: any[] = [];
+    const query = jest.fn(async (sql: string, p: any[] = []) => {
+      if (sql.startsWith('INSERT IGNORE INTO assistant_credits')) { if (balance.v !== null) return { affectedRows: 0 }; balance.v = p[1]; return { affectedRows: 1 }; }
+      if (sql.startsWith('INSERT INTO assistant_credit_ledger')) { ledger.push({ sql, p }); return { insertId: ledger.length }; }
+      if (sql.startsWith('UPDATE assistant_credits SET balance = balance - 1')) { if ((balance.v ?? 0) > 0) { balance.v! -= 1; return { affectedRows: 1 }; } return { affectedRows: 0 }; }
+      if (sql.startsWith('SELECT balance')) return [{ balance: balance.v }];
+      return [];
+    });
+    return { credits: new AssistantCredits({ query } as any), ledger };
+  }
+
+  it('gives a company 5 free requests on first use, once, and refuses the sixth', async () => {
+    const b = { v: null as number | null };
+    const { credits, ledger } = creditsWith(b);
+    expect(await credits.balance(OWN)).toBe(FREE_REQUESTS);
+    for (let i = 0; i < FREE_REQUESTS; i++) await credits.take(OWN, 'u1');
+    await expect(credits.take(OWN, 'u1')).rejects.toMatchObject({ status: 402 });
+    expect(ledger.filter((l) => l.sql.includes("'free'"))).toHaveLength(1);
+    expect(b.v).toBe(0);
+  });
+
 });

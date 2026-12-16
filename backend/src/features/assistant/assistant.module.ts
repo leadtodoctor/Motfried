@@ -14,7 +14,8 @@ import { AssistantFiles } from './assistant-files';
 import { AssistantReads } from './assistant-reads';
 import { AssistantTasks } from './assistant-tasks';
 import { AssistantTools } from './assistant-tools';
-import { AssistantController } from './assistant.controller';
+import { AssistantController, PlatformAssistantCreditsController } from './assistant.controller';
+import { AssistantCredits } from './assistant-credits';
 import { AssistantService } from './assistant.service';
 import { LlmClient } from './llm.client';
 
@@ -23,7 +24,7 @@ import { LlmClient } from './llm.client';
     CampaignsModule, ReportsModule, UploadsModule, DistributionModule, PerformanceModule, ClinicsModule, ServicesModule,
     UsersModule, LeadsModule, DoctorReportModule, CallAnalyticsModule,
   ],
-  controllers: [AssistantController],
-  providers: [AssistantService, AssistantTools, AssistantReads, AssistantTasks, AssistantFiles, LlmClient],
+  controllers: [AssistantController, PlatformAssistantCreditsController],
+  providers: [AssistantService, AssistantCredits, AssistantTools, AssistantReads, AssistantTasks, AssistantFiles, LlmClient],
 })
 export class AssistantModule {}

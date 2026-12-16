@@ -1,12 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { Tenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
 import { baseUrlOf } from '../app-release/app-release.service';
+import { AssistantCredits } from './assistant-credits';
 import { AssistantService } from './assistant.service';
 
 /**
@@ -18,7 +20,7 @@ import { AssistantService } from './assistant.service';
 @TenantApi()
 @RequirePermission('dashboard.view')
 export class AssistantController {
-  constructor(private readonly service: AssistantService) {}
+  constructor(private readonly service: AssistantService, private readonly credits: AssistantCredits) {}
 
   @Get()
   history(@Tenant() u: TenantPrincipal) { return this.service.history(u); }
@@ -45,6 +47,45 @@ export class AssistantController {
   @Post('actions/:id/cancel') @HttpCode(200)
   cancel(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.cancel(u, id); }
 
+  /** The company's balance of requests, the packs on sale and its charge requests. */
+  @Get('credits')
+  balance(@Tenant() u: TenantPrincipal) { return this.credits.summary(u.company_id!); }
+
+  /** A claim that a pack was paid by InstaPay: { pack_id, reference, payer_phone?, note? }. */
+  @Post('credits/requests') @HttpCode(200)
+  @RequirePermission('billing.manage')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  requestCharge(@Body() body: Record<string, unknown> | undefined, @Tenant() u: TenantPrincipal) { return this.credits.requestCharge(u.company_id!, u.id, body ?? {}); }
+
   @Delete()
   clear(@Tenant() u: TenantPrincipal) { return this.service.remove(u); }
+}
+
+/** The assistant's packs, every company's balance and the charge requests to review: the platform admin only. */
+@Controller('platform-admin/assistant-credits')
+@TenantApi()
+@Roles('platform_admin')
+export class PlatformAssistantCreditsController {
+  constructor(private readonly credits: AssistantCredits) {}
+
+  @Get()
+  overview() { return this.credits.adminOverview(); }
+
+  /** { name, requests, price, currency? } */
+  @Post('packs') @HttpCode(200)
+  createPack(@Body() body: Record<string, unknown> | undefined) { return this.credits.savePack(body ?? {}); }
+
+  /** { name?, requests?, price?, currency?, active? } */
+  @Patch('packs/:id')
+  updatePack(@Param('id', ParseIntPipe) id: number, @Body() body: Record<string, unknown> | undefined) { return this.credits.savePack(body ?? {}, id); }
+
+  @Post('requests/:id/approve') @HttpCode(200)
+  approve(@Param('id', ParseIntPipe) id: number, @Body() body: { note?: string } | undefined, @Tenant() u: TenantPrincipal) { return this.credits.approve(id, u.id, body?.note); }
+
+  @Post('requests/:id/reject') @HttpCode(200)
+  reject(@Param('id', ParseIntPipe) id: number, @Body() body: { note?: string } | undefined, @Tenant() u: TenantPrincipal) { return this.credits.reject(id, u.id, body?.note); }
+
+  /** { company_id, requests (negative takes back), note? } */
+  @Post('grant') @HttpCode(200)
+  grant(@Body() body: Record<string, unknown> | undefined, @Tenant() u: TenantPrincipal) { return this.credits.grant(body?.company_id, body?.requests, u.id, body?.note); }
 }
