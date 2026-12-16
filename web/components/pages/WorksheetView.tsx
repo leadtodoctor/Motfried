@@ -28,8 +28,8 @@ const PAGE_SIZE = 50;
 /**
  * متابعة العملاء (the original's #/worksheet) on /api/worksheet: the tracking sheet reps used to fill in by hand,
  * every column derived by the API. The filters and the search words go to the API, which sends the sheet in pages of up
- * to 10,000 rows; the status chips and the 50-row paging run over the page that is here. The search is sent five
- * seconds after the last key, so typing a name is one request, not one per letter.
+ * to 10,000 rows; the status chips and the 50-row paging run over the page that is here. The search is sent a
+ * second after the last key (SEARCH_DELAY_MS), so typing a name is one request, not one per letter.
  */
 export function WorksheetView({
   terms: t,
@@ -52,7 +52,7 @@ export function WorksheetView({
   const [loading, setLoading] = useState(false);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [search, setSearch] = useState('');
-  // the words the rows on screen were searched with: `search` catches up with it five seconds after the typing stops
+  // the words the rows on screen were searched with: `search` catches up with it a second after the typing stops
   const [query, setQuery] = useState('');
   const [serverPage, setServerPage] = useState(1);
   const [meta, setMeta] = useState({ total: initial?.total ?? initial?.rows.length ?? 0, pages: initial?.pages ?? 1, limit: initial?.limit ?? 0 });
@@ -90,7 +90,7 @@ export function WorksheetView({
     load(filters, query, serverPage);
   }, [filters, query, serverPage, load]);
 
-  // debounce: every key restarts the five seconds; only the words standing when they run out are searched
+  // debounce: every key restarts the second; only the words standing when they run out are searched
   useEffect(() => {
     if (search === query) return;
     const timer = setTimeout(() => {

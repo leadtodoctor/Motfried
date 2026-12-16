@@ -31,6 +31,6 @@ export function matchesQuery(query: string, texts: (string | null | undefined)[]
 }
 
 /** How long a server-side search waits after the last key before it is sent (worksheet, overdue follow-ups, campaigns). */
-export const SEARCH_DELAY_MS = 3000;
+export const SEARCH_DELAY_MS = 1000;
 /** The same wait in words, for the hints under the search boxes. */
-export const SEARCH_DELAY_TEXT = '3 ثوانٍ';
+export const SEARCH_DELAY_TEXT = 'ثانية واحدة';
