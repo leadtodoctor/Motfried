@@ -345,6 +345,20 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     ]);
   }
 
+  /// A count, and under it a thin bar toward its [target] when one is set.
+  Widget _countBar(int value, int? target) {
+    if (target == null || target <= 0) return CountUp(value);
+    final p = (value / target).clamp(0.0, 1.0);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      CountUp(value),
+      const SizedBox(height: 4),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(99),
+        child: LinearProgressIndicator(value: p, minHeight: 4, backgroundColor: Pal.high, color: p >= 1 ? Pal.teal : Pal.accent),
+      ),
+    ]);
+  }
+
   /// The day's time, beside the counts: time on the line (ring + talk), actual work time, and the average answered call.
   /// Built from the same lead-only day as every other number on the card.
   Widget _timeStrip() {
@@ -372,6 +386,26 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       const SizedBox(width: 8),
       tile(Icons.av_timer_rounded, 'متوسط المكالمة', avg, Pal.accent),
     ]);
+  }
+
+  /// «تفاصيل»: the day's time on the line, actual work time and average call, in a sheet over the home screen.
+  void _showTimes() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('تفاصيل وقت اليوم', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Pal.heading)),
+            const SizedBox(height: 4),
+            Text('من مكالماتك مع ${Terms.al(Session.terms.leads)} اليوم', style: TextStyle(color: Pal.muted, fontSize: 12)),
+            const SizedBox(height: 14),
+            _timeStrip(),
+          ]),
+        ),
+      ),
+    );
   }
 
   String get _greeting {
@@ -423,8 +457,15 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final t = _target;
     final callsT = t?.callsTarget;
-    final progress = (callsT == null || callsT == 0) ? 0.0 : (_stats.outgoing / callsT).clamp(0.0, 1.0);
-    final reached = callsT != null && callsT > 0 && _stats.outgoing >= callsT;
+    final minsT = t?.minutesTarget;
+    final callsP = (callsT == null || callsT == 0) ? null : (_stats.outgoing / callsT).clamp(0.0, 1.0);
+    final minsP = (minsT == null || minsT == 0) ? null : (_stats.talkSeconds / (minsT * 60)).clamp(0.0, 1.0);
+    // the ring follows the talk time with leads; the day is done only when every target set is met (calls and talk
+    // minutes), as on the server
+    final progress = minsP ?? 0.0;
+    final hasTarget = callsP != null || minsP != null;
+    final reached = hasTarget && (callsP == null || callsP >= 1) && (minsP == null || minsP >= 1);
+    final dayP = [if (callsP != null) callsP, if (minsP != null) minsP].fold<double>(1, (a, b) => b < a ? b : a);
     final maxWeek = _week.fold<int>(1, (a, b) => b > a ? b : a);
     final name = Session.name.isEmpty ? 'أهلاً' : Session.name;
     final reduce = MediaQuery.of(context).disableAnimations;
@@ -507,6 +548,13 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Expanded(child: Text('حصيلة اليوم', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Pal.heading))),
                 if (_loading) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
                 if (reached) Chip2('تحقّق الهدف', color: Pal.teal),
+                // the day's other times (on the line, work time, average call) open in a sheet, not on the card
+                TextButton.icon(
+                  onPressed: _showTimes,
+                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
+                  icon: const Icon(Icons.insights_rounded, size: 18),
+                  label: const Text('تفاصيل'),
+                ),
               ]),
               const SizedBox(height: 14),
               Row(children: [
@@ -515,27 +563,39 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   size: 148,
                   color: reached ? Pal.teal : Pal.primaryFill,
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    CountUp(_stats.outgoing, style: TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: Pal.heading, height: 1, fontFeatures: [FontFeature.tabularFigures()])),
+                    // minutes large, seconds under them: «12 د» / «34 ث»
+                    Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: '${_stats.talkSeconds ~/ 60}', style: TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: Pal.heading, height: 1, fontFeatures: const [FontFeature.tabularFigures()])),
+                        TextSpan(text: ' د', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Pal.muted)),
+                      ]),
+                      maxLines: 1,
+                    ),
+                    const SizedBox(height: 2),
+                    Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: (_stats.talkSeconds % 60).toString().padLeft(2, '0'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Pal.accent, fontFeatures: const [FontFeature.tabularFigures()])),
+                        TextSpan(text: ' ث', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Pal.muted)),
+                      ]),
+                      maxLines: 1,
+                    ),
                     const SizedBox(height: 4),
-                    Text(callsT == null ? 'مكالمة صادرة' : 'من $callsT مكالمة', style: TextStyle(color: Pal.muted, fontSize: 12)),
+                    Text(minsT == null ? 'وقت الكلام' : 'من $minsT دقيقة', style: TextStyle(color: Pal.muted, fontSize: 12)),
                   ]),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(children: [
                     _miniStat(Icons.call_received_rounded, 'تم الرد', CountUp(_stats.answered), Pal.teal),
-                    _miniStat(Icons.timer_outlined, t?.minutesTarget != null ? 'وقت الكلام من ${t!.minutesTarget} د' : 'وقت الكلام',
-                        _clock(_stats.talkSeconds, target: t?.minutesTarget), Pal.accent),
+                    _miniStat(Icons.call_made_rounded, callsT == null ? 'مكالمة صادرة' : 'مكالمة من $callsT', _countBar(_stats.outgoing, callsT), Pal.accent),
                     _miniStat(Icons.event_available_rounded, Session.terms.bookings, CountUp(_bookings), Pal.primary),
                     _miniStat(Icons.trending_up_rounded, 'نسبة الرد', Text('${_stats.outgoing == 0 ? 0 : (_stats.answered * 100 / _stats.outgoing).round()}%'), Pal.teal),
                   ]),
                 ),
               ]),
-              const SizedBox(height: 12),
-              _timeStrip(),
-              if (callsT != null && callsT > 0) ...[
+              if (hasTarget) ...[
                 const SizedBox(height: 10),
-                Text(_cheer(progress, reached), style: TextStyle(color: Pal.muted, fontSize: 13, fontWeight: FontWeight.w600)),
+                Text(_cheer(dayP, reached, callsDone: callsP == null ? null : callsP >= 1, minutesDone: minsP == null ? null : minsP >= 1), style: TextStyle(color: Pal.muted, fontSize: 13, fontWeight: FontWeight.w600)),
               ],
             ]),
           ),
@@ -645,8 +705,11 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   /// A calm word on the day's target, by how far along it is.
-  String _cheer(double p, bool reached) {
+  String _cheer(double p, bool reached, {bool? callsDone, bool? minutesDone}) {
     if (reached) return 'أنهيت هدف اليوم، أحسنت 🎉';
+    // one target met and the other not: say which is left, so the day does not look finished
+    if (callsDone == true && minutesDone == false) return 'أتممت عدد المكالمات، بقيت دقائق الكلام ⏱️';
+    if (minutesDone == true && callsDone == false) return 'أتممت دقائق الكلام، بقي عدد المكالمات 📞';
     if (p <= 0) return 'لنبدأ بهدوء، مكالمة بعد مكالمة ☕';
     if (p < 0.34) return 'بداية جيدة، استمر بالهدوء نفسه';
     if (p < 0.67) return 'قطعت نصف الطريق تقريبًا 👌';
