@@ -14,6 +14,8 @@ export interface ToolCtx {
   terms: Terms;
   /** Called by a proposing tool: stores the action for the member to confirm and returns its id. */
   propose: (kind: string, payload: unknown, summary: ActionSummary) => Promise<number>;
+  /** Offers a file with the answer (a download button under it); the file is made on download. */
+  offer?: (spec: { id: string; kind: string; args: Record<string, unknown>; name: string }) => void;
 }
 
 export interface ActionSummary { title: string; rows: { label: string; value: string }[]; warnings: string[] }

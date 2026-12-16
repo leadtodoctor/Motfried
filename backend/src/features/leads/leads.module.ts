@@ -13,6 +13,6 @@ import { WorksheetService } from './worksheet.service';
   imports: [TypeOrmModule.forFeature([Lead, Campaign, CompanyMembership])],
   controllers: [LeadsController, WorksheetController],
   providers: [LeadsService, LeadsBulkService, WorksheetService],
-  exports: [LeadsService],
+  exports: [LeadsService, LeadsBulkService],
 })
 export class LeadsModule {}

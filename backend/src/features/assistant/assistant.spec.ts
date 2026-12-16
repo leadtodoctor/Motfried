@@ -2,6 +2,8 @@ import { NotFoundException } from '@nestjs/common';
 import { PRESETS } from '../../modules/companies/industry/industries';
 import { AssistantCredits, FREE_REQUESTS } from './assistant-credits';
 import { AssistantFiles } from './assistant-files';
+import { AssistantExports } from './assistant-exports';
+import { asksForTask } from './assistant.service';
 import { AssistantReads } from './assistant-reads';
 import { AssistantTasks } from './assistant-tasks';
 import { searchGuide } from './assistant-guide';
@@ -25,7 +27,7 @@ function toolsWith(query: jest.Mock = jest.fn().mockResolvedValue([]), deps: Rec
   };
   const reads = new AssistantReads(ds, svc.leads as any, {} as any, svc.distribution as any, {} as any, {} as any, {} as any, {} as any);
   const tasks = new AssistantTasks(ds, services as any, {} as any, {} as any, svc.distribution as any, svc.perf as any, {} as any, {} as any, svc.users as any, {} as any, svc.leads as any, limits as any);
-  const tools = new AssistantTools(ds, {} as any, {} as any, services as any, {} as any, {} as any, new AssistantFiles(), limits as any, reads, tasks);
+  const tools = new AssistantTools(ds, {} as any, {} as any, services as any, {} as any, {} as any, new AssistantFiles(), limits as any, reads, tasks, new AssistantExports({} as any, {} as any, {} as any));
   return { tools, query, services, svc, limits };
 }
 const ctxOf = (user: any): ToolCtx => ({ user, companyId: user.company_id, terms, propose: jest.fn().mockResolvedValue(7) });
@@ -362,4 +364,25 @@ describe('assistant credits', () => {
     expect(b.v).toBe(0);
   });
 
+});
+
+describe('assistant hand-off words', () => {
+  it('hands off a task, not a message that only holds a task word inside another word', () => {
+    expect(asksForTask('مش متأكد صح ولا غلط')).toBe(false);
+    expect(asksForTask('ايه الموقف النهارده')).toBe(false);
+    expect(asksForTask('اعمل حملة جديدة')).toBe(true);
+    expect(asksForTask('ووقف حملة الصيف')).toBe(true);
+    expect(asksForTask('حول ليدز احمد لمحمد')).toBe(true);
+  });
+});
+
+describe('assistant files to download', () => {
+  const user = { id: 'u1', company_id: OWN, role: 'company_admin', permissions: ['dashboard.view'] } as any;
+  it('makes a table it put together as an Excel file, and refuses a file the member may not have', async () => {
+    const x = new AssistantExports({} as any, {} as any, {} as any);
+    const f = await x.build(user, {} as any, 'table', { title: 'أداء الفريق', columns: ['الموظف', 'المكالمات'], rows: [['أحمد', 12]] });
+    expect(f.name).toMatch(/^أداء الفريق-\d{4}-\d{2}-\d{2}\.xlsx$/);
+    expect(f.buffer.length).toBeGreaterThan(100);
+    await expect(x.build({ ...user, role: 'staff', permissions: [] }, {} as any, 'call_analytics', {})).rejects.toThrow();
+  });
 });

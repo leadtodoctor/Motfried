@@ -109,3 +109,46 @@
 .assistant-nocredit { display: grid; gap: 4px; margin: 6px 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; }
 .assistant-nocredit span { color: var(--text-secondary); font-size: 12px; }
 .assistant-nocredit a { width: fit-content; margin-top: 4px; padding: 6px 14px; border-radius: 8px; background: var(--brand); color: var(--brand-on, #fff); font-weight: 700; text-decoration: none; }
+
+/* «المساعد الذكي», readable: a wider window, roomier bubbles, its answers drawn from Markdown, and files to download */
+.chat-window:has(.chat-conv.assistant) { width: min(460px, calc(100vw - 32px)); height: min(680px, calc(100vh - 120px)); }
+.chat-conv.assistant .chat-conv-head { padding: 12px 14px; gap: 8px; }
+.chat-conv.assistant .chat-conv-head span { line-height: 1.5; }
+.chat-conv.assistant .chat-msgs { gap: 12px; padding: 16px 14px; }
+.chat-conv.assistant .chat-msg { padding: 10px 14px; gap: 4px; border-radius: 16px; }
+.chat-conv.assistant .chat-msg.theirs { max-width: 94%; width: fit-content; min-width: 0; box-shadow: none; }
+.chat-conv.assistant .chat-msg.mine { max-width: 84%; }
+.chat-conv.assistant .chat-msg > p { font-size: 14.5px; line-height: 1.75; }
+.chat-conv.assistant .chat-who { font-size: 11.5px; margin-bottom: 2px; }
+.chat-conv.assistant .chat-msg time { justify-self: end; }
+.chat-conv.assistant .chat-input textarea { font-size: 14.5px; line-height: 1.6; border-radius: 12px; }
+
+.md { display: grid; gap: 8px; font-size: 14.5px; line-height: 1.8; color: var(--text-primary); word-break: break-word; min-width: 0; }
+.md > * { margin: 0; }
+.md p { white-space: normal; font-size: inherit; line-height: inherit; }
+.md h3, .md h4, .md h5 { color: var(--heading); line-height: 1.5; font-weight: 700; }
+.md h3 { font-size: 16px; padding-bottom: 4px; border-bottom: 1px solid var(--gridline); }
+.md h4 { font-size: 15px; }
+.md h5 { font-size: 14px; color: var(--text-secondary); }
+.md strong { font-weight: 700; color: var(--heading); }
+.md ul, .md ol { padding-inline-start: 22px; display: grid; gap: 4px; }
+.md li::marker { color: var(--brand); font-weight: 700; }
+.md a { color: var(--brand-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.md code { font-family: var(--font-mono); font-size: 12.5px; padding: 1px 6px; border-radius: 6px; background: var(--surface-3); direction: ltr; unicode-bidi: isolate; }
+.md pre { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); overflow-x: auto; direction: ltr; text-align: start; }
+.md pre code { padding: 0; background: none; font-size: 12.5px; line-height: 1.6; white-space: pre; }
+.md blockquote { padding: 6px 12px; border-inline-start: 3px solid var(--brand); background: var(--surface-2); border-radius: 6px; color: var(--text-secondary); }
+.md hr { border: 0; border-top: 1px solid var(--gridline); }
+.md-table { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; max-width: 100%; }
+.md-table table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.6; }
+.md-table th { background: var(--surface-2); color: var(--heading); font-weight: 700; white-space: nowrap; }
+.md-table th, .md-table td { padding: 7px 10px; border-bottom: 1px solid var(--gridline); text-align: start; vertical-align: top; }
+.md-table tbody tr:last-child td { border-bottom: 0; }
+.md-table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+
+.assistant-download { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 320px; height: auto; margin-top: 4px; padding: 9px 12px; border-radius: 10px; background: var(--brand-soft, var(--surface-2)); border: 1px solid var(--border); box-shadow: none; color: var(--brand-ink); font-weight: 600; font-size: 13px; text-align: start; }
+.assistant-download:hover:not(:disabled) { border-color: var(--brand); }
+.assistant-download-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-download .material-symbols-outlined { font-size: 20px; }
+.assistant-download:disabled .material-symbols-outlined:first-child { animation: assistant-spin 1s linear infinite; }
+@keyframes assistant-spin { to { transform: rotate(360deg); } }

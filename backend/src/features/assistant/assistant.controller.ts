@@ -1,7 +1,7 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Req, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { Tenant } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -27,6 +27,16 @@ export class AssistantController {
 
   @Get('threads/:id')
   thread(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.thread(u, id); }
+
+  /** A file offered under one of the assistant's answers, made fresh for this member. */
+  @Get('messages/:id/files/:fileId')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async download(@Param('id', ParseIntPipe) id: number, @Param('fileId') fileId: string, @Tenant() u: TenantPrincipal, @Res({ passthrough: true }) res: Response) {
+    const f = await this.service.download(u, id, String(fileId).slice(0, 40));
+    const ascii = f.name.replace(/[^\x20-\x7e]+/g, '_');
+    res.set({ 'Content-Type': f.type, 'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(f.name)}` });
+    return new StreamableFile(f.buffer);
+  }
 
   @Delete('threads/:id')
   removeThread(@Param('id', ParseIntPipe) id: number, @Tenant() u: TenantPrincipal) { return this.service.remove(u, id); }

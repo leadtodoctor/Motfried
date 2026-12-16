@@ -16,6 +16,7 @@ import { AssistantFiles } from './assistant-files';
 import { ActionSummary, al, Args, errText, fail, ids, isDay, isRefusal, MAX_LIST, marks, posInt, str, Tool, ToolCtx, uuids } from './assistant-common';
 import { AssistantReads } from './assistant-reads';
 import { AssistantTasks } from './assistant-tasks';
+import { AssistantExports } from './assistant-exports';
 import { searchGuide } from './assistant-guide';
 import type { LlmTool } from './llm.client';
 
@@ -46,6 +47,7 @@ export class AssistantTools {
     private readonly limits: PlanLimitsService,
     private readonly reads: AssistantReads,
     private readonly tasks: AssistantTasks,
+    private readonly exports: AssistantExports,
   ) {}
 
   private readonly tools: Tool[] = [
@@ -168,6 +170,7 @@ export class AssistantTools {
     return [
       ...this.tools,
       ...this.reads.tools(),
+      this.exports.tool(),
       ...this.tasks.list().map((t): Tool => ({
         name: t.name, needs: t.needs, write: true, parameters: t.parameters,
         description: (terms) => `${t.description(terms)} (يجهّز بطاقة تأكيد فقط، لا ينفّذ شيئًا بنفسه)`,

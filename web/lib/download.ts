@@ -18,7 +18,11 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement('a');
   a.href = url;
-  a.download = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? fallbackName;
+  const cd = res.headers.get('content-disposition') ?? '';
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(cd)?.[1];
+  let name = /filename="([^"]+)"/.exec(cd)?.[1] ?? fallbackName;
+  if (utf8) try { name = decodeURIComponent(utf8); } catch { /* keep the plain name */ }
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();

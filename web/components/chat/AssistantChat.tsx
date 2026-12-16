@@ -2,11 +2,13 @@
 
 import Link from 'next/link';
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { downloadFile } from '../../lib/download';
 import { ApiError, apiRequest, errorMessage } from '../../lib/http';
+import { Markdown } from './Markdown';
 
 interface ActionSummary { title: string; rows: { label: string; value: string }[]; warnings: string[] }
 interface AssistantAction { id: number; kind: string; status: 'pending' | 'running' | 'done' | 'failed' | 'cancelled' | 'expired'; summary: ActionSummary; result: string | null }
-interface AssistantMessage { id: number; role: 'user' | 'assistant'; body: string; at: string; file?: { name: string; rows: number } | null; link?: string | null; actions: AssistantAction[] }
+interface AssistantMessage { id: number; role: 'user' | 'assistant'; body: string; at: string; file?: { name: string; rows: number } | null; link?: string | null; actions: AssistantAction[]; files?: { id: string; name: string }[] }
 interface Attached { fileId: string; name: string; rows: number }
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى');
@@ -14,10 +16,6 @@ const clock = (iso: string) => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { hour
 const STATUS: Record<AssistantAction['status'], string> = { pending: '', running: 'جارٍ التنفيذ…', done: 'تم التنفيذ', failed: 'لم يُنفَّذ', cancelled: 'أُلغي', expired: 'انتهت صلاحيته' };
 const SUGGESTIONS = ['تقرير اليوم', 'أنشئ حملة جديدة', 'كيف أضيف موظف Call Center؟'];
 
-/** **bold** only: the assistant's answers are plain text with line breaks and an occasional emphasis. */
-function Rich({ text }: { text: string }) {
-  return <>{text.split(/(\*\*[^*\n]+\*\*)/g).map((p, i) => (p.startsWith('**') && p.endsWith('**') ? <b key={i}>{p.slice(2, -2)}</b> : <Fragment key={i}>{p}</Fragment>))}</>;
-}
 
 /** The button under a result, by the page it opens. */
 function linkLabel(link: string) {
@@ -68,6 +66,18 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
   /** The company's requests left (one message is one), and whether the last message was refused for lack of them. */
   const [balance, setBalance] = useState<number | null>(null);
   const [noCredit, setNoCredit] = useState(false);
+  /** The file being made for download, by its id. */
+  const [fetching, setFetching] = useState<string | null>(null);
+  async function fetchFile(messageId: number, f: { id: string; name: string }) {
+    setFetching(f.id);
+    try {
+      await downloadFile(`/assistant/messages/${messageId}/files/${f.id}`, f.name);
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setFetching(null);
+    }
+  }
   const [text, setText] = useState('');
   const [sendingIn, setSendingIn] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
@@ -260,7 +270,14 @@ export function AssistantChat({ onBack }: { onBack?: () => void }) {
           <div key={m.id} className={`chat-msg ${m.role === 'user' ? 'mine' : 'theirs'}`}>
             {m.role === 'assistant' && <span className="chat-who">المساعد الذكي</span>}
             {m.file && <span className="assistant-file"><span className="material-symbols-outlined">description</span>{m.file.name} · {m.file.rows} صف</span>}
-            <p><Rich text={m.body} /></p>
+            {m.role === 'assistant' ? <Markdown text={m.body} /> : <p>{m.body}</p>}
+            {m.files?.map((f) => (
+              <button type="button" key={f.id} className="assistant-download" disabled={fetching === f.id} onClick={() => fetchFile(m.id, f)}>
+                <span className="material-symbols-outlined">{fetching === f.id ? 'progress_activity' : f.name.endsWith('.csv') ? 'csv' : 'table_view'}</span>
+                <span className="assistant-download-name">{f.name}</span>
+                <span className="material-symbols-outlined">download</span>
+              </button>
+            ))}
             {m.link && <Link href={m.link} className="assistant-link">{linkLabel(m.link)}</Link>}
             {m.actions.map((a) => (
               <div key={a.id} className={`assistant-card ${a.status}`}>

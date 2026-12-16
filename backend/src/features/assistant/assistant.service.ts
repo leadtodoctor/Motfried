@@ -7,6 +7,7 @@ import { companyTerms } from '../../common/terms/company-wording';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
 import type { Terms } from '../../modules/companies/industry/industries';
 import { AssistantCredits } from './assistant-credits';
+import { AssistantExports, DownloadSpec } from './assistant-exports';
 import { AssistantFiles } from './assistant-files';
 import { ActionKind, ActionSummary, AssistantTools, ToolCtx } from './assistant-tools';
 import { LlmClient, LlmMessage, LlmTier } from './llm.client';
@@ -41,6 +42,16 @@ export const isTaskTool = (name: string) => name.startsWith('propose_');
  */
 export const TASK_WORDS = /(انشي|انشا|اعمل|اعملي|اضف|اضيف|ضيف|ارفع|اربط|جهز|نفذ|حملهجديده|حملهجديد|وقف|اوقف|شغل|انقل|وزع|حول|سجل|غياب|اجازه|تارجت|اسحب|حسابجديد|create|add|upload|stop|move)/;
 
+/**
+ * Whether a message asks for a task: a task word at the start of one of its words (or of two words read together,
+ * «حملة جديدة»), so «صح ولا غلط» is not read as «حول» and «موقف» not as «وقف». A leading و/ف is skipped.
+ */
+export function asksForTask(body: string): boolean {
+  const words = body.split(/\s+/).map((w) => foldText(w)).filter(Boolean);
+  const start = new RegExp(`^[وف]?${TASK_WORDS.source}`);
+  return words.some((w, i) => start.test(w) || (i + 1 < words.length && start.test(w + words[i + 1])));
+}
+
 const env = (k: string, d: number) => Number(process.env[k]) || d;
 const PER_MINUTE = () => env('ASSISTANT_PER_MINUTE', 6);
 const PER_DAY = () => env('ASSISTANT_PER_DAY', 150);
@@ -56,7 +67,7 @@ const stripThinking = (s: string) => s.replace(/<think>[\s\S]*?<\/think>/gi, '')
 
 export interface AssistantAction { id: number; kind: string; status: string; summary: ActionSummary; result: string | null; expiresAt: string }
 export interface AssistantThread { id: number; title: string; updatedAt: string; busy: boolean; working: boolean }
-export interface AssistantMessage { id: number; role: 'user' | 'assistant'; body: string; at: string; file?: { name: string; rows: number } | null; link?: string | null; actions: AssistantAction[] }
+export interface AssistantMessage { id: number; role: 'user' | 'assistant'; body: string; at: string; file?: { name: string; rows: number } | null; link?: string | null; actions: AssistantAction[]; files: { id: string; name: string }[] }
 
 /**
  * «المساعد الذكي»: a member's own conversation with a model that reads the company's numbers and pages through tools and
@@ -86,6 +97,7 @@ export class AssistantService {
     private readonly tools: AssistantTools,
     private readonly files: AssistantFiles,
     private readonly credits: AssistantCredits,
+    private readonly exports: AssistantExports,
   ) {}
 
   private member(user: TenantPrincipal): string {
@@ -150,6 +162,7 @@ export class AssistantService {
       id: Number(r.id), role: r.role, body: r.body, at: iso(r.created_at),
       file: metas[i].file ? { name: metas[i].file.name, rows: metas[i].file.rows } : null, link: metas[i].link ?? null,
       actions: (metas[i].actionIds ?? []).map((id: number) => actions.get(Number(id))).filter(Boolean),
+      files: (Array.isArray(metas[i].downloads) ? metas[i].downloads : []).map((d: DownloadSpec) => ({ id: d.id, name: d.name })),
     }));
   }
 
@@ -224,9 +237,10 @@ export class AssistantService {
       let answer = '';
       let tokens = 0;
       const actionIds: number[] = [];
+      const downloads: DownloadSpec[] = [];
       if (!handOff) {
         const note = running ? `مهمة يعمل عليها زميلك في الخلفية الآن في هذه المحادثة: «${running.slice(0, 200)}». إن سأل المستخدم عنها فقل إنها قيد التنفيذ وستظهر نتيجتها هنا.` : undefined;
-        const r = await this.answer(this.ctxOf(user, companyId, terms, threadId, actionIds), threadId, userMsgId, 'fast', { handOff: true, note });
+        const r = await this.answer(this.ctxOf(user, companyId, terms, threadId, actionIds, downloads), threadId, userMsgId, 'fast', { handOff: true, note });
         tokens = r.tokens;
         handOff = r.handOff;
         answer = r.answer;
@@ -248,7 +262,7 @@ export class AssistantService {
 
       const out: any = await this.ds.query(
         'INSERT INTO assistant_messages (company_id, user_id, thread_id, role, body, meta, tokens) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [companyId, user.id, threadId, 'assistant', answer.slice(0, 8000), JSON.stringify({ ...(actionIds.length ? { actionIds } : {}), tier: 'fast', ...(started ? { handedOff: true } : {}) }), tokens],
+        [companyId, user.id, threadId, 'assistant', answer.slice(0, 8000), JSON.stringify({ ...(actionIds.length ? { actionIds } : {}), ...(downloads.length ? { downloads } : {}), tier: 'fast', ...(started ? { handedOff: true } : {}) }), tokens],
       );
       await this.ds.query('UPDATE assistant_threads SET updated_at = NOW(3) WHERE id = ? AND company_id = ?', [threadId, companyId]);
       const rows = await this.ds.query('SELECT id, role, body, meta, created_at FROM assistant_messages WHERE company_id = ? AND user_id = ? AND id IN (?, ?) ORDER BY id', [companyId, user.id, userMsgId, Number(out.insertId)]);
@@ -261,9 +275,10 @@ export class AssistantService {
   }
 
   /** What the tools act as: the signed-in member, in their company; a prepared action is kept under this conversation. */
-  private ctxOf(user: TenantPrincipal, companyId: string, terms: Terms, threadId: number, actionIds: number[]): ToolCtx {
+  private ctxOf(user: TenantPrincipal, companyId: string, terms: Terms, threadId: number, actionIds: number[], downloads: DownloadSpec[] = []): ToolCtx {
     return {
       user, companyId, terms,
+      offer: (spec) => { if (downloads.length < 5) downloads.push(spec as DownloadSpec); },
       propose: async (kind: ActionKind, payload: unknown, summary: ActionSummary) => {
         const r: any = await this.ds.query(
           `INSERT INTO assistant_actions (company_id, user_id, thread_id, kind, payload, summary, expires_at) VALUES (?, ?, ?, ?, ?, ?, NOW(3) + INTERVAL ${ACTION_TTL_MIN} MINUTE)`,
@@ -338,13 +353,14 @@ export class AssistantService {
     this.working.set(user.id, mine);
     const job = (async () => {
       const actionIds: number[] = [];
+      const downloads: DownloadSpec[] = [];
       try {
-        const r = await this.answer(this.ctxOf(user, companyId, terms, threadId, actionIds), threadId, uptoId, 'strong');
+        const r = await this.answer(this.ctxOf(user, companyId, terms, threadId, actionIds, downloads), threadId, uptoId, 'strong');
         if (r.failed) await this.credits.refund(companyId, user.id);
         const text = r.answer || (actionIds.length ? 'جهّزت الطلب، راجعه واضغط «تأكيد» للتنفيذ.' : 'لم أستطع إكمال الطلب، حاول صياغته بشكل أبسط.');
         await this.ds.query(
           'INSERT INTO assistant_messages (company_id, user_id, thread_id, role, body, meta, tokens) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          [companyId, user.id, threadId, 'assistant', text.slice(0, 8000), JSON.stringify({ ...(actionIds.length ? { actionIds } : {}), tier: 'strong', background: true }), r.tokens],
+          [companyId, user.id, threadId, 'assistant', text.slice(0, 8000), JSON.stringify({ ...(actionIds.length ? { actionIds } : {}), ...(downloads.length ? { downloads } : {}), tier: 'strong', background: true }), r.tokens],
         );
         await this.ds.query('UPDATE assistant_threads SET updated_at = NOW(3) WHERE id = ? AND company_id = ?', [threadId, companyId]);
       } catch (e: any) {
@@ -371,7 +387,7 @@ export class AssistantService {
    * prepared nothing yet).
    */
   private async isTask(companyId: string, userId: string, threadId: number, body: string, withFile: boolean): Promise<boolean> {
-    if (withFile || TASK_WORDS.test(foldText(body.replace(/\s+/g, ' ')).replace(/ /g, ''))) return true;
+    if (withFile || asksForTask(body)) return true;
     const [last] = await this.ds.query("SELECT meta FROM assistant_messages WHERE company_id = ? AND user_id = ? AND thread_id = ? AND role = 'assistant' ORDER BY id DESC LIMIT 1", [companyId, userId, threadId]);
     const m = parse(last?.meta) ?? {};
     return m.tier === 'strong' && !m.actionIds?.length;
@@ -416,8 +432,19 @@ export class AssistantService {
       '- للمهام على موظف أو حملة أو عميل: ابحث عنه أولًا بأدوات القوائم (list_call_center، list_campaigns، find_leads...) لتأخذ معرّفه، وإن تطابق أكثر من واحد فاسأل المستخدم أيهم يقصد.',
       '- لا تستطيع حذف أي شيء، ولا تغيير الأدوار والصلاحيات، ولا الاشتراك والدفع، ولا إيقاف الحسابات؛ وجّه المستخدم للصفحة المناسبة لذلك.',
       '- اكتب ردودًا قصيرة وواضحة بالعربية (بلهجة المستخدم إن كتب بالعامية)، وقوائم مرقمة للخطوات.',
+      '- تُعرض ردودك بتنسيق Markdown: استخدم العناوين (##) والخط العريض والقوائم والجداول (| عمود | عمود |) حين تفيد، ولا تضع الرد كله داخل كتلة كود.',
+      '- إن طلب المستخدم ملفًا أو Excel أو تقريرًا يحمّله أو قائمة طويلة، استخدم أداة make_file، وقل إن الملف جاهز تحت الرسالة؛ لا تكتب روابط تحميل بنفسك.',
       ...(note ? [note] : []),
     ].join('\n');
+  }
+
+  /** A file the assistant offered in one of this member's answers, made now with this member's principal. */
+  async download(user: TenantPrincipal, messageId: number, fileId: string) {
+    const companyId = this.member(user);
+    const [m] = await this.ds.query("SELECT meta FROM assistant_messages WHERE id = ? AND company_id = ? AND user_id = ? AND role = 'assistant'", [messageId, companyId, user.id]);
+    const spec = (parse(m?.meta)?.downloads ?? []).find((d: DownloadSpec) => d.id === fileId) as DownloadSpec | undefined;
+    if (!spec) throw new NotFoundException('الملف غير موجود');
+    return this.exports.build(user, await companyTerms(this.ds, companyId), spec.kind, spec.args, spec.name.replace(/-\d{4}-\d{2}-\d{2}\.(xlsx|csv)$/, ''));
   }
 
   // ───────────────────────────── confirming ─────────────────────────────
