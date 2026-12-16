@@ -375,7 +375,8 @@ describe('assistant credits', () => {
     const credits = new AssistantCredits({ query } as any);
     const r = await credits.requestCharge(OWN, 'u1', { requests: '40', amount: '200', reference: 'TX12345' });
     expect(r).toMatchObject({ requests: 40, status: 'pending', hasReceipt: false });
-    expect(inserted[0].slice(0, 6)).toEqual([OWN, null, 'شحن مخصّص', 40, 200, 'EGP']);
+    expect(inserted[0].slice(0, 7)).toEqual([OWN, 'instapay', null, 'شحن مخصّص', 40, 200, 'EGP']);
+    await expect(credits.requestCharge(OWN, 'u1', { method: 'paymob', requests: '40', amount: '200', reference: 'TX55555' })).rejects.toThrow('غير متاحة');
     await expect(credits.requestCharge(OWN, 'u1', { requests: '40', amount: '200' })).rejects.toThrow('أرفق صورة');
     await expect(credits.requestCharge(OWN, 'u1', { requests: '40', reference: 'TX99999' })).rejects.toThrow('المبلغ');
     await expect(credits.requestCharge(OWN, 'u1', { requests: '0', amount: '5', reference: 'TX99999' })).rejects.toThrow('عدد الطلبات');

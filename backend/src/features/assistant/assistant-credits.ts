@@ -8,6 +8,8 @@ import { bucketConfig, deleteObject, presign } from '../recordings/bucket';
 /** Requests a company gets free the first time it uses the assistant, once. */
 export const FREE_REQUESTS = 5;
 const MAX_GRANT = 100_000;
+/** Ways a company may pay for a charge today. */
+export const CHARGE_METHODS = ['instapay'] as const;
 export const RECEIPT_MAX_BYTES = 8 * 1024 * 1024;
 
 /** Where a company's charge receipts live in the bucket (removed with the company). */
@@ -91,6 +93,9 @@ export class AssistantCredits {
    * both. Nothing is added until the platform admin approves, and the admin decides how many requests to add.
    */
   async requestCharge(companyId: string, userId: string, body: Record<string, unknown>, receipt?: { buffer: Buffer }) {
+    // a transfer claimed by hand; card gateways (Paymob, …) will pay online and need no review
+    const method = text(body.method, 20) ?? 'instapay';
+    if (!(CHARGE_METHODS as readonly string[]).includes(method)) throw new BadRequestException('طريقة الدفع هذه غير متاحة بعد');
     let packId: number | null = null;
     let label: string;
     let requests: number;
@@ -124,8 +129,8 @@ export class AssistantCredits {
     const receiptKey = hasReceipt ? await this.storeReceipt(companyId, receipt!.buffer) : null;
     try {
       const r: any = await this.ds.query(
-        'INSERT INTO assistant_credit_requests (company_id, pack_id, pack_name, requests, amount, currency, reference, reference_key, receipt_key, payer_phone, note, requested_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [companyId, packId, label, requests, amount, currency, reference, key, receiptKey, text(body.payer_phone, 30), text(body.note, 500), userId],
+        'INSERT INTO assistant_credit_requests (company_id, method, pack_id, pack_name, requests, amount, currency, reference, reference_key, receipt_key, payer_phone, note, requested_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [companyId, method, packId, label, requests, amount, currency, reference, key, receiptKey, text(body.payer_phone, 30), text(body.note, 500), userId],
       );
       const [row] = await this.ds.query('SELECT * FROM assistant_credit_requests WHERE id = ?', [n(r.insertId)]);
       return this.requestView(row);
@@ -154,7 +159,7 @@ export class AssistantCredits {
       id: n(r.id), companyId: r.company_id, packName: r.pack_name, requests: n(r.requests), amount: n(r.amount), currency: r.currency,
       reference: r.reference, payerPhone: r.payer_phone ?? null, note: r.note ?? null, status: r.status as 'pending' | 'approved' | 'rejected',
       reviewNote: r.review_note ?? null, createdAt: iso(r.created_at), reviewedAt: iso(r.reviewed_at),
-      hasReceipt: !!r.receipt_key,
+      hasReceipt: !!r.receipt_key, method: r.method ?? 'instapay',
     };
   }
 
