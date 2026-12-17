@@ -125,6 +125,9 @@ class _PlanPanelState extends State<PlanPanel> {
   /// In «لم يبدأ»: all of them, only the ones whose day has come («due»), or only the ones put off to a later day
   /// («later»), so a client given «متابعة لاحقًا» is always one tap away until her day comes.
   String? _when;
+  /// Each of «لم يبدأ» / «بدأ» / «أُغلقت» keeps its own filters (the visit's age, the doctor, «حان موعدها»): a filter
+  /// picked on one is not carried to the others, and is there again on coming back to it.
+  final Map<String, (int?, String?, String?)> _tabFilters = {};
   /// Cards the rep just recorded something on: they stay where they are, under any filter, until the list is loaded
   /// again, so the card does not jump away the moment its next day moves.
   final Set<int> _touched = {};
@@ -183,7 +186,7 @@ class _PlanPanelState extends State<PlanPanel> {
       (r['counts'] as Map?)?.forEach((k, v) => counts['$k'] = (v as num?)?.toInt() ?? 0);
       final got = ((r['cases'] as List?) ?? const []).map((e) => PlanCase(Map<String, dynamic>.from(e as Map))).toList();
       // «pending» comes in its due order; the other tabs and the search come newest first: the app shows them oldest first
-      final cases = Session.inOrder('plan', q.isEmpty && _tab == 'pending' ? got : got.reversed);
+      final cases = Session.inOrder('plan-$_tab', q.isEmpty && _tab == 'pending' ? got : got.reversed);
       setState(() {
         _cases = cases;
         _touched.clear();
@@ -441,6 +444,11 @@ class _PlanPanelState extends State<PlanPanel> {
         selected: _tab == key,
         onTap: () {
           setState(() {
+            _tabFilters[_tab] = (_since, _unit, _when);
+            final f = _tabFilters[key];
+            _since = f?.$1;
+            _unit = f?.$2;
+            _when = f?.$3;
             _tab = key;
             _loading = true;
           });
@@ -594,7 +602,7 @@ class _PlanPanelState extends State<PlanPanel> {
           _pill('pending', 'لم يبدأ'),
           _pill('started', 'بدأ ${Session.terms['plan']}'),
           _pill('closed', 'أُغلقت'),
-          SortToggle(page: 'plan', onChanged: () => setState(() => _cases = _cases.reversed.toList())),
+          SortToggle(page: 'plan-$_tab', onChanged: () => setState(() => _cases = _cases.reversed.toList())),
         ]),
       ),
       const SizedBox(height: 10),
