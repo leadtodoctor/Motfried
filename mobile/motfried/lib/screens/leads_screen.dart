@@ -42,11 +42,6 @@ class LeadsScreenState extends State<LeadsScreen> {
   ClaimStatus? _claim;
   bool _loading = true;
   String? _error;
-  String _q = '';
-  /// The local search filters a moment after the rep stops typing, not on every letter.
-  final _searchWait = Debouncer(const Duration(milliseconds: 250));
-  /// Keeps what was typed when the search box scrolls out of the (lazily built) list and back.
-  final _search = TextEditingController();
   /// Back from a lead, the list is where the rep left it, not at its top.
   final _place = ListPlace();
 
@@ -58,8 +53,6 @@ class LeadsScreenState extends State<LeadsScreen> {
 
   @override
   void dispose() {
-    _searchWait.cancel();
-    _search.dispose();
     _place.dispose();
     super.dispose();
   }
@@ -124,14 +117,13 @@ class LeadsScreenState extends State<LeadsScreen> {
   Object? _visibleFor;
 
   List<Lead> get _visible {
-    final key = (identityHashCode(_leads), identityHashCode(_claim), _filter, _statusFilter, _daysFilter, _unitFilter, _q);
+    final key = (identityHashCode(_leads), identityHashCode(_claim), _filter, _statusFilter, _daysFilter, _unitFilter);
     if (_visibleCache != null && _visibleFor == key) return _visibleCache!;
     _visibleFor = key;
     return _visibleCache = _filterLeads();
   }
 
   List<Lead> _filterLeads() {
-    final q = _q;
     final c = _claim;
     // sets: a list's contains() for every lead made the filter slow on a long list
     final uncalled = _filter == 'uncalled' ? (c?.uncalledIds ?? const <int>[]).toSet() : const <int>{};
@@ -152,7 +144,7 @@ class LeadsScreenState extends State<LeadsScreen> {
         if (_daysFilter == 1 && ago != 1) return false;
         if (_daysFilter! > 1 && ago > _daysFilter!) return false;
       }
-      return searchMatches(q, [l.name, l.altName, l.caseName], [l.phone, l.altPhone, l.whatsappPhone]);
+      return true;
     }).toList();
   }
 
@@ -225,9 +217,9 @@ class LeadsScreenState extends State<LeadsScreen> {
   static const _noAnswer = 'no_answer';
 
   /// Only the «لم يرد» filter is on: the auto-dial button says so (it rings those with calls left; the rest are skipped).
-  bool get _onlyNoAnswer => _statusFilter == _noAnswer && _filter == 'all' && _daysFilter == null && _unitFilter == null && _q.trim().isEmpty;
+  bool get _onlyNoAnswer => _statusFilter == _noAnswer && _filter == 'all' && _daysFilter == null && _unitFilter == null;
 
-  bool get _filtered =>_filter != 'all' || _statusFilter != null || _daysFilter != null || _unitFilter != null || _q.trim().isNotEmpty;
+  bool get _filtered =>_filter != 'all' || _statusFilter != null || _daysFilter != null || _unitFilter != null;
 
   /// Closes a lead whose chase is over (calls and WhatsApp done) as unreachable, after asking.
   /// Closing from the card, as from inside the lead: the rep gives the reason and it leaves the list.
@@ -465,10 +457,6 @@ class LeadsScreenState extends State<LeadsScreen> {
             ),
           ],
           const SizedBox(height: 14),
-          TextField(controller: _search, onChanged: (v) => _searchWait(() {
-                if (mounted) setState(() => _q = v);
-              }), decoration: InputDecoration(hintText: 'ابحث بالاسم أو اسم ${Terms.al(Session.terms['case'])} أو الرقم', prefixIcon: Icon(Icons.search_rounded))),
-          const SizedBox(height: 10),
           if (_leads.isNotEmpty) _filters(),
           const SizedBox(height: 12),
           if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
