@@ -38,6 +38,7 @@ import { UsageModule } from './features/usage/usage.module';
 import { CallAnalyticsModule } from './features/call-analytics/call-analytics.module';
 import { PlatformAdminModule } from './features/platform-admin/platform-admin.module';
 import { ComplaintsModule } from './features/complaints/complaints.module';
+import { MeetingsModule } from './features/meetings/meetings.module';
 import { RecordingsModule } from './features/recordings/recordings.module';
 import { DoctorReportModule } from './features/doctor-report/doctor-report.module';
 import { MediaModule } from './features/media/media.module';
@@ -181,6 +182,7 @@ import { LiveChangesInterceptor } from './features/live/live-changes.interceptor
     CallAnalyticsModule,
     PlatformAdminModule,
     ComplaintsModule,
+    MeetingsModule,
     RecordingsModule,
     AccountExitModule,
     MessagesAdminModule,

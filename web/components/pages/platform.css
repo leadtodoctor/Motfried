@@ -72,3 +72,8 @@
 .complaint-zoom img { max-width: min(96vw, 1200px); max-height: 84vh; object-fit: contain; border-radius: 8px; background: #fff; }
 .complaint-zoom a { color: #fff; font-size: 14px; }
 @media (max-width: 520px) { .complaints-list { grid-template-columns: 1fr; } }
+.meeting-card.status-new { border-inline-start-color: var(--warning); }
+.meeting-card.status-confirmed { border-inline-start-color: var(--brand); }
+.meeting-card.status-done { border-inline-start-color: var(--good); }
+.meeting-when { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--brand-soft); color: var(--brand-ink); }
+.meeting-when strong { font-size: 15px; }

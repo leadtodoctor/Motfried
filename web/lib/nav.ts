@@ -93,6 +93,7 @@ export const PLATFORM_NAV: NavItem[] = [
   item('platform-payments', 'مراجعة المدفوعات', null, { href: '/platform/payments' }),
   item('platform-assistant-credits', 'رصيد المساعد الذكي', null, { href: '/platform/assistant-credits' }),
   item('platform-plans', 'الباقات والأسعار', null, { href: '/platform/plans' }),
+  item('platform-meetings', 'مواعيد الاشتراك', null, { href: '/platform/meetings' }),
   item('platform-app-release', 'إصدار التطبيق', null, { href: '/platform/app-release' }),
   item('platform-recordings', 'تسجيلات المكالمات', null, { href: '/platform/recordings' }),
   item('platform-complaints', 'الشكاوى والاقتراحات', null, { href: '/platform/complaints' }),

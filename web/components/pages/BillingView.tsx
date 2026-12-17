@@ -23,6 +23,7 @@ import {
 } from '../../lib/billing';
 import { ApiError, apiRequest } from '../../lib/http';
 import { useDialogs } from '../ui/useDialogs';
+import { MeetingBooking } from './MeetingBooking';
 import { PricingPlans } from './PricingPlans';
 import { useToasts } from '../ui/useToasts';
 
@@ -285,12 +286,7 @@ export function BillingView({
         <section className="ac-step">
           <h3><span className="ac-step-n">2</span>اختر الباقة</h3>
           {plans.length === 0 ? (
-            <div className="bl-empty">
-              <Icon name="inventory_2" />
-              <strong>لا توجد باقات متاحة الآن</strong>
-              <span>تواصل مع الدعم لنجهّز لك اشتراكًا يناسب فريقك.</span>
-              {whatsapp && <a className="primary-link" href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer">تواصل مع الدعم</a>}
-            </div>
+            <MeetingBooking canManage={canManage} toast={toast} />
           ) : (
             <PricingPlans plans={plans} currentPriceId={status.plan?.plan_price_id} canPay={canPay} busyKey={starting} onPay={pay} />
           )}
