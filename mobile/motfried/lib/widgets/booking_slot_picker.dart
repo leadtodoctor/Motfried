@@ -97,8 +97,8 @@ class _SlotPicker extends StatefulWidget {
 
 class _SlotPickerState extends State<_SlotPicker> {
   static const _step = 15;
-  static const _columns = 3;
-  static const _boxHeight = 56.0;
+  static const _columns = 4; // one hour a row: :00 :15 :30 :45
+  static const _boxHeight = 60.0;
   static const _gap = 8.0;
 
   late DateTime _selectedDay;
@@ -215,7 +215,8 @@ class _SlotPickerState extends State<_SlotPicker> {
       start = _min('09:00');
       end = _min('23:00');
     }
-    start = _floor(start);
+    // on the hour, so each row of four is one hour
+    start = (start ~/ 60) * 60;
     return [for (var m = start; m < end; m += _step) m];
   }
 
@@ -431,24 +432,27 @@ class _SlotPickerState extends State<_SlotPicker> {
     );
   }
 
+  /// A plain bordered box, as the old booking screen had: the time, and in red under it how many are booked at it.
   Widget _box(int m, bool selected) {
     final count = _count(_selectedDay, m);
     final inHours = _inHours(m);
     final at = DateTime(_selectedDay.year, _selectedDay.month, _selectedDay.day, m ~/ 60, m % 60);
     final gone = at.add(const Duration(minutes: _step)).isBefore(DateTime.now());
-    final Color c = count > 0 ? (count >= 2 ? Pal.error : Pal.warn) : Pal.teal;
-    final String pill = !widget.callback && _hasDoctor && count > 0 ? 'محجوز ($count)' : 'متاح';
-    final String? note = !inHours ? 'خارج المواعيد' : (gone ? 'فات' : null);
+    final faded = !inHours || gone;
+    final booked = !widget.callback && _hasDoctor && count > 0;
     return InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(10),
       onTap: () => setState(() => _selectedMinute = m),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
-          color: c.withValues(alpha: selected ? 0.30 : 0.10),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: selected ? Pal.primary : c.withValues(alpha: 0.35), width: selected ? 2.5 : 1),
+          color: selected ? Pal.primary.withValues(alpha: 0.22) : Pal.card,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? Pal.primary : (booked ? Pal.error.withValues(alpha: 0.6) : Pal.borderStrong),
+            width: selected ? 2 : 1,
+          ),
         ),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           FittedBox(
@@ -456,27 +460,17 @@ class _SlotPickerState extends State<_SlotPicker> {
             child: Text(
               _time12(m),
               style: TextStyle(
-                color: inHours && !gone ? Pal.heading : Pal.muted,
-                fontWeight: FontWeight.w800,
-                fontSize: selected ? 17 : 16,
+                color: selected ? Pal.primary : (faded ? Pal.muted : Pal.heading),
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                fontSize: 15,
               ),
             ),
           ),
-          const SizedBox(height: 3),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-              decoration: BoxDecoration(
-                color: note != null && count == 0 ? Pal.border : c,
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: Text(
-                note != null && count == 0 ? note : pill,
-                style: TextStyle(color: note != null && count == 0 ? Pal.muted : Pal.ink, fontWeight: FontWeight.w800, fontSize: 11),
-              ),
+          if (booked)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('محجوز $count', style: TextStyle(color: Pal.error, fontWeight: FontWeight.w800, fontSize: 11)),
             ),
-          ),
         ]),
       ),
     );
@@ -587,12 +581,14 @@ class _DayCalendarState extends State<_DayCalendar> {
     );
   }
 
+  /// A day, in the same plain bordered box as the times: its number, and in red under it its bookings.
   Widget _cell(DateTime d, DateTime today) {
     final enabled = !d.isBefore(widget.first) && !d.isAfter(widget.last);
     final selected = _day(d) == _day(widget.selected);
     final isToday = _day(d) == _day(today);
     final n = widget.count(d);
-    final c = widget.showCounts ? widget.color(n) : Pal.accent;
+    final booked = widget.showCounts && n > 0;
+    final c = widget.color(n);
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: enabled ? () => Navigator.pop(context, d) : null,
@@ -600,21 +596,19 @@ class _DayCalendarState extends State<_DayCalendar> {
         opacity: enabled ? 1 : 0.35,
         child: Container(
           decoration: BoxDecoration(
-            color: selected ? c.withValues(alpha: 0.32) : c.withValues(alpha: 0.10),
+            color: selected ? Pal.primary.withValues(alpha: 0.22) : Pal.card,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: selected || isToday ? c : c.withValues(alpha: 0.3), width: selected ? 2 : 1),
+            border: Border.all(
+              color: selected ? Pal.primary : (isToday ? Pal.accent : (booked ? c.withValues(alpha: 0.7) : Pal.borderStrong)),
+              width: selected || isToday ? 2 : 1,
+            ),
           ),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text('${d.day}', style: TextStyle(color: Pal.heading, fontWeight: FontWeight.w800, fontSize: 15)),
-            if (widget.showCounts)
+            Text('${d.day}', style: TextStyle(color: selected ? Pal.primary : Pal.heading, fontWeight: FontWeight.w800, fontSize: 15)),
+            if (booked)
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Container(
-                  margin: const EdgeInsets.only(top: 2),
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(99)),
-                  child: Text('$n', style: TextStyle(color: Pal.ink, fontWeight: FontWeight.w800, fontSize: 11)),
-                ),
+                child: Text('$n', style: TextStyle(color: c, fontWeight: FontWeight.w800, fontSize: 12)),
               ),
           ]),
         ),
