@@ -159,7 +159,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
         if (mounted) {
           setState(() {
             _events = ((a['events'] as List?) ?? const []).map((e) => LeadEvent(Map<String, dynamic>.from(e as Map))).toList(); // oldest first from the server
-            _events = Session.inOrder(_events);
+            _events = Session.inOrder('lead-log', _events);
             _phoneCalls = ((a['phoneCalls'] as List?) ?? const []).map((e) => LeadPhoneCall(Map<String, dynamic>.from(e as Map))).toList();
           });
         }
@@ -765,7 +765,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                 if (_events.isNotEmpty) ...[
                   Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: SortToggle(onChanged: () {
+                    child: SortToggle(page: 'lead-log', onChanged: () {
                       setState(() => _events = _events.reversed.toList());
                       setSheet(() {});
                     }),
@@ -778,7 +778,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                     child: Text('مكالمات التليفون', style: TextStyle(color: Pal.muted, fontWeight: FontWeight.w700, fontSize: 13)),
                   ),
                   // enough to answer "when did anyone last get through", not the whole log
-                  for (final c in Session.inOrder(_phoneCalls.take(8).toList().reversed)) _PhoneCallRow(c), // the last 8, in the rep's chosen order
+                  for (final c in Session.inOrder('lead-log', _phoneCalls.take(8).toList().reversed)) _PhoneCallRow(c), // the last 8, in the rep's chosen order
                 ],
               ]),
             ),

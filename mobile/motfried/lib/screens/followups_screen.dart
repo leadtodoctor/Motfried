@@ -303,7 +303,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
           final rows = ((r[1]['items'] as List?) ?? const []).map((e) => _Row(Map<String, dynamic>.from(e as Map))).toList();
           // the server sends them by time, earliest first (the visits done, the most recent first); the app shows them
           // in the rep's chosen order
-          _rows = Session.inOrder(kind == 'examined' ? rows.reversed : rows);
+          _rows = Session.inOrder('followups-$kind', kind == 'examined' ? rows.reversed : rows);
         }
         _counts = FollowUpCounts(r[0]);
         _loading = false;
@@ -711,7 +711,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     }
     int byTime((_Row, DateTime?) a, (_Row, DateTime?) b) => (a.$2 ?? DateTime(9999)).compareTo(b.$2 ?? DateTime(9999));
     // by time in the rep's chosen order: oldest first (the default) puts the nearest appointment ahead at the top
-    int order((_Row, DateTime?) a, (_Row, DateTime?) b) => Session.newestFirst ? byTime(b, a) : byTime(a, b);
+    int order((_Row, DateTime?) a, (_Row, DateTime?) b) => Session.newestFirstIn('followups-$_kind') ? byTime(b, a) : byTime(a, b);
     upcoming.sort(order);
     past.sort(order);
     final out = <Widget>[];
@@ -848,7 +848,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         if (!_loading && _error == null) ..._filterBar(),
         // «تم الكشف» sorts inside its plan panel: this one would turn a list that is not shown
         if (!_loading && _error == null && _rows.isNotEmpty && kind != 'examined')
-          Align(alignment: AlignmentDirectional.centerStart, child: SortToggle(onChanged: () => setState(() => _rows = _rows.reversed.toList()))),
+          Align(alignment: AlignmentDirectional.centerStart, child: SortToggle(page: 'followups-$kind', onChanged: () => setState(() => _rows = _rows.reversed.toList()))),
         if (!_loading && _error == null && _rows.isNotEmpty && _bk) _colorLegend(),
         if (!_loading && _error == null && _rows.isEmpty && kind != 'examined') EmptyBox(_emptyText(kind)),
         if (dated)
@@ -864,7 +864,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
               if (_rows.isEmpty) const EmptyBox('لا يوجد شيء هنا'),
               // a company without treatment plans sees the visits list here, with its own sort
               if (_rows.isNotEmpty)
-                Align(alignment: AlignmentDirectional.centerStart, child: SortToggle(onChanged: () => setState(() => _rows = _rows.reversed.toList()))),
+                Align(alignment: AlignmentDirectional.centerStart, child: SortToggle(page: 'followups-$kind', onChanged: () => setState(() => _rows = _rows.reversed.toList()))),
               for (final (i, r) in _rows.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
             ],
           )

@@ -183,7 +183,7 @@ class _PlanPanelState extends State<PlanPanel> {
       (r['counts'] as Map?)?.forEach((k, v) => counts['$k'] = (v as num?)?.toInt() ?? 0);
       final got = ((r['cases'] as List?) ?? const []).map((e) => PlanCase(Map<String, dynamic>.from(e as Map))).toList();
       // «pending» comes in its due order; the other tabs and the search come newest first: the app shows them oldest first
-      final cases = Session.inOrder(q.isEmpty && _tab == 'pending' ? got : got.reversed);
+      final cases = Session.inOrder('plan', q.isEmpty && _tab == 'pending' ? got : got.reversed);
       setState(() {
         _cases = cases;
         _touched.clear();
@@ -594,7 +594,7 @@ class _PlanPanelState extends State<PlanPanel> {
           _pill('pending', 'لم يبدأ'),
           _pill('started', 'بدأ ${Session.terms['plan']}'),
           _pill('closed', 'أُغلقت'),
-          SortToggle(onChanged: () => setState(() => _cases = _cases.reversed.toList())),
+          SortToggle(page: 'plan', onChanged: () => setState(() => _cases = _cases.reversed.toList())),
         ]),
       ),
       const SizedBox(height: 10),

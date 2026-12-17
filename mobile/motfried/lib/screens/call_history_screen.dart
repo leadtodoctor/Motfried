@@ -92,7 +92,7 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
       final perm = await DeviceCalls.hasPermission();
       final from = DeviceCalls.startOfToday().subtract(const Duration(days: 1));
       final rows = perm ? await DeviceCalls.since(from) : <CallLogEntry>[];
-      rows.sort((a, b) => Session.newestFirst ? (b.timestamp ?? 0).compareTo(a.timestamp ?? 0) : (a.timestamp ?? 0).compareTo(b.timestamp ?? 0)); // the rep's chosen order
+      rows.sort((a, b) => Session.newestFirstIn('calls') ? (b.timestamp ?? 0).compareTo(a.timestamp ?? 0) : (a.timestamp ?? 0).compareTo(b.timestamp ?? 0)); // the rep's chosen order
       final tasks = await RecordingQueue.tasks();
       final server = <int, _Server>{};
       var offline = false;
@@ -355,7 +355,7 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
                   padding: const EdgeInsetsDirectional.only(end: 8),
                   child: FilterPill(label: labels[f]!, selected: _f == f, onTap: () => setState(() => _f = f)),
                 ),
-              SortToggle(onChanged: _load),
+              SortToggle(page: 'calls', onChanged: _load),
             ]),
           ),
           const SizedBox(height: 8),

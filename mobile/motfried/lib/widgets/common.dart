@@ -337,17 +337,18 @@ class CopyPhone extends StatelessWidget {
   }
 }
 
-/// «الأقدم أولاً» / «الأحدث أولاً»: the rep's choice of list order, kept on the phone and used by every list.
+/// «الأقدم أولاً» / «الأحدث أولاً»: the rep's choice of list order on one page ([page]), kept on the phone.
 class SortToggle extends StatelessWidget {
-  const SortToggle({super.key, required this.onChanged});
+  const SortToggle({super.key, required this.page, required this.onChanged});
+  final String page;
   final VoidCallback onChanged;
   @override
   Widget build(BuildContext context) => TextButton.icon(
         onPressed: () async {
-          await Session.setNewestFirst(!Session.newestFirst);
+          await Session.setNewestFirstIn(page, !Session.newestFirstIn(page));
           onChanged();
         },
         icon: const Icon(Icons.swap_vert_rounded, size: 18),
-        label: Text(Session.newestFirst ? 'الأحدث أولاً' : 'الأقدم أولاً', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+        label: Text(Session.newestFirstIn(page) ? 'الأحدث أولاً' : 'الأقدم أولاً', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
       );
 }
