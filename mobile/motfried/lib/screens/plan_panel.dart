@@ -128,6 +128,8 @@ class _PlanPanelState extends State<PlanPanel> {
   /// Each of «لم يبدأ» / «بدأ» / «أُغلقت» keeps its own filters (the visit's age, the doctor, «حان موعدها»): a filter
   /// picked on one is not carried to the others, and is there again on coming back to it.
   final Map<String, (int?, String?, String?)> _tabFilters = {};
+  /// The order kept for the list in view: under «تم الكشف» each of its tabs has its own, newest first until turned.
+  String get _sortPage => widget.startOnly ? 'plan-start' : 'examined-$_tab';
   /// Cards the rep just recorded something on: they stay where they are, under any filter, until the list is loaded
   /// again, so the card does not jump away the moment its next day moves.
   final Set<int> _touched = {};
@@ -186,7 +188,7 @@ class _PlanPanelState extends State<PlanPanel> {
       (r['counts'] as Map?)?.forEach((k, v) => counts['$k'] = (v as num?)?.toInt() ?? 0);
       final got = ((r['cases'] as List?) ?? const []).map((e) => PlanCase(Map<String, dynamic>.from(e as Map))).toList();
       // «pending» comes in its due order; the other tabs and the search come newest first: the app shows them oldest first
-      final cases = Session.inOrder('plan-$_tab', q.isEmpty && _tab == 'pending' ? got : got.reversed);
+      final cases = Session.inOrder(_sortPage, q.isEmpty && _tab == 'pending' ? got : got.reversed);
       setState(() {
         _cases = cases;
         _touched.clear();
@@ -602,7 +604,7 @@ class _PlanPanelState extends State<PlanPanel> {
           _pill('pending', 'لم يبدأ'),
           _pill('started', 'بدأ ${Session.terms['plan']}'),
           _pill('closed', 'أُغلقت'),
-          SortToggle(page: 'plan-$_tab', onChanged: () => setState(() => _cases = _cases.reversed.toList())),
+          SortToggle(page: _sortPage, onChanged: () => setState(() => _cases = _cases.reversed.toList())),
         ]),
       ),
       const SizedBox(height: 10),

@@ -144,9 +144,12 @@ class Session {
     if (company != null) await _p.setString('company', company);
   }
 
-  /// The rep's own choice of order, kept apart for each page: oldest first (the default) or newest first. Turning it
-  /// on one page leaves the others as they were. A page not turned yet keeps the one choice the app had before.
-  static bool newestFirstIn(String page) => _p.getBool('newestFirst.$page') ?? _p.getBool('newestFirst') ?? false;
+  /// The rep's own choice of order, kept apart for each page: oldest first or newest first. Turning it on one page
+  /// leaves the others as they were. A page not turned yet starts in its own order: the logs, the bookings and
+  /// «تم الكشف» newest first, the rest (the follow-ups due later among them) oldest first.
+  static bool newestFirstIn(String page) => _p.getBool('newestFirst.$page') ?? _newestByDefault(page);
+  static bool _newestByDefault(String page) =>
+      const {'leads-log', 'lead-log', 'calls', 'followups-bookings', 'followups-examined'}.contains(page) || page.startsWith('examined-');
   static Future<void> setNewestFirstIn(String page, bool v) => _p.setBool('newestFirst.$page', v);
   /// A list given oldest first, in the order the rep chose on that page.
   static List<T> inOrder<T>(String page, Iterable<T> oldestFirst) => newestFirstIn(page) ? oldestFirst.toList().reversed.toList() : oldestFirst.toList();
