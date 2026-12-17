@@ -24,8 +24,9 @@ import '../core/auto_recordings.dart';
 import '../core/recording_consent.dart';
 import '../widgets/auto_record_help.dart';
 
-/// Home: the shift at a glance. A ring for today's target, the phone's own call numbers, the way into the work, and
-/// anything that needs fixing before the calls can count.
+/// Home: the shift at a glance, kept plain (the person's rule, 2026-12-17: no rings, as simple as can be): today's two
+/// targets as straight bars, three small counts, the way into the work, and anything that needs fixing before the
+/// calls can count. The day's details live on the report tab, not here as well.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onGoLeads, this.onOpenProfile, this.onLeadCount, this.workListOpen});
   final VoidCallback onGoLeads;
@@ -44,8 +45,6 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Target? _target;
   int _bookings = 0;
   int _leads = 0;
-  /// The last leads worked today («آخر نشاط»).
-  List<Lead> _recent = [];
   bool _perm = true;
   bool _loading = true;
   String? _error;
@@ -184,7 +183,6 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final results = await Future.wait([
         Api.get('/my/target'),
         Api.get('/my/bookings-made'),
-        Api.get('/leads/history?pageSize=3').catchError((_) => <String, dynamic>{}),
         if (withLeads) Api.get('/leads'),
       ]);
       if (perm) {
@@ -205,7 +203,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
       }
       if (!mounted) return;
-      final leads = withLeads ? (results[3]['leads'] as List?) ?? const [] : null;
+      final leads = withLeads ? (results[2]['leads'] as List?) ?? const [] : null;
       // the work tab may not be built yet: the background check still learns which leads the rep has seen
       if (leads != null) Session.saveKnownLeads(_ids(leads));
       setState(() {
@@ -217,7 +215,6 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _target = Target(results[0]);
         _bookings = (results[1]['count'] as num?)?.toInt() ?? 0;
         if (leads != null) _leads = leads.length;
-        _recent = Session.inOrder('home', ((results[2]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList().reversed);
         _loading = false;
         _error = null;
       });
@@ -230,23 +227,21 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// Only the lead numbers (in hand, today's bookings, the last worked), not the whole home: after a pull on the work tab,
+  /// Only the lead numbers (in hand, today's bookings), not the whole home: after a pull on the work tab,
   /// or when the server says the leads changed (a status set in the dashboard, a lead taken back to the pool).
   /// [withLeads] false: the work tab is fetching the list already and hands the count over ([showLeadCount]).
   Future<void> refreshLeads({bool withLeads = true}) async {
     try {
       final r = await Future.wait([
         Api.get('/my/bookings-made'),
-        Api.get('/leads/history?pageSize=3').catchError((_) => <String, dynamic>{}),
         if (withLeads) Api.get('/leads'),
       ]);
       if (!mounted) return;
-      final leads = withLeads ? (r[2]['leads'] as List?) ?? const [] : null;
+      final leads = withLeads ? (r[1]['leads'] as List?) ?? const [] : null;
       if (leads != null) Session.saveKnownLeads(_ids(leads));
       setState(() {
         if (leads != null) _leads = leads.length;
         _bookings = (r[0]['count'] as num?)?.toInt() ?? _bookings;
-        _recent = Session.inOrder('home', ((r[1]['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList().reversed);
       });
       if (leads != null) widget.onLeadCount?.call(_leads);
     } catch (_) {}
@@ -320,116 +315,68 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   /// A span of seconds as large numbers with small unit letters: «1 س 05 د 09 ث», «12 د 34 ث», «40 ث».
-  /// With a minutes [target], a thin bar under it shows how far the talk time has come.
-  Widget _clock(int seconds, {int? target, double size = 18}) {
+  Widget _clock(int seconds, {double size = 18}) {
     final h = seconds ~/ 3600, m = (seconds % 3600) ~/ 60, sec = seconds % 60;
     final big = TextStyle(fontSize: size, fontWeight: FontWeight.w800, color: Pal.heading, fontFeatures: const [FontFeature.tabularFigures()]);
     final unit = TextStyle(fontSize: size * 0.62, fontWeight: FontWeight.w700, color: Pal.muted);
     String two(int v) => v.toString().padLeft(2, '0');
-    final parts = <InlineSpan>[
-      if (h > 0) ...[TextSpan(text: '$h', style: big), TextSpan(text: ' س  ', style: unit)],
-      if (h > 0 || m > 0) ...[TextSpan(text: h > 0 ? two(m) : '$m', style: big), TextSpan(text: ' د  ', style: unit)],
-      TextSpan(text: (h > 0 || m > 0) ? two(sec) : '$sec', style: big),
-      TextSpan(text: ' ث', style: unit),
-    ];
-    final text = Text.rich(TextSpan(children: parts), maxLines: 1, softWrap: false);
-    if (target == null || target <= 0) return FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: text);
-    final p = (seconds / (target * 60)).clamp(0.0, 1.0);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: text),
-      const SizedBox(height: 4),
-      ClipRRect(
-        borderRadius: BorderRadius.circular(99),
-        child: LinearProgressIndicator(value: p, minHeight: 4, backgroundColor: Pal.high, color: p >= 1 ? Pal.teal : Pal.accent),
-      ),
-    ]);
-  }
-
-  /// A count, and under it a thin bar toward its [target] when one is set.
-  Widget _countBar(int value, int? target) {
-    if (target == null || target <= 0) return CountUp(value);
-    final p = (value / target).clamp(0.0, 1.0);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      CountUp(value),
-      const SizedBox(height: 4),
-      ClipRRect(
-        borderRadius: BorderRadius.circular(99),
-        child: LinearProgressIndicator(value: p, minHeight: 4, backgroundColor: Pal.high, color: p >= 1 ? Pal.teal : Pal.accent),
-      ),
-    ]);
-  }
-
-  /// The day's time, beside the counts: time on the line (ring + talk), actual work time, and the average answered call.
-  /// Built from the same lead-only day as every other number on the card.
-  Widget _timeStrip() {
-    final picked = _stats.answered + _stats.incoming;
-    final avg = picked == 0 ? 0 : (_stats.talkSeconds / picked).round();
-    Widget tile(IconData icon, String label, int seconds, Color color) => Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-            decoration: BoxDecoration(color: Pal.card, borderRadius: BorderRadius.circular(14), border: Border.all(color: Pal.border)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Icon(icon, size: 14, color: color),
-                const SizedBox(width: 4),
-                Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11, fontWeight: FontWeight.w600))),
-              ]),
-              const SizedBox(height: 6),
-              _clock(seconds, size: 15),
-            ]),
-          ),
-        );
-    return Row(children: [
-      tile(Icons.phone_in_talk_rounded, 'على الخط', _stats.lineSeconds, Pal.teal),
-      const SizedBox(width: 8),
-      tile(Icons.schedule_rounded, 'وقت العمل', _stats.activeWorkSeconds, Pal.primary),
-      const SizedBox(width: 8),
-      tile(Icons.av_timer_rounded, 'متوسط المكالمة', avg, Pal.accent),
-    ]);
-  }
-
-  /// «تفاصيل»: the day's time on the line, actual work time and average call, in a sheet over the home screen.
-  void _showTimes() {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('تفاصيل وقت اليوم', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Pal.heading)),
-            const SizedBox(height: 4),
-            Text('من مكالماتك مع ${Terms.al(Session.terms.leads)} اليوم', style: TextStyle(color: Pal.muted, fontSize: 12)),
-            const SizedBox(height: 14),
-            _timeStrip(),
-          ]),
-        ),
-      ),
+    return Text.rich(
+      TextSpan(children: [
+        if (h > 0) ...[TextSpan(text: '$h', style: big), TextSpan(text: ' س  ', style: unit)],
+        if (h > 0 || m > 0) ...[TextSpan(text: h > 0 ? two(m) : '$m', style: big), TextSpan(text: ' د  ', style: unit)],
+        TextSpan(text: (h > 0 || m > 0) ? two(sec) : '$sec', style: big),
+        TextSpan(text: ' ث', style: unit),
+      ]),
+      maxLines: 1,
+      softWrap: false,
     );
   }
+
+  /// One of the day's targets: its label and value on one line, a straight bar under it when a target is set.
+  Widget _goal(IconData icon, Color color, String label, Widget value, double? p) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(10)),
+              child: Icon(icon, size: 17, color: color),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 13))),
+            FittedBox(fit: BoxFit.scaleDown, child: value),
+          ]),
+          if (p != null) ...[
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(value: p, minHeight: 6, backgroundColor: Pal.high, color: p >= 1 ? Pal.teal : Pal.primaryFill),
+            ),
+          ],
+        ]),
+      );
 
   String get _greeting {
     final h = DateTime.now().hour;
     return h < 12 ? 'صباح الخير' : 'مساء الخير';
   }
 
-  Widget _miniStat(IconData icon, String label, Widget value, Color color) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 7),
-        child: Row(children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(10)),
-            child: Icon(icon, size: 18, color: color),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: TextStyle(color: Pal.muted, fontSize: 12)),
-              DefaultTextStyle.merge(style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Pal.heading, fontFeatures: [FontFeature.tabularFigures()]), child: value),
+  /// A small count: an icon and its label over the number.
+  Widget _tile(IconData icon, String label, Widget value, Color color) => Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          decoration: BoxDecoration(color: Pal.card, borderRadius: BorderRadius.circular(14), border: Border.all(color: Pal.border)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(icon, size: 15, color: color),
+              const SizedBox(width: 4),
+              Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11.5, fontWeight: FontWeight.w600))),
             ]),
-          ),
-        ]),
+            const SizedBox(height: 4),
+            DefaultTextStyle.merge(style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Pal.heading, fontFeatures: const [FontFeature.tabularFigures()]), child: value),
+          ]),
+        ),
       );
 
   Widget _alert({required IconData icon, required Color color, required String title, String? sub, required String action, required VoidCallback onTap}) => Container(
@@ -460,9 +407,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final minsT = t?.minutesTarget;
     final callsP = (callsT == null || callsT == 0) ? null : (_stats.outgoing / callsT).clamp(0.0, 1.0);
     final minsP = (minsT == null || minsT == 0) ? null : (_stats.talkSeconds / (minsT * 60)).clamp(0.0, 1.0);
-    // the ring follows the talk time with leads; the day is done only when every target set is met (calls and talk
-    // minutes), as on the server
-    final progress = minsP ?? 0.0;
+    // the day is done only when every target set is met (calls and talk minutes), as on the server
     final hasTarget = callsP != null || minsP != null;
     final reached = hasTarget && (callsP == null || callsP >= 1) && (minsP == null || minsP >= 1);
     final dayP = [if (callsP != null) callsP, if (minsP != null) minsP].fold<double>(1, (a, b) => b < a ? b : a);
@@ -535,12 +480,12 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           if (!_perm)
             _alert(icon: Icons.phone_locked, color: Pal.warn, title: 'نحتاج إلى إذن سجل المكالمات', sub: 'لاحتساب مكالماتك وتثبيت نتائجها', action: 'اسمح', onTap: _askPermission),
-          // the shift: target ring + the day's numbers
+          // the shift: the day's targets as bars, and three counts
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(26),
-              gradient: LinearGradient(begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [Pal.heroTop, Pal.card]),
+              color: Pal.card,
               border: Border.all(color: Pal.border),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -548,50 +493,24 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Expanded(child: Text('حصيلة اليوم', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Pal.heading))),
                 if (_loading) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
                 if (reached) Chip2('تحقّق الهدف', color: Pal.teal),
-                // the day's other times (on the line, work time, average call) open in a sheet, not on the card
+                // the day's details are the report tab's, not repeated here
                 TextButton.icon(
-                  onPressed: _showTimes,
+                  onPressed: () => context.findAncestorStateOfType<ShellState>()?.openTab(ShellState.reportTab),
                   style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
                   icon: const Icon(Icons.insights_rounded, size: 18),
                   label: const Text('تفاصيل'),
                 ),
               ]),
-              const SizedBox(height: 14),
+              const SizedBox(height: 6),
+              _goal(Icons.call_made_rounded, Pal.accent, callsT == null ? 'مكالمات صادرة' : 'مكالمة من $callsT', CountUp(_stats.outgoing, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Pal.heading, fontFeatures: const [FontFeature.tabularFigures()])), callsP),
+              _goal(Icons.timer_outlined, Pal.primary, minsT == null ? 'مدة الكلام' : 'مدة الكلام من $minsT دقيقة', _clock(_stats.talkSeconds, size: 20), minsP),
+              const SizedBox(height: 8),
               Row(children: [
-                RingGauge(
-                  value: progress,
-                  size: 148,
-                  color: reached ? Pal.teal : Pal.primaryFill,
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    // minutes large, seconds under them: «12 د» / «34 ث»
-                    Text.rich(
-                      TextSpan(children: [
-                        TextSpan(text: '${_stats.talkSeconds ~/ 60}', style: TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: Pal.heading, height: 1, fontFeatures: const [FontFeature.tabularFigures()])),
-                        TextSpan(text: ' د', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Pal.muted)),
-                      ]),
-                      maxLines: 1,
-                    ),
-                    const SizedBox(height: 2),
-                    Text.rich(
-                      TextSpan(children: [
-                        TextSpan(text: (_stats.talkSeconds % 60).toString().padLeft(2, '0'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Pal.accent, fontFeatures: const [FontFeature.tabularFigures()])),
-                        TextSpan(text: ' ث', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Pal.muted)),
-                      ]),
-                      maxLines: 1,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(minsT == null ? 'وقت الكلام' : 'من $minsT دقيقة', style: TextStyle(color: Pal.muted, fontSize: 12)),
-                  ]),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(children: [
-                    _miniStat(Icons.call_received_rounded, 'تم الرد', CountUp(_stats.answered), Pal.teal),
-                    _miniStat(Icons.call_made_rounded, callsT == null ? 'مكالمة صادرة' : 'مكالمة من $callsT', _countBar(_stats.outgoing, callsT), Pal.accent),
-                    _miniStat(Icons.event_available_rounded, Session.terms.bookings, CountUp(_bookings), Pal.primary),
-                    _miniStat(Icons.trending_up_rounded, 'نسبة الرد', Text('${_stats.outgoing == 0 ? 0 : (_stats.answered * 100 / _stats.outgoing).round()}%'), Pal.teal),
-                  ]),
-                ),
+                _tile(Icons.event_available_rounded, Session.terms.bookings, CountUp(_bookings), Pal.primary),
+                const SizedBox(width: 8),
+                _tile(Icons.call_received_rounded, 'تم الرد', CountUp(_stats.answered), Pal.teal),
+                const SizedBox(width: 8),
+                _tile(Icons.trending_up_rounded, 'نسبة الرد', Text('${_stats.outgoing == 0 ? 0 : (_stats.answered * 100 / _stats.outgoing).round()}%'), Pal.teal),
               ]),
               if (hasTarget) ...[
                 const SizedBox(height: 10),
@@ -667,33 +586,6 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
-          const SectionTitle('آخر نشاط'),
-          if (_recent.isEmpty)
-            Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('لا يوجد نشاط اليوم بعد', style: TextStyle(color: Pal.muted, fontSize: 13)))
-          else
-            Card(
-              child: Column(children: [
-                for (final (i, l) in _recent.indexed) ...[
-                  if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
-                  ListTile(
-                    dense: true,
-                    onTap: l.mine
-                        ? () async {
-                            await _place.open(context, LeadWorkScreen(leadId: l.id), reload: _load);
-                          }
-                        : null,
-                    leading: Icon(
-                      l.status == 'no_answer' || l.status == 'new' ? Icons.call_made_rounded : (l.status == 'not_interested' || l.status == 'unreachable' ? Icons.call_missed_rounded : Icons.call_received_rounded),
-                      color: statusColor(l.status),
-                      size: 20,
-                    ),
-                    title: Text(l.displayName, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Align(alignment: AlignmentDirectional.centerStart, child: CopyPhone(l.phone, style: mono.copyWith(color: Pal.muted, fontSize: 12))),
-                    trailing: Text(l.statusLabel, style: TextStyle(color: statusColor(l.status), fontSize: 12, fontWeight: FontWeight.w700)),
-                  ),
-                ],
-              ]),
-            ),
           if (_perm) ...[const SizedBox(height: 12), _syncCard()],
           const SizedBox(height: 16),
           // the build in hand, and a way to ask for a newer one after «لاحقًا»

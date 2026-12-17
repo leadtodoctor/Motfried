@@ -99,6 +99,18 @@ class DailyReportScreenState extends State<DailyReportScreen> {
         ]),
       );
 
+  /// One card of rows with a short title over it.
+  Widget _group(String title, List<Widget> rows) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SectionTitle(title),
+        Card(
+          child: Column(children: [
+            for (final (i, r) in rows.indexed) ...[if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16), r],
+          ]),
+        ),
+      ]);
+
+  /// Each number once (the person's rule, 2026-12-17: no ring, nothing said twice). The full text for the manager
+  /// is still what «نسخ» and «واتساب» send; it is not printed again on the screen.
   @override
   Widget build(BuildContext context) {
     final d = DateTime.now();
@@ -115,87 +127,31 @@ class DailyReportScreenState extends State<DailyReportScreen> {
               decoration: BoxDecoration(color: Pal.warn.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(18), border: Border.all(color: Pal.warn.withValues(alpha: 0.35))),
               child: Row(children: [
                 Icon(Icons.phone_locked, color: Pal.warn),
-                SizedBox(width: 12),
-                Expanded(child: Text('لا تظهر الأرقام لأن إذن سجل المكالمات غير مفعّل')),
+                const SizedBox(width: 12),
+                const Expanded(child: Text('لا تظهر الأرقام لأن إذن سجل المكالمات غير مفعّل')),
               ]),
             ),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(26),
-              gradient: LinearGradient(begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [Pal.heroTop, Pal.card]),
-              border: Border.all(color: Pal.border),
-            ),
-            child: Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('مكالمات صادرة', style: TextStyle(color: Pal.muted)),
-                  CountUp(_s.outgoing, style: mono.copyWith(fontSize: 46, fontWeight: FontWeight.w800, color: Pal.heading, height: 1.1)),
-                  Text('مدة الكلام ${duration(_s.talkSeconds)}', style: TextStyle(color: Pal.muted, fontSize: 13)),
-                ]),
-              ),
-              RingGauge(
-                value: rate / 100,
-                size: 96,
-                stroke: 10,
-                color: Pal.teal,
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text('$rate%', style: mono.copyWith(fontSize: 20, fontWeight: FontWeight.w800, color: Pal.heading)),
-                  Text('نسبة الرد', style: TextStyle(color: Pal.muted, fontSize: 11)),
-                ]),
-              ),
-            ]),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: Column(children: [
-              _row(Icons.call_received_rounded, Pal.teal, 'تم الرد', '${_s.answered}'),
-              const Divider(indent: 16, endIndent: 16),
-              _row(Icons.phone_missed_rounded, Pal.warn, 'لم يرد', '${_s.noAnswer}'),
-              const Divider(indent: 16, endIndent: 16),
-              _row(Icons.call_received_outlined, Pal.accent, 'واردة', '${_s.incoming}'),
-              const Divider(indent: 16, endIndent: 16),
-              _row(Icons.call_missed_rounded, Pal.error, 'فائتة', '${_s.missed}'),
-              const Divider(indent: 16, endIndent: 16),
-              _row(Icons.event_available_rounded, Pal.primary, Session.terms.bookings, '$_bookings'),
-            ]),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: Column(children: [
-              _row(Icons.play_circle_outline_rounded, Pal.teal, 'بداية العمل', _clock(_s.workStartAt)),
-              const Divider(indent: 16, endIndent: 16),
-              _row(Icons.stop_circle_outlined, Pal.muted, 'نهاية آخر مكالمة', _clock(_s.workEndAt)),
-              const Divider(indent: 16, endIndent: 16),
-              _row(Icons.schedule_rounded, Pal.primary, 'ساعات العمل الفعلية', duration(_s.activeWorkSeconds)),
-              const Divider(indent: 16, endIndent: 16),
-              _row(Icons.phone_in_talk_rounded, Pal.teal, 'الوقت على الخط (رنين + محادثة)', duration(_s.lineSeconds)),
-              const Divider(indent: 16, endIndent: 16),
-              _row(Icons.call_made_rounded, Pal.primary, 'منها مكالمات صادرة', duration(_s.outgoingLineSeconds)),
-              const Divider(indent: 16, endIndent: 16),
-              _row(Icons.call_received_rounded, Pal.accent, 'منها مكالمات واردة', duration(_s.incomingLineSeconds)),
-              const Divider(indent: 16, endIndent: 16),
-              _row(Icons.record_voice_over_rounded, Pal.teal, 'مدة المحادثة', duration(_s.talkSeconds)),
-              const Divider(indent: 16, endIndent: 16),
-              _row(Icons.notifications_active_rounded, Pal.warn, 'مدة الرنين', duration(_s.ringAllSeconds)),
-              const Divider(indent: 16, endIndent: 16),
-              _row(Icons.ring_volume_rounded, Pal.accent, _s.ringSamples > 0 ? 'متوسط الرنين (${_s.ringSamples} مكالمة)' : 'متوسط الرنين', _s.ringAverage == null ? '—' : '${_s.ringAverage} ث'),
-            ]),
-          ),
+          _group('المكالمات', [
+            _row(Icons.call_made_rounded, Pal.primary, 'صادرة', '${_s.outgoing}'),
+            _row(Icons.call_received_rounded, Pal.teal, 'تم الرد', '${_s.answered}  ($rate%)'),
+            _row(Icons.phone_missed_rounded, Pal.warn, 'لم يرد', '${_s.noAnswer}'),
+            _row(Icons.call_received_outlined, Pal.accent, 'واردة', '${_s.incoming}'),
+            _row(Icons.call_missed_rounded, Pal.error, 'فائتة', '${_s.missed}'),
+            _row(Icons.event_available_rounded, Pal.primary, Session.terms.bookings, '$_bookings'),
+          ]),
+          _group('الوقت', [
+            _row(Icons.schedule_rounded, Pal.primary, 'من ${_clock(_s.workStartAt)} إلى ${_clock(_s.workEndAt)}', duration(_s.activeWorkSeconds)),
+            _row(Icons.record_voice_over_rounded, Pal.teal, 'مدة المحادثة', duration(_s.talkSeconds)),
+            _row(Icons.phone_in_talk_rounded, Pal.teal, 'على الخط (رنين + محادثة)', duration(_s.lineSeconds)),
+            _row(Icons.ring_volume_rounded, Pal.accent, 'متوسط الرنين', _s.ringAverage == null ? '—' : '${_s.ringAverage} ث'),
+          ]),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-            child: Text('ساعات العمل الفعلية: كل مكالمة صادرة أو واردة من بدء الرنين حتى انتهائها، مضافًا إليها فترات الانتظار بين نهاية المكالمة وبداية التالية إذا لم تتجاوز 15 دقيقة. الوقت على الخط: الرنين والمحادثة فقط. متوسط الرنين: المكالمات الصادرة التي رُدَّ عليها، من بدء الاتصال حتى الرد.',
-                style: TextStyle(color: Pal.muted, fontSize: 11.5, height: 1.5)),
+            child: Text('وقت العمل: من أول مكالمة إلى آخرها، دون فترات التوقف الأطول من 15 دقيقة.', style: TextStyle(color: Pal.muted, fontSize: 11.5, height: 1.5)),
           ),
-          const SectionTitle('نص التقرير'),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: Pal.ink, borderRadius: BorderRadius.circular(18), border: Border.all(color: Pal.border)),
-            child: SelectableText(_text, style: TextStyle(height: 1.8, color: Pal.text)),
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           Row(children: [
-            Expanded(child: GreenButton('نسخ', Icons.copy_rounded, () => copy(context, _text), color: Pal.primaryFill, fg: Pal.onPrimary)),
+            Expanded(child: GreenButton('نسخ التقرير', Icons.copy_rounded, () => copy(context, _text), color: Pal.primaryFill, fg: Pal.onPrimary)),
             const SizedBox(width: 10),
             Expanded(child: GreenButton('واتساب', Icons.send_rounded, _sendWhatsapp, color: Pal.whatsapp, fg: Colors.black)),
           ]),

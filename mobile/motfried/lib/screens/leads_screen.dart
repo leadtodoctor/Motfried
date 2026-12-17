@@ -193,24 +193,47 @@ class LeadsScreenState extends State<LeadsScreen> {
       SizedBox(
         height: 34,
         child: ListView(scrollDirection: Axis.horizontal, children: [
+          // by doctor (or the company's own word for it), once the leads in hand belong to more than one
+          if (units.length > 1) _unitMenu(units),
           SortToggle(page: 'leads', onChanged: _load),
           for (final d in days) pill(d.$2, _daysFilter == d.$1, () => setState(() => _daysFilter = d.$1)),
         ]),
       ),
-      // by doctor (or the company's own word for it), once the leads in hand belong to more than one
-      if (units.length > 1) ...[
-        const SizedBox(height: 6),
-        SizedBox(
-          height: 34,
-          child: ListView(scrollDirection: Axis.horizontal, children: [
-            pill('كل ${Session.terms.units}', _unitFilter == null, () => setState(() => _unitFilter = null)),
-            for (final e in units.entries)
-              pill(e.key == _toBeChosen ? 'يُحدَّد عند ${Terms.al(Session.terms.booking)}' : e.key, _unitFilter == e.key,
-                  () => setState(() => _unitFilter = _unitFilter == e.key ? null : e.key), count: e.value),
+    ]);
+  }
+
+  /// The menu item meaning every doctor (a null value would not reach onSelected).
+  static const _allUnits = '*all*';
+
+  String _unitLabel(String u) => u == _toBeChosen ? 'يُحدَّد عند ${Terms.al(Session.terms.booking)}' : u;
+
+  /// «كل الدكاترة ▾»: one pill that opens the doctors with their lead counts, in place of a row of pills.
+  Widget _unitMenu(Map<String, int> units) {
+    final on = _unitFilter != null;
+    final fg = on ? Pal.onPrimary : Pal.text;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: PopupMenuButton<String>(
+        tooltip: Session.terms.units,
+        onSelected: (v) => setState(() => _unitFilter = v == _allUnits ? null : v),
+        itemBuilder: (_) => [
+          PopupMenuItem(value: _allUnits, child: Text('كل ${Session.terms.units} (${_leads.length})')),
+          for (final e in units.entries) PopupMenuItem(value: e.key, child: Text('${_unitLabel(e.key)} (${e.value})')),
+        ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: on ? Pal.primaryFill : Pal.card,
+            borderRadius: BorderRadius.circular(99),
+            border: Border.all(color: on ? Pal.primaryFill : Pal.border),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(on ? _unitLabel(_unitFilter!) : 'كل ${Session.terms.units}', style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 13)),
+            Icon(Icons.arrow_drop_down_rounded, color: fg, size: 20),
           ]),
         ),
-      ],
-    ]);
+      ),
+    );
   }
 
   /// The stored status of a silent lead («لم يرد»), which has its own fixed filter.
@@ -311,27 +334,27 @@ class LeadsScreenState extends State<LeadsScreen> {
         ]),
       );
     }
-    final held = c.holdLimit == 0 ? 0.0 : (c.uncalledHeld / c.holdLimit).clamp(0.0, 1.0);
+    // every doctor (or campaign) the account pulls from, on one line with its count, as the old app's top card had
+    final sources = <String, int>{};
+    for (final t in c.tiers) {
+      final name = t.doctorName ?? t.campaignName ?? Session.terms.campaign;
+      sources[name] = (sources[name] ?? 0) + t.available;
+    }
     return _panel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('استلام ${Session.terms.leads}', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Pal.heading)),
-              Text('المتاح حاليًا: ${c.totalAvailable}', style: TextStyle(color: Pal.muted, fontSize: 12)),
-            ]),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Text('${c.totalAvailable} ${Session.terms.lead} متاح للاستلام', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Pal.heading))),
+          const SizedBox(width: 8),
+          Tooltip(
+            message: 'من لم تتصل بهم بعد، من أصل الحد المسموح',
+            child: Text('${c.uncalledHeld}/${c.holdLimit}', style: mono.copyWith(fontWeight: FontWeight.w800, fontSize: 15, color: Pal.primary)),
           ),
-          Text('${c.uncalledHeld}/${c.holdLimit}', style: mono.copyWith(fontWeight: FontWeight.w800, fontSize: 16, color: Pal.primary)),
         ]),
-        if (c.tiers.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          for (final t in c.tiers) _SourceRow(t),
-          const SizedBox(height: 4),
-        ],
-        const SizedBox(height: 8),
-        ClipRRect(borderRadius: BorderRadius.circular(99), child: LinearProgressIndicator(value: held, minHeight: 5)),
-        const SizedBox(height: 4),
-        Text('من لم تتصل بهم بعد، من أصل الحد المسموح', style: TextStyle(color: Pal.muted, fontSize: 11)),
+        if (sources.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(sources.entries.map((e) => '${e.key}: ${e.value}').join('  ·  '), style: TextStyle(color: Pal.muted, fontSize: 13, height: 1.6)),
+          ),
         const SizedBox(height: 12),
         Row(children: [
           for (var i = 0; i < c.batchSizes.length; i++) ...[
@@ -566,43 +589,6 @@ class _LeadCard extends StatelessWidget {
           ]),
         ),
       ),
-    );
-  }
-}
-
-/// One campaign or doctor the account pulls from, with how many leads wait there now.
-class _SourceRow extends StatelessWidget {
-  const _SourceRow(this.t);
-  final ClaimTier t;
-  @override
-  Widget build(BuildContext context) {
-    final title = t.campaignName ?? t.doctorName ?? Session.terms.campaign;
-    final sub = t.campaignName == null ? 'كل ${Terms.al(Session.terms['campaigns'])}' : (t.doctorName ?? 'أكثر من ${Session.terms.unit}');
-    final empty = t.available == 0;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(color: Pal.card.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(14)),
-      child: Row(children: [
-        Icon(t.campaignName != null ? Icons.campaign_rounded : Icons.medical_services_rounded, size: 18, color: Pal.accent),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Pal.heading)),
-            Row(children: [
-              if (t.campaignName != null) ...[Icon(Icons.medical_services_rounded, size: 12, color: Pal.muted), const SizedBox(width: 3)],
-              Flexible(child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.muted, fontSize: 11.5))),
-            ]),
-          ]),
-        ),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(color: (empty ? Pal.muted : Pal.primary).withValues(alpha: 0.14), borderRadius: BorderRadius.circular(99)),
-          child: Text('${t.available} ${Session.terms.lead}',
-              style: mono.copyWith(fontWeight: FontWeight.w800, fontSize: 12, color: empty ? Pal.muted : Pal.primary)),
-        ),
-      ]),
     );
   }
 }

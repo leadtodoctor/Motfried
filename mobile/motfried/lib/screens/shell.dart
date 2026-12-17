@@ -62,6 +62,9 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
   /// The tabs built so far: a tab is built (and loads its data) the first time it is opened, not all six at launch.
   final Set<int> _built = {homeTab};
 
+  /// Opens a tab as a tap on the dock does (it reads again when its numbers are old).
+  void openTab(int i) => _onTab(i);
+
   void goTo(int i) => setState(() {
         _tab = i;
         _built.add(i);
