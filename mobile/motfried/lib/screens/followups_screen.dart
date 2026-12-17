@@ -63,11 +63,6 @@ class _Row {
 class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObserver {
   /// Back from a lead, the open list is where the rep left it, not at its top.
   final _place = ListPlace();
-  /// A reminder call placed from a booking card and not answered with a result yet: back from the call, the result
-  /// sheet (أكّد / لغى / أجّل / لم يرد / لم يحضر) opens by itself.
-  FollowUp? _callFor;
-  String? _callPhone;
-  DateTime? _callAt;
   /// The open list; null is the summary page («تذكيرات المكالمات») the tab opens on.
   String? _kind;
   /// Whether the phone lets the app read its call log: without it a result that needs a real call cannot be recorded.
@@ -294,80 +289,6 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     WidgetsBinding.instance.removeObserver(this);
     _place.dispose();
     super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _callFor != null) _afterReminderCall();
-  }
-
-  /// Dials from a booking card and remembers it, so the result sheet opens when the rep comes back from the call.
-  Future<void> _reminderDial(FollowUp f, String phone) async {
-    _callFor = f;
-    _callPhone = phone;
-    _callAt = DateTime.now();
-    await dial(context, phone);
-  }
-
-  /// Back from a reminder call: the phone's log says whether it was answered (an unanswered one marks «لم يرد» as the
-  /// likely result), then the rep picks the result.
-  Future<void> _afterReminderCall() async {
-    final f = _callFor, phone = _callPhone, at = _callAt;
-    _callFor = null;
-    if (f == null || phone == null || at == null || !mounted) return;
-    final c = await DeviceCalls.lastCallTo(phone, at).catchError((_) => null);
-    if (!mounted) return;
-    // nothing went out (the dialer was closed straight away): no sheet
-    if (c != null && !c.outgoing) return;
-    final unanswered = c != null && !c.answered;
-    final name = f.caseName ?? (f.leadName.isEmpty ? 'بدون اسم' : f.leadName);
-    final noShowOk = f.visitPassed;
-    Widget option(String key, String label, IconData icon, Color color, {String? hint, bool enabled = true, bool suggested = false}) => Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: OutlinedButton(
-            onPressed: enabled ? () => Navigator.pop(context, key) : null,
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-              alignment: AlignmentDirectional.centerStart,
-              side: BorderSide(color: suggested ? color : Pal.muted.withValues(alpha: 0.4), width: suggested ? 2 : 1),
-            ),
-            child: Row(children: [
-              Icon(icon, color: enabled ? color : Pal.muted),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text(label, style: TextStyle(fontWeight: FontWeight.w700, color: enabled ? color : Pal.muted)),
-                  if (hint != null) Text(hint, style: TextStyle(color: Pal.muted, fontSize: 12)),
-                ]),
-              ),
-            ]),
-          ),
-        );
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('نتيجة مكالمة التذكير', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            const SizedBox(height: 2),
-            Text(name, style: TextStyle(color: Pal.muted)),
-            if (unanswered) Padding(padding: const EdgeInsets.only(top: 4), child: Text('سجل المكالمات: لم يرد على هذه المكالمة', style: TextStyle(color: Pal.warn, fontSize: 12, fontWeight: FontWeight.w600))),
-            const SizedBox(height: 12),
-            option('reminder_confirmed', 'أكّد', Icons.check_circle_rounded, Pal.teal, hint: 'أكّد أنه سيحضر في موعده'),
-            option('reminder_cancelled', 'لغى', Icons.cancel_rounded, Pal.error, hint: '${Terms.al(Session.terms.booking)} يُلغى ويرجع ${Terms.al(Session.terms.client)} للمتابعة'),
-            option('reminder_rescheduled', 'آجل', Icons.event_repeat_rounded, Pal.primary, hint: 'اختر الموعد الجديد'),
-            option('reminder_no_answer', 'لم يرد', Icons.phone_missed_rounded, Pal.warn, hint: 'يبقى التذكير لتتصل به مرة أخرى', suggested: unanswered),
-            option('no_show', 'لم يحضر', Icons.person_off_rounded, Pal.warn, hint: noShowOk ? 'فات موعده ولم يحضر' : 'متاح بعد موعد ${Terms.al(Session.terms.visit)}', enabled: noShowOk),
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('لاحقًا')),
-          ]),
-        ),
-      ),
-    );
-    if (!mounted || choice == null) return;
-    if (choice == 'no_show') return _attendance(f, false);
-    return _reminderOutcome(f, choice);
   }
 
   Future<void> reload() async {
@@ -615,12 +536,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         toast(context, Session.closedHoursText);
         return;
       }
-      // a booking still waiting for its result: back from the call, the result sheet opens
-      if (isBooking && !closed && _bk && Session.canWork) {
-        _reminderDial(f, phone);
-      } else {
-        dial(context, phone);
-      }
+      // no sheet after the call: the rep presses the result on the card themselves
+      dial(context, phone);
     }
     final settled = f.reminderOutcome == null ? null : _reminderSettled[f.reminderOutcome];
     return Card(
