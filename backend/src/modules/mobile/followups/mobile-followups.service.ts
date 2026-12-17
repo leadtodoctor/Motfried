@@ -48,6 +48,8 @@ interface Opts {
   to: string | null;
   bookedFrom: string | null;
   bookedTo: string | null;
+  /** «حُجز يوم»: the bookings the rep made (or holds) on that Cairo day, whatever became of them since. */
+  bookedOn: string | null;
   now: Date;
 }
 
@@ -124,6 +126,12 @@ export class MobileFollowupsService {
       if (kind === 'examined') {
         // The visits that happened, for the rep who booked them or held their reminder; newest visit first.
         qb.andWhere("(b.booked_by_user_id = :userId OR b.reminder_owner_user_id = :userId) AND b.status = 'examined'", { userId });
+      } else if (o.bookedOn) {
+        // «حُجز يوم»: a look back at one day's bookings, so the ones since examined, missed or cancelled are kept too.
+        const day = cairoDayRange(o.bookedOn);
+        qb.andWhere('(b.booked_by_user_id = :userId OR b.reminder_owner_user_id = :userId)', { userId })
+          .andWhere('b.created_at >= :bookedOnStart AND b.created_at < :bookedOnEnd', { bookedOnStart: day.start, bookedOnEnd: day.end });
+        return qb.orderBy('b.created_at', 'ASC').addOrderBy('b.id', 'ASC');
       } else {
         // Every scheduled booking stays on the tab whatever its reminder state; it leaves only when its status does.
         qb.andWhere("b.reminder_owner_user_id = :userId AND b.status = 'scheduled'", { userId });
@@ -191,7 +199,7 @@ export class MobileFollowupsService {
     if (!FOLLOWUP_KINDS.includes(kind)) throw new BadRequestException(`نوع المتابعة لازم يكون واحد من: ${FOLLOWUP_KINDS.join('، ')}`);
     const from = isoDateOrNull(q.from);
     const to = isoDateOrNull(q.to);
-    const opts: Opts = { from, to, bookedFrom: isoDateOrNull(q.bookedFrom), bookedTo: isoDateOrNull(q.bookedTo), now: new Date() };
+    const opts: Opts = { from, to, bookedFrom: isoDateOrNull(q.bookedFrom), bookedTo: isoDateOrNull(q.bookedTo), bookedOn: kind === 'bookings' ? isoDateOrNull(q.bookedOn) : null, now: new Date() };
     const requested = Number(q.limit);
     const cap = BOOKING_KINDS.includes(kind) ? BOOKING_LIST_LIMIT : FOLLOWUP_LIMIT_MAX;
     const limit = Number.isFinite(requested) && requested > 0 ? Math.min(Math.floor(requested), cap) : BOOKING_KINDS.includes(kind) ? BOOKING_LIST_LIMIT : FOLLOWUP_LIMIT_DEFAULT;
@@ -230,11 +238,11 @@ export class MobileFollowupsService {
     const whatsappAt = row.lead.whatsapp_sent_at ?? null;
     const unreachedMessageSent = Boolean(b?.reminder_message_at) || Boolean(firstNoAnswer && whatsappAt && whatsappAt.getTime() >= firstNoAnswer.getTime());
     // Past its time with no result: it waits in "عدّى ميعادها", and a reminder for a visit that already happened is owed no more.
-    const visitPassed = !!b && kind !== 'examined' && isBooking && b.scheduled_for < this.visitPassedBefore(now);
+    const visitPassed = !!b && b.status === 'scheduled' && kind !== 'examined' && isBooking && b.scheduled_for < this.visitPassedBefore(now);
     // Owed, as against merely past: a day before today.
     const resultOverdue = visitPassed && !!b && b.scheduled_for < todayStart;
     const noAnswerCount = b?.reminder_no_answer_count ?? 0;
-    const unreachedPending = kind === 'bookings' && !visitPassed && b?.reminder_outcome === 'reminder_no_answer' && !(noAnswerCount >= 2 && unreachedMessageSent);
+    const unreachedPending = kind === 'bookings' && b?.status === 'scheduled' && !visitPassed && b?.reminder_outcome === 'reminder_no_answer' && !(noAnswerCount >= 2 && unreachedMessageSent);
     const dueAt = kind === 'bookings' ? reminderDueAt(row.at) : null;
 
     return {
@@ -266,6 +274,8 @@ export class MobileFollowupsService {
       reminderReason: kind === 'scheduled' ? row.reminder!.reason ?? null : null,
       reminderReasonLabel: kind === 'scheduled' && row.reminder!.reason ? (AUTO_REMINDER_LABELS as Record<string, string>)[row.reminder!.reason] || row.reminder!.reason : null,
       bookingId: isBooking ? Number(b!.id) : null,
+      // scheduled on the tab itself; «حُجز يوم» also lists the ones examined, missed or cancelled since
+      bookingStatus: isBooking ? b!.status : null,
       bookingNotes: isBooking ? b!.notes ?? null : null,
       caseName: isBooking ? b!.case_name ?? null : kind === 'scheduled' ? (names.has(Number(row.lead.id)) ? names.get(Number(row.lead.id)) || lead.name : null) : null,
       bookedAt: isBooking ? stamp(b!.created_at) : null,
@@ -287,7 +297,7 @@ export class MobileFollowupsService {
   /** The row counts of the lists as the app opens them (not the dashboard's per-day figures), plus the morning-notification numbers. */
   async counts(companyId: string, userId: string) {
     const now = new Date();
-    const opts: Opts = { from: null, to: null, bookedFrom: null, bookedTo: null, now };
+    const opts: Opts = { from: null, to: null, bookedFrom: null, bookedTo: null, bookedOn: null, now };
     const countOf = async (kind: FollowupKind) => (await this.build(companyId, userId, kind, opts)).getCount();
     const [scheduled, bookings, untouched, secondDay, examined] = await Promise.all([
       countOf('scheduled'), countOf('bookings'), countOf('untouched'), countOf('second_day'), countOf('examined'),

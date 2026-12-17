@@ -250,6 +250,7 @@ class FollowUp {
         serviceName = _s(j['serviceName']),
         notes = _s(j['notes']),
         bookingId = j['bookingId'] == null ? null : _i(j['bookingId']),
+        bookingStatus = _s(j['bookingStatus']),
         caseName = _s(j['caseName']),
         reminderCallAt = _s(j['reminderCallAt']),
         reminderOutcome = _s(j['reminderOutcome']),
@@ -292,6 +293,8 @@ class FollowUp {
   final String? serviceName;
   final String? notes;
   final int? bookingId;
+  /// scheduled / examined / no_show / cancelled: «حُجز يوم» lists the ones no longer scheduled too.
+  final String? bookingStatus;
   final String? caseName;
   final String? reminderCallAt;
   final String? reminderOutcome;

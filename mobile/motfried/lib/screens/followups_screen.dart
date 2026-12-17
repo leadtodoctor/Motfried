@@ -84,6 +84,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
   String _when = 'all';
   DateTime? _onDay;
   String _booked = 'any';
+  /// «حُجز يوم»: the day picked; the server then sends the bookings made on it, whatever became of them since.
+  DateTime? _bookedDay;
   bool _dueOnly = false;
   /// The bookings and the reminders tab read the same bookings: the reminders tab keeps the visits still ahead.
   bool get _bk => _kind == 'bookings' || _kind == 'reminders';
@@ -97,6 +99,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     _when = 'all';
     _onDay = null;
     _booked = 'any';
+    _bookedDay = null;
     _dueOnly = false;
     _sub = 'all';
   }
@@ -168,7 +171,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       if (_sub == 'passed' && !f.visitPassed) return false;
     }
     if (_bk) {
-      if (_booked != 'any') {
+      if (_booked != 'any' && _booked != 'day') {
         final b = f.bookedAt == null ? null : DateTime.tryParse('${f.bookedAt!.replaceFirst(' ', 'T').replaceAll('Z', '')}Z')?.toLocal();
         if (b == null) return false;
         final ago = today.difference(_dayOf(b)).inDays;
@@ -233,13 +236,41 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     }
     if (_bk) {
       out.add(_row([
-        _fpill('كل ${Session.terms.bookings}', _booked == 'any', () => setState(() => _booked = 'any')),
-        _fpill('حُجز اليوم', _booked == 'today', () => setState(() => _booked = 'today')),
-        _fpill('حُجز أمس', _booked == 'yesterday', () => setState(() => _booked = 'yesterday')),
-        _fpill('حُجز هذا الأسبوع', _booked == 'week', () => setState(() => _booked = 'week')),
+        _fpill('كل ${Session.terms.bookings}', _booked == 'any', () => _setBooked('any')),
+        _fpill('حُجز اليوم', _booked == 'today', () => _setBooked('today')),
+        _fpill('حُجز أمس', _booked == 'yesterday', () => _setBooked('yesterday')),
+        _fpill('حُجز هذا الأسبوع', _booked == 'week', () => _setBooked('week')),
+        if (_kind == 'bookings')
+          _fpill(_booked == 'day' && _bookedDay != null ? 'حُجز يوم ${_bookedDay!.day}/${_bookedDay!.month}/${_bookedDay!.year}' : 'حُجز يوم…', _booked == 'day', () async {
+            final now = DateTime.now();
+            final d = await showDatePicker(context: context, helpText: 'اليوم الذي حُجز فيه', initialDate: _bookedDay ?? now, firstDate: DateTime(now.year - 3), lastDate: now);
+            if (d == null || !mounted) return;
+            setState(() {
+              _booked = 'day';
+              _bookedDay = d;
+              _sub = 'all';
+              _loading = true;
+              _rows = [];
+            });
+            reload();
+          }),
       ]));
     }
     return out;
+  }
+
+  /// Leaving «حُجز يوم» brings the bookings tab back to the bookings still waiting, so the list is asked for again.
+  void _setBooked(String v) {
+    final wasDay = _booked == 'day';
+    setState(() {
+      _booked = v;
+      _bookedDay = null;
+      if (wasDay) {
+        _loading = true;
+        _rows = [];
+      }
+    });
+    if (wasDay) reload();
   }
 
   /// A follow-up's time comes as a UTC stamp, a booking's as the clinic's wall time.
@@ -344,7 +375,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     final kind = _kind;
     final withRows = kind != null && _serverKinds.contains(kind);
     try {
-      final r = await Future.wait([Api.get('/my/followups/counts'), if (withRows) Api.get('/my/followups?kind=${kind == 'reminders' ? 'bookings' : kind}')]);
+      final r = await Future.wait([Api.get('/my/followups/counts'), if (withRows) Api.get('/my/followups?kind=${kind == 'reminders' ? 'bookings' : kind}${kind == 'bookings' && _booked == 'day' && _bookedDay != null ? '&bookedOn=${_ymd(_bookedDay!)}' : ''}')]);
       if (!mounted || kind != _kind) return;
       setState(() {
         if (withRows) {
@@ -365,6 +396,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
           });
     }
   }
+
+  static String _ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   int? _count(String k) => switch (k) { 'scheduled' => _counts.scheduled, 'bookings' => _counts.bookings, 'untouched' => _counts.untouched, 'reminders' => _counts.reminders, 'examined' => _counts.examined, _ => null };
 
@@ -530,7 +563,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
   /// A booking's state as a color and a word: the whole card wears it, so the list reads at a glance.
   (Color, String)? _bookingLook(FollowUp f) {
     if (f.bookingId == null) return null;
-    switch (f.status) {
+    switch (f.bookingStatus ?? f.status) {
       case 'cancelled':
         return (Pal.error, 'لغى');
       case 'no_show':
@@ -574,6 +607,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     final look = _bk ? _bookingLook(f) : null;
     final at = _atOf(row);
     final isBooking = f.bookingId != null;
+    // a booking examined, missed or cancelled since (only «حُجز يوم» lists those): shown, with nothing left to record on it
+    final closed = isBooking && f.bookingStatus != null && f.bookingStatus != 'scheduled';
     final callable = Session.callOpen;
     void call(String phone) {
       if (!callable) {
@@ -581,7 +616,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         return;
       }
       // a booking still waiting for its result: back from the call, the result sheet opens
-      if (isBooking && _bk && Session.canWork) {
+      if (isBooking && !closed && _bk && Session.canWork) {
         _reminderDial(f, phone);
       } else {
         dial(context, phone);
@@ -624,7 +659,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
               ),
               IconButton.filledTonal(
                 style: IconButton.styleFrom(backgroundColor: Pal.whatsapp.withValues(alpha: 0.15)),
-                onPressed: () => isBooking && _bk && !f.visitPassed ? _whatsappReminder(f) : openWhatsapp(context, f.messagingPhone),
+                onPressed: () => isBooking && !closed && _bk && !f.visitPassed ? _whatsappReminder(f) : openWhatsapp(context, f.messagingPhone),
                 icon: const Icon(Icons.chat_rounded, color: Pal.whatsapp),
               ),
             ]),
@@ -647,7 +682,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
                 label: Text('اتصل بالرقم الآخر${f.altName == null ? '' : ' (${f.altName})'}'),
               ),
             ),
-          if (isBooking && _bk) ...[
+          if (isBooking && !closed && _bk) ...[
             const SizedBox(height: 6),
             if (f.visitPassed) ...[
               Text(f.resultOverdue ? 'فات الموعد ولم يُسجَّل الحضور' : 'اليوم — سجّله حين تعرف من ${Terms.al(Session.terms['place'])}', style: TextStyle(color: Pal.warn, fontSize: 12, fontWeight: FontWeight.w600)),
