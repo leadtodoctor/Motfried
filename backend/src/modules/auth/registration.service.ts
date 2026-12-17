@@ -102,7 +102,7 @@ export class RegistrationService {
             .getRepository(PlanPrice)
             .createQueryBuilder('pp')
             .innerJoin('pp.plan', 'p')
-            .where('pp.is_active = :on AND p.is_active = :on AND pp.interval = :month', { on: true, month: PriceInterval.MONTH })
+            .where('pp.is_active = :on AND p.is_active = :on AND p.company_id IS NULL AND pp.interval = :month', { on: true, month: PriceInterval.MONTH })
             .orderBy('pp.amount', 'ASC')
             .getOne());
         if (price) {

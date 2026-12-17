@@ -35,6 +35,14 @@ export class Plan {
   @Column({ name: 'is_trial', default: false })
   is_trial: boolean;
 
+  /**
+   * A plan made for one company (such as an unlimited plan agreed with it): only that company sees it on its billing
+   * page and only it can pay for it; it is left out of the public catalogue and never used for a trial. Null = a plan
+   * every company can buy.
+   */
+  @Column({ name: 'company_id', type: 'varchar', length: 36, nullable: true })
+  company_id: string | null;
+
   @OneToMany(() => PlanPrice, (pp) => pp.plan)
   plan_prices: PlanPrice[];
 

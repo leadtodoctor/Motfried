@@ -35,6 +35,8 @@ export interface Plan {
   is_active: boolean;
   /** «الباقة التجريبية»: every new company starts on it; never offered for purchase or renewal. */
   is_trial?: boolean;
+  /** A plan made for one company: only that company sees it on its billing page. Null = offered to every company. */
+  company_id?: string | null;
   plan_prices: PlanPrice[];
 }
 

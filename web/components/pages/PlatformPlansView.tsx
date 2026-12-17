@@ -28,7 +28,7 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
   const { toast, toasts } = useToasts();
   const { openDialog, confirmDialog, dialog } = useDialogs();
 
-  const reload = async () => setPlans(await apiRequest<Plan[]>('/plans'));
+  const reload = async () => setPlans(await apiRequest<Plan[]>('/plans/available'));
 
   async function attempt(run: () => Promise<void>) {
     try {
@@ -190,7 +190,8 @@ export function PlatformPlansView({ initial }: { initial: Plan[] }) {
                   ) : (
                     <>
                       {planDisplay(p.features).popular && <span className="badge tone-brand">الأكثر اختيارًا</span>}
-                      <span className={`badge tone-${p.is_active ? 'good' : 'muted'}`}>{p.is_active ? 'ظاهرة' : 'متوقفة'}</span>
+                      {p.company_id && <span className="badge tone-brand">خاصة بشركة واحدة</span>}
+                      <span className={`badge tone-${p.is_active ? 'good' : 'muted'}`}>{p.is_active ? (p.company_id ? 'ظاهرة لها فقط' : 'ظاهرة') : 'متوقفة'}</span>
                     </>
                   )}
                 </span>

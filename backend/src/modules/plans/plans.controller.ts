@@ -14,6 +14,8 @@ import { UpdatePlanDto } from './dto/update-plan.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { Tenant } from '../../common/decorators/current-user.decorator';
+import { isPlatformAdmin, TenantPrincipal } from '../../common/tenant/tenant-scope';
 
 @Controller('plans')
 export class PlansController {
@@ -29,6 +31,13 @@ export class PlansController {
   @Get()
   findAll() {
     return this.service.findAll();
+  }
+
+  /** The public plans plus the ones made for the caller's company; every plan for the platform admin. */
+  @Get('available')
+  @UseGuards(JwtAuthGuard)
+  available(@Tenant() user: TenantPrincipal) {
+    return this.service.findAvailable(user?.company_id ?? null, isPlatformAdmin(user) && !user.view_as);
   }
 
   @Get(':id')

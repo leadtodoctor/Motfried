@@ -37,7 +37,7 @@ export class CheckoutService {
 
   async start(companyId: string, user: TenantPrincipal, dto: StartCheckoutDto): Promise<CheckoutResult> {
     const price = await this.prices.findOne({ where: { id: dto.plan_price_id }, relations: ['plan'] });
-    if (!price || !price.is_active || !price.plan?.is_active) {
+    if (!price || !price.is_active || !price.plan?.is_active || (price.plan.company_id && price.plan.company_id !== companyId)) {
       throw new BadRequestException({ message: 'هذه الباقة غير متاحة حاليًا', code: 'PLAN_NOT_AVAILABLE' });
     }
     if (price.plan.is_trial) throw new BadRequestException({ message: 'الباقة التجريبية لا تُجدَّد؛ اختر إحدى الباقات المدفوعة', code: 'TRIAL_NOT_RENEWABLE' });

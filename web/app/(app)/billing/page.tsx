@@ -24,7 +24,7 @@ export default async function BillingPage({
 
   const [status, plans, requests, payments, methods] = await Promise.all([
     serverGet<SubscriptionStatus>('/subscriptions/status'),
-    serverGet<Plan[]>('/plans'),
+    serverGet<Plan[]>('/plans/available'),
     serverGet<ManualPaymentRequest[]>('/billing/manual-requests'),
     serverGet<Payment[]>('/payments'),
     serverGet<PaymentMethods>('/billing/payment-methods'),

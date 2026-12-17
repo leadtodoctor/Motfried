@@ -62,7 +62,7 @@ export class PlansBootstrap implements OnModuleInit {
     if (!days) return { seeded, trials: 0 };
     const [price] = await this.ds.query(
       `SELECT pp.id FROM plan_prices pp JOIN plans p ON p.id = pp.plan_id
-        WHERE pp.is_active = 1 AND p.is_active = 1 AND pp.\`interval\` = 'month' ORDER BY pp.amount ASC LIMIT 1`,
+        WHERE pp.is_active = 1 AND p.is_active = 1 AND p.company_id IS NULL AND pp.\`interval\` = 'month' ORDER BY pp.amount ASC LIMIT 1`,
     );
     if (!price) return { seeded, trials: 0 };
     const companies: { id: string; created_at: Date }[] = await this.ds.query(

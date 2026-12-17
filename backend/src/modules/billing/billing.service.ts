@@ -21,6 +21,8 @@ export class BillingService {
     const price = await this.prices.findOne({ where: { id: dto.plan_price_id }, relations: ['plan'] });
     if (!price || !price.is_active) throw new BadRequestException('Unknown or inactive plan price');
     if (price.plan?.is_trial) throw new BadRequestException({ message: 'الباقة التجريبية لا تُجدَّد؛ اختر إحدى الباقات المدفوعة', code: 'TRIAL_NOT_RENEWABLE' });
+    // a plan made for one company is paid for by that company only
+    if (price.plan?.company_id && price.plan.company_id !== companyId) throw new BadRequestException('Unknown or inactive plan price');
     const reference = dto.reference.trim();
     try {
       return await this.repo.save(

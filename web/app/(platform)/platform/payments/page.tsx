@@ -12,7 +12,7 @@ export default async function PlatformPaymentsPage() {
     serverGet<(Payment & { subscription_id: string })[]>('/payments'),
     serverGet<PlatformCompany[]>('/companies'),
     serverGet<PlatformSubscription[]>('/subscriptions'),
-    serverGet<Plan[]>('/plans'),
+    serverGet<Plan[]>('/plans/available'),
   ]);
   if (!requests.ok) return <EmptyState title="مراجعة المدفوعات" message={requests.message} />;
 

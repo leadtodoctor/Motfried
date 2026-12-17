@@ -18,7 +18,7 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
     serverGet<PlatformMember[]>(`/company-memberships?company_id=${id}`),
     serverGet<PlatformSubscription[]>(`/subscriptions?company_id=${id}`),
     serverGet<PlatformPaymentRequest[]>(`/billing/manual-requests?company_id=${id}`),
-    serverGet<Plan[]>('/plans'),
+    serverGet<Plan[]>('/plans/available'),
     serverGet<IndustryTemplate[]>('/industries'),
     serverGet<Service[]>(`/services?company_id=${id}`),
   ]);

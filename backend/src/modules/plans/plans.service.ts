@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { Plan } from './entities/plan.entity';
 import { CreatePlanDto } from './dto/create-plan.dto';
 import { UpdatePlanDto } from './dto/update-plan.dto';
@@ -17,8 +17,23 @@ export class PlansService {
     return this.repo.save(plan);
   }
 
+  /** The public catalogue: plans every company can buy (a plan made for one company is left out). */
   async findAll() {
     return this.repo.find({
+      where: { company_id: IsNull() },
+      relations: ['plan_prices'],
+      order: { created_at: 'ASC' },
+    });
+  }
+
+  /**
+   * The plans a signed-in caller may see: the public ones and, for a company, the plans made for it. The platform
+   * admin (outside the company view) sees every plan.
+   */
+  async findAvailable(companyId: string | null, everything: boolean) {
+    if (everything) return this.repo.find({ relations: ['plan_prices'], order: { created_at: 'ASC' } });
+    return this.repo.find({
+      where: companyId ? [{ company_id: IsNull() }, { company_id: companyId }] : { company_id: IsNull() },
       relations: ['plan_prices'],
       order: { created_at: 'ASC' },
     });
