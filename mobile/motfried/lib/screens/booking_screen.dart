@@ -68,7 +68,7 @@ class _BookingScreenState extends State<BookingScreen> {
   Future<void> _pick() async {
     if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
     final past = widget.pastVisit;
-    // day buttons with the doctor's bookings on each, then a 10-minute time reel (no calendar, no clock); any day, even
+    // day buttons with the doctor's bookings on each, then a grid of 15-minute time boxes (no calendar, no clock); any day, even
     // one gone by, stays possible through «يوم آخر» (the call center books after the fact); after saving a past one the
     // rep is asked whether the client came, and nothing marks it «لم يحضر» on its own
     final when = await pickBookingSlot(

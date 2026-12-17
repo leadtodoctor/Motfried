@@ -236,9 +236,9 @@ export class MobileBookingsService {
 
   // ───────────────────────────── GET /mobile/doctors/:id/booking-load ─────────────────────────────
   /**
-   * How booked one doctor already is, for the app's day buttons and 10-minute time reel: the working hours that apply
+   * How booked one doctor already is, for the app's day buttons and 15-minute time boxes: the working hours that apply
    * (the campaign's own when it has them, else the doctor's, else 09:00–23:00) and the doctor's bookings per Cairo day
-   * and per 10-minute slot, between `from` and `to` (Cairo days, at most 92). A booking is the doctor's by its lead
+   * and per 15-minute slot, between `from` and `to` (Cairo days, at most 92). A booking is the doctor's by its lead
    * (COALESCE(l.doctor_id, c.doctor_id)); cancelled ones do not count. Nothing here blocks a booking: it only informs.
    */
   async bookingLoad(companyId: string, doctorIdIn: number | null, q: { from?: string; to?: string; campaignId?: string; excludeLeadId?: string; doctorId?: string }, leadId?: number) {
@@ -284,16 +284,16 @@ export class MobileBookingsService {
       if (!wall) continue;
       const date = wall.slice(0, 10);
       const h = wall.slice(11, 13);
-      const m = Math.floor(Number(wall.slice(14, 16)) / 10) * 10;
+      const m = Math.floor(Number(wall.slice(14, 16)) / 15) * 15;
       const key = `${date} ${h}:${String(m).padStart(2, '0')}`;
       days.set(date, (days.get(date) ?? 0) + 1);
       slots.set(key, (slots.get(key) ?? 0) + 1);
     }
     const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-    const slotsPerDay = Math.max(1, Math.ceil((toMin(hours.workEnd) - toMin(hours.workStart)) / 10));
+    const slotsPerDay = Math.max(1, Math.ceil((toMin(hours.workEnd) - toMin(hours.workStart)) / 15));
     return {
       doctorId: doctor ? Number(doctor.id) : null, from, to,
-      workStart: hours.workStart, workEnd: hours.workEnd, hoursSource: hours.source, slotMinutes: 10, slotsPerDay,
+      workStart: hours.workStart, workEnd: hours.workEnd, hoursSource: hours.source, slotMinutes: 15, slotsPerDay,
       days: [...days.entries()].sort().map(([date, count]) => ({ date, count })),
       slots: [...slots.entries()].sort().map(([k, count]) => ({ date: k.slice(0, 10), time: k.slice(11), count })),
     };

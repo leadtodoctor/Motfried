@@ -494,7 +494,7 @@ Future<bool> closeLeadFlow(BuildContext context, Lead l, {String? notes}) async 
 
 
 /// A new appointment day and time: any day, even one gone by (the call center may move a visit after the fact). With
-/// [leadId] the day buttons and the 10-minute reel show the bookings its doctor already has.
+/// [leadId] the day buttons and the 15-minute boxes show the bookings its doctor already has.
 Future<DateTime?> pickSlot(BuildContext context, {String? title, int? leadId}) =>
     pickBookingSlot(context, title: title, leadId: leadId, initial: null);
 

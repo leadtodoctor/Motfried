@@ -5,11 +5,12 @@ import '../core/session.dart';
 import '../core/terms.dart';
 import '../core/theme.dart';
 
-/// Day and time of a booking, picked from day buttons and a 10-minute time reel instead of the calendar and the clock.
+/// Day and time of a booking, picked from day buttons and a grid of 15-minute time boxes instead of the calendar and the
+/// clock. The rep taps a box; nothing scrolls into place (owner, 2026-12-17: the 10-minute reel was slow to use).
 ///
 /// Each day button shows how many bookings the doctor already has that day, coloured by how full the day is against
-/// the number of 10-minute slots in the working hours (the campaign's own, else the doctor's, else 09:00–23:00).
-/// Each slot of the reel says whether the doctor already has a booking at that time. Nothing is blocked: a busy slot,
+/// the number of 15-minute slots in the working hours (the campaign's own, else the doctor's, else 09:00–23:00).
+/// Each box says whether the doctor already has a booking at that time. Nothing is blocked: a busy slot,
 /// an hour outside the working hours («كل اليوم») or a day gone by («يوم آخر») can still be chosen.
 ///
 /// With [leadId] the doctor and hours are the lead's (and its own booking is not counted); [doctorId] names the doctor
@@ -35,8 +36,8 @@ Future<DateTime?> pickBookingSlot(
   );
 }
 
-/// Day and time of a call the client asked for («كلموني بكرة الساعة ٥»), on the same day buttons and 10-minute reel.
-/// No bookings are counted; the reel runs over the company's calling hours (the whole day with «كل اليوم»), and only a
+/// Day and time of a call the client asked for («كلموني بكرة الساعة ٥»), on the same day buttons and 15-minute boxes.
+/// No bookings are counted; the boxes run over the company's calling hours (the whole day with «كل اليوم»), and only a
 /// moment still ahead can be confirmed, since the phone rings for it.
 Future<DateTime?> pickCallbackTime(BuildContext context, {DateTime? initial, String? title}) {
   return showModalBottomSheet<DateTime>(
@@ -94,22 +95,25 @@ class _SlotPicker extends StatefulWidget {
 
 class _SlotPickerState extends State<_SlotPicker> {
   static const _stripDays = 31;
-  static const _itemExtent = 56.0;
+  static const _step = 15;
+  static const _columns = 4;
+  static const _boxHeight = 56.0;
+  static const _gap = 8.0;
 
   late final List<DateTime> _strip;
   late DateTime _selectedDay;
   int? _selectedMinute;
   String _workStart = '09:00';
   String _workEnd = '23:00';
-  int _slotsPerDay = 84;
+  int _slotsPerDay = 56;
   bool _hasDoctor = true;
   bool _loading = true;
   String? _error;
   bool _wholeDay = false;
   final Map<String, int> _days = {};
-  final Map<String, int> _slots = {}; // 'YYYY-MM-DD HH:mm' → bookings
+  final Map<String, int> _slots = {}; // 'YYYY-MM-DD HH:mm' (on the quarter hour) → bookings
   final Set<String> _loadedExtra = {};
-  FixedExtentScrollController _reel = FixedExtentScrollController();
+  final _grid = ScrollController();
   final _stripCtl = ScrollController();
 
   @override
@@ -137,7 +141,7 @@ class _SlotPickerState extends State<_SlotPicker> {
         if (!mounted) return;
         if (!_inStrip(_selectedDay)) await _loadDay(_selectedDay);
         if (!mounted) return;
-        _jumpReel();
+        _showSelected();
         if (widget.pastOnly) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (_stripCtl.hasClients) _stripCtl.jumpTo(_stripCtl.position.maxScrollExtent);
@@ -149,7 +153,7 @@ class _SlotPickerState extends State<_SlotPicker> {
 
   @override
   void dispose() {
-    _reel.dispose();
+    _grid.dispose();
     _stripCtl.dispose();
     super.dispose();
   }
@@ -180,15 +184,19 @@ class _SlotPickerState extends State<_SlotPicker> {
       setState(() {
         _workStart = '${r['workStart'] ?? '09:00'}';
         _workEnd = '${r['workEnd'] ?? '23:00'}';
-        _slotsPerDay = (r['slotsPerDay'] as num?)?.toInt() ?? 84;
         _hasDoctor = r['doctorId'] != null;
+        // counted on the quarter hour here, whatever step the server counts in
+        final serverStep = (r['slotMinutes'] as num?)?.toInt() ?? 10;
+        final perDay = (r['slotsPerDay'] as num?)?.toInt();
+        _slotsPerDay = perDay == null ? 56 : (perDay * serverStep / _step).ceil();
         for (final d in (r['days'] as List?) ?? const []) {
           final m = Map<String, dynamic>.from(d as Map);
           _days['${m['date']}'] = (m['count'] as num?)?.toInt() ?? 0;
         }
         for (final s in (r['slots'] as List?) ?? const []) {
           final m = Map<String, dynamic>.from(s as Map);
-          _slots['${m['date']} ${m['time']}'] = (m['count'] as num?)?.toInt() ?? 0;
+          final k = '${m['date']} ${_hm(_floor(_min('${m['time']}')))}';
+          _slots[k] = (_slots[k] ?? 0) + ((m['count'] as num?)?.toInt() ?? 0);
         }
         _loading = false;
       });
@@ -209,7 +217,9 @@ class _SlotPickerState extends State<_SlotPicker> {
     await _load(d, d);
   }
 
-  /// The minutes of the reel: the working hours, or the whole day with «كل اليوم».
+  static int _floor(int m) => (m ~/ _step) * _step;
+
+  /// The minutes of the boxes: the working hours, or the whole day with «كل اليوم».
   List<int> get _minutes {
     var start = _wholeDay ? 0 : _min(_workStart);
     var end = _wholeDay ? 24 * 60 : _min(_workEnd);
@@ -217,8 +227,8 @@ class _SlotPickerState extends State<_SlotPicker> {
       start = _min('09:00');
       end = _min('23:00');
     }
-    start = (start ~/ 10) * 10;
-    return [for (var m = start; m < end; m += 10) m];
+    start = _floor(start);
+    return [for (var m = start; m < end; m += _step) m];
   }
 
   bool _inHours(int m) {
@@ -229,26 +239,28 @@ class _SlotPickerState extends State<_SlotPicker> {
 
   int _count(DateTime d, int m) => _slots['${_day(d)} ${_hm(m)}'] ?? 0;
 
-  void _jumpReel() {
+  /// Scrolls the boxes to the chosen time, else (today) to the first time still ahead, else to the start of the hours.
+  /// Nothing is chosen for the rep: a box is only chosen by a tap, or by the time the picker was opened with.
+  void _showSelected() {
     final list = _minutes;
     if (list.isEmpty) return;
-    var target = _selectedMinute;
-    if (target == null) {
-      // today: the first slot still ahead; another day: the first free slot of the hours
+    int target;
+    if (_selectedMinute != null) {
+      target = _selectedMinute!;
+    } else {
       final now = DateTime.now();
       final isToday = _day(_selectedDay) == _day(now);
       final from = isToday ? now.hour * 60 + now.minute : -1;
-      target = list.firstWhere((m) => m > from && _count(_selectedDay, m) == 0, orElse: () => list.first);
+      target = list.firstWhere((m) => m + _step > from, orElse: () => list.first);
     }
-    final snapped = (target ~/ 10) * 10;
-    var index = list.indexOf(snapped);
+    var index = list.indexOf(_floor(target));
     if (index < 0) index = target < list.first ? 0 : list.length - 1;
-    final old = _reel;
-    setState(() {
-      _selectedMinute = list[index];
-      _reel = FixedExtentScrollController(initialItem: index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_grid.hasClients) return;
+      final row = index ~/ _columns;
+      final offset = (row * (_boxHeight + _gap)).clamp(0.0, _grid.position.maxScrollExtent);
+      _grid.jumpTo(offset);
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
   void _pickDay(DateTime d) {
@@ -256,9 +268,9 @@ class _SlotPickerState extends State<_SlotPicker> {
       _selectedDay = d;
       _selectedMinute = null;
     });
-    _jumpReel();
+    _showSelected();
     _loadDay(d).then((_) {
-      if (mounted) _jumpReel();
+      if (mounted) _showSelected();
     });
   }
 
@@ -338,12 +350,12 @@ class _SlotPickerState extends State<_SlotPicker> {
               selected: _wholeDay,
               onSelected: (v) {
                 setState(() => _wholeDay = v);
-                _jumpReel();
+                _showSelected();
               },
             ),
           ]),
           const SizedBox(height: 6),
-          Expanded(child: _loading ? const Center(child: CircularProgressIndicator()) : _reelView()),
+          Expanded(child: _loading ? const Center(child: CircularProgressIndicator()) : _boxesView()),
           const SizedBox(height: 10),
           FilledButton.icon(
             onPressed: res == null || gone ? null : () => Navigator.pop(context, res),
@@ -428,74 +440,70 @@ class _SlotPickerState extends State<_SlotPicker> {
     ]);
   }
 
-  Widget _reelView() {
+  Widget _boxesView() {
     final list = _minutes;
-    return Stack(alignment: Alignment.center, children: [
-      // the band the chosen slot sits in
-      IgnorePointer(
-        child: Container(
-          height: _itemExtent,
-          decoration: BoxDecoration(
-            color: Pal.primary.withValues(alpha: 0.08),
-            border: Border.symmetric(horizontal: BorderSide(color: Pal.primary.withValues(alpha: 0.6))),
-          ),
-        ),
+    return GridView.builder(
+      key: ValueKey('${_day(_selectedDay)}-$_wholeDay-${list.length}'),
+      controller: _grid,
+      padding: const EdgeInsets.only(bottom: 4),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: _columns,
+        mainAxisExtent: _boxHeight,
+        mainAxisSpacing: _gap,
+        crossAxisSpacing: _gap,
       ),
-      ListWheelScrollView.useDelegate(
-        key: ValueKey('${_day(_selectedDay)}-$_wholeDay-${list.length}'),
-        controller: _reel,
-        itemExtent: _itemExtent,
-        diameterRatio: 2.2,
-        perspective: 0.003,
-        physics: const FixedExtentScrollPhysics(),
-        onSelectedItemChanged: (i) => setState(() => _selectedMinute = list[i]),
-        childDelegate: ListWheelChildBuilderDelegate(
-          childCount: list.length,
-          builder: (_, i) => _slot(list[i], list[i] == _selectedMinute),
-        ),
-      ),
-    ]);
+      itemCount: list.length,
+      itemBuilder: (_, i) => _box(list[i], list[i] == _selectedMinute),
+    );
   }
 
-  Widget _slot(int m, bool selected) {
+  Widget _box(int m, bool selected) {
     final count = _count(_selectedDay, m);
     final inHours = _inHours(m);
-    final now = DateTime.now();
     final at = DateTime(_selectedDay.year, _selectedDay.month, _selectedDay.day, m ~/ 60, m % 60);
-    final gone = at.isBefore(now);
-    final Color c = count > 0 ? (count >= 2 ? Pal.error : Pal.warn) : Pal.teal;
-    final String label = count > 0 ? 'محجوز ($count)' : 'متاح';
-    return GestureDetector(
-      onTap: () {
-        final i = _minutes.indexOf(m);
-        if (i >= 0) _reel.animateToItem(i, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
-      },
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+    final gone = at.add(const Duration(minutes: _step)).isBefore(DateTime.now());
+    final Color c = selected ? Pal.primary : count > 0 ? (count >= 2 ? Pal.error : Pal.warn) : Pal.teal;
+    final String? note = !widget.callback && _hasDoctor && count > 0
+        ? 'محجوز ($count)'
+        : !inHours
+            ? 'خارج المواعيد'
+            : gone
+                ? 'فات'
+                : null;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => setState(() => _selectedMinute = m),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
         decoration: BoxDecoration(
-          color: c.withValues(alpha: selected ? 0.22 : 0.10),
+          color: selected ? c.withValues(alpha: 0.9) : c.withValues(alpha: inHours && !gone ? 0.12 : 0.05),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: c.withValues(alpha: selected ? 0.9 : 0.35)),
+          border: Border.all(color: selected ? c : c.withValues(alpha: 0.4), width: selected ? 2 : 1),
         ),
-        child: Row(children: [
-          Text(
-            _time12(m),
-            style: TextStyle(
-              color: inHours ? Pal.heading : Pal.muted,
-              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-              fontSize: selected ? 18 : 16,
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              _time12(m),
+              style: TextStyle(
+                color: selected ? Pal.ink : (inHours && !gone ? Pal.heading : Pal.muted),
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+              ),
             ),
           ),
-          const SizedBox(width: 8),
-          if (!inHours) Text('خارج المواعيد', style: TextStyle(color: Pal.muted, fontSize: 11)),
-          if (gone && inHours) Text('فات', style: TextStyle(color: Pal.muted, fontSize: 11)),
-          const Spacer(),
-          if (!widget.callback) Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(99)),
-            child: Text(_hasDoctor ? label : 'متاح', style: TextStyle(color: Pal.ink, fontWeight: FontWeight.w800, fontSize: 12)),
-          ),
+          if (note != null)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                note,
+                style: TextStyle(
+                  color: selected ? Pal.ink : (count > 0 ? c : Pal.muted),
+                  fontWeight: FontWeight.w700,
+                  fontSize: 10,
+                ),
+              ),
+            ),
         ]),
       ),
     );
