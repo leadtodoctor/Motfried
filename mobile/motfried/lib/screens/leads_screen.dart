@@ -765,6 +765,22 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
   }
 }
 
+/// One line of where a lead belongs (its doctor): a small icon and the name.
+class _Where extends StatelessWidget {
+  const _Where(this.icon, this.text);
+  final IconData icon;
+  final String text;
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 14, color: Pal.accent),
+        const SizedBox(width: 4),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 190),
+          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.text, fontSize: 12, fontWeight: FontWeight.w600)),
+        ),
+      ]);
+}
+
 class TodayLeadsScreen extends StatefulWidget {
   const TodayLeadsScreen({super.key});
   @override
