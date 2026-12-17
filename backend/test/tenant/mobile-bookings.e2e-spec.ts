@@ -275,13 +275,13 @@ describe('Mobile bookings (/api/mobile)', () => {
   });
 
   describe('POST /bookings/:id/attendance', () => {
-    it('refuses a non-boolean, a visit still ahead and someone else\'s booking', async () => {
+    it('refuses a non-boolean, «لم يحضر» for a visit still ahead and someone else\'s booking', async () => {
       await mk('att', 'rep1');
       await mkBooking('att', 'rep1', ahead(1));
       expect((await post('rep1', `/bookings/${ids.b_att}/attendance`, { attended: 'yes' })).body.error).toBe('attended لازم يكون true أو false');
-      const early = await post('rep1', `/bookings/${ids.b_att}/attendance`, { attended: true });
+      const early = await post('rep1', `/bookings/${ids.b_att}/attendance`, { attended: false });
       expect(early.status).toBe(400);
-      expect(early.body.error).toBe('لم يحن موعد الكشف بعد؛ سجّل الحضور أو الغياب بعد الموعد');
+      expect(early.body.error).toBe('لم يحن موعد الكشف بعد؛ سجّل الغياب بعد الموعد');
       await repo(Booking).update({ id: ids.b_att }, { scheduled_for: hours(3) });
       expect((await post('rep2', `/bookings/${ids.b_att}/attendance`, { attended: true })).status).toBe(403);
       expect((await booking('att')).status).toBe('scheduled');

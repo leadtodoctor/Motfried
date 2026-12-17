@@ -601,6 +601,12 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
             ),
           if (isBooking && !closed && _bk) ...[
             const SizedBox(height: 6),
+            // what was booked, beside «تم الكشف», so the lead's history need not be opened to know it
+            if ((f.bookingServiceName ?? f.serviceName) != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text('${Session.terms.booking}: ${f.bookingServiceName ?? f.serviceName}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+              ),
             if (f.visitPassed) ...[
               Text(f.resultOverdue ? 'فات الموعد ولم يُسجَّل الحضور' : 'اليوم — سجّله حين تعرف من ${Terms.al(Session.terms['place'])}', style: TextStyle(color: Pal.warn, fontSize: 12, fontWeight: FontWeight.w600)),
               // what the reminder call before the visit came to, so the rep knows who they are calling now
@@ -634,6 +640,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
                 ),
               const SizedBox(height: 6),
               Wrap(spacing: 8, runSpacing: 8, children: [
+                // people turn up early: «تم الكشف» is there before the visit's time as well
+                _pill('${Session.terms['attended']}', () => _attendance(f, true), color: Pal.teal),
                 _pill('أكّد', () => _reminderOutcome(f, 'reminder_confirmed'), color: Pal.teal),
                 _pill('لم يرد', () => _reminderOutcome(f, 'reminder_no_answer')),
                 _pill('أجّل', () => _reminderOutcome(f, 'reminder_rescheduled')),

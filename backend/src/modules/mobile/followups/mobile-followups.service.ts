@@ -122,7 +122,8 @@ export class MobileFollowupsService {
     }
 
     if (kind === 'examined' || kind === 'bookings') {
-      const qb = this.withLead(this.dataSource.getRepository(Booking).createQueryBuilder('b'), 'b.lead').where('b.company_id = :companyId', { companyId });
+      // the service the booking was made for, which may differ from the one on the lead
+      const qb = this.withLead(this.dataSource.getRepository(Booking).createQueryBuilder('b'), 'b.lead').leftJoinAndSelect('b.service', 'bsvc').where('b.company_id = :companyId', { companyId });
       if (kind === 'examined') {
         // The visits that happened, for the rep who booked them or held their reminder; newest visit first.
         qb.andWhere("(b.booked_by_user_id = :userId OR b.reminder_owner_user_id = :userId) AND b.status = 'examined'", { userId });
@@ -276,6 +277,8 @@ export class MobileFollowupsService {
       bookingId: isBooking ? Number(b!.id) : null,
       // scheduled on the tab itself; «حُجز يوم» also lists the ones examined, missed or cancelled since
       bookingStatus: isBooking ? b!.status : null,
+      // what was booked («نوع الحجز»), so the card says it without opening the lead's history
+      bookingServiceName: isBooking ? b!.service?.name ?? null : null,
       bookingNotes: isBooking ? b!.notes ?? null : null,
       caseName: isBooking ? b!.case_name ?? null : kind === 'scheduled' ? (names.has(Number(row.lead.id)) ? names.get(Number(row.lead.id)) || lead.name : null) : null,
       bookedAt: isBooking ? stamp(b!.created_at) : null,

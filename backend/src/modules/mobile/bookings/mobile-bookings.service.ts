@@ -491,7 +491,8 @@ export class MobileBookingsService {
     if (booking.reminder_owner_user_id !== userId) throw new ForbiddenException('لست مكلفًا بهذا الحجز');
     // Correcting a booking with a result is the dashboard's job (it rewrites an audit row).
     if (booking.status !== 'scheduled') throw new BadRequestException('الحجز غير قائم: أُلغي أو سُجّلت نتيجته');
-    if (booking.scheduled_for.getTime() > Date.now()) throw new BadRequestException('لم يحن موعد الكشف بعد؛ سجّل الحضور أو الغياب بعد الموعد');
+    // «تم الكشف» may come early (people turn up before their time); «لم يحضر» waits for the time to pass.
+    if (!dto.attended && booking.scheduled_for.getTime() > Date.now()) throw new BadRequestException('لم يحن موعد الكشف بعد؛ سجّل الغياب بعد الموعد');
 
     const outcome = dto.attended ? 'examined' : 'no_show';
     await this.dataSource.transaction((em: EntityManager) =>
