@@ -149,7 +149,7 @@ class Session {
   /// «تم الكشف» newest first, the rest (the follow-ups due later among them) oldest first.
   static bool newestFirstIn(String page) => _p.getBool('newestFirst.$page') ?? _newestByDefault(page);
   static bool _newestByDefault(String page) =>
-      const {'leads-log', 'lead-log', 'calls', 'followups-bookings', 'followups-examined'}.contains(page) || page.startsWith('examined-');
+      const {'leads-log', 'leads-today', 'lead-log', 'calls', 'followups-bookings', 'followups-examined'}.contains(page) || page.startsWith('examined-');
   static Future<void> setNewestFirstIn(String page, bool v) => _p.setBool('newestFirst.$page', v);
   /// A list given oldest first, in the order the rep chose on that page.
   static List<T> inOrder<T>(String page, Iterable<T> oldestFirst) => newestFirstIn(page) ? oldestFirst.toList().reversed.toList() : oldestFirst.toList();

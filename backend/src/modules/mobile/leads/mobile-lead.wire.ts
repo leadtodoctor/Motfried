@@ -7,8 +7,6 @@ export const TERMINAL_LEAD_STATUSES = ['not_interested', 'unreachable', 'examine
 /** A finished lead leaves the rep's list at the end of the day it was worked: the call center keeps no lead data past the day. */
 export const LEAD_LIST_RECENT_DAYS = 1;
 export const HISTORY_PAGE_SIZE_MAX = 200;
-/** «سجل الليدز» finds the rep's own leads (held or called) only from within this many days; never older ones. */
-export const LEAD_SEARCH_RECENT_DAYS = 30;
 export const LEAD_GONE_MESSAGE = 'لم يعد هذا الليد في قائمتك';
 
 /** A MySQL Date as the legacy backend wrote it ('YYYY-MM-DD HH:MM:SS', UTC): what the app's parser expects. */
