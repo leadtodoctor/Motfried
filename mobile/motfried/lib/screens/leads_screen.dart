@@ -627,8 +627,8 @@ class _RoundAction extends StatelessWidget {
       );
 }
 
-/// «سجل الليدز»: a search over every lead of the company that came in within the last month, whoever worked it, closed
-/// ones too (two characters at least); older leads are never found.
+/// «سجل الليدز»: a search over the leads the rep pulled or called, closed ones too, from the last month only (two
+/// characters at least); older leads are never found.
 /// Each result says where it is now: in the rep's list (opens it), with a colleague, or with nobody (tap to take it back).
 class LeadHistoryScreen extends StatefulWidget {
   const LeadHistoryScreen({super.key});
@@ -735,7 +735,7 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('سجل ${Session.terms.leads}'), actions: [SortToggle(page: 'leads-log', onChanged: () => setState(() => _rows = _rows.reversed.toList()))]),
       body: ListView(controller: _place.scroll, padding: const EdgeInsets.all(16), children: [
-        Text('أي ${Session.terms.lead} وصل خلال آخر شهر، حتى المغلق.', style: TextStyle(color: Pal.muted, fontSize: 12.5)),
+        Text('كل ${Session.terms.lead} عملت عليه خلال آخر شهر، حتى المغلق.', style: TextStyle(color: Pal.muted, fontSize: 12.5)),
         const SizedBox(height: 10),
         TextField(
           autofocus: true,
@@ -745,7 +745,7 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
         const SizedBox(height: 12),
         if (_busy) const LinearProgressIndicator(),
         if (_error != null) ErrorBox(_error!, () => _search(_q)),
-        if (!_busy && _error == null && !short && _rows.isEmpty) EmptyBox('لا يوجد ${Session.terms.lead} بهذا الاسم أو الرقم وصل خلال آخر شهر'),
+        if (!_busy && _error == null && !short && _rows.isEmpty) EmptyBox('لا يوجد ${Session.terms.lead} بهذا الاسم أو الرقم في سجلك خلال آخر شهر'),
         for (final l in _rows)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),

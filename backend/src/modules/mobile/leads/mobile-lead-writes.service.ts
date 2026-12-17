@@ -21,7 +21,7 @@ import { ContextBooking, NO_BOOKING_BLANKS, buildContext, fill, renderTemplate, 
 import { companyTemplate } from '../messages/company-templates';
 import { CreateMobileLeadDto, StartCallDto, UpdateMobileLeadDto, WrittenContactDto } from './dto/mobile-lead-write.dto';
 import { MobileLeadsService } from './mobile-leads.service';
-import { LEAD_GONE_MESSAGE, LEAD_SEARCH_RECENT_DAYS, TERMINAL_LEAD_STATUSES, stamp, wallTime } from './mobile-lead.wire';
+import { LEAD_GONE_MESSAGE, TERMINAL_LEAD_STATUSES, stamp, wallTime } from './mobile-lead.wire';
 import { leadDoctor } from '../../../domain/core/lead-doctor';
 import { CampaignMessage } from '../../../domain/core/campaign-extras.entity';
 import { unlockLead } from '../lifecycle/lead-lock';
@@ -351,9 +351,7 @@ export class MobileLeadWritesService {
 
     const mine = lead.owner_user_id === userId;
     const touched = await this.dataSource.getRepository(CallResult).count({ where: { company_id: companyId, lead_id: leadId, user_id: userId } });
-    // a lead the rep holds or worked, or any that came in recently enough for «سجل الليدز» to find it
-    const recent = lead.created_at.getTime() >= Date.now() - LEAD_SEARCH_RECENT_DAYS * 86_400_000;
-    if (!mine && !touched && !recent) throw new ForbiddenException('هذا الليد ليس في سجلك');
+    if (!mine && !touched) throw new ForbiddenException('هذا الليد ليس في سجلك');
     const owner = lead.owner?.user;
     const ownerActive = !!owner && [UserStatus.ACTIVE, UserStatus.PENDING].includes(owner.status);
     if (!mine && owner && ownerActive) {

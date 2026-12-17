@@ -220,9 +220,8 @@ export class MobileLeadsService {
     const page = Math.max(1, Math.floor(Number(params.page) || 1));
     const pageSize = Math.min(HISTORY_PAGE_SIZE_MAX, Math.max(1, Math.floor(Number(params.pageSize) || 50)));
     const q = String(params.q ?? '').trim().slice(0, 60);
-    // «سجل الليدز»: a search over every lead of the company that came in within the last LEAD_SEARCH_RECENT_DAYS days,
-    // whoever has it or worked it, closed ones too; nothing older. Only a search (two characters at least), never a list
-    // of everything.
+    // «سجل الليدز»: a search over the leads the rep holds or worked, closed ones too, but only the recent ones (see below);
+    // never the company's other leads, nothing older. Only a search (two characters at least), never a list of everything.
     const all = String(params.scope ?? '') === 'all';
     if (all && q.length < 2) return { leads: [], page, pageSize, total: 0, hasMore: false, q: q || null };
 
@@ -234,7 +233,14 @@ export class MobileLeadsService {
     // The rep's record is today's calls only (numbers + their status); nothing older stays reachable from the app.
     const todayStart = cairoDayRange(cairoDay(new Date())).start;
     if (all) {
-      qb.andWhere('l.created_at >= :since', { since: new Date(Date.now() - LEAD_SEARCH_RECENT_DAYS * 86_400_000) });
+      // the rep's own leads (held, or called by them), and of those only the recent: one that came in, reached the rep or
+      // was called by them within the last LEAD_SEARCH_RECENT_DAYS days
+      qb.andWhere(
+        `((l.owner_user_id = :userId AND (l.created_at >= :since OR l.claimed_at >= :since))
+          OR EXISTS (SELECT 1 FROM call_results cr WHERE cr.lead_id = l.id AND cr.company_id = l.company_id AND cr.user_id = :userId
+            AND (l.created_at >= :since OR cr.created_at >= :since)))`,
+        { userId, since: new Date(Date.now() - LEAD_SEARCH_RECENT_DAYS * 86_400_000) },
+      );
     } else {
       qb.andWhere('EXISTS (SELECT 1 FROM call_results cr WHERE cr.lead_id = l.id AND cr.company_id = l.company_id AND cr.user_id = :userId AND cr.created_at >= :todayStart)', { userId, todayStart });
     }
