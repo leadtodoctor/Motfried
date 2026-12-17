@@ -78,8 +78,6 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
   String? _error;
   /// The passed visits / overdue follow-ups at the bottom: folded until opened, so today's work comes first.
   bool _showPast = false;
-  /// The bookings tab narrowed to one day of the week (DateTime.monday..sunday); null shows every day.
-  int? _weekday;
   /// The original app's filters: a search, the day it is due, the day a booking was made, what is due now only, and
   /// the bookings whose reminder went unanswered.
   String _q = '';
@@ -95,7 +93,6 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
   String _sub = 'all';
 
   void _resetFilters() {
-    _weekday = null;
     _q = '';
     _when = 'all';
     _onDay = null;
@@ -179,7 +176,6 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         if (_booked == 'yesterday' && ago != 1) return false;
         if (_booked == 'week' && ago > 6) return false;
       }
-      if (_weekday != null && at?.weekday != _weekday) return false;
     }
     if (_dueOnly && !_due(r)) return false;
     return true;
@@ -246,38 +242,12 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     return out;
   }
 
-  /// The week as the clinic counts it, Saturday first.
-  static const _weekOrder = [DateTime.saturday, DateTime.sunday, DateTime.monday, DateTime.tuesday, DateTime.wednesday, DateTime.thursday, DateTime.friday];
-
   /// A follow-up's time comes as a UTC stamp, a booking's as the clinic's wall time.
   DateTime? _atOf(_Row r) {
     final s = r.f.at;
     if (s.isEmpty) return null;
     if (_kind == 'scheduled') return DateTime.tryParse('${s.replaceFirst(' ', 'T').replaceAll('Z', '')}Z')?.toLocal();
     return parseWall(s.replaceAll('Z', ''));
-  }
-
-  /// One pill per day of the week with the bookings on it, above the list of the bookings tab.
-  Widget _weekdayFilter() {
-    final counts = <int, int>{};
-    for (final r in _rows) {
-      final at = _atOf(r);
-      if (at != null) counts[at.weekday] = (counts[at.weekday] ?? 0) + 1;
-    }
-    Widget pill(String label, int? day, int count) => Padding(
-          padding: const EdgeInsetsDirectional.only(end: 8),
-          child: FilterPill(label: label, count: count, selected: _weekday == day, onTap: () => setState(() => _weekday = day)),
-        );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: SizedBox(
-        height: 40,
-        child: ListView(scrollDirection: Axis.horizontal, children: [
-          pill('كل الأيام', null, _rows.length),
-          for (final d in _weekOrder) pill(_weekdays[d - 1], d, counts[d] ?? 0),
-        ]),
-      ),
-    );
   }
 
   @override
@@ -796,7 +766,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       out.add(Reveal(delay: staggerDelay(i++), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))));
     }
     if (dated.isEmpty && _rows.isNotEmpty) {
-      out.add(EmptyBox(_bk && _weekday != null && _q.trim().isEmpty ? 'لا توجد ${Session.terms.bookings} يوم ${_weekdays[_weekday! - 1]}' : (_sub == 'unreached' ? 'لا توجد ${Session.terms.bookings} لم يرد أصحابها' : _sub == 'passed' ? 'لا توجد ${Session.terms.bookings} فات موعدها دون تسجيل ✓' : 'لا توجد نتائج مطابقة')));
+      out.add(EmptyBox(_sub == 'unreached' ? 'لا توجد ${Session.terms.bookings} لم يرد أصحابها' : _sub == 'passed' ? 'لا توجد ${Session.terms.bookings} فات موعدها دون تسجيل ✓' : 'لا توجد نتائج مطابقة'));
       return out;
     }
     if (upcoming.isEmpty && past.isNotEmpty) out.add(EmptyBox(_bk ? 'لا توجد ${Session.terms.bookings} قادمة' : 'لا توجد مهام قادمة'));
@@ -919,7 +889,6 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         // «تم الكشف» sorts inside its plan panel: this one would turn a list that is not shown
         if (!_loading && _error == null && _rows.isNotEmpty && kind != 'examined')
           Align(alignment: AlignmentDirectional.centerStart, child: SortToggle(onChanged: () => setState(() => _rows = _rows.reversed.toList()))),
-        if (!_loading && _error == null && _rows.isNotEmpty && ((kind == 'bookings' && _sub == 'all') || kind == 'reminders')) _weekdayFilter(),
         if (!_loading && _error == null && _rows.isNotEmpty && _bk) _colorLegend(),
         if (!_loading && _error == null && _rows.isEmpty && kind != 'examined') EmptyBox(_emptyText(kind)),
         if (dated)
