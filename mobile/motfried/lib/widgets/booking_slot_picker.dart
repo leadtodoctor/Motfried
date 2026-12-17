@@ -5,11 +5,13 @@ import '../core/session.dart';
 import '../core/terms.dart';
 import '../core/theme.dart';
 
-/// Day and time of a booking, picked from day buttons and a grid of 15-minute time boxes instead of the calendar and the
-/// clock. The rep taps a box; nothing scrolls into place (owner, 2026-12-17: the 10-minute reel was slow to use).
+/// Day and time of a booking: one day button (today unless the picker opens on another day) and a grid of 15-minute
+/// time boxes. The rep taps a box; nothing scrolls into place (owner, 2026-12-17: the 10-minute reel was slow to use).
+/// Tapping the day opens a month calendar with the doctor's bookings on every day (no strip of day buttons any more).
 ///
-/// Each day button shows how many bookings the doctor already has that day, coloured by how full the day is against
-/// the number of 15-minute slots in the working hours (the campaign's own, else the doctor's, else 09:00–23:00).
+/// The day button and each calendar day show how many bookings the doctor already has that day, coloured by how full
+/// the day is against the number of 15-minute slots in the working hours (the campaign's own, else the doctor's, else
+/// 09:00–23:00).
 /// Each box says whether the doctor already has a booking at that time. Nothing is blocked: a busy slot,
 /// an hour outside the working hours («كل اليوم») or a day gone by («يوم آخر») can still be chosen.
 ///
@@ -36,7 +38,7 @@ Future<DateTime?> pickBookingSlot(
   );
 }
 
-/// Day and time of a call the client asked for («كلموني بكرة الساعة ٥»), on the same day buttons and 15-minute boxes.
+/// Day and time of a call the client asked for («كلموني بكرة الساعة ٥»), on the same day button, calendar and 15-minute boxes.
 /// No bookings are counted; the boxes run over the company's calling hours (the whole day with «كل اليوم»), and only a
 /// moment still ahead can be confirmed, since the phone rings for it.
 Future<DateTime?> pickCallbackTime(BuildContext context, {DateTime? initial, String? title}) {
@@ -94,13 +96,11 @@ class _SlotPicker extends StatefulWidget {
 }
 
 class _SlotPickerState extends State<_SlotPicker> {
-  static const _stripDays = 31;
   static const _step = 15;
-  static const _columns = 4;
+  static const _columns = 3;
   static const _boxHeight = 56.0;
   static const _gap = 8.0;
 
-  late final List<DateTime> _strip;
   late DateTime _selectedDay;
   int? _selectedMinute;
   String _workStart = '09:00';
@@ -112,18 +112,14 @@ class _SlotPickerState extends State<_SlotPicker> {
   bool _wholeDay = false;
   final Map<String, int> _days = {};
   final Map<String, int> _slots = {}; // 'YYYY-MM-DD HH:mm' (on the quarter hour) → bookings
-  final Set<String> _loadedExtra = {};
+  final Set<String> _loadedMonths = {}; // 'YYYY-MM'
   final _grid = ScrollController();
-  final _stripCtl = ScrollController();
 
   @override
   void initState() {
     super.initState();
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    _strip = widget.pastOnly
-        ? [for (var i = _stripDays - 1; i >= 0; i--) today.subtract(Duration(days: i))]
-        : [for (var i = 0; i < _stripDays; i++) today.add(Duration(days: i))];
     if (widget.callback) {
       // the company's calling hours (sent with every lead read); 09:00–23:00 until they are known
       if (Session.callFrom.contains(':')) _workStart = Session.callFrom;
@@ -137,16 +133,8 @@ class _SlotPickerState extends State<_SlotPicker> {
     // after the first frame: _load may set state straight away
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _load(_strip.first, _strip.last).then((_) async {
-        if (!mounted) return;
-        if (!_inStrip(_selectedDay)) await _loadDay(_selectedDay);
-        if (!mounted) return;
-        _showSelected();
-        if (widget.pastOnly) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (_stripCtl.hasClients) _stripCtl.jumpTo(_stripCtl.position.maxScrollExtent);
-          });
-        }
+      _loadMonth(_selectedDay).then((_) {
+        if (mounted) _showSelected();
       });
     });
   }
@@ -154,11 +142,8 @@ class _SlotPickerState extends State<_SlotPicker> {
   @override
   void dispose() {
     _grid.dispose();
-    _stripCtl.dispose();
     super.dispose();
   }
-
-  bool _inStrip(DateTime d) => _strip.any((s) => s.year == d.year && s.month == d.month && s.day == d.day);
 
   String _path(DateTime from, DateTime to) {
     final range = 'from=${_day(from)}&to=${_day(to)}';
@@ -201,6 +186,8 @@ class _SlotPickerState extends State<_SlotPicker> {
         _loading = false;
       });
     } catch (e) {
+      // tried again the next time that month is opened
+      _loadedMonths.remove(_day(from).substring(0, 7));
       if (mounted) {
         setState(() {
           _loading = false;
@@ -210,11 +197,12 @@ class _SlotPickerState extends State<_SlotPicker> {
     }
   }
 
-  Future<void> _loadDay(DateTime d) async {
-    final k = _day(d);
-    if (_inStrip(d) || _loadedExtra.contains(k)) return;
-    _loadedExtra.add(k);
-    await _load(d, d);
+  /// The bookings of the whole month [d] falls in, once.
+  Future<void> _loadMonth(DateTime d) async {
+    final k = _day(d).substring(0, 7);
+    if (_loadedMonths.contains(k)) return;
+    _loadedMonths.add(k);
+    await _load(DateTime(d.year, d.month, 1), DateTime(d.year, d.month + 1, 0));
   }
 
   static int _floor(int m) => (m ~/ _step) * _step;
@@ -269,20 +257,27 @@ class _SlotPickerState extends State<_SlotPicker> {
       _selectedMinute = null;
     });
     _showSelected();
-    _loadDay(d).then((_) {
+    _loadMonth(d).then((_) {
       if (mounted) _showSelected();
     });
   }
 
-  Future<void> _otherDay() async {
+  /// The month calendar, with the doctor's bookings on each day; any day, even one gone by (the call center books after
+  /// the fact too), except for a call-back, which can only be ahead.
+  Future<void> _openCalendar() async {
     final now = DateTime.now();
-    final d = await showDatePicker(
+    final today = DateTime(now.year, now.month, now.day);
+    final d = await showDialog<DateTime>(
       context: context,
-      initialDate: _selectedDay,
-      // any day, even one gone by: the call center books after the fact too
-      firstDate: widget.callback ? DateTime(now.year, now.month, now.day) : now.subtract(const Duration(days: 3 * 365)),
-      lastDate: widget.pastOnly ? now : now.add(const Duration(days: 365)),
-      helpText: widget.callback ? 'اختر اليوم' : 'اختار يوم',
+      builder: (_) => _DayCalendar(
+        selected: _selectedDay,
+        first: widget.callback ? today : today.subtract(const Duration(days: 3 * 365)),
+        last: widget.pastOnly ? today : today.add(const Duration(days: 365)),
+        showCounts: !widget.callback && _hasDoctor,
+        loadMonth: _loadMonth,
+        count: (day) => _days[_day(day)] ?? 0,
+        color: (n) => loadColor(n, _slotsPerDay),
+      ),
     );
     if (d == null || !mounted) return;
     _pickDay(DateTime(d.year, d.month, d.day));
@@ -314,28 +309,13 @@ class _SlotPickerState extends State<_SlotPicker> {
             cb
                 ? 'مواعيد الاتصال: من ${_time12(_min(_workStart))} إلى ${_time12(_min(_workEnd))}. اختر اليوم ثم الساعة، وسيصلك إشعار في الموعد يفتح ${Terms.al(Session.terms.client)}.'
                 : _hasDoctor
-                ? 'مواعيد الشغل: من ${_time12(_min(_workStart))} إلى ${_time12(_min(_workEnd))} — الرقم فوق كل يوم = حجوزات ${Terms.al(unit)} فيه'
+                ? 'مواعيد الشغل: من ${_time12(_min(_workStart))} إلى ${_time12(_min(_workEnd))} — الرقم = حجوزات ${Terms.al(unit)} في اليوم، واضغط على اليوم لتغييره'
                 : 'اختار ${Terms.al(unit)} الأول عشان تظهر حجوزاته — المواعيد الافتراضية من 9 ص إلى 11 م',
             style: TextStyle(color: Pal.muted, fontSize: 12),
           ),
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(_error!, style: TextStyle(color: Pal.warn, fontSize: 12))),
           const SizedBox(height: 10),
-          SizedBox(
-            height: 96,
-            child: Row(children: [
-              Expanded(
-                child: ListView.separated(
-                  controller: _stripCtl,
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _strip.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) => _dayButton(_strip[i]),
-                ),
-              ),
-              const SizedBox(width: 8),
-              _otherDayButton(),
-            ]),
-          ),
+          _dayCard(),
           const SizedBox(height: 8),
           if (!cb) ...[_legend(), const SizedBox(height: 8)],
           Row(children: [
@@ -371,56 +351,50 @@ class _SlotPickerState extends State<_SlotPicker> {
     );
   }
 
-  Widget _dayButton(DateTime d) {
+  /// The chosen day (today to start with), with its bookings; a tap opens the calendar.
+  Widget _dayCard() {
+    final d = _selectedDay;
     final key = _day(d);
     final count = _days[key] ?? 0;
-    final color = loadColor(count, _slotsPerDay);
-    final selected = key == _day(_selectedDay);
-    final isToday = key == _day(DateTime.now());
+    final cb = widget.callback;
+    final color = cb ? Pal.accent : loadColor(count, _slotsPerDay);
+    final now = DateTime.now();
+    final name = key == _day(now)
+        ? (cb ? 'اليوم' : 'النهارده')
+        : key == _day(now.add(const Duration(days: 1)))
+            ? (cb ? 'غدًا' : 'بكرة')
+            : _shortDays[d.weekday - 1];
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: () => _pickDay(d),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        width: 64,
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? color.withValues(alpha: 0.32) : color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: selected ? color : color.withValues(alpha: 0.45), width: selected ? 2 : 1),
-        ),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          // the doctor's bookings that day, above the date
-          if (!widget.callback) Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(99)),
-            child: Text(_hasDoctor ? '$count' : '–', style: TextStyle(color: Pal.ink, fontWeight: FontWeight.w800, fontSize: 12)),
-          ),
-          if (!widget.callback) const SizedBox(height: 4),
-          Text(isToday ? (widget.callback ? 'اليوم' : 'النهارده') : (widget.callback && key == _day(DateTime.now().add(const Duration(days: 1))) ? 'غدًا' : _shortDays[d.weekday - 1]), style: TextStyle(color: Pal.muted, fontSize: 11)),
-          Text('${d.day}', style: TextStyle(color: Pal.heading, fontWeight: FontWeight.w800, fontSize: 18)),
-          Text(_shortMonths[d.month - 1], style: TextStyle(color: Pal.muted, fontSize: 10)),
-        ]),
-      ),
-    );
-  }
-
-  Widget _otherDayButton() {
-    final outside = !_inStrip(_selectedDay);
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: _otherDay,
+      onTap: _openCalendar,
       child: Container(
-        width: 64,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: outside ? Pal.accent.withValues(alpha: 0.2) : Pal.card2,
+          color: color.withValues(alpha: 0.18),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: outside ? Pal.accent : Pal.borderStrong),
+          border: Border.all(color: color, width: 2),
         ),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(Icons.calendar_month, color: Pal.accent),
-          const SizedBox(height: 4),
-          Text(outside ? '${_selectedDay.day}/${_selectedDay.month}' : 'يوم آخر', style: TextStyle(color: Pal.text, fontSize: 11)),
+        child: Row(children: [
+          if (!cb) ...[
+            // the doctor's bookings that day
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(99)),
+              child: Text(_hasDoctor ? '$count' : '–', style: TextStyle(color: Pal.ink, fontWeight: FontWeight.w800, fontSize: 14)),
+            ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(name, style: TextStyle(color: Pal.muted, fontSize: 12)),
+              Text('${d.day} ${_shortMonths[d.month - 1]} ${d.year}', style: TextStyle(color: Pal.heading, fontWeight: FontWeight.w800, fontSize: 18)),
+            ]),
+          ),
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.calendar_month, color: Pal.accent),
+            const SizedBox(height: 2),
+            Text('غيّر اليوم', style: TextStyle(color: Pal.text, fontSize: 11)),
+          ]),
         ]),
       ),
     );
@@ -462,23 +436,19 @@ class _SlotPickerState extends State<_SlotPicker> {
     final inHours = _inHours(m);
     final at = DateTime(_selectedDay.year, _selectedDay.month, _selectedDay.day, m ~/ 60, m % 60);
     final gone = at.add(const Duration(minutes: _step)).isBefore(DateTime.now());
-    final Color c = selected ? Pal.primary : count > 0 ? (count >= 2 ? Pal.error : Pal.warn) : Pal.teal;
-    final String? note = !widget.callback && _hasDoctor && count > 0
-        ? 'محجوز ($count)'
-        : !inHours
-            ? 'خارج المواعيد'
-            : gone
-                ? 'فات'
-                : null;
+    final Color c = count > 0 ? (count >= 2 ? Pal.error : Pal.warn) : Pal.teal;
+    final String pill = !widget.callback && _hasDoctor && count > 0 ? 'محجوز ($count)' : 'متاح';
+    final String? note = !inHours ? 'خارج المواعيد' : (gone ? 'فات' : null);
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () => setState(() => _selectedMinute = m),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
-          color: selected ? c.withValues(alpha: 0.9) : c.withValues(alpha: inHours && !gone ? 0.12 : 0.05),
+          color: c.withValues(alpha: selected ? 0.30 : 0.10),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: selected ? c : c.withValues(alpha: 0.4), width: selected ? 2 : 1),
+          border: Border.all(color: selected ? Pal.primary : c.withValues(alpha: 0.35), width: selected ? 2.5 : 1),
         ),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           FittedBox(
@@ -486,25 +456,168 @@ class _SlotPickerState extends State<_SlotPicker> {
             child: Text(
               _time12(m),
               style: TextStyle(
-                color: selected ? Pal.ink : (inHours && !gone ? Pal.heading : Pal.muted),
+                color: inHours && !gone ? Pal.heading : Pal.muted,
                 fontWeight: FontWeight.w800,
-                fontSize: 15,
+                fontSize: selected ? 17 : 16,
               ),
             ),
           ),
-          if (note != null)
-            FittedBox(
-              fit: BoxFit.scaleDown,
+          const SizedBox(height: 3),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+              decoration: BoxDecoration(
+                color: note != null && count == 0 ? Pal.border : c,
+                borderRadius: BorderRadius.circular(99),
+              ),
               child: Text(
-                note,
-                style: TextStyle(
-                  color: selected ? Pal.ink : (count > 0 ? c : Pal.muted),
-                  fontWeight: FontWeight.w700,
-                  fontSize: 10,
-                ),
+                note != null && count == 0 ? note : pill,
+                style: TextStyle(color: note != null && count == 0 ? Pal.muted : Pal.ink, fontWeight: FontWeight.w800, fontSize: 11),
               ),
             ),
+          ),
         ]),
+      ),
+    );
+  }
+}
+
+/// A month of days, each with the doctor's bookings on it (coloured like the day button), to choose the booking's day.
+class _DayCalendar extends StatefulWidget {
+  const _DayCalendar({
+    required this.selected,
+    required this.first,
+    required this.last,
+    required this.showCounts,
+    required this.loadMonth,
+    required this.count,
+    required this.color,
+  });
+  final DateTime selected;
+  final DateTime first;
+  final DateTime last;
+  final bool showCounts;
+  final Future<void> Function(DateTime month) loadMonth;
+  final int Function(DateTime day) count;
+  final Color Function(int count) color;
+  @override
+  State<_DayCalendar> createState() => _DayCalendarState();
+}
+
+class _DayCalendarState extends State<_DayCalendar> {
+  // Saturday first, as the week runs here
+  static const _weekHead = ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'];
+  late DateTime _month;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _month = DateTime(widget.selected.year, widget.selected.month);
+    _open(_month);
+  }
+
+  Future<void> _open(DateTime month) async {
+    setState(() {
+      _month = month;
+      _loading = true;
+    });
+    await widget.loadMonth(month);
+    if (mounted) setState(() => _loading = false);
+  }
+
+  bool get _canBack => DateTime(_month.year, _month.month, 0).isAfter(widget.first.subtract(const Duration(days: 1)));
+  bool get _canNext => DateTime(_month.year, _month.month + 1).isBefore(widget.last.add(const Duration(days: 1)));
+
+  @override
+  Widget build(BuildContext context) {
+    final days = DateTime(_month.year, _month.month + 1, 0).day;
+    // blanks before the 1st, counted from Saturday
+    final lead = (DateTime(_month.year, _month.month, 1).weekday + 1) % 7;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Dialog(
+        backgroundColor: Pal.bg,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              IconButton(
+                onPressed: _canBack ? () => _open(DateTime(_month.year, _month.month - 1)) : null,
+                icon: const Icon(Icons.chevron_right),
+              ),
+              Expanded(
+                child: Text(
+                  '${_shortMonths[_month.month - 1]} ${_month.year}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Pal.heading, fontWeight: FontWeight.w800, fontSize: 17),
+                ),
+              ),
+              IconButton(
+                onPressed: _canNext ? () => _open(DateTime(_month.year, _month.month + 1)) : null,
+                icon: const Icon(Icons.chevron_left),
+              ),
+            ]),
+            if (_loading) const LinearProgressIndicator(minHeight: 2) else const SizedBox(height: 2),
+            const SizedBox(height: 6),
+            Row(children: [
+              for (final h in _weekHead)
+                Expanded(child: Text(h, textAlign: TextAlign.center, style: TextStyle(color: Pal.muted, fontSize: 11))),
+            ]),
+            const SizedBox(height: 6),
+            GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 7,
+              mainAxisSpacing: 4,
+              crossAxisSpacing: 4,
+              childAspectRatio: 0.78,
+              children: [
+                for (var i = 0; i < lead; i++) const SizedBox.shrink(),
+                for (var n = 1; n <= days; n++) _cell(DateTime(_month.year, _month.month, n), today),
+              ],
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _cell(DateTime d, DateTime today) {
+    final enabled = !d.isBefore(widget.first) && !d.isAfter(widget.last);
+    final selected = _day(d) == _day(widget.selected);
+    final isToday = _day(d) == _day(today);
+    final n = widget.count(d);
+    final c = widget.showCounts ? widget.color(n) : Pal.accent;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: enabled ? () => Navigator.pop(context, d) : null,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.35,
+        child: Container(
+          decoration: BoxDecoration(
+            color: selected ? c.withValues(alpha: 0.32) : c.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: selected || isToday ? c : c.withValues(alpha: 0.3), width: selected ? 2 : 1),
+          ),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text('${d.day}', style: TextStyle(color: Pal.heading, fontWeight: FontWeight.w800, fontSize: 15)),
+            if (widget.showCounts)
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Container(
+                  margin: const EdgeInsets.only(top: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(99)),
+                  child: Text('$n', style: TextStyle(color: Pal.ink, fontWeight: FontWeight.w800, fontSize: 11)),
+                ),
+              ),
+          ]),
+        ),
       ),
     );
   }
