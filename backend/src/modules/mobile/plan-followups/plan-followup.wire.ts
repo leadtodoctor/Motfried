@@ -6,6 +6,8 @@ export interface PlanFollowupCaseWire {
   /** Every number the case carries, clean. */
   phones: string[];
   clinicName: string | null;
+  /** What was booked («تقويم», «زراعة»…): the booking's service, else the lead's. */
+  serviceName: string | null;
   visitDay: string;
   daysSinceVisit: number | null;
   /** "pending", "started" or "closed". */
@@ -35,6 +37,7 @@ export function toPlanWire(c: Record<string, any> | null | undefined): PlanFollo
     phone: c.phone ?? null,
     phones: c.phones ?? [],
     clinicName: c.clinicName ?? null,
+    serviceName: c.serviceName ?? null,
     visitDay: c.visitDay,
     daysSinceVisit: c.daysSinceVisit ?? null,
     state: c.state,

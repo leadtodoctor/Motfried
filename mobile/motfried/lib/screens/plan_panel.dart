@@ -17,6 +17,7 @@ class PlanCase {
         phones = ((j['phones'] as List?) ?? const []).map((e) => '$e').where((e) => e.isNotEmpty).toList(),
         phone = j['phone'] as String?,
         clinicName = j['clinicName'] as String?,
+        serviceName = j['serviceName'] as String?,
         visitDay = '${j['visitDay'] ?? ''}',
         daysSinceVisit = (j['daysSinceVisit'] as num?)?.toInt(),
         state = '${j['state'] ?? 'pending'}',
@@ -37,6 +38,8 @@ class PlanCase {
   final List<String> phones;
   final String? phone;
   final String? clinicName;
+  /// What was booked («تقويم», «زراعة»…), shown on the card so the lead need not be opened.
+  final String? serviceName;
   final String visitDay;
   final int? daysSinceVisit;
   final String state;
@@ -489,6 +492,8 @@ class _PlanPanelState extends State<PlanPanel> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(c.title, style: const TextStyle(fontWeight: FontWeight.w700)),
                   if (main != null) Text(main, textDirection: TextDirection.ltr, style: mono.copyWith(color: Pal.muted, fontSize: 13)),
+                  if (c.serviceName != null)
+                    Text('${Session.terms.booking}: ${c.serviceName}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                   Text(
                     [if (c.clinicName != null) c.clinicName!, '${Session.terms.visit} ${_day(c.visitDay)}${c.daysSinceVisit == null ? '' : ' (منذ ${c.daysSinceVisit} يوم)'}'].join(' — '),
                     style: TextStyle(color: Pal.muted, fontSize: 12),

@@ -30,7 +30,7 @@ export const CASE_SELECT = `
          c.plan_started AS planStarted, c.plan_started_on AS planStartedOn, pr.name AS planReportedByName,
          prm.role AS planReportedByRole, ld.name AS leadName, ld.campaign_id AS campaignId, cg.name AS campaignName,
          c.followup_closed_at AS closedAt, c.followup_closed_reason AS closedReason, c.followup_reminded_at AS remindedAt,
-         c.booking_id AS bookingId, b.lead_id AS leadId, c.source, c.followup_user_id AS assignedUserId,
+         c.booking_id AS bookingId, b.lead_id AS leadId, COALESCE(bsv.name, lsv.name) AS serviceName, c.source, c.followup_user_id AS assignedUserId,
          ${STATE_SQL} AS state, ${NEXT_ON_SQL} AS nextOn, ${TRIES_SQL} AS tries,
          (SELECT COUNT(*) FROM fin_case_followups f WHERE f.company_id = c.company_id AND f.case_id = c.id AND f.outcome <> '${NOTE_OUTCOME}') AS followups
   FROM fin_cases c
@@ -39,6 +39,8 @@ export const CASE_SELECT = `
   LEFT JOIN bookings b ON b.company_id = c.company_id AND b.id = c.booking_id
   LEFT JOIN leads ld ON ld.company_id = c.company_id AND ld.id = b.lead_id
   LEFT JOIN campaigns cg ON cg.company_id = ld.company_id AND cg.id = ld.campaign_id
+  LEFT JOIN services bsv ON bsv.company_id = b.company_id AND bsv.id = b.service_id
+  LEFT JOIN services lsv ON lsv.company_id = ld.company_id AND lsv.id = ld.service_id
   LEFT JOIN company_memberships om ON om.company_id = c.company_id AND om.user_id = COALESCE(c.followup_user_id, e.user_id, b.booked_by_user_id)
        AND om.role = 'sales' AND om.status = 'active' AND ${liveUserId('om.user_id')}
   LEFT JOIN users u ON u.id = om.user_id
