@@ -362,6 +362,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
 
   /// The reminder call's outcome (أكّد / لم يرد / أجّل / ألغى). When the server asks for a real call first, the rep can
   /// record that the client answered in writing.
+  /// A postponement, once saved, opens the lead's page.
   Future<void> _reminderOutcome(FollowUp f, String outcome) async {
     if (!requireWork(context) || f.bookingId == null) return;
     String? resched;
@@ -375,8 +376,10 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       if (!await confirm(context, 'ألغى ${Terms.al(Session.terms.booking)}؟', '${Session.terms.booking} $name سيُلغى من النظام ويختفي من ${Session.terms.bookings}. لا يمكن التراجع عن هذه الخطوة.', yes: 'ألغى ${Terms.al(Session.terms.booking)}')) return;
     }
     final body = {'outcome': outcome, if (resched != null) 'rescheduledTo': resched};
+    var saved = false;
     try {
       await Api.post('/bookings/${f.bookingId}/reminder-call', body);
+      saved = true;
       if (mounted) toast(context, _reminderDone[outcome] ?? 'تم التسجيل ✓');
     } on ApiException catch (e) {
       if (e.code == 'NEEDS_REAL_CALL' && mounted) {
@@ -384,6 +387,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         if (w != null) {
           try {
             await Api.post('/bookings/${f.bookingId}/reminder-call', {...body, 'contactedVia': w.$1, 'contactNote': w.$2});
+            saved = true;
             if (mounted) toast(context, _reminderDone[outcome] ?? 'تم التسجيل ✓');
           } catch (e2) {
             if (mounted) toast(context, errorText(e2));
@@ -396,6 +400,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       if (mounted) toast(context, errorText(e));
     }
     reload();
+    // once the new time is saved, the lead's page opens so the rep goes on with it from there
+    if (saved && resched != null && mounted) await _openLead(f);
   }
 
   Future<void> _openLead(FollowUp f) => _place.open(context, LeadWorkScreen(leadId: f.leadId), reload: reload);
@@ -649,8 +655,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
               Wrap(spacing: 8, runSpacing: 8, children: [
                 _pill('${Session.terms['attended']}', () => _attendance(f, true), color: Pal.teal),
                 _pill('لم يحضر', () => _attendance(f, false), color: Pal.warn),
-                // postponing is done from the lead's page, where the rep calls the client and picks the new time
-                _pill('تأجيل الموعد', () => _openLead(f), color: Pal.accent),
+                _pill('تأجيل الموعد', () => _reminderOutcome(f, 'reminder_rescheduled'), color: Pal.accent),
                 _pill('إلغاء', () => _reminderOutcome(f, 'reminder_cancelled'), color: Pal.error),
               ]),
             ] else ...[
@@ -673,7 +678,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
                 _pill('${Session.terms['attended']}', () => _attendance(f, true), color: Pal.teal),
                 _pill('أكّد', () => _reminderOutcome(f, 'reminder_confirmed'), color: Pal.teal),
                 _pill('لم يرد', () => _reminderOutcome(f, 'reminder_no_answer')),
-                _pill('أجّل', () => _openLead(f)),
+                _pill('أجّل', () => _reminderOutcome(f, 'reminder_rescheduled')),
                 _pill('ألغى', () => _reminderOutcome(f, 'reminder_cancelled'), color: Pal.error),
               ]),
               const SizedBox(height: 6),
