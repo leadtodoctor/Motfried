@@ -232,7 +232,8 @@ OverlayEntry? _topToastEntry;
 Timer? _topToastTimer;
 
 /// Same look as [toast], but shown at the very top of the screen (under the status bar), so it never covers
-/// the bottom of the page. It sits on the root overlay, so it outlives the screen that showed it.
+/// the bottom of the page. It sits on the root overlay, so it outlives the screen that showed it. The rep can close it
+/// at once with its ✕, a tap, or a swipe sideways or up; otherwise it goes by itself after [duration].
 void topToast(BuildContext context, String msg, {Duration duration = const Duration(seconds: 4)}) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return toast(context, msg);
@@ -241,6 +242,13 @@ void topToast(BuildContext context, String msg, {Duration duration = const Durat
   _topToastTimer?.cancel();
   _topToastEntry?.remove();
   late final OverlayEntry entry;
+  void close() {
+    if (_topToastEntry == entry) {
+      _topToastTimer?.cancel();
+      entry.remove();
+      _topToastEntry = null;
+    }
+  }
   entry = OverlayEntry(
     builder: (ctx) => Positioned(
       top: MediaQuery.of(ctx).padding.top + 8,
@@ -248,22 +256,39 @@ void topToast(BuildContext context, String msg, {Duration duration = const Durat
       right: 12,
       child: Directionality(
         textDirection: dir,
-        child: Material(
-          color: theme.backgroundColor ?? Pal.high,
-          elevation: 6,
-          shape: theme.shape ?? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () {
-              if (_topToastEntry == entry) {
-                _topToastTimer?.cancel();
-                entry.remove();
-                _topToastEntry = null;
-              }
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Text(msg, style: theme.contentTextStyle),
+        child: Dismissible(
+          key: ObjectKey(entry),
+          direction: DismissDirection.horizontal,
+          onDismissed: (_) => close(),
+          child: Dismissible(
+            key: ValueKey(entry.hashCode),
+            direction: DismissDirection.up,
+            onDismissed: (_) => close(),
+            child: Material(
+              color: theme.backgroundColor ?? Pal.high,
+              elevation: 6,
+              shape: theme.shape ?? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: close,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 4, 6),
+                  child: Row(children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(msg, style: theme.contentTextStyle),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: close,
+                      tooltip: 'إغلاق',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.close_rounded, size: 20, color: theme.contentTextStyle?.color ?? Pal.muted),
+                    ),
+                  ]),
+                ),
+              ),
             ),
           ),
         ),
@@ -272,12 +297,7 @@ void topToast(BuildContext context, String msg, {Duration duration = const Durat
   );
   _topToastEntry = entry;
   overlay.insert(entry);
-  _topToastTimer = Timer(duration, () {
-    if (_topToastEntry == entry) {
-      entry.remove();
-      _topToastEntry = null;
-    }
-  });
+  _topToastTimer = Timer(duration, close);
 }
 
 Future<void> copy(BuildContext context, String text) async {

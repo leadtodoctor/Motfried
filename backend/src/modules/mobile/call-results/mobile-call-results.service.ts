@@ -107,7 +107,7 @@ export class MobileCallResultsService {
           .andWhere(`(${clauses.join(' OR ')})`, { keys, tails })
           .getCount();
       }
-      if (outcomesToday >= callsToday) return `سجّلت ${outcomesToday} نتيجة اليوم مقابل ${callsToday} مكالمة لهذا الليد؛ اتصل مرة أخرى ثم سجّل`;
+      if (outcomesToday >= callsToday) return `بلغ عدد النتائج التي سجّلتها اليوم لهذا الليد (${outcomesToday}) عدد مكالماتك له (${callsToday})؛ اتصل به مرة أخرى قبل تسجيل نتيجة جديدة`;
       return null;
     }
 

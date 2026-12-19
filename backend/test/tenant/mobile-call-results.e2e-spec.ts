@@ -240,7 +240,7 @@ describe('Mobile call results and reminders (/api/mobile)', () => {
     const same = await post('rep1', '/call-results', { leadId: ids.twice, outcome: 'follow_up' });
     expect(same.status).toBe(400);
     expect(same.body.code).toBe('NEEDS_NEW_CALL');
-    expect(same.body.error).toContain('اتصل مرة أخرى ثم سجّل');
+    expect(same.body.error).toContain('اتصل به مرة أخرى قبل تسجيل نتيجة جديدة');
 
     const fix = await post('rep1', '/call-results', { leadId: ids.twice, outcome: 'interested' });
     expect(fix.status).toBe(201);

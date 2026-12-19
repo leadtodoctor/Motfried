@@ -511,7 +511,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
         await _queueOffline(body, l, offline: e.status == 0);
         return;
       } else if (mounted) {
-        toast(context, e.message);
+        // the server's reason the result was refused (e.g. «اتصل به مرة أخرى قبل تسجيل نتيجة جديدة») is read at the top, closed by hand
+        topToast(context, e.message, duration: const Duration(seconds: 12));
       }
     } catch (e) {
       if (mounted) toast(context, errorText(e));
