@@ -398,6 +398,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     reload();
   }
 
+  Future<void> _openLead(FollowUp f) => _place.open(context, LeadWorkScreen(leadId: f.leadId), reload: reload);
+
   static Map<String, String> get _reminderDone => {
     'reminder_confirmed': 'سُجّل: أكّد الحضور ✓',
     'reminder_no_answer': 'سُجّل: لم يرد ✓ — تجده في «لم يرد»',
@@ -576,9 +578,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (look != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Chip2(look.$2, color: look.$1)),
           InkWell(
-            onTap: () async {
-              await _place.open(context, LeadWorkScreen(leadId: f.leadId), reload: reload);
-            },
+            onTap: () => _openLead(f),
             child: Row(children: [
               Avatar(f.caseName ?? f.leadName),
               const SizedBox(width: 12),
@@ -649,7 +649,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
               Wrap(spacing: 8, runSpacing: 8, children: [
                 _pill('${Session.terms['attended']}', () => _attendance(f, true), color: Pal.teal),
                 _pill('لم يحضر', () => _attendance(f, false), color: Pal.warn),
-                _pill('تأجيل الموعد', () => _reminderOutcome(f, 'reminder_rescheduled'), color: Pal.accent),
+                // postponing is done from the lead's page, where the rep calls the client and picks the new time
+                _pill('تأجيل الموعد', () => _openLead(f), color: Pal.accent),
                 _pill('إلغاء', () => _reminderOutcome(f, 'reminder_cancelled'), color: Pal.error),
               ]),
             ] else ...[
@@ -672,7 +673,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
                 _pill('${Session.terms['attended']}', () => _attendance(f, true), color: Pal.teal),
                 _pill('أكّد', () => _reminderOutcome(f, 'reminder_confirmed'), color: Pal.teal),
                 _pill('لم يرد', () => _reminderOutcome(f, 'reminder_no_answer')),
-                _pill('أجّل', () => _reminderOutcome(f, 'reminder_rescheduled')),
+                _pill('أجّل', () => _openLead(f)),
                 _pill('ألغى', () => _reminderOutcome(f, 'reminder_cancelled'), color: Pal.error),
               ]),
               const SizedBox(height: 6),

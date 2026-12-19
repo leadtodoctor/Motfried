@@ -363,8 +363,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     }
   }
 
-  /// The visit has passed and the client wants another day: the booking moves to a new time ahead (its reminder call
-  /// starts over), recorded as the reminder call's «أجّل».
+  /// The client wants another day (before the visit or after it has passed): the booking moves to a new time ahead (its
+  /// reminder call starts over), recorded as the reminder call's «أجّل».
   Future<void> _postpone() async {
     final l = _lead!;
     if (!requireWork(context) || l.activeBookingId == null) return;
@@ -723,8 +723,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
         const SizedBox(height: 6),
         Text(
           passed
-              ? 'فات الموعد: سجّل هل حضر أم لا، أو أجّل موعده ليوم آخر. التأكيد والتأجيل والإلغاء من بطاقة ${Terms.al(Session.terms.booking)} في ${Terms.al(Session.terms.followups)}.'
-              : 'لا تُسجّل النتائج العادية على ${Session.terms.client} محجوز. التأكيد والتأجيل والإلغاء من بطاقة ${Terms.al(Session.terms.booking)} في ${Terms.al(Session.terms.followups)}.',
+              ? 'فات الموعد: سجّل هل حضر أم لا، أو أجّل موعده إلى يوم آخر. والإلغاء من بطاقة ${Terms.al(Session.terms.booking)} في ${Terms.al(Session.terms.followups)}.'
+              : 'لا تُسجَّل النتائج العادية على ${Session.terms.client} محجوز. إن طلب يومًا آخر فاضغط «تأجيل الموعد»، أما التأكيد والإلغاء فمن بطاقة ${Terms.al(Session.terms.booking)} في ${Terms.al(Session.terms.followups)}.',
           style: TextStyle(color: Pal.muted, fontSize: 12, height: 1.5),
         ),
         if (passed) ...[
@@ -734,12 +734,12 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
             const SizedBox(width: 8),
             Expanded(child: OutlinedButton(onPressed: () => _attendance(false), child: Text('لم يحضر', style: TextStyle(color: Pal.warn)))),
           ]),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(onPressed: _postpone, icon: Icon(Icons.event_repeat_rounded, color: Pal.accent), label: Text('تأجيل الموعد', style: TextStyle(color: Pal.accent))),
-          ),
         ],
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(onPressed: _postpone, icon: Icon(Icons.event_repeat_rounded, color: Pal.accent), label: Text('تأجيل الموعد', style: TextStyle(color: Pal.accent))),
+        ),
       ]),
     );
   }
