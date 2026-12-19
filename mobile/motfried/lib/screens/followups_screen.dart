@@ -86,7 +86,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
   bool get _bk => _kind == 'bookings' || _kind == 'reminders';
   /// The time filter's label: on the bookings tab it keeps the visits whose time has gone by.
   String get _dueLabel => _kind == 'bookings' ? 'معاده فات' : 'ما حان وقته فقط';
-  /// The bookings tab's three lists: the bookings, the ones whose reminder went unanswered, the visits gone past.
+  /// The bookings tab's groups: all of them, the ones whose client answered the reminder («رد»), the ones who did not
+  /// («لم يرد»), the ones booked today, the visits gone past.
   String _sub = 'all';
 
   void _resetFilters() {
@@ -145,8 +146,26 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     return true;
   }
 
-  /// Whether a row passes the search and the filters set above the list.
-  bool _passes(_Row r) {
+  /// The client answered the reminder call: whatever he said (أكّد، أجّل، ألغى).
+  static bool _answered(FollowUp f) => const ['reminder_confirmed', 'reminder_rescheduled', 'reminder_cancelled'].contains(f.reminderOutcome);
+  static bool _noAnswer(FollowUp f) => f.unreachedPending || f.reminderOutcome == 'reminder_no_answer';
+
+  DateTime? _bookedOn(FollowUp f) => f.bookedAt == null ? null : DateTime.tryParse('${f.bookedAt!.replaceFirst(' ', 'T').replaceAll('Z', '')}Z')?.toLocal();
+
+  /// Whether a booking belongs to one of the bookings tab's groups.
+  bool _inSub(String sub, FollowUp f) => switch (sub) {
+        'answered' => _answered(f),
+        'unreached' => _noAnswer(f),
+        'bookedToday' => (() {
+            final b = _bookedOn(f);
+            return b != null && _dayOf(b) == _dayOf(DateTime.now());
+          })(),
+        'passed' => f.visitPassed,
+        _ => true,
+      };
+
+  /// Whether a row passes the search and the filters set above the list; [anySub] leaves the group out, to count each.
+  bool _passes(_Row r, {bool anySub = false}) {
     final f = r.f;
     if (!searchMatches(_q, [f.leadName, f.altName, f.caseName, f.doctorName, f.bookedByName], [f.leadPhone, f.altPhone, f.whatsappPhone])) return false;
     if (_kind != 'scheduled' && !_bk) return true;
@@ -162,12 +181,11 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     }
     if (_kind == 'reminders' && !(at?.isAfter(DateTime.now()) ?? false)) return false;
     if (_kind == 'bookings') {
-      if (_sub == 'unreached' && !f.unreachedPending) return false;
-      if (_sub == 'passed' && !f.visitPassed) return false;
+      if (!anySub && !_inSub(_sub, f)) return false;
     }
     if (_bk) {
       if (_booked != 'any' && _booked != 'day') {
-        final b = f.bookedAt == null ? null : DateTime.tryParse('${f.bookedAt!.replaceFirst(' ', 'T').replaceAll('Z', '')}Z')?.toLocal();
+        final b = _bookedOn(f);
         if (b == null) return false;
         final ago = today.difference(_dayOf(b)).inDays;
         if (_booked == 'today' && ago != 0) return false;
@@ -184,9 +202,16 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         child: FilterPill(label: label, count: count, selected: selected, onTap: onTap),
       );
 
-  Widget _row(List<Widget> pills) => Padding(
+  Widget _row(List<Widget> pills, {String? title}) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: SizedBox(height: 38, child: ListView(scrollDirection: Axis.horizontal, children: pills)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (title != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 4, bottom: 4),
+              child: Text(title, style: TextStyle(color: Pal.muted, fontSize: 12, fontWeight: FontWeight.w700)),
+            ),
+          SizedBox(height: 38, child: ListView(scrollDirection: Axis.horizontal, children: pills)),
+        ]),
       );
 
   /// The filter rows above the list, per tab.
@@ -202,18 +227,20 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       ));
     }
     if (_kind == 'bookings') {
-      final unreached = _rows.where((r) => r.f.unreachedPending).length;
-      final passed = _rows.where((r) => r.f.visitPassed).length;
-      // «الحجوزات» is every booking the rep holds (the hub's number): the two pills beside it narrow it down
-      out.add(_row([
-        _fpill(Session.terms.bookings, _sub == 'all', () => setState(() => _sub = 'all'), count: _rows.length),
-        _fpill('لم يرد', _sub == 'unreached', () => setState(() => _sub = 'unreached'), count: unreached),
-        _fpill('فات موعدها', _sub == 'passed', () => setState(() => _sub = 'passed'), count: passed),
+      // each group counts the bookings left by the other filters (e.g. «غدًا»), so the numbers match the list it opens
+      final shown = _rows.where((r) => _passes(r, anySub: true)).toList();
+      Widget sub(String key, String label) => _fpill(label, _sub == key, () => setState(() => _sub = key), count: shown.where((r) => _inSub(key, r.f)).length);
+      out.add(_row(title: 'حالة الحجز', [
+        sub('all', 'الكل'),
+        sub('answered', 'رد'),
+        sub('unreached', 'لم يرد'),
+        sub('bookedToday', 'حُجز اليوم'),
+        sub('passed', 'فات موعدها'),
       ]));
     }
     if (_kind == 'scheduled' || _bk) {
       final dayLabel = _onDay == null ? 'يوم معيّن' : '${_onDay!.day}/${_onDay!.month}';
-      out.add(_row([
+      out.add(_row(title: _bk ? 'موعد الزيارة' : null, [
         _fpill('الكل', _when == 'all', () => setState(() => _when = 'all')),
         _fpill('اليوم', _when == 'today', () => setState(() => _when = 'today')),
         _fpill('غدًا', _when == 'tomorrow', () => setState(() => _when = 'tomorrow')),
@@ -230,9 +257,10 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       ]));
     }
     if (_bk) {
-      out.add(_row([
+      out.add(_row(title: 'تاريخ الحجز', [
         _fpill('كل ${Session.terms.bookings}', _booked == 'any', () => _setBooked('any')),
-        _fpill('حُجز اليوم', _booked == 'today', () => _setBooked('today')),
+        // on the bookings tab «حُجز اليوم» is one of the groups above
+        if (_kind != 'bookings') _fpill('حُجز اليوم', _booked == 'today', () => _setBooked('today')),
         _fpill('حُجز أمس', _booked == 'yesterday', () => _setBooked('yesterday')),
         _fpill('حُجز هذا الأسبوع', _booked == 'week', () => _setBooked('week')),
         if (_kind == 'bookings')
@@ -726,7 +754,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       out.add(Reveal(delay: staggerDelay(i++), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))));
     }
     if (dated.isEmpty && _rows.isNotEmpty) {
-      out.add(EmptyBox(_sub == 'unreached' ? 'لا توجد ${Session.terms.bookings} لم يرد أصحابها' : _sub == 'passed' ? 'لا توجد ${Session.terms.bookings} فات موعدها دون تسجيل ✓' : 'لا توجد نتائج مطابقة'));
+      out.add(EmptyBox(_sub == 'unreached' ? 'لا توجد ${Session.terms.bookings} لم يرد أصحابها' : _sub == 'answered' ? 'لا توجد ${Session.terms.bookings} رد أصحابها' : _sub == 'bookedToday' ? 'لم يُحجز اليوم شيء' : _sub == 'passed' ? 'لا توجد ${Session.terms.bookings} فات موعدها دون تسجيل ✓' : 'لا توجد نتائج مطابقة'));
       return out;
     }
     if (upcoming.isEmpty && past.isNotEmpty) out.add(EmptyBox(_bk ? 'لا توجد ${Session.terms.bookings} قادمة' : 'لا توجد مهام قادمة'));
