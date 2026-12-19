@@ -1,5 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
+import { DataSource } from 'typeorm';
+import { isTemporarilyMuted } from './temporary-no-mail';
 
 export interface Mail { to: string; subject: string; text: string; html: string }
 
@@ -22,6 +24,8 @@ export class MailService {
   private readonly logger = new Logger(MailService.name);
   private transport: nodemailer.Transporter | null = null;
   private gmailToken: { value: string; until: number } | null = null;
+
+  constructor(@Optional() private readonly ds?: DataSource) {}
 
   private gmailConfigured(env: NodeJS.ProcessEnv = process.env) {
     return Boolean(env.GMAIL_CLIENT_ID && env.GMAIL_CLIENT_SECRET && env.GMAIL_REFRESH_TOKEN);
@@ -57,6 +61,11 @@ export class MailService {
 
   /** True when the server accepted the message. Never throws: a mail problem must not break the request that asked for it. */
   async send(mail: Mail): Promise<boolean> {
+    // TEMPORARY (see temporary-no-mail.ts): the Paymob test company gets no email; its callers carry on as if it went
+    if (await isTemporarilyMuted(this.ds, { email: mail.to })) {
+      this.logger.log(`Not sending "${mail.subject}" to ${MailService.mask(mail.to)}: temporary no-mail company`);
+      return true;
+    }
     if (this.resendConfigured()) return this.resend(mail);
     if (this.gmailConfigured()) return this.gmail(mail);
     if (process.env.BREVO_API_KEY && (process.env.BREVO_SENDER || process.env.MAIL_FROM)) return this.brevo(mail);

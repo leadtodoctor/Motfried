@@ -97,7 +97,7 @@ export class AuthController {
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
     const result = await this.authService.login(dto);
     // the password was right; on the dashboard a code sent to the email finishes the sign-in (no session until then)
-    if (this.codes.loginOtpOn()) return this.codes.startLogin(result.user.id);
+    if (await this.codes.loginOtpOnFor(result.user.id)) return this.codes.startLogin(result.user.id);
     this.setAuthCookie(res, result.access_token);
     return result;
   }

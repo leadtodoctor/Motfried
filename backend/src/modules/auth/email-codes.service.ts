@@ -7,6 +7,7 @@ import { DataSource } from 'typeorm';
 import { resolveJwtSecret } from '../../common/config/jwt-secret';
 import { MailService } from '../../common/mail/mail.service';
 import { escapeHtml, letter } from '../../common/mail/mail-template';
+import { isTemporarilyMuted } from '../../common/mail/temporary-no-mail';
 
 const LOGIN_PURPOSE = 'login-otp';
 const VERIFY_PURPOSE = 'verify-email';
@@ -45,6 +46,11 @@ export class EmailCodesService {
   /** On unless LOGIN_OTP=off, and only when mail can be sent (an unconfigured server must not lock everyone out). */
   loginOtpOn(): boolean {
     return String(this.config.get('LOGIN_OTP') ?? '').toLowerCase() !== 'off' && this.mail.isConfigured();
+  }
+
+  /** loginOtpOn() for this account. TEMPORARY (see temporary-no-mail.ts): the Paymob test company gets no code, so it skips it. */
+  async loginOtpOnFor(userId: string): Promise<boolean> {
+    return this.loginOtpOn() && !(await isTemporarilyMuted(this.ds, { userId }));
   }
 
   // ───────────────────────────── signing in ─────────────────────────────
@@ -168,6 +174,7 @@ export class EmailCodesService {
 
   async isVerified(userId: string): Promise<boolean> {
     const [u] = await this.ds.query('SELECT email_verified_at FROM users WHERE id = ?', [userId]);
-    return !!u?.email_verified_at;
+    // TEMPORARY (see temporary-no-mail.ts): no confirmation link reaches the Paymob test company, so it counts as confirmed
+    return !!u?.email_verified_at || (await isTemporarilyMuted(this.ds, { userId }));
   }
 }
