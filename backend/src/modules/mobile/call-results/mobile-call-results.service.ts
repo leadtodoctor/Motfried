@@ -208,7 +208,7 @@ export class MobileCallResultsService {
         correcting = await this.correctableOutcome(companyId, userId, leadId, now);
         if (correcting && correcting.outcome === outcome) correcting = null;
         if (!correcting) {
-          throw new BadRequestException({ message: `${twice}. لو غلطت في النتيجة، تقدر تعدّلها خلال نص ساعة من تسجيلها`, code: NEEDS_NEW_CALL_CODE });
+          throw new BadRequestException({ message: `${twice}. وإن أخطأت في النتيجة فيمكنك تعديلها خلال نصف ساعة من تسجيلها`, code: NEEDS_NEW_CALL_CODE });
         }
       }
     }
