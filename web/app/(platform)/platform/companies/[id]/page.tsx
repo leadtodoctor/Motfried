@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { CompanyExtendSubscription } from '../../../../../components/pages/CompanyExtendSubscription';
+import { AssignPlanButton, CompanyExtendSubscription } from '../../../../../components/pages/CompanyExtendSubscription';
 import { CompanyServicesEditor, DeleteCompanyButton, DeleteMemberButton, DeleteSubscriptionButton, EditCompanyButton, EditMemberButton, ViewAsLink } from '../../../../../components/pages/CompanyAdminActions';
 import { CompanyStatusAction } from '../../../../../components/pages/CompanyStatusAction';
 import { EmptyState } from '../../../../../components/ui/EmptyState';
@@ -30,6 +30,9 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
   const industry = (industries.ok ? industries.data : []).find((i) => i.key === c.industry)?.label ?? c.industry;
   const people = (members.ok ? members.data : []).filter((m) => m.user);
   const subscriptions = (subs.ok ? subs.data : []).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const planOptions = (plans.ok ? plans.data : []).flatMap((p) => p.plan_prices.filter((pp) => pp.is_active).map((pp) => ({ value: pp.id, label: `${p.name} — ${formatMoney(pp.amount, pp.currency)}`, companyId: p.company_id ?? null })));
+  const current = subscriptions[0];
+  const daysLeft = current?.current_period_end ? Math.ceil((new Date(current.current_period_end).getTime() - Date.now()) / 86_400_000) : null;
   const reqs = (requests.ok ? requests.data : []).sort((a, b) => b.created_at.localeCompare(a.created_at));
 
   return (
@@ -63,14 +66,23 @@ export default async function PlatformCompanyPage({ params }: { params: { id: st
       <section>
         <div className="section-head">
           <h3>الاشتراكات</h3>
-          <CompanyExtendSubscription
-            companyId={c.id}
-            companyName={c.name}
-            hasSubscription={subscriptions.length > 0}
-            openEnded={subscriptions[0]?.status === 'active' && !subscriptions[0]?.current_period_end}
-            planOptions={(plans.ok ? plans.data : []).flatMap((p) => p.plan_prices.filter((pp) => pp.is_active).map((pp) => ({ value: pp.id, label: `${p.name} — ${formatMoney(pp.amount, pp.currency)}` })))}
-          />
+          <div className="row-actions">
+            <AssignPlanButton companyId={c.id} companyName={c.name} planOptions={planOptions} currentPlanId={current?.plan_price_id} />
+            <CompanyExtendSubscription
+              companyId={c.id}
+              companyName={c.name}
+              hasSubscription={subscriptions.length > 0}
+              openEnded={current?.status === 'active' && !current?.current_period_end}
+              planOptions={planOptions}
+            />
+          </div>
         </div>
+        {current && (
+          <p className="hint">
+            الباقة الحالية: {priceName.get(current.plan_price_id) ?? '—'}
+            {daysLeft == null ? ' · بلا تاريخ انتهاء' : daysLeft > 0 ? ` · المدة المتبقية: ${daysLeft} يوم (حتى ${formatDate(current.current_period_end)})` : ` · انتهت في ${formatDate(current.current_period_end)}`}
+          </p>
+        )}
         <div className="table-wrap">
           <table>
             <thead>

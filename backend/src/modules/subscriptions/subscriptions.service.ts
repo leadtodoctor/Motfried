@@ -5,9 +5,11 @@ import { Subscription, SubscriptionStatus } from './entities/subscription.entity
 import { CreateSubscriptionDto } from './dto/create-subscription.dto';
 import { UpdateSubscriptionDto } from './dto/update-subscription.dto';
 import { ExtendSubscriptionDto } from './dto/extend-subscription.dto';
+import { AssignPlanDto } from './dto/assign-plan.dto';
 import { addDuration, EXTENSION_LIMITS } from './subscription-extension';
 import { Company } from '../companies/entities/company.entity';
 import { PlanPrice } from '../plan-prices/entities/plan-price.entity';
+import { Plan } from '../plans/entities/plan.entity';
 import { StripeGateway } from '../billing/providers/stripe.gateway';
 
 @Injectable()
@@ -146,6 +148,57 @@ export class SubscriptionsService {
       return m.save(Subscription, sub);
     });
     this.logger.log(`Admin ${adminId} extended company ${companyId} by ${dto.amount} ${dto.unit} until ${saved.current_period_end.toISOString()}${dto.note ? ` (${dto.note})` : ''}`);
+    return saved;
+  }
+
+  /**
+   * A platform admin puts a company on a plan by hand: from today it is on that plan for exactly the time given (the
+   * time it has left is replaced, not added to). Its latest subscription is reused when it is already on that plan;
+   * otherwise a new one starts and every other live one is closed, so the entitlement reads the plan just set. Not
+   * for a subscription Stripe renews by itself (its next renewal would overwrite the plan and date).
+   */
+  async assignPlan(companyId: string, dto: AssignPlanDto, adminId: string) {
+    if (dto.amount > EXTENSION_LIMITS[dto.unit]) {
+      throw new BadRequestException({ message: 'المدة أطول من الحد المسموح (10 سنوات)', code: 'EXTENSION_TOO_LONG' });
+    }
+    const saved = await this.repo.manager.transaction(async (m) => {
+      const company = await m.findOne(Company, { where: { id: companyId } });
+      if (!company) throw new NotFoundException(`Company ${companyId} not found`);
+      const price = await m.findOne(PlanPrice, { where: { id: dto.plan_price_id } });
+      if (!price) throw new BadRequestException({ message: 'الباقة غير موجودة', code: 'PLAN_NOT_FOUND' });
+      const plan = await m.findOne(Plan, { where: { id: price.plan_id } });
+      if (plan?.company_id && plan.company_id !== companyId) {
+        throw new BadRequestException({ message: 'هذه الباقة مخصصة لشركة أخرى', code: 'PLAN_OF_OTHER_COMPANY' });
+      }
+
+      const subs = await m.find(Subscription, { where: { company_id: companyId }, order: { created_at: 'DESC' }, lock: { mode: 'pessimistic_write' } });
+      const live = subs.filter((s) => ![SubscriptionStatus.CANCELED, SubscriptionStatus.EXPIRED].includes(s.status));
+      const renewable = live.filter((s) => !s.cancel_at_period_end && s.status !== SubscriptionStatus.INCOMPLETE);
+      const withRefs = renewable.length ? await m.find(Subscription, { where: { id: In(renewable.map((s) => s.id)) }, relations: ['provider_refs'] }) : [];
+      const stripeRenewing = withRefs.some((s) => (s.provider_refs ?? []).some((ref) => ref.provider === 'stripe' && ref.provider_subscription_id));
+      if (stripeRenewing) {
+        throw new ConflictException({ message: 'يتجدد اشتراك هذه الشركة تلقائيًا عبر Stripe؛ ألغِ التجديد أولًا ثم عيّن الباقة.', code: 'STRIPE_MANAGED' });
+      }
+
+      const now = new Date();
+      const latest = subs[0];
+      const sub = latest && latest.plan_price_id === price.id ? latest : m.create(Subscription, { company_id: companyId, plan_price_id: price.id, starts_at: now });
+      for (const other of live) {
+        if (other === sub) continue;
+        other.status = SubscriptionStatus.CANCELED;
+        other.canceled_at = now;
+        other.cancel_at_period_end = false;
+        await m.save(Subscription, other);
+      }
+      sub.status = SubscriptionStatus.ACTIVE;
+      sub.current_period_start = now;
+      sub.current_period_end = addDuration(now, dto.amount, dto.unit);
+      sub.trial_ends_at = null;
+      sub.cancel_at_period_end = false;
+      sub.canceled_at = null;
+      return m.save(Subscription, sub);
+    });
+    this.logger.log(`Admin ${adminId} put company ${companyId} on plan price ${dto.plan_price_id} for ${dto.amount} ${dto.unit} until ${saved.current_period_end.toISOString()}${dto.note ? ` (${dto.note})` : ''}`);
     return saved;
   }
 

@@ -6,6 +6,7 @@ import { formatDate } from '../../lib/billing';
 import { ApiError, apiRequest } from '../../lib/http';
 import { COMPANY_STATUS, SUBSCRIPTION_STATUS, type PlatformCompany, type PlatformSubscription } from '../../lib/platform';
 import { useDialogs } from '../ui/useDialogs';
+import { AssignPlanButton, type PlanOption } from './CompanyExtendSubscription';
 import { useToasts } from '../ui/useToasts';
 
 export type CompanyFilter = 'all' | 'lapsed' | 'none' | 'suspended';
@@ -26,6 +27,8 @@ export function PlatformCompaniesView({
   latest,
   members,
   industries,
+  planOptions,
+  planNames,
   initialFilter,
 }: {
   initial: PlatformCompany[];
@@ -34,6 +37,10 @@ export function PlatformCompaniesView({
   /** Active members per company id. */
   members: Record<string, number>;
   industries: Record<string, string>;
+  /** Active plan prices the admin can assign by hand. */
+  planOptions: PlanOption[];
+  /** Plan name by plan price id. */
+  planNames: Record<string, string>;
   initialFilter: CompanyFilter;
 }) {
   const [companies, setCompanies] = useState(initial);
@@ -79,9 +86,15 @@ export function PlatformCompaniesView({
     <section>
       <div className="section-head">
         <h3>الشركات</h3>
-        <span className="hint" style={{ margin: 0 }}>
-          {shown.length} من {companies.length}
-        </span>
+        <div className="row-actions">
+          <span className="hint" style={{ margin: 0 }}>
+            {shown.length} من {companies.length}
+          </span>
+          <AssignPlanButton
+            companies={[...companies].sort((a, b) => a.name.localeCompare(b.name, 'ar')).map((c) => ({ value: c.id, label: c.name }))}
+            planOptions={planOptions}
+          />
+        </div>
       </div>
       <div className="toolbar" style={{ marginBottom: 12 }}>
         <label htmlFor="company-search" className="sr-only">
@@ -133,6 +146,7 @@ export function PlatformCompaniesView({
                     </td>
                     <td>
                       {ss ? <span className={`badge tone-${ss.tone}`}>{ss.label}</span> : <span className="badge tone-muted">لا يوجد</span>}
+                      {sub && planNames[sub.plan_price_id] && <div className="cell-sub">{planNames[sub.plan_price_id]}</div>}
                       {sub?.current_period_end && <div className="cell-sub">حتى {formatDate(sub.current_period_end)}</div>}
                     </td>
                     <td>{members[c.id] ?? 0}</td>

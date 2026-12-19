@@ -13,6 +13,7 @@ import { SubscriptionsService } from './subscriptions.service';
 import { CreateSubscriptionDto } from './dto/create-subscription.dto';
 import { UpdateSubscriptionDto } from './dto/update-subscription.dto';
 import { ExtendSubscriptionDto } from './dto/extend-subscription.dto';
+import { AssignPlanDto } from './dto/assign-plan.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -88,6 +89,13 @@ export class SubscriptionsController {
   @Roles('platform_admin')
   extend(@Param('companyId') companyId: string, @Body() dto: ExtendSubscriptionDto, @Tenant() user: TenantPrincipal) {
     return this.service.extend(companyId, dto, user.id);
+  }
+
+  // Platform admin only: puts a company on a plan by hand, with the time it has left from today (up to 10 years).
+  @Post('company/:companyId/assign')
+  @Roles('platform_admin')
+  assign(@Param('companyId') companyId: string, @Body() dto: AssignPlanDto, @Tenant() user: TenantPrincipal) {
+    return this.service.assignPlan(companyId, dto, user.id);
   }
 
   @Delete(':id')

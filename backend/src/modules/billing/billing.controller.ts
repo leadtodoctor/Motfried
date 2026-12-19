@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { BillingService } from './billing.service';
 import { CreateManualPaymentRequestDto } from './dto/create-manual-payment-request.dto';
+import { RecordManualPaymentDto } from './dto/record-manual-payment.dto';
 import { ApproveManualPaymentRequestDto, RejectManualPaymentRequestDto } from './dto/review-manual-payment-request.dto';
 import { ManualPaymentStatus } from './entities/manual-payment-request.entity';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -25,6 +26,13 @@ export class BillingController {
     return this.service.create(tenantScope(user) as string, user.id, dto);
   }
 
+  // Platform admin only: a payment received outside the app (InstaPay, cash…), recorded by hand with its amount.
+  @Post('record')
+  @Roles('platform_admin')
+  record(@Body() dto: RecordManualPaymentDto, @Tenant() user: TenantPrincipal) {
+    return this.service.record(dto, user.id);
+  }
+
   @Get()
   @RequirePermissionOrPlatform('billing.view')
   findAll(@Query('company_id') companyId: string, @Query('status') status: ManualPaymentStatus, @Tenant() user: TenantPrincipal) {
@@ -40,7 +48,7 @@ export class BillingController {
   @Post(':id/approve')
   @Roles('platform_admin')
   approve(@Param('id') id: string, @Body() dto: ApproveManualPaymentRequestDto, @Tenant() user: TenantPrincipal) {
-    return this.service.approve(id, user.id, dto.note);
+    return this.service.approve(id, user.id, dto.note, dto.amount);
   }
 
   @Post(':id/reject')

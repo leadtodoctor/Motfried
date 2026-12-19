@@ -56,6 +56,8 @@ export interface ManualPaymentRequest {
 export interface Payment {
   id: string;
   provider: string;
+  /** The transfer or receipt number, when there is one. */
+  provider_payment_id?: string | null;
   amount: string | number;
   currency: string;
   status: 'pending' | 'succeeded' | 'failed' | 'refunded' | 'partially_refunded';

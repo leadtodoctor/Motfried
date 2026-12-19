@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { ManualPaymentRequest, ManualPaymentStatus } from './entities/manual-payment-request.entity';
@@ -7,9 +7,13 @@ import { Payment, PaymentStatus } from '../payments/entities/payment.entity';
 import { Subscription, SubscriptionStatus } from '../subscriptions/entities/subscription.entity';
 import { SubscriptionActivationService } from '../subscriptions/subscription-activation.service';
 import { CreateManualPaymentRequestDto } from './dto/create-manual-payment-request.dto';
+import { RecordManualPaymentDto } from './dto/record-manual-payment.dto';
+import { Company } from '../companies/entities/company.entity';
 
 @Injectable()
 export class BillingService {
+  private readonly logger = new Logger(BillingService.name);
+
   constructor(
     @InjectRepository(ManualPaymentRequest) private readonly repo: Repository<ManualPaymentRequest>,
     @InjectRepository(PlanPrice) private readonly prices: Repository<PlanPrice>,
@@ -66,20 +70,12 @@ export class BillingService {
    * Admin decision. The request row is locked, so concurrent or repeated decisions
    * cannot activate twice; a decided request is a 409.
    */
-  async approve(id: string, adminId: string, note?: string) {
+  async approve(id: string, adminId: string, note?: string, amount?: number) {
     return this.repo.manager.transaction(async (m) => {
       const req = await this.lock(m, id);
       const price = await m.findOneOrFail(PlanPrice, { where: { id: req.plan_price_id } });
 
-      // The company's current (not cancelled/expired) subscription is extended; otherwise a new one is created.
-      let sub = await m.findOne(Subscription, {
-        where: { company_id: req.company_id, status: In([SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIALING, SubscriptionStatus.PAST_DUE, SubscriptionStatus.UNPAID, SubscriptionStatus.INCOMPLETE]) },
-        order: { created_at: 'DESC' },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!sub) {
-        sub = await m.save(Subscription, m.create(Subscription, { company_id: req.company_id, plan_price_id: price.id, status: SubscriptionStatus.INCOMPLETE, starts_at: new Date() }));
-      }
+      const sub = await this.liveSubscription(m, req.company_id, price);
 
       const paidAt = new Date();
       const payment = await m.save(
@@ -88,7 +84,7 @@ export class BillingService {
           subscription_id: sub.id,
           provider: 'instapay',
           provider_payment_id: req.reference,
-          amount: req.expected_amount,
+          amount: amount ?? req.expected_amount,
           currency: req.currency,
           status: PaymentStatus.SUCCEEDED,
           paid_at: paidAt,
@@ -117,6 +113,50 @@ export class BillingService {
       req.review_note = note.trim();
       return m.save(ManualPaymentRequest, req);
     });
+  }
+
+  /**
+   * A payment the platform admin received outside the app (InstaPay, cash, a transfer…), recorded by hand with the
+   * amount actually paid. Like an approved request, it pays for one period of the chosen plan.
+   */
+  async record(dto: RecordManualPaymentDto, adminId: string) {
+    const saved = await this.repo.manager.transaction(async (m) => {
+      const company = await m.findOne(Company, { where: { id: dto.company_id } });
+      if (!company) throw new NotFoundException(`Company ${dto.company_id} not found`);
+      const price = await m.findOne(PlanPrice, { where: { id: dto.plan_price_id }, relations: ['plan'] });
+      if (!price) throw new BadRequestException({ message: 'الباقة غير موجودة', code: 'PLAN_NOT_FOUND' });
+      if (price.plan?.company_id && price.plan.company_id !== dto.company_id) {
+        throw new BadRequestException({ message: 'هذه الباقة مخصصة لشركة أخرى', code: 'PLAN_OF_OTHER_COMPANY' });
+      }
+      const sub = await this.liveSubscription(m, dto.company_id, price);
+      const paidAt = new Date();
+      const payment = await m.save(
+        Payment,
+        m.create(Payment, {
+          subscription_id: sub.id,
+          provider: dto.method,
+          provider_payment_id: dto.reference?.trim() || null,
+          amount: dto.amount,
+          currency: price.currency,
+          status: PaymentStatus.SUCCEEDED,
+          paid_at: paidAt,
+        }),
+      );
+      await this.activation.activateForPayment(m, sub, price, paidAt);
+      return payment;
+    });
+    this.logger.log(`Admin ${adminId} recorded a ${dto.method} payment of ${dto.amount} for company ${dto.company_id}${dto.note ? ` (${dto.note})` : ''}`);
+    return saved;
+  }
+
+  /** The company's current (not cancelled/expired) subscription, locked; a new one on `price` when it has none. */
+  private async liveSubscription(m: import('typeorm').EntityManager, companyId: string, price: PlanPrice) {
+    const sub = await m.findOne(Subscription, {
+      where: { company_id: companyId, status: In([SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIALING, SubscriptionStatus.PAST_DUE, SubscriptionStatus.UNPAID, SubscriptionStatus.INCOMPLETE]) },
+      order: { created_at: 'DESC' },
+      lock: { mode: 'pessimistic_write' },
+    });
+    return sub ?? m.save(Subscription, m.create(Subscription, { company_id: companyId, plan_price_id: price.id, status: SubscriptionStatus.INCOMPLETE, starts_at: new Date() }));
   }
 
   private async lock(m: import('typeorm').EntityManager, id: string) {
