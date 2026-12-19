@@ -3,6 +3,7 @@ import { EntityManager, In } from 'typeorm';
 import { toCanonicalPhone } from '../../common/phone/phone';
 import { Lead } from './lead.entity';
 import { LeadPhone } from './lead-phone.entity';
+import { dropArchivedPhones, keepArchivedPhones } from './lead-archived-link';
 
 /**
  * Leads are never deleted. Every «حذف» in the dashboard, the app and «تراجع عن الرفع» goes through here: the lead
@@ -25,6 +26,7 @@ export async function archiveLeads(em: EntityManager, companyId: string, ids: nu
        WHERE company_id = ? AND id IN (${q}) AND status <> 'archived'`,
     [byUserId, companyId, ...liveIds],
   );
+  await keepArchivedPhones(em, companyId, liveIds);
   await em.getRepository(LeadPhone).delete({ company_id: companyId, lead_id: In(liveIds) });
   return liveIds.length;
 }
@@ -50,6 +52,7 @@ export async function restoreLead(em: EntityManager, companyId: string, leadId: 
     }
   }
   for (const [key, kind] of keys) await phones.save(phones.create({ company_id: companyId, lead_id: leadId, kind, phone_key: key }));
+  await dropArchivedPhones(em, companyId, leadId);
   const back = lead.status_before_archive && lead.status_before_archive !== ARCHIVED ? lead.status_before_archive : 'new';
   await em.query('UPDATE leads SET status = ?, status_before_archive = NULL, archived_at = NULL, archived_by = NULL WHERE company_id = ? AND id = ?', [back, companyId, leadId]);
 }

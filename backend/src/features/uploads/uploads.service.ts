@@ -16,6 +16,7 @@ import { Upload } from '../../domain/core/upload.entity';
 import { UserDoctor } from '../../domain/core/user-doctor.entity';
 import { ColumnsDto } from './dto/uploads.dto';
 import { BatchPending, RawPending, UploadPendingStore } from './upload-pending.store';
+import { linkToArchived } from '../../domain/core/lead-archived-link';
 
 export const NO_LINKED_REPS_WARNING =
   'لا يوجد موظف مرتبط بهذا الطبيب؛ ستبقى الليدز في المخزون حتى تربط موظفًا من صفحة التوزيع';
@@ -96,6 +97,8 @@ export async function commitLeadBatch(em: EntityManager, input: CommitInput) {
       if (l.whatsapp) phones.push({ company_id: companyId, lead_id: id, kind: 'whatsapp', phone_key: l.whatsapp });
     }
     for (const part of chunks(phones)) await em.createQueryBuilder().insert().into(LeadPhone).values(part as any).execute();
+    // a person deleted before and back now: their next version, tied to what was done with them
+    for (const part of chunks([...byPhone.values()])) await linkToArchived(em, companyId, part);
   }
   return { uploadId, validCount: fresh.length, staleDuplicateCount };
 }

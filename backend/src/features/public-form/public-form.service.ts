@@ -7,6 +7,7 @@ import { Doctor } from '../../domain/core/doctor.entity';
 import { Lead } from '../../domain/core/lead.entity';
 import { LeadPhone } from '../../domain/core/lead-phone.entity';
 import { recordReturn } from '../leads/lead-returns';
+import { linkToArchived } from '../../domain/core/lead-archived-link';
 import { botSignal, validateSubmission } from './public-form.rules';
 
 const NOT_FOUND = 'الرابط غير موجود';
@@ -183,6 +184,7 @@ export class PublicFormService {
         const rows: Partial<LeadPhone>[] = [{ company_id: companyId, lead_id: Number(lead.id), kind: 'phone', phone_key: phone }];
         if (whatsapp !== phone) rows.push({ company_id: companyId, lead_id: Number(lead.id), kind: 'whatsapp', phone_key: whatsapp });
         await em.getRepository(LeadPhone).save(rows as any);
+        await linkToArchived(em, companyId, [Number(lead.id)]);
       });
       this.live?.leadsChanged(companyId, 'public-form');
     } catch (e) {

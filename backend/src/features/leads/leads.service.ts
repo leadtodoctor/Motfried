@@ -10,6 +10,7 @@ import { Campaign } from '../../domain/core/campaign.entity';
 import { Doctor } from '../../domain/core/doctor.entity';
 import { Lead, LEAD_STATUSES, LeadStatus } from '../../domain/core/lead.entity';
 import { archiveLeads, restoreLead } from '../../domain/core/lead-archive';
+import { linkToArchived } from '../../domain/core/lead-archived-link';
 import { LeadPhone } from '../../domain/core/lead-phone.entity';
 import { Service } from '../../domain/core/service.entity';
 import { Booking } from '../../domain/history/booking.entity';
@@ -303,6 +304,7 @@ export class LeadsService {
         }),
       );
       await this.writePhones(em, s.companyId, Number(lead.id), keys);
+      await linkToArchived(em, s.companyId, [Number(lead.id)]);
       if (choice) await this.applyStatus(em, s.companyId, Number(lead.id), choice, user.id, owner ?? user.id);
       return { id: Number(lead.id) };
     });

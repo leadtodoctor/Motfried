@@ -7,6 +7,7 @@ import { Campaign } from '../../../domain/core/campaign.entity';
 import { DoctorMessage } from '../../../domain/core/doctor-message.entity';
 import { Lead } from '../../../domain/core/lead.entity';
 import { findLeadByPhoneKey, writeLeadPhones } from '../../../domain/core/lead-phones';
+import { linkToArchived } from '../../../domain/core/lead-archived-link';
 import { Booking } from '../../../domain/history/booking.entity';
 import { BookingEvent } from '../../../domain/history/booking-event.entity';
 import { CallLogEntry } from '../../../domain/history/call-log-entry.entity';
@@ -155,6 +156,7 @@ export class MobileLeadWritesService {
           }),
         );
         await writeLeadPhones(em, companyId, Number(saved.id), { phone, whatsapp });
+        await linkToArchived(em, companyId, [Number(saved.id)]);
         return Number(saved.id);
       });
     } catch (e) {

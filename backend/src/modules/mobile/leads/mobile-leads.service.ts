@@ -355,6 +355,52 @@ export class MobileLeadsService {
       events.push({ type: 'booking', time: stamp(b.contacted_at ?? b.created_at), label, repName });
       if (b.notes?.trim()) events.push({ type: 'note', time: stamp(b.contacted_at ?? b.created_at), label: `ملاحظة: ${b.notes.trim()}`, repName });
     }
+    // The person's other versions (registered before, or since): their calls and bookings, marked with the version and
+    // campaign, so a rep on v2 sees the earlier calls and an appointment already booked.
+    const root = lead.root_lead_id ?? lead.id;
+    const others: { id: number; version: number; campaign: string }[] = (
+      await this.dataSource.query(
+        `SELECT l.id, l.version, c.name AS campaign FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+          WHERE l.company_id = ? AND (l.id = ? OR l.root_lead_id = ?) AND l.id <> ?`,
+        [companyId, root, root, lead.id],
+      )
+    ).map((r: any) => ({ id: Number(r.id), version: Number(r.version ?? 1), campaign: r.campaign }));
+    if (others.length) {
+      const tag = new Map(others.map((o) => [o.id, `v${o.version} «${o.campaign}» — `]));
+      const ids = others.map((o) => o.id);
+      const oldCalls = await this.dataSource
+        .getRepository(CallResult)
+        .createQueryBuilder('cr')
+        .leftJoinAndSelect('cr.user', 'm')
+        .leftJoinAndSelect('m.user', 'u')
+        .where('cr.company_id = :companyId AND cr.lead_id IN (:...ids)', { companyId, ids })
+        .orderBy('cr.id', 'ASC')
+        .take(200)
+        .getMany();
+      for (const call of oldCalls) {
+        events.push({
+          type: call.kind === 'reminder' ? 'reminder_call' : call.kind === 'manual' ? 'status_update' : 'call',
+          time: stamp(call.created_at),
+          label: `${tag.get(Number(call.lead_id)) ?? ''}${outcomeLabels[call.outcome] || ACTIVITY_OUTCOME_LABELS[call.outcome] || call.outcome}`,
+          repName: call.user?.user?.name ?? null,
+        });
+      }
+      const oldBookings = await this.dataSource
+        .getRepository(Booking)
+        .createQueryBuilder('b')
+        .leftJoinAndSelect('b.service', 's')
+        .leftJoinAndSelect('b.booked_by', 'bm')
+        .leftJoinAndSelect('bm.user', 'bu')
+        .where('b.company_id = :companyId AND b.lead_id IN (:...ids)', { companyId, ids })
+        .orderBy('b.id', 'ASC')
+        .take(50)
+        .getMany();
+      for (const b of oldBookings) {
+        const what = b.service?.name || b.case_name || '';
+        const label = `${tag.get(Number(b.lead_id)) ?? ''}حجز: ${what ? `${what} — ` : ''}${wallTime(b.scheduled_for) ?? ''}${BOOKING_STATUS_SUFFIX[b.status] ?? ''}`;
+        events.push({ type: 'booking', time: stamp(b.contacted_at ?? b.created_at), label, repName: b.booked_by?.user?.name ?? null });
+      }
+    }
     const phoneCalls = (await this.callLog.phoneCallsFor(companyId, lead)).map((e) =>
       toWirePhoneCall({ id: Number(e.id), phoneNumber: e.phone_number, direction: e.direction, durationSeconds: e.duration_seconds, occurredAt: Number(e.occurred_at), repName: e.user?.user?.name ?? null, leadId: e.lead_id }),
     );
