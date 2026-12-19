@@ -122,6 +122,9 @@ class _PlanPanelState extends State<PlanPanel> {
   int? _since;
   /// The doctor (or the company's word for it) the list is narrowed to.
   String? _unit;
+  /// The doctors the filter offers: those of the tab's whole list, plus any a search turned up, so a search that
+  /// finds one doctor's cases only (or none) keeps the filter and the doctor chosen in it.
+  final Set<String> _knownUnits = {};
   /// While searching: the results narrowed to one state (لم يبدأ / بدأ / أُغلقت), all of them when null. The search
   /// itself runs over every state, so the tab pills filter its results here instead of asking the server again.
   String? _inState;
@@ -196,8 +199,16 @@ class _PlanPanelState extends State<PlanPanel> {
         _cases = cases;
         _touched.clear();
         _counts = counts;
-        // a doctor with no case left in the list keeps no filter on
-        if (_unit != null && !cases.any((c) => c.clinicName == _unit)) _unit = null;
+        final units = cases.map((c) => c.clinicName).whereType<String>().where((u) => u.trim().isNotEmpty);
+        if (q.isEmpty) {
+          _knownUnits
+            ..clear()
+            ..addAll(units);
+          // a doctor with no case left in the list keeps no filter on; a search keeps it, to narrow its results
+          if (_unit != null && !_knownUnits.contains(_unit)) _unit = null;
+        } else {
+          _knownUnits.addAll(units);
+        }
         // A company that does not follow treatment plans answers with nothing at all.
         _enabled = q.isNotEmpty || cases.isNotEmpty || counts.values.any((v) => v > 0);
         _loading = false;
@@ -585,9 +596,11 @@ class _PlanPanelState extends State<PlanPanel> {
       ),
       if (_loading && q.length >= 2) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
       if (_error != null) ErrorBox(_error!, _load),
-      if (!_loading && _error == null) _unitFilter(),
-      if (!_loading && _error == null && _cases.isEmpty)
-        EmptyBox(q.length < 2 ? 'اكتب حرفين على الأقل من الاسم، أو الرقم' : 'لا توجد ${Session.terms['case']} بهذا الاسم أو الرقم'),
+      if (_error == null && q.length >= 2) _unitFilter(),
+      if (!_loading && _error == null && _inUnit.isEmpty)
+        EmptyBox(q.length < 2
+            ? 'اكتب حرفين على الأقل من الاسم، أو الرقم'
+            : _cases.isNotEmpty && _unit != null ? 'لا توجد نتائج لدى $_unit — اختر «كل ${Session.terms.units}» لرؤيتها' : 'لا توجد ${Session.terms['case']} بهذا الاسم أو الرقم'),
       for (final (i, c) in _inUnit.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(c))),
     ]);
   }
@@ -638,7 +651,7 @@ class _PlanPanelState extends State<PlanPanel> {
             ]),
           ),
         ),
-      if (!_loading && _error == null) _unitFilter(),
+      if (_error == null) _unitFilter(),
       const SizedBox(height: 8),
       if (!searching && _tab == 'pending' && _when != 'later' && (_counts['due'] ?? 0) > 0)
         Padding(
@@ -655,7 +668,7 @@ class _PlanPanelState extends State<PlanPanel> {
       if (_error != null) ErrorBox(_error!, _load),
       if (!_loading && _error == null && _shown.isEmpty)
         EmptyBox(searching
-            ? 'لا توجد ${Session.terms['case']} بهذا الاسم أو الرقم'
+            ? (_cases.isNotEmpty && _unit != null ? 'لا توجد نتائج لدى $_unit — اختر «كل ${Session.terms.units}» لرؤيتها' : 'لا توجد ${Session.terms['case']} بهذا الاسم أو الرقم')
             : switch (_tab) { 'pending' => 'لا توجد ${Session.terms['cases']} لم تبدأ بعد', 'started' => 'لا توجد ${Session.terms['cases']} بدأت ${Session.terms['plan']} بعد', _ => 'لا توجد ${Session.terms['cases']} مغلقة' }),
       for (final (i, c) in _shown.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(c))),
     ]);
@@ -693,13 +706,15 @@ class _PlanPanelState extends State<PlanPanel> {
     return [...all.where((c) => c.fresh), ...all.where((c) => !c.fresh)];
   }
 
-  /// By doctor (or the company's own word for it), once the cases in hand belong to more than one.
+  /// By doctor (or the company's own word for it), once the cases belong to more than one. It stays through a search
+  /// and narrows its results; each doctor counts the cases in hand (the results while searching).
   Widget _unitFilter() {
-    final units = <String, int>{};
+    final units = <String, int>{for (final u in _knownUnits) u: 0};
     for (final c in _cases) {
       final u = c.clinicName;
       if (u != null && u.trim().isNotEmpty) units[u] = (units[u] ?? 0) + 1;
     }
+    if (_unit != null) units.putIfAbsent(_unit!, () => 0);
     if (units.length < 2) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 8),
