@@ -415,8 +415,14 @@ class LeadsScreenState extends State<LeadsScreen> {
                 tooltip: 'إضافة ${Session.terms.lead} جديد',
                 style: IconButton.styleFrom(backgroundColor: Pal.teal, foregroundColor: Pal.onTeal),
                 onPressed: () async {
-                  final added = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const AddLeadScreen()));
-                  if (added == true) _load();
+                  // a plain lead comes back as its id: its page opens straight away
+                  final added = await Navigator.push<Object>(context, MaterialPageRoute(builder: (_) => const AddLeadScreen()));
+                  if (!context.mounted) return;
+                  if (added is int) {
+                    await _place.open(context, LeadWorkScreen(leadId: added), reload: _load);
+                  } else if (added == true) {
+                    _load();
+                  }
                 },
                 icon: const Icon(Icons.person_add_alt_1_rounded),
               ),

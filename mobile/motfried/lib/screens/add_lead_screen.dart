@@ -16,8 +16,9 @@ import 'lead_work_screen.dart';
 /// - كشف قديم: a client who was ALREADY examined (before the CRM, or a day nobody entered it): added like a booking
 ///   (an existing number comes to this employee), then the visit is recorded on its own past day as examined
 ///   (POST /mobile/bookings/past-visit), so reports and finance count it on that day.
-/// - ليد عادي: it lands in the employee's list to call and follow up (POST /mobile/leads without forBooking); a number
-///   the company already has is refused with who holds it.
+/// - ليد عادي: it lands in the employee's list to call and follow up (POST /mobile/leads without forBooking), and its
+///   page opens at once (the screen pops with the new lead's id); a number the company already has is refused with who
+///   holds it.
 class AddLeadScreen extends StatefulWidget {
   const AddLeadScreen({super.key});
   @override
@@ -105,7 +106,9 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       if (!mounted) return;
       if (!_forBooking) {
         toast(context, r['message'] is String ? r['message'] as String : 'تمت إضافة ${Terms.al(t.lead)} إلى قائمتك');
-        Navigator.pop(context, true);
+        // back with the new lead's id: the list opens its page at once, so the rep can call it
+        final id = (r['lead'] is Map ? ((r['lead'] as Map)['id'] as num?)?.toInt() : null);
+        Navigator.pop(context, id ?? true);
         return;
       }
       final lead = Lead(Map<String, dynamic>.from(r['lead'] as Map));
