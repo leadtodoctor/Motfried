@@ -549,22 +549,19 @@ class _LeadCard extends StatelessWidget {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(l.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Pal.heading)),
                         CopyPhone(l.phone),
-                        // Only what the rep needs on the card (the person's rule, 2026-12-16): the service the client asked for,
-                        // and how many calls were made. Campaign, doctor, «آخر متابعة» and the other chips live inside the lead.
-                        if (l.serviceName != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Row(mainAxisSize: MainAxisSize.min, children: [
-                              Icon(Icons.local_offer_rounded, size: 16, color: Pal.accent),
-                              const SizedBox(width: 5),
-                              Flexible(child: Text(l.serviceName!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.heading, fontSize: 14, fontWeight: FontWeight.w800))),
-                            ]),
-                          ),
-                        const SizedBox(height: 6),
-                        Wrap(spacing: 6, runSpacing: 4, children: [
-                          // still being called: the count of calls says it all; otherwise the outcome
-                          if (l.chasing) Chip2(l.attemptsLabel, color: Pal.muted) else StatusChip(l.status, label: l.statusLabel),
-                        ]),
+                        // What the rep needs on the card (the person's rule, 2026-12-19): the doctor (or the company's word for
+                        // it), the campaign, its service, and how many calls were made. «آخر متابعة» and the other chips live
+                        // inside the lead.
+                        const SizedBox(height: 4),
+                        _Info(Icons.medical_services_rounded, _cardUnitLabel, l.doctorName ?? (l.needsDoctor ? 'يُحدَّد عند ${Terms.al(Session.terms.booking)}' : '—')),
+                        _Info(Icons.campaign_rounded, 'الحملة', l.campaignName ?? '—'),
+                        _Info(Icons.local_offer_rounded, 'الخدمة', l.serviceName ?? '—'),
+                        _Info(Icons.call_made_rounded, 'عدد المكالمات', l.maxAttempts > 0 ? '${l.attemptsTotal} من ${l.maxAttempts}' : '${l.attemptsTotal}'),
+                        // still being called: the count of calls above says it all; otherwise the outcome
+                        if (!l.chasing) ...[
+                          const SizedBox(height: 6),
+                          StatusChip(l.status, label: l.statusLabel),
+                        ],
                       ]),
                     ),
                     // The call button is always here, whatever the lead's status (the person's rule): when calling is locked now
@@ -597,6 +594,30 @@ class _LeadCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The card's label for where a lead belongs: «الطبيب» for a clinic, else the company's own word (e.g. «المشروع»).
+String get _cardUnitLabel {
+  final u = Session.terms.unit;
+  return u == 'دكتور' ? 'الطبيب' : Terms.al(u);
+}
+
+/// One labelled line of the lead card: a small icon, «label:» and the value.
+class _Info extends StatelessWidget {
+  const _Info(this.icon, this.label, this.value);
+  final IconData icon;
+  final String label;
+  final String value;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 3),
+        child: Row(children: [
+          Icon(icon, size: 15, color: Pal.accent),
+          const SizedBox(width: 5),
+          Text('$label: ', style: TextStyle(color: Pal.muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+          Flexible(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.heading, fontSize: 13, fontWeight: FontWeight.w700))),
+        ]),
+      );
 }
 
 class _RoundAction extends StatelessWidget {
