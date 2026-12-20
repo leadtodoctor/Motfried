@@ -86,6 +86,7 @@ class Lead {
         contactedBefore = _b(j['contactedBefore']),
         registrations = _i(j['registrations'], 1),
         bookedBeforeAt = _s(j['bookedBeforeAt']),
+        alsoRegistered = (j['alsoRegistered'] is List) ? (j['alsoRegistered'] as List).map((e) => '$e').toList() : const <String>[],
         needsDoctor = _b(j['needsDoctor']),
         serviceName = _s(j['serviceName']),
         notes = _s(j['notes']),
@@ -127,12 +128,15 @@ class Lead {
   final int registrations;
   /** A later version: the client's live booking on an earlier one, Cairo wall time "2026-12-20 05:00". */
   final String? bookedBeforeAt;
+  /** The client's registrations in other campaigns (another doctor's ad): «فلان · حملة … (مع فلانة، مهتم)». */
+  final List<String> alsoRegistered;
   static const _ordinals = {2: 'الثانية', 3: 'الثالثة', 4: 'الرابعة', 5: 'الخامسة', 6: 'السادسة'};
   /** «سجّل العميل للمرة الثانية في هذه الحملة · محجوز بالفعل: …»: the repeat is the client's, not the system's. */
   String? get repeatWarning {
     final parts = <String>[
       if (registrations >= 2) 'سجّل العميل للمرة ${_ordinals[registrations] ?? 'رقم $registrations'} في هذه الحملة',
       if (bookedBeforeAt != null) 'محجوز بالفعل: $bookedBeforeAt',
+      if (alsoRegistered.isNotEmpty) 'مسجّل أيضًا في: ${alsoRegistered.join('، ')}',
     ];
     return parts.isEmpty ? null : parts.join(' · ');
   }
