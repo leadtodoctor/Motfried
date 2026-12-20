@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { cairoDateTime, cairoDay } from '../../common/clock/cairo-clock';
+import { cairoDateTime, cairoDay, cairoWallStamp } from '../../common/clock/cairo-clock';
+import { repeatInfo } from './lead-returns';
 import { toCanonicalPhone } from '../../common/phone/phone';
 import { escapeLike, foldSql, foldText } from '../../common/text/arabic-fold';
 import { OUTCOME_LABELS } from '../plan-followup/plan-followup.logic';
@@ -141,15 +142,16 @@ export class LeadsService {
       .select([
         'l.id AS id', 'l.name AS name', 'l.phone AS phone', 'l.whatsapp_phone AS whatsapp_phone', 'l.alt_name AS alt_name',
         'l.alt_phone AS alt_phone', 'l.status AS status', 'l.source AS source', 'l.owner_user_id AS owner_user_id',
-        'l.campaign_id AS campaign_id', 'l.service_id AS service_id', 'l.status_id AS status_id', 'l.notes AS notes', 'l.created_at AS created_at', 'l.version AS version', 'l.contacted_before AS contacted_before',
+        'l.campaign_id AS campaign_id', 'l.service_id AS service_id', 'l.status_id AS status_id', 'l.notes AS notes', 'l.created_at AS created_at', 'l.version AS version', 'l.contacted_before AS contacted_before', 'l.root_lead_id AS root_lead_id',
         'c.name AS campaign_name', 'd.id AS doctor_id', 'd.name AS doctor_name', 'u.name AS owner_name', 'ls.label AS status_label', 'ls.color AS status_color',
       ])
       .orderBy('l.id', 'DESC')
       .limit(limit)
       .offset(offset);
     const [rows, total] = await Promise.all([qb.getRawMany(), this.applyFilters(this.base(s), f).getCount()]);
+    const repeats = await this.repeats(s.companyId, rows);
     return {
-      leads: rows.map((r) => ({ ...r, id: Number(r.id), version: Number(r.version ?? 1), contacted_before: !!Number(r.contacted_before ?? 0), campaign_id: Number(r.campaign_id), status_id: r.status_id == null ? null : Number(r.status_id), doctor_id: Number(r.doctor_id), service_id: r.service_id == null ? null : Number(r.service_id) })),
+      leads: rows.map((r) => ({ ...r, ...repeats(r), id: Number(r.id), version: Number(r.version ?? 1), contacted_before: !!Number(r.contacted_before ?? 0), campaign_id: Number(r.campaign_id), status_id: r.status_id == null ? null : Number(r.status_id), doctor_id: Number(r.doctor_id), service_id: r.service_id == null ? null : Number(r.service_id) })),
       total,
       limit,
       offset,
@@ -197,12 +199,25 @@ export class LeadsService {
       .select([
         'l.id AS id', 'l.name AS name', 'l.phone AS phone', 'l.whatsapp_phone AS whatsapp_phone', 'l.alt_name AS alt_name',
         'l.alt_phone AS alt_phone', 'l.status AS status', 'l.source AS source', 'l.owner_user_id AS owner_user_id',
-        'l.campaign_id AS campaign_id', 'l.service_id AS service_id', 'l.status_id AS status_id', 'l.notes AS notes', 'l.created_at AS created_at', 'l.version AS version', 'l.contacted_before AS contacted_before',
+        'l.campaign_id AS campaign_id', 'l.service_id AS service_id', 'l.status_id AS status_id', 'l.notes AS notes', 'l.created_at AS created_at', 'l.version AS version', 'l.contacted_before AS contacted_before', 'l.root_lead_id AS root_lead_id',
         'l.whatsapp_count AS whatsapp_count', 'l.claimed_at AS claimed_at',
         'c.name AS campaign_name', 'd.id AS doctor_id', 'd.name AS doctor_name', 'u.name AS owner_name',
       ])
       .getRawOne();
-    return { ...one, id: Number(one.id), version: Number(one.version ?? 1), contacted_before: !!Number(one.contacted_before ?? 0), campaign_id: Number(one.campaign_id), status_id: one.status_id == null ? null : Number(one.status_id), doctor_id: Number(one.doctor_id), service_id: one.service_id == null ? null : Number(one.service_id) };
+    const repeats = await this.repeats(this.scope(user).companyId, [one]);
+    return { ...one, ...repeats(one), id: Number(one.id), version: Number(one.version ?? 1), contacted_before: !!Number(one.contacted_before ?? 0), campaign_id: Number(one.campaign_id), status_id: one.status_id == null ? null : Number(one.status_id), doctor_id: Number(one.doctor_id), service_id: one.service_id == null ? null : Number(one.service_id) };
+  }
+
+  /**
+   * «سجّل للمرة الثانية في هذه الحملة … محجوز بالفعل»: for a later version, how many times the client registered in its
+   * campaign and their live booking on an earlier version (Cairo wall time), so the list shows the client repeated, not the system.
+   */
+  private async repeats(companyId: string, rows: { id: unknown; version: unknown; root_lead_id: unknown; campaign_id: unknown }[]) {
+    const info = await repeatInfo(this.dataSource, companyId, rows.map((r) => ({ id: Number(r.id), version: Number(r.version ?? 1), root_lead_id: r.root_lead_id == null ? null : Number(r.root_lead_id), campaign_id: r.campaign_id == null ? null : Number(r.campaign_id) })));
+    return (r: { id: unknown }) => {
+      const x = info.get(Number(r.id));
+      return { registrations: x?.registrations ?? 1, booked_before_at: x?.bookedAt ? cairoWallStamp(x.bookedAt).slice(0, 16) : null };
+    };
   }
 
   // ---- writes --------------------------------------------------------------------------------------------------

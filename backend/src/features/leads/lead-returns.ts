@@ -1,4 +1,5 @@
 import { EntityManager } from 'typeorm';
+import { cairoWallStamp } from '../../common/clock/cairo-clock';
 
 /**
  * A person who registers again with a number the company already has. Each such registration is kept in lead_returns, and
@@ -108,6 +109,65 @@ export async function makeVersion(
   return id;
 }
 
+/** Cairo wall time "2026-12-20 05:00" of a stored instant. */
+const wallStamp = (d: Date) => cairoWallStamp(d).slice(0, 16);
+const marks = (xs: unknown[]) => xs.map(() => '?').join(',');
+
+/**
+ * The person's live (scheduled) booking on any of their versions, and the rep to hand a new registration to: the one who
+ * booked it, else the rep of that lead, while still active. Null when nothing is booked.
+ */
+export async function liveBookingOf(em: Pick<EntityManager, 'query'>, companyId: string, root: number): Promise<{ at: Date; repId: string | null } | null> {
+  const [b] = await em.query(
+    `SELECT b.scheduled_for AS at,
+            COALESCE(IF(ub.status IN ('active','pending'), b.booked_by_user_id, NULL), IF(uo.status IN ('active','pending'), l.owner_user_id, NULL)) AS repId
+       FROM bookings b JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id
+       LEFT JOIN users ub ON ub.id = b.booked_by_user_id
+       LEFT JOIN users uo ON uo.id = l.owner_user_id
+      WHERE b.company_id = ? AND b.status = 'scheduled' AND (l.id = ? OR l.root_lead_id = ?)
+      ORDER BY b.scheduled_for DESC LIMIT 1`,
+    [companyId, root, root],
+  );
+  return b ? { at: toDate(b.at), repId: b.repId ?? null } : null;
+}
+
+/**
+ * For each lead of a later version (v2, v3…): how many times the person registered in that lead's campaign up to it
+ * (versions and repeats), and the live booking on another of their versions. What the dashboard and the app show as
+ * «سجّل للمرة الثانية في هذه الحملة … محجوز بالفعل»: the client registered twice, the system did not duplicate them.
+ */
+export async function repeatInfo(
+  em: Pick<EntityManager, 'query'>,
+  companyId: string,
+  leads: { id: number; version: number; root_lead_id: number | null; campaign_id: number | null }[],
+): Promise<Map<number, { registrations: number; bookedAt: Date | null }>> {
+  const out = new Map<number, { registrations: number; bookedAt: Date | null }>();
+  const later = leads.filter((l) => Number(l.version ?? 1) > 1 && l.root_lead_id != null);
+  if (!later.length) return out;
+  const roots = [...new Set(later.map((l) => Number(l.root_lead_id)))];
+  const chain: { id: number; version: number; campaignId: number; root: number }[] = (
+    await em.query(`SELECT id, version, campaign_id AS campaignId, COALESCE(root_lead_id, id) AS root FROM leads WHERE company_id = ? AND (id IN (${marks(roots)}) OR root_lead_id IN (${marks(roots)}))`, [companyId, ...roots, ...roots])
+  ).map((x: any) => ({ id: Number(x.id), version: Number(x.version ?? 1), campaignId: Number(x.campaignId), root: Number(x.root) }));
+  const ids = chain.map((x) => x.id);
+  const repeats = new Map<number, number>();
+  for (const x of await em.query(`SELECT lead_id AS id, COUNT(*) AS n FROM lead_returns WHERE company_id = ? AND action = 'repeat' AND lead_id IN (${marks(ids)}) GROUP BY lead_id`, [companyId, ...ids])) {
+    repeats.set(Number(x.id), Number(x.n));
+  }
+  const booked = new Map<number, Date>();
+  for (const x of await em.query(`SELECT lead_id AS id, MAX(scheduled_for) AS at FROM bookings WHERE company_id = ? AND status = 'scheduled' AND lead_id IN (${marks(ids)}) GROUP BY lead_id`, [companyId, ...ids])) {
+    booked.set(Number(x.id), toDate(x.at));
+  }
+  for (const l of later) {
+    const mine = chain.filter((x) => x.root === Number(l.root_lead_id));
+    const before = mine.filter((x) => x.campaignId === Number(l.campaign_id) && x.version <= Number(l.version));
+    const registrations = before.length + before.reduce((n, x) => n + (repeats.get(x.id) ?? 0), 0);
+    const other = mine.filter((x) => x.id !== Number(l.id) && booked.has(x.id)).map((x) => booked.get(x.id)!);
+    const bookedAt = other.length ? new Date(Math.max(...other.map((d) => d.getTime()))) : null;
+    out.set(Number(l.id), { registrations, bookedAt });
+  }
+  return out;
+}
+
 /** Keeps one repeat registration and applies it. Returns null when that registration was already kept. */
 export async function recordReturn(em: Pick<EntityManager, 'query'>, r: ReturnInput): Promise<ReturnAction | null> {
   if (r.sourceKey) {
@@ -115,7 +175,7 @@ export async function recordReturn(em: Pick<EntityManager, 'query'>, r: ReturnIn
     if (seen) return null;
   }
   const [l] = await em.query(
-    `SELECT l.id, l.status, l.campaign_id AS campaignId, l.doctor_id AS leadDoctor, c.doctor_id AS campaignDoctor, l.created_at AS createdAt,
+    `SELECT l.id, l.status, l.campaign_id AS campaignId, l.doctor_id AS leadDoctor, c.doctor_id AS campaignDoctor, l.created_at AS createdAt, COALESCE(l.root_lead_id, l.id) AS root,
             (SELECT MAX(x.registered_at) FROM lead_returns x WHERE x.company_id = l.company_id AND x.lead_id = l.id) AS lastReturn,
             EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id) AS hasBooking
        FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
@@ -137,10 +197,18 @@ export async function recordReturn(em: Pick<EntityManager, 'query'>, r: ReturnIn
 
   let newLead: number | null = null;
   if (action === 'version') {
+    // still booked on an earlier version: the new version goes straight to the rep of that booking, never to the pool,
+    // so no colleague calls a client who already has an appointment (the person's rule 2026-12-20)
+    const booked = await liveBookingOf(em, r.companyId, Number(l.root));
+    const warn = booked ? `تنبيه: سجّل العميل مرة أخرى وهو محجوز بالفعل (${wallStamp(booked.at)})؛ التكرار من العميل لا من النظام` : null;
     newLead = await makeVersion(em, {
       companyId: r.companyId, fromLeadId: r.leadId, campaignId: r.campaignId, doctorId: r.doctorId, serviceId: r.serviceId, source: r.source,
-      sheetId: r.sheetId, sheetRow: r.sheetRow, registeredAt: r.registeredAt, name: r.name, note: r.note, campaignName: r.campaignName,
+      sheetId: r.sheetId, sheetRow: r.sheetRow, registeredAt: r.registeredAt, name: r.name, note: [warn, r.note].filter(Boolean).join('\n') || null,
+      campaignName: r.campaignName, ownerUserId: booked?.repId ?? null,
     });
+    if (booked?.repId) {
+      await em.query("INSERT INTO lead_handovers (company_id, lead_id, from_user_id, to_user_id, reason, attempts) VALUES (?,?,NULL,?,'booked_before',0)", [r.companyId, newLead, booked.repId]);
+    }
   }
   try {
     await em.query(

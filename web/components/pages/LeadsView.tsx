@@ -13,6 +13,7 @@ import {
   leadQuery,
   PAGE_SIZE,
   SOURCE_LABEL,
+  repeatWarning,
   STATUS_COLOR,
   statusLabel,
   type LeadCounts,
@@ -398,6 +399,7 @@ export function LeadsView({
                     {lead.campaign_name}
                     {(lead.version ?? 1) > 1 && <span className="lead-version" title={`التسجيل رقم ${lead.version} لنفس الشخص: نسخه السابقة في حملات أخرى أو قبل ذلك`}>v{lead.version}{lead.source ? ` · ${SOURCE_LABEL[lead.source] ?? lead.source}` : ''}</span>}
                     {lead.contacted_before && <span className="lead-version" style={{ color: 'var(--success)', background: 'color-mix(in srgb, var(--success) 14%, transparent)' }}>تم التواصل معه من قبل</span>}
+                    {repeatWarning(lead) && <span className="lead-version" title="التكرار من العميل نفسه وليس من النظام" style={{ color: 'var(--warning)', background: 'var(--warning-soft)', fontWeight: 600 }}>{repeatWarning(lead)}</span>}
                   </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <button type="button" title="سجل النشاط" aria-label={`سجل نشاط ${lead.name}`} onClick={() => openHistory(lead)}>

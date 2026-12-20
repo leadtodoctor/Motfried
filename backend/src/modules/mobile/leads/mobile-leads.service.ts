@@ -17,6 +17,7 @@ import { decorateLeads } from '../lifecycle/lifecycle';
 import { lockedAmong, lockedHeldIds } from '../lifecycle/lead-lock';
 import { loadAttemptHistory } from '../lifecycle/attempt-history';
 import { loadLastContact } from './last-contact';
+import { repeatInfo } from '../../../features/leads/lead-returns';
 import { loadCallPolicy } from '../lifecycle/call-policy';
 import {
   HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LiveBooking, TERMINAL_LEAD_STATUSES, isWorkNow,
@@ -86,8 +87,12 @@ export class MobileLeadsService {
     const bookings = await this.liveBookings(companyId, rows.map((l) => Number(l.id)));
     const names = await this.statusNames(companyId);
     const lastContact = await loadLastContact(em, companyId, rows, history);
+    const repeats = await repeatInfo(em, companyId, rows.map((l) => ({ id: Number(l.id), version: Number(l.version ?? 1), root_lead_id: l.root_lead_id == null ? null : Number(l.root_lead_id), campaign_id: l.campaign_id == null ? null : Number(l.campaign_id) })));
     const wire = rows.map((l) => ({
       ...toWireLead(l, history.get(Number(l.id))!.outcomes, bookings.get(Number(l.id)) ?? null),
+      // a later version: how many times the client registered in this campaign, and their live booking on an earlier one
+      registrations: repeats.get(Number(l.id))?.registrations ?? 1,
+      bookedBeforeAt: wallTime(repeats.get(Number(l.id))?.bookedAt ?? null),
       // «آخر متابعة»: the last call, note, result or message on the lead, by anyone (UTC, as the other stamps)
       lastContactAt: stamp(lastContact.get(Number(l.id))),
       ...names(l),
@@ -332,7 +337,8 @@ export class MobileLeadsService {
     for (const h of handovers) {
       const from = h.from?.user?.name ?? null;
       const to = h.to?.user?.name ?? null;
-      const label = h.to_user_id && !h.from_user_id ? 'استلمه من المخزون'
+      const label = h.reason === 'booked_before' ? 'وصل تلقائيًا لصاحب الحجز السابق'
+        : h.to_user_id && !h.from_user_id ? 'استلمه من المخزون'
         : h.to_user_id && h.from_user_id ? `اتحوّل${from ? ` من ${from}` : ''}${to ? ` لـ ${to}` : ''}`
         : HANDOVER_BACK_LABELS[h.reason] || 'رجع للمخزون';
       events.push({ type: 'handover', time: stamp(h.created_at), label, repName: to ?? from });

@@ -64,6 +64,10 @@ export interface LeadRow {
   version?: number;
   /** «تم التواصل معه من قبل»: the call center reached this person before. */
   contacted_before?: boolean;
+  /** A later version: how many times the client registered in this campaign (versions and repeats). */
+  registrations?: number;
+  /** A later version: the client's live booking on an earlier one, Cairo wall time «2026-12-20 05:00». */
+  booked_before_at?: string | null;
   doctor_id: number;
   doctor_name: string;
   service_id: number | null;
@@ -152,4 +156,18 @@ export function eventText(e: LeadEvent, t: Terms): string {
     default:
       return e.kind;
   }
+}
+
+const ORDINALS: Record<number, string> = { 2: 'الثانية', 3: 'الثالثة', 4: 'الرابعة', 5: 'الخامسة', 6: 'السادسة' };
+
+/**
+ * The warning on a later version: the client registered again in the same campaign (the repeat is theirs, not the
+ * system's), and is already booked on an earlier version. Null when neither applies.
+ */
+export function repeatWarning(l: { registrations?: number; booked_before_at?: string | null }): string | null {
+  const parts: string[] = [];
+  const n = l.registrations ?? 1;
+  if (n >= 2) parts.push(`سجّل العميل للمرة ${ORDINALS[n] ?? `رقم ${n}`} في هذه الحملة`);
+  if (l.booked_before_at) parts.push(`محجوز بالفعل: ${l.booked_before_at}`);
+  return parts.length ? `⚠️ ${parts.join(' · ')}` : null;
 }

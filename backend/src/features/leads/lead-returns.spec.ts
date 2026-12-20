@@ -3,7 +3,7 @@ import { recordReturn, repAddExisting, REOPEN_AFTER_DAYS, rowKey, rowRegisteredA
 const DAY = 24 * 3600 * 1000;
 
 /** A fake manager: answers the lookups and records every write. */
-function fakeEm(lead: Record<string, unknown>, seen = false) {
+function fakeEm(lead: Record<string, unknown>, seen = false, liveBooking: { at: Date; repId: string | null } | null = null) {
   const writes: { sql: string; params: unknown[] }[] = [];
   return {
     writes,
@@ -11,6 +11,7 @@ function fakeEm(lead: Record<string, unknown>, seen = false) {
       query: async (sql: string, params: unknown[] = []) => {
         if (/source_key = \?/.test(sql) && /^SELECT/.test(sql.trim())) return seen ? [{ x: 1 }] : [];
         if (/FOR UPDATE/.test(sql)) return [lead];
+        if (/FROM bookings b JOIN leads l/.test(sql)) return liveBooking ? [liveBooking] : [];
         if (/COALESCE\(l\.root_lead_id, l\.id\) AS root/.test(sql)) return [{ id: 7, name: 'Ali', phone: '010', whatsapp: null, altPhone: null, version: lead.version ?? 1, root: 7, campaignName: 'A' }];
         if (/SELECT MAX\(version\)/.test(sql)) return [{ n: lead.version ?? 1 }];
         if (/FROM call_results cr/.test(sql)) return [];
@@ -47,6 +48,22 @@ describe('recordReturn', () => {
     const f = fakeEm(lead({ campaignId: 20, hasBooking: 1, version: 2 }));
     expect(await recordReturn(f.em as any, { ...base, registeredAt: new Date() })).toBe('version');
     expect(madeLead(f)!.params.slice(12, 14)).toEqual([3, 7]);
+  });
+
+  it('booked and registering again: the new version goes to the rep of the booking, with a warning, never to the pool', async () => {
+    const f = fakeEm(lead({ campaignId: 20, hasBooking: 1, status: 'booked' }), false, { at: new Date('2026-12-20T03:00:00Z'), repId: 'rep1' });
+    expect(await recordReturn(f.em as any, { ...base, source: 'public_form', registeredAt: new Date() })).toBe('version');
+    const ins = madeLead(f)!;
+    expect(ins.params[15]).toBe('rep1'); // owner
+    expect(String(ins.params[11])).toMatch(/محجوز بالفعل \(2026-12-20 05:00\)/);
+    expect(f.writes.find((w) => /INSERT INTO lead_handovers/.test(w.sql))!.params).toEqual(['co', 99, 'rep1']);
+  });
+
+  it('a new version with nothing booked waits in the pool', async () => {
+    const f = fakeEm(lead({ status: 'not_interested', campaignId: 20 }));
+    expect(await recordReturn(f.em as any, { ...base, registeredAt: new Date() })).toBe('version');
+    expect(madeLead(f)!.params[15]).toBeNull();
+    expect(f.writes.some((w) => /lead_handovers/.test(w.sql))).toBe(false);
   });
 
   it('same campaign, still open: only counted; after the days: a new version', async () => {
