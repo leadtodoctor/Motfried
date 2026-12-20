@@ -139,6 +139,20 @@ class _PlanPanelState extends State<PlanPanel> {
   /// Cards the rep just recorded something on: they stay where they are, under any filter, until the list is loaded
   /// again, so the card does not jump away the moment its next day moves.
   final Set<int> _touched = {};
+  /// Cards whose result is being sent, with what the rep is waiting for: their buttons give way to this line, so a press
+  /// is seen at once even while the server waits for the phone's call log (up to some seconds).
+  final Map<int, String> _busy = {};
+
+  void _setBusy(PlanCase c, String? text) {
+    if (!mounted) return;
+    setState(() {
+      if (text == null) {
+        _busy.remove(c.id);
+      } else {
+        _busy[c.id] = text;
+      }
+    });
+  }
   List<PlanCase> _cases = [];
   Map<String, int> _counts = const {};
   bool _loading = true;
@@ -225,14 +239,18 @@ class _PlanPanelState extends State<PlanPanel> {
   /// Sends one outcome; when the server asks for a real call first, offers to record that the client wrote instead.
   Future<void> _send(PlanCase c, Map<String, dynamic> body) async {
     if (!requireWork(context)) return;
+    if (_busy.containsKey(c.id)) return;
+    _setBusy(c, 'جارٍ التسجيل…');
     Map<String, dynamic>? after;
     try {
       after = await _post(c, body);
       if (mounted) toast(context, _doneText[body['outcome']] ?? 'تم التسجيل ✓');
     } on ApiException catch (e) {
       if (e.code == 'NEEDS_REAL_CALL' && mounted) {
+        _setBusy(c, null);
         final w = await askWrittenContact(context, c.title);
         if (w == null) return;
+        _setBusy(c, 'جارٍ التسجيل…');
         try {
           after = await Api.post('/my/plan-followups/${c.id}/outcome', {...body, 'contactedVia': w.$1, 'contactNote': w.$2});
           if (mounted) toast(context, _doneText[body['outcome']] ?? 'تم التسجيل ✓');
@@ -244,28 +262,37 @@ class _PlanPanelState extends State<PlanPanel> {
       }
     } catch (e) {
       if (mounted) toast(context, errorText(e));
+    } finally {
+      _setBusy(c, null);
     }
     widget.onChanged?.call();
     if (!_keepInPlace(after)) _load();
   }
 
-  /// Posts the outcome at once; when the server has not seen the call yet (the phone uploads its call log a few seconds
-  /// after a call ends), uploads the log here and tries again with a growing wait, as the lead screen does. Only then
-  /// is the rep asked whether the client wrote instead: asked at once, right after a real call, she pressed «رجوع» and
-  /// the result was never saved.
+  /// Posts the outcome at once. When the server has not seen the call yet (the phone uploads its call log a few seconds
+  /// after a call ends), the log is uploaded here once, the outcome is sent again at once, and once more after two
+  /// seconds; only then is the rep asked whether the client wrote instead. It used to upload the log up to four times
+  /// over about twelve seconds, which kept the card waiting and weighed on the phone. Only this card waits: the rest of
+  /// the screen stays free meanwhile.
   Future<Map<String, dynamic>> _post(PlanCase c, Map<String, dynamic> body) async {
-    const delays = [0, 0, 2, 4, 6];
-    for (var i = 0;; i++) {
-      if (delays[i] > 0) await Future.delayed(Duration(seconds: delays[i]));
-      try {
-        return await Api.post('/my/plan-followups/${c.id}/outcome', body);
-      } on ApiException catch (e) {
-        if (e.code != 'NEEDS_REAL_CALL' || i == delays.length - 1) rethrow;
-        try {
-          await DeviceCalls.sync();
-        } catch (_) {}
-      }
+    Future<Map<String, dynamic>> send() async => await Api.post('/my/plan-followups/${c.id}/outcome', body);
+    bool needsCall(Object e) => e is ApiException && e.code == 'NEEDS_REAL_CALL';
+    try {
+      return await send();
+    } catch (e) {
+      if (!needsCall(e)) rethrow;
     }
+    _setBusy(c, 'جارٍ التحقق من مكالمتك مع ${c.title}…');
+    try {
+      await DeviceCalls.sync().timeout(const Duration(seconds: 6));
+    } catch (_) {}
+    try {
+      return await send();
+    } catch (e) {
+      if (!needsCall(e)) rethrow;
+    }
+    await Future.delayed(const Duration(seconds: 2));
+    return await send();
   }
 
   /// The card the server sent back after an outcome, put where the old one was: the list is not re-sorted (a later
@@ -428,12 +455,15 @@ class _PlanPanelState extends State<PlanPanel> {
           : '${c.title} تعود إلى «لم يبدأ» وتُلغى مكافأتها، وتعود للمتابعة.',
       yes: started ? 'نعم، بدأت' : 'نعم، أرجعها',
     );
-    if (!ok) return;
+    if (!ok || _busy.containsKey(c.id)) return;
+    _setBusy(c, 'جارٍ التسجيل…');
     try {
       await Api.post('/my/plan-cases/${c.id}/started', {'started': started});
       if (mounted) toast(context, started ? 'سُجّل أن ${c.title} بدأت ${Session.terms['plan']} ✓' : 'أُرجعت ${c.title} إلى «لم يبدأ»');
     } catch (e) {
       if (mounted) toast(context, errorText(e));
+    } finally {
+      _setBusy(c, null);
     }
     widget.onChanged?.call();
     _load();
@@ -554,7 +584,16 @@ class _PlanPanelState extends State<PlanPanel> {
               ),
             ),
           const SizedBox(height: 6),
-          if (widget.startOnly && c.state == 'pending')
+          if (_busy[c.id] != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(children: [
+                const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                const SizedBox(width: 10),
+                Expanded(child: Text(_busy[c.id]!, style: TextStyle(color: Pal.muted, fontSize: 13))),
+              ]),
+            )
+          else if (widget.startOnly && c.state == 'pending')
             FilledButton.icon(onPressed: () => _flip(c, true), icon: const Icon(Icons.check_rounded, size: 18), label: Text('بدأ ${Session.terms['plan']}'))
           else if (c.state == 'pending')
             Wrap(spacing: 8, runSpacing: 8, children: [
@@ -565,7 +604,7 @@ class _PlanPanelState extends State<PlanPanel> {
               TextButton(onPressed: () => _notContinuing(c), child: Text('لن يستمر', style: TextStyle(color: Pal.error))),
               TextButton.icon(onPressed: () => _note(c), icon: const Icon(Icons.edit_note_rounded, size: 18), label: const Text('ملاحظة')),
             ]),
-          if (c.state == 'started')
+          if (_busy[c.id] == null && c.state == 'started')
             OutlinedButton(onPressed: () => _flip(c, false), child: Text('أرجعها إلى «لم يبدأ»', style: TextStyle(color: Pal.error))),
         ]),
       ),
