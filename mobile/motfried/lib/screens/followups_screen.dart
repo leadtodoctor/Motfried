@@ -442,6 +442,84 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         _ => Pal.muted,
       };
 
+  /// «تم الكشف» / «بدأ الخطة العلاجية» on a follow-up: the client came without a booking. The rep picks the day it
+  /// happened (today or earlier) and the visit is saved as examined on that day; with the plan, the plan is started on it too.
+  Future<void> _visitFromFollowUp(FollowUp f, {required bool plan}) async {
+    if (!requireWork(context)) return;
+    final now = DateTime.now();
+    final name = f.caseName ?? (f.leadName.isEmpty ? Session.terms.client : f.leadName);
+    final day = await showDatePicker(
+      context: context,
+      helpText: plan ? 'يوم ${Terms.al(Session.terms.visit)} الذي بدأ فيه ${Session.terms['plan']}' : 'اليوم الذي تم فيه ${Terms.al(Session.terms.visit)}',
+      initialDate: now,
+      firstDate: DateTime(now.year - 3, now.month, now.day + 1),
+      lastDate: now,
+    );
+    if (day == null || !mounted) return;
+    final today = day.year == now.year && day.month == now.month && day.day == now.day;
+    // a day only: noon for a day gone by, a minute ago for today (the server takes no time ahead of now)
+    final at = today ? now.subtract(const Duration(minutes: 1)) : DateTime(day.year, day.month, day.day, 12);
+    final dayText = '${day.day}/${day.month}/${day.year}';
+    final ok = await confirm(
+      context,
+      plan ? 'بدأ ${Session.terms['plan']}؟' : '${Session.terms['attended']}؟',
+      plan
+          ? 'يعني أن $name حضر إلى ${Terms.al(Session.terms['place'])} يوم $dayText وبدأ ${Session.terms['plan']}. يُسجّل باسمك ويُحتسب في حساب ${Terms.al(Session.terms['place'])}، ولا يمكن التراجع عنه من التطبيق.'
+          : 'يعني أن $name حضر إلى ${Terms.al(Session.terms['place'])} يوم $dayText وتم ${Terms.al(Session.terms.visit)} عليه. يُسجّل باسمك ولا يمكن التراجع عنه من التطبيق.',
+      yes: plan ? 'نعم، بدأ ${Session.terms['plan']}' : 'نعم، ${Session.terms['attended']}',
+    );
+    if (!ok || !mounted) return;
+    int? doctorId;
+    for (var round = 0; round < 2; round++) {
+      try {
+        final r = await Api.post('/bookings/past-visit', {
+          'leadId': f.leadId,
+          'visitedAt': wall(at),
+          if (doctorId != null) 'doctorId': doctorId,
+          if (plan) 'planStarted': true,
+        });
+        if (!mounted) return;
+        final planError = r['planError'];
+        if (plan && r['planStarted'] != true) {
+          toast(context, 'سُجّل ${Terms.al(Session.terms.visit)} يوم $dayText ✓ — لكن لم يُسجَّل بدء ${Terms.al(Session.terms['plan'])}${planError == null ? '' : ': $planError'}');
+        } else {
+          toast(context, plan ? 'سُجّل ${Terms.al(Session.terms.visit)} وبدء ${Terms.al(Session.terms['plan'])} يوم $dayText ✓' : 'سُجّل ${Terms.al(Session.terms.visit)} يوم $dayText ✓');
+        }
+        break;
+      } catch (e) {
+        // a lead of a several-doctor campaign: the doctor (branch) is asked once, then the visit is sent again
+        if (round == 0 && e is ApiException && e.code == 'DOCTOR_REQUIRED' && mounted) {
+          doctorId = await _pickDoctor(f.leadId);
+          if (doctorId != null) continue;
+          return;
+        }
+        if (mounted) toast(context, errorText(e));
+        break;
+      }
+    }
+    reload();
+    widget.onChanged?.call();
+  }
+
+  Future<int?> _pickDoctor(int leadId) async {
+    try {
+      final r = await Api.get('/leads/$leadId/booking-doctors');
+      final docs = ((r['doctors'] as List?) ?? const []).map((e) => Service(Map<String, dynamic>.from(e as Map))).toList();
+      if (!mounted || docs.isEmpty) return null;
+      if (docs.length == 1) return docs.first.id;
+      return await showDialog<int>(
+        context: context,
+        builder: (d) => SimpleDialog(
+          title: const Text('عند أي طبيب تم؟'),
+          children: [for (final doc in docs) SimpleDialogOption(onPressed: () => Navigator.pop(d, doc.id), child: Text(doc.name))],
+        ),
+      );
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+      return null;
+    }
+  }
+
   Future<void> _attendance(FollowUp f, bool attended) async {
     if (!requireWork(context)) return;
     final name = f.caseName ?? f.leadName;
@@ -699,6 +777,14 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
                 TextButton(onPressed: Session.canWork ? () => _rename(f) : null, child: Text('اسم ${Terms.al(Session.terms['case'])}')),
               ]),
             ],
+          ],
+          if (_kind == 'scheduled' && !isBooking) ...[
+            const SizedBox(height: 8),
+            // the client came without a booking: the day is picked from a calendar, today or earlier
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              _pill('${Session.terms['attended']}', () => _visitFromFollowUp(f, plan: false), color: Pal.teal),
+              if (Session.planFollowup) _pill('بدأ ${Session.terms['plan']}', () => _visitFromFollowUp(f, plan: true), color: Pal.accent),
+            ]),
           ],
           if (_kind == 'scheduled' && row.reminderId != null)
             Align(

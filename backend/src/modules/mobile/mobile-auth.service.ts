@@ -94,6 +94,8 @@ export class MobileAuthService {
         terms: await withStatusNames(this.companies.manager, company.id, effectiveProfile(company.industry, company.terms, company.features).terms),
         // «تسجيل المكالمات» in the company settings: off, the app looks for no recording and uploads none
         callRecording: effectiveProfile(company.industry, company.terms, company.features).features.call_recording,
+        // «الخطة العلاجية» (plan_followup): on, the follow-ups list offers «بدأ الخطة العلاجية» beside «تم الكشف»
+        planFollowup: effectiveProfile(company.industry, company.terms, company.features).features.plan_followup,
       },
       must_change_password: !!user.must_change_password,
       // Login stays possible in every state so the app can explain a restriction (D6).
@@ -109,7 +111,7 @@ export class MobileAuthService {
     const joined = companyId && userId ? await joinedAt(this.companies.manager, companyId, userId) : null;
     const profile = effectiveProfile(company?.industry, company?.terms, company?.features);
     // callRecording: refreshed on every resume too, so a switch in the company settings reaches phones already signed in
-    return { terms: await withStatusNames(this.companies.manager, companyId, profile.terms), statuses, joinedAt: joined, callRecording: profile.features.call_recording };
+    return { terms: await withStatusNames(this.companies.manager, companyId, profile.terms), statuses, joinedAt: joined, callRecording: profile.features.call_recording, planFollowup: profile.features.plan_followup };
   }
 
   async logout(userId: string) {

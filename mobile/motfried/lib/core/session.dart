@@ -250,6 +250,13 @@ class Session {
     if (v is bool) await _p.setBool('callRecording', v); // an older server sends nothing: kept as it was
   }
 
+  /// «الخطة العلاجية» in the company settings (from the login and every terms refresh): on, the follow-ups list offers
+  /// «بدأ الخطة العلاجية» beside «تم الكشف». Off until the server says.
+  static bool get planFollowup => _p.getBool('planFollowup') ?? false;
+  static Future<void> savePlanFollowup(dynamic v) async {
+    if (v is bool) await _p.setBool('planFollowup', v);
+  }
+
   /// When the last successful call-log upload ran (ms since epoch); the next one starts from a little before it,
   /// so calls made while the app stayed closed for days still reach the server. Cleared on sign-out.
   static int? get callSyncFrom => _p.getInt('callSyncFrom');

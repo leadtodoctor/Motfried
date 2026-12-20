@@ -76,6 +76,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final terms = company['terms'];
       await Session.saveTerms(terms is Map ? Map<String, dynamic>.from(terms) : null);
       await Session.saveCallRecording(company['callRecording']);
+      await Session.savePlanFollowup(company['planFollowup']);
       if (!mounted) return;
       if (res['must_change_password'] == true) await _forceChange();
       if (!mounted) return;

@@ -162,6 +162,7 @@ class Api {
     // a phone signed in before the server sent the joining time learns it here (an older server sends none: kept as is)
     if (j['joinedAt'] != null) await Session.saveJoinedAt(j['joinedAt']);
     await Session.saveCallRecording(j['callRecording']);
+    await Session.savePlanFollowup(j['planFollowup']);
     final t = j['terms'];
     return t is Map ? Map<String, dynamic>.from(t) : null;
   }

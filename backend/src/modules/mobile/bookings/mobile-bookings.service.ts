@@ -21,6 +21,7 @@ import { companyTemplate } from '../messages/company-templates';
 import { AttendanceDto, BookingDto, CaseNameDto, PastVisitDto, ReminderCallDto } from './dto/mobile-booking.dto';
 import { leadDoctor } from '../../../domain/core/lead-doctor';
 import { Campaign } from '../../../domain/core/campaign.entity';
+import { PlanFollowupService } from '../../../features/plan-followup/plan-followup.service';
 import { effectiveWorkHours } from '../../../domain/work-hours';
 
 /** The reminder-call outcomes that only make sense if the client picked up. "No answer" is exactly what nobody answering reports. */
@@ -60,6 +61,7 @@ export class MobileBookingsService {
     private readonly dataSource: DataSource,
     private readonly evidence: EvidenceService,
     private readonly todo: RepTodoService,
+    private readonly plan: PlanFollowupService,
   ) {}
 
   // ───────────────────────────── rendering ─────────────────────────────
@@ -215,7 +217,24 @@ export class MobileBookingsService {
         creditUserId: userId, byUserId: userId,
       }),
     );
-    return { id: bookingId, leadId, visitedAt: visited.wall, outcome: 'examined' };
+    // «بدأ الخطة العلاجية» from the follow-ups list: the visit's case, started on the visit's own day. The visit stays
+    // recorded if the plan cannot be (the feature is off, or the person already started it on another visit).
+    let planStarted = false;
+    let planError: string | null = null;
+    if (dto.planStarted === true) {
+      try {
+        await this.plan.assertEnabled(companyId);
+        await this.plan.finance.syncCases(companyId);
+        const [c] = await this.dataSource.query('SELECT id FROM fin_cases WHERE company_id = ? AND booking_id = ? AND arrived = 1 LIMIT 1', [companyId, bookingId]);
+        if (!c) throw new BadRequestException('لم تُنشأ حالة لهذا الكشف');
+        await this.plan.setPlanStarted(companyId, Number(c.id), true, userId, { today: visited.wall.slice(0, 10) });
+        planStarted = true;
+      } catch (e: any) {
+        const r = e?.getResponse?.();
+        planError = (typeof r === 'object' && r?.message ? String(r.message) : e?.message) || 'تعذّر تسجيل بدء الخطة';
+      }
+    }
+    return { id: bookingId, leadId, visitedAt: visited.wall, outcome: 'examined', ...(dto.planStarted === true ? { planStarted, planError } : {}) };
   }
 
   /** The doctors a lead may be booked with: its campaign's doctor list (or every active doctor for an all-doctors campaign). */

@@ -22,6 +22,8 @@ export class PastVisitDto {
   @IsOptional() notes?: unknown;
   @IsOptional() caseName?: unknown;
   @IsOptional() doctorId?: unknown;
+  /** true: the client also started the plan on that visit; the case is marked started on the visit's day. */
+  @IsOptional() planStarted?: unknown;
 }
 
 export class ReminderCallDto {
