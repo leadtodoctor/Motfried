@@ -16,7 +16,7 @@ export default async function BillingPage({
   searchParams,
 }: {
   /** The provider's return URL says ?checkout=success|cancelled&provider=stripe|paymob; display only, never access. */
-  searchParams?: { checkout?: string; provider?: string };
+  searchParams?: { checkout?: string; provider?: string; success?: string };
 }) {
   const can = await abilities();
   if (!can) return null;
@@ -31,6 +31,13 @@ export default async function BillingPage({
   ]);
   if (!status.ok) return <EmptyState title={TITLE} message={status.message} />;
 
+  // Paymob returns to the redirection URL with its own query (…&success=false&…). Some returns glue it on with a
+  // second «?», so the provider value can carry it too. A declined card must not read as «وصلنا الدفع».
+  const rawProvider = searchParams?.provider ?? '';
+  const provider = rawProvider.split(/[?&]/)[0] || undefined;
+  const declined = provider === 'paymob' && (searchParams?.success === 'false' || /[?&]success=false\b/.test(rawProvider));
+  const checkout = declined ? 'failed' : searchParams?.checkout;
+
   return (
     <BillingView
       status={status.data}
@@ -40,8 +47,8 @@ export default async function BillingPage({
       methods={methods.ok ? methods.data : { instapay: null, stripe: null, paymob: null, support_whatsapp: null }}
       canManage={can.has('billing.manage')}
       loadErrors={[plans, requests, payments, methods].filter((r) => !r.ok).map((r) => (r.ok ? '' : r.message))}
-      checkout={searchParams?.checkout}
-      provider={searchParams?.provider}
+      checkout={checkout}
+      provider={provider}
     />
   );
 }

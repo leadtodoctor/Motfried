@@ -55,7 +55,7 @@ export function BillingView({
   /** billing.manage: pay and cancel. billing.view alone only reads. */
   canManage: boolean;
   loadErrors: string[];
-  /** ?checkout=success|cancelled, set by the provider's return URL. Display only. */
+  /** ?checkout=success|cancelled (or failed: a declined Paymob payment), from the provider's return URL. Display only. */
   checkout?: string;
   provider?: string;
 }) {
@@ -213,11 +213,16 @@ export function BillingView({
       {loadErrors.length > 0 && <p className="hint">جزء من البيانات لم يُحمَّل: {loadErrors[0]}</p>}
       {checkout === 'success' && (
         <p className="billing-notice good" role="status">
-          وصلنا الدفع{provider ? ` من ${PROVIDER_LABEL[provider] ?? provider}` : ''} وبنأكد الاشتراك خلال لحظات.{' '}
+          وصلنا الدفع{provider ? ` من ${PROVIDER_LABEL[provider] ?? provider}` : ''} ونؤكد الاشتراك خلال لحظات.{' '}
           <button type="button" onClick={refresh}>حدّث الحالة</button>
         </p>
       )}
       {checkout === 'cancelled' && <p className="billing-notice" role="status">أُلغي الدفع. يمكنك اختيار طريقة أخرى والمحاولة مرة أخرى.</p>}
+      {checkout === 'failed' && (
+        <p className="billing-notice" role="alert">
+          لم تتم عملية الدفع{provider ? ` عبر ${PROVIDER_LABEL[provider] ?? provider}` : ''} ولم يُخصم أي مبلغ. تحقق من بيانات البطاقة أو المحفظة وحاول مرة أخرى، أو اختر طريقة دفع أخرى.
+        </p>
+      )}
 
       <section className={`ac-hero tone-${info.tone}`}>
         <div className="ac-hero-main">
