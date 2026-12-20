@@ -84,6 +84,11 @@
 .md-frame { fill: none; stroke: var(--border-strong); stroke-width: 1.2; }
 .md-tick { font-size: 15px; fill: var(--text-muted) !important; }
 .md-axis-title { font-size: 18px; fill: var(--text-secondary) !important; }
+.md-tip-box { fill: var(--surface-1); stroke: var(--border-strong); stroke-width: 1; filter: drop-shadow(0 4px 10px rgba(45, 27, 105, 0.18)); }
+.md-tip-rule { stroke: var(--border); stroke-width: 1; }
+.md-tip-title { font-size: 15px; font-weight: 700; fill: var(--text-primary) !important; }
+.md-tip-label { font-size: 14px; fill: var(--text-secondary) !important; }
+.md-tip-value { font-size: 15px; font-weight: 700; fill: var(--text-primary) !important; }
 
 .md-table-wrap { overflow-x: auto; }
 .md-scroll { max-height: 340px; overflow-y: auto; }

@@ -153,10 +153,15 @@ function AreaChart({ points, xTitle, label, compact = false }: { points: (Tally 
         <g pointerEvents="none">
           <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={pad.t + ih} stroke="#7c3aed" strokeDasharray="4 4" />
           <g transform={`translate(${Math.min(Math.max(x(hover) - 80, pad.l), W - pad.r - 160)}, ${pad.t + 8})`}>
-            <rect width={160} height={96} rx={10} fill="#2d1b69" opacity={0.94} />
-            <text x={148} y={24} textAnchor="end" fill="#fff" fontSize={15} fontWeight={700}>{points[hover].x}</text>
+            <rect width={160} height={104} rx={10} className="md-tip-box" />
+            <text x={144} y={26} textAnchor="end" className="md-tip-title">{points[hover].x}</text>
+            <line x1={12} x2={148} y1={36} y2={36} className="md-tip-rule" />
             {SERIES.map((s, k) => (
-              <text key={s.key} x={148} y={48 + k * 20} textAnchor="end" fill={s.swatch} fontSize={14}>{`${s.label}: ${points[hover][s.key]}`}</text>
+              <g key={s.key}>
+                <circle cx={140} cy={54 + k * 20} r={5} fill={s.stroke} />
+                <text x={128} y={59 + k * 20} textAnchor="end" className="md-tip-label">{s.label}</text>
+                <text x={16} y={59 + k * 20} textAnchor="start" className="md-tip-value">{points[hover][s.key]}</text>
+              </g>
             ))}
           </g>
         </g>
