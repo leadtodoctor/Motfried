@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'auto_recordings.dart';
 import 'recording_matcher.dart';
 import 'recording_queue.dart';
+import 'session.dart';
 
 /// What the last run found, for the home screen's line about recordings.
 class RecordingReport {
@@ -62,6 +63,11 @@ class RecordingUploader {
   /// Retries the queued uploads and refreshes the report.
   static Future<int> run() async {
     if (!Platform.isAndroid) return 0;
+    // the company switched «تسجيل المكالمات» off: nothing is looked for or uploaded
+    if (!Session.callRecording) {
+      last = null;
+      return 0;
+    }
     var sent = 0;
     try {
       sent = await RecordingQueue.process();

@@ -14,7 +14,8 @@ const SAME_CALL_MS = 2 * 60_000;
  * leads that ended more than 20 minutes ago, made by a Setter who accepted the recording notice, and with no recording
  * on the server, becomes an alert for the CRM Admin («لم تُسجَّل المكالمة أو لم تُرفع»). When the recording arrives later
  * the alert closes by itself. The call log the app syncs is the proof a call happened, so nothing the app claims about
- * a recording is trusted.
+ * a recording is trusted. A company that switched «تسجيل المكالمات» off in its settings records no calls, so its calls
+ * raise no alert.
  */
 @Injectable()
 export class RecordingAlertsJob implements OnModuleInit, OnModuleDestroy {
@@ -49,7 +50,9 @@ export class RecordingAlertsJob implements OnModuleInit, OnModuleDestroy {
          FROM call_log_entries e
          JOIN users u ON u.id = e.user_id AND u.recording_consent_at IS NOT NULL
          JOIN company_memberships m ON m.user_id = e.user_id AND m.company_id = e.company_id AND m.role = 'sales'
-        WHERE e.lead_id IS NOT NULL AND e.duration_seconds > 0 AND e.direction IN ('outbound', 'inbound')
+         JOIN companies c ON c.id = e.company_id
+        WHERE COALESCE(JSON_UNQUOTE(JSON_EXTRACT(c.features, '$.call_recording')), 'true') <> 'false'
+          AND e.lead_id IS NOT NULL AND e.duration_seconds > 0 AND e.direction IN ('outbound', 'inbound')
           AND e.occurred_at >= ? AND e.occurred_at + e.duration_seconds * 1000 <= ?
           AND e.occurred_at >= UNIX_TIMESTAMP(u.recording_consent_at) * 1000
           AND NOT EXISTS (SELECT 1 FROM call_recordings r

@@ -17,7 +17,10 @@ describe('industry templates', () => {
   it('other industries do not inherit medical words or clinic features', () => {
     for (const i of INDUSTRIES.filter((x) => x !== 'clinic')) {
       expect(JSON.stringify(PRESETS[i].terms)).not.toMatch(/دكتور|دكاترة|عيادة|علاج|اتكشف/);
-      expect(Object.values(PRESETS[i].features).some(Boolean)).toBe(false);
+      // call recording is for every field, not a clinic feature
+      const { call_recording, ...clinicOnly } = PRESETS[i].features;
+      expect(call_recording).toBe(true);
+      expect(Object.values(clinicOnly).some(Boolean)).toBe(false);
     }
   });
 });

@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { liveUserId } from '../../common/users/live-user';
+import { callRecordingOn } from '../../common/terms/company-wording';
 
 export const FEEDBACK_MAX = 2000;
 export const SEEN_NOTE_MAX = 500;
@@ -120,6 +121,8 @@ export class RecordingFeedbackService {
    * «تم الاطلاع»; a recording that arrives later is shown on it (recording_arrived_at) but does not close it.
    */
   async alerts(companyId: string) {
+    // «تسجيل المكالمات» switched off: the company records no calls, so no alert is shown (old ones stay stored)
+    if (!(await callRecordingOn(this.ds, companyId))) return [];
     const rows = await this.ds.query(
       `SELECT a.id, a.user_id, u.name AS rep_name, a.lead_id, l.name AS lead_name, l.status AS lead_status,
               a.phone_number, a.occurred_at, a.duration_seconds, a.resolved_at,
@@ -151,6 +154,7 @@ export class RecordingFeedbackService {
    * the screen and in the browser) and keeps the number on «تسجيلات المكالمات» right.
    */
   async alertCount(companyId: string) {
+    if (!(await callRecordingOn(this.ds, companyId))) return { count: 0, latest: null };
     const [{ n, latest }] = await this.ds.query('SELECT COUNT(*) AS n, MAX(id) AS latest FROM recording_alerts WHERE company_id = ? AND seen_at IS NULL', [companyId]);
     let newest: unknown = null;
     if (latest != null) {

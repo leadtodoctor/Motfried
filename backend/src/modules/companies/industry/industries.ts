@@ -80,6 +80,7 @@ export const FEATURE_KEYS = [
   'unit_report', // تقرير الدكتور: the printable report for the clinic
   'unit_portal', // لينك العيادة: the clinic's own read-only page
   'public_form', // /dr/<slug>: the public form that creates leads
+  'call_recording', // تسجيل المكالمات: the app finds and uploads each lead call's recording; a missing one alerts the CRM Admin
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 export type Features = Record<FeatureKey, boolean>;
@@ -121,14 +122,14 @@ const COMMON = {
   attendance_pending: 'يحتاج تسجيل',
 } as const;
 
-const NO_CLINIC_FEATURES: Features = { plan_followup: false, unit_report: false, unit_portal: false, public_form: false };
+const NO_CLINIC_FEATURES: Features = { plan_followup: false, unit_report: false, unit_portal: false, public_form: false, call_recording: true };
 
 export const PRESETS: Record<Industry, { label: string; terms: Terms; features: Features }> = {
   clinic: {
     label: 'عيادات ومراكز طبية',
     // The original dashboard's own words, so an existing clinic sees no change.
     terms: { ...COMMON, unit: 'دكتور', units: 'الأطباء', service: 'خدمة', services: 'الخدمات', booking: 'حجز', bookings: 'الحجوزات', attended: 'تم الكشف', plan: 'الخطة العلاجية', place: 'عيادة', places: 'العيادات', visit: 'كشف', visits: 'الكشوفات', case: 'حالة', cases: 'الحالات', status_booked: 'تم الحجز', status_examined: 'تم الكشف' },
-    features: { plan_followup: true, unit_report: true, unit_portal: true, public_form: true },
+    features: { plan_followup: true, unit_report: true, unit_portal: true, public_form: true, call_recording: true },
   },
   kitchens: {
     label: 'مطابخ وأثاث',

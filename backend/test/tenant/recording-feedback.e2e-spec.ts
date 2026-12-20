@@ -139,5 +139,17 @@ describe('Recording feedback and missing-recording alerts', () => {
       await logCall(ids.A, quiet, ids.lead, callAt - 120_000, 50, callAt - 120_000);
       expect((await h.app.get(RecordingAlertsJob).scan(now)).opened).toBe(0);
     });
+
+    it('a company that switched «تسجيل المكالمات» off raises no alerts and shows none; switched on again they return', async () => {
+      await logCall(ids.A, ids.rep2, ids.lead, callAt - 300_000, 70, callAt - 300_000);
+      expect((await h.patch('owner', '/company-profile', { features: { call_recording: false } })).status).toBe(200);
+      expect((await h.app.get(RecordingAlertsJob).scan(now)).opened).toBe(0);
+      expect((await h.get('owner', '/recordings/alerts')).body).toEqual([]);
+      expect((await h.get('owner', '/recordings/alerts/count')).body).toEqual({ count: 0, latest: null });
+      expect((await h.get('rep2', '/mobile/my/terms')).body.callRecording).toBe(false);
+      expect((await h.patch('owner', '/company-profile', { features: { call_recording: null } })).status).toBe(200);
+      expect((await h.get('rep2', '/mobile/my/terms')).body.callRecording).toBe(true);
+      expect((await h.app.get(RecordingAlertsJob).scan(now)).opened).toBe(1);
+    });
   });
 });

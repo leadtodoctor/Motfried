@@ -121,6 +121,8 @@ const FEATURE_OF: Partial<Record<string, FeatureKey>> = {
   'plan-start': 'plan_followup',
   'doctor-report': 'unit_report',
   'clinic-pages': 'unit_portal',
+  // «تسجيل المكالمات» switched off in the company settings: the company records no calls
+  recordings: 'call_recording',
 };
 
 /** The menu in a company's own words, without the optional pages it has switched off. */

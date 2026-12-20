@@ -10,6 +10,17 @@ export async function companyTerms(ds: DataSource, companyId: string): Promise<T
   return withStatusNames(ds, companyId, effectiveProfile(c?.industry, parseJson(c?.terms), parseJson(c?.features)).terms);
 }
 
+/**
+ * «تسجيل المكالمات» in the company settings: on (the default), the app finds and uploads each lead call's recording and a
+ * missing one raises an alert for the CRM Admin; off, the company records no calls, so the app looks for nothing and no
+ * alert is made or shown.
+ */
+export async function callRecordingOn(db: DataSource | EntityManager, companyId: string | null | undefined): Promise<boolean> {
+  if (!companyId) return true;
+  const [c] = await db.query('SELECT industry, terms, features FROM companies WHERE id = ?', [companyId]);
+  return effectiveProfile(c?.industry, parseJson(c?.terms), parseJson(c?.features)).features.call_recording;
+}
+
 /** The words a company chose for every lead status and every reminder-call outcome, keyed by the stored value. */
 export function outcomeLabelsOf(t: Terms): Record<string, string> {
   return {

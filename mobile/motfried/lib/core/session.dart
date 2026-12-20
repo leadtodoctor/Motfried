@@ -243,6 +243,13 @@ class Session {
   static bool get recordingConsent => _p.getBool('recordingConsent') ?? false;
   static Future<void> setRecordingConsent() => _p.setBool('recordingConsent', true);
 
+  /// «تسجيل المكالمات» in the company settings (from the login and every terms refresh). Off: the company records no
+  /// calls, so the app looks for no recording, uploads none and asks for no recording notice. On until the server says.
+  static bool get callRecording => _p.getBool('callRecording') ?? true;
+  static Future<void> saveCallRecording(dynamic v) async {
+    if (v is bool) await _p.setBool('callRecording', v); // an older server sends nothing: kept as it was
+  }
+
   /// When the last successful call-log upload ran (ms since epoch); the next one starts from a little before it,
   /// so calls made while the app stayed closed for days still reach the server. Cleared on sign-out.
   static int? get callSyncFrom => _p.getInt('callSyncFrom');

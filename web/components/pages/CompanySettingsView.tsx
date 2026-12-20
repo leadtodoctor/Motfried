@@ -90,6 +90,12 @@ const FEATURE_ROWS: { key: FeatureKey; label: string; hint: (t: Terms) => string
   { key: 'unit_report', label: 'التقرير المطبوع', hint: (t) => `صفحة "تقرير ${withAl(t.unit)}" في القائمة.` },
   { key: 'unit_portal', label: 'صفحة خاصة لكل جهة', hint: (t) => `رابط ${withAl(t.unit)} يطّلع منه على حجوزاته. (الصفحة قيد الإنشاء)` },
   { key: 'public_form', label: 'نموذج التسجيل العام', hint: () => 'صفحة عامة يسجّل العملاء منها بياناتهم. (الصفحة قيد الإنشاء)' },
+  {
+    key: 'call_recording',
+    label: 'تسجيل المكالمات',
+    hint: (t) =>
+      `عند التفعيل يبحث التطبيق عن تسجيل كل مكالمة مع ${t.leads} ويرفعه، وإذا لم يجده يصل تنبيه «مكالمة بدون تسجيل». عند الإيقاف تُرسَل نتيجة المكالمة بدون تسجيل، ولا يبحث التطبيق عن التسجيلات، ولا تصل تنبيهات، وتختفي صفحة «تسجيلات المكالمات».`,
+  },
 ];
 
 const MAX_TERM = 40;
@@ -113,7 +119,8 @@ export function CompanySettingsView({ initial, industries, canWrite }: { initial
   /** A new industry brings its own features; the owner's own words stay typed in. */
   function chooseIndustry(key: string) {
     const next = industries.find((i) => i.key === key);
-    setForm((f) => ({ ...f, industry: key, features: next ? { ...next.features } : f.features }));
+    // «تسجيل المكالمات» is the company's own choice, not part of its field: a new industry leaves it as it is
+    setForm((f) => ({ ...f, industry: key, features: next ? { ...next.features, call_recording: f.features.call_recording } : f.features }));
   }
 
   async function save(e: FormEvent) {

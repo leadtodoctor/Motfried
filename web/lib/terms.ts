@@ -16,7 +16,7 @@ export const TERM_KEYS = [
 export type TermKey = (typeof TERM_KEYS)[number];
 export type Terms = Record<TermKey, string>;
 
-export const FEATURE_KEYS = ['plan_followup', 'unit_report', 'unit_portal', 'public_form'] as const;
+export const FEATURE_KEYS = ['plan_followup', 'unit_report', 'unit_portal', 'public_form', 'call_recording'] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 export type Features = Record<FeatureKey, boolean>;
 
@@ -35,7 +35,7 @@ export const CLINIC_TERMS: Terms = {
   reminder_confirmed: 'أكّد الحضور', reminder_no_answer: 'لم يرد', reminder_cancelled: 'ألغى الحجز',
   reminder_rescheduled: 'طلب التأجيل', attendance_pending: 'يحتاج تسجيل',
 };
-export const ALL_FEATURES: Features = { plan_followup: true, unit_report: true, unit_portal: true, public_form: true };
+export const ALL_FEATURES: Features = { plan_followup: true, unit_report: true, unit_portal: true, public_form: true, call_recording: true };
 
 /** The company's word for a stored lead status or reminder outcome; an unknown value shows as it is. */
 export function outcomeLabel(value: string | null | undefined, t: Terms): string {

@@ -92,6 +92,8 @@ export class MobileAuthService {
         phone_telephone: company.phone_telephone,
         // The company's own words and status names, so every screen in the app reads like its dashboard.
         terms: await withStatusNames(this.companies.manager, company.id, effectiveProfile(company.industry, company.terms, company.features).terms),
+        // «تسجيل المكالمات» in the company settings: off, the app looks for no recording and uploads none
+        callRecording: effectiveProfile(company.industry, company.terms, company.features).features.call_recording,
       },
       must_change_password: !!user.must_change_password,
       // Login stays possible in every state so the app can explain a restriction (D6).
@@ -105,7 +107,9 @@ export class MobileAuthService {
     const statuses = companyId ? (await this.statuses.active(companyId)).map((s) => ({ id: s.id, label: s.label, kind: s.kind, color: s.color })) : [];
     // refreshed on every resume, so a phone signed in before this field existed learns its floor too
     const joined = companyId && userId ? await joinedAt(this.companies.manager, companyId, userId) : null;
-    return { terms: await withStatusNames(this.companies.manager, companyId, effectiveProfile(company?.industry, company?.terms, company?.features).terms), statuses, joinedAt: joined };
+    const profile = effectiveProfile(company?.industry, company?.terms, company?.features);
+    // callRecording: refreshed on every resume too, so a switch in the company settings reaches phones already signed in
+    return { terms: await withStatusNames(this.companies.manager, companyId, profile.terms), statuses, joinedAt: joined, callRecording: profile.features.call_recording };
   }
 
   async logout(userId: string) {

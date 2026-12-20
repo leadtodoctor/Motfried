@@ -8,7 +8,7 @@ const kitchens: IndustryTemplate = {
   key: 'kitchens',
   label: 'مطابخ',
   terms: { ...CLINIC_TERMS, unit: 'فرع', units: 'الفروع', service: 'منتج', services: 'المنتجات' },
-  features: { plan_followup: false, unit_report: false, unit_portal: false, public_form: false },
+  features: { plan_followup: false, unit_report: false, unit_portal: false, public_form: false, call_recording: true },
 };
 const profile = (over: Partial<CompanyProfileDetails> = {}): CompanyProfileDetails => ({
   id: 'c1', name: 'الأمل', logo_url: null, industry: 'clinic', industry_label: 'عيادات',

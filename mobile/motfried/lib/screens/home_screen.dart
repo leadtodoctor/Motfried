@@ -81,7 +81,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (DateTime.now().difference(_loadedAt) > const Duration(seconds: 20)) _load(resumed: true);
       // back from a call: the dialer may still be writing its recording, so look again shortly and upload it
       _again?.cancel();
-      _again = Timer(const Duration(seconds: 30), () => RecordingUploader.run().catchError((_) => 0).then((_) {
+      if (Session.callRecording) _again = Timer(const Duration(seconds: 30), () => RecordingUploader.run().catchError((_) => 0).then((_) {
             if (mounted) setState(() {});
           }));
     }
@@ -194,7 +194,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         // both run in the background; the card below shows how they went once they finish
         DeviceCalls.sync().catchError((_) => 0).then((_) { if (mounted) setState(() {}); });
         // the one-time notice before recordings leave the phone; without it nothing is uploaded automatically
-        if (!Session.recordingConsent && mounted) await RecordingConsent.ensure(context);
+        if (Session.callRecording && !Session.recordingConsent && mounted) await RecordingConsent.ensure(context);
         if (!resumed) {
           RecordingUploader.run().catchError((_) => 0).then((_) {
             DeviceStatus.report();
@@ -299,8 +299,9 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Text(logLine, style: TextStyle(color: DeviceCalls.lastSyncError != null ? Pal.error : Pal.muted, fontSize: 13)),
           if (skipLine != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(skipLine, style: TextStyle(color: Pal.warn, fontSize: 12.5, height: 1.5))),
           const SizedBox(height: 4),
-          Text(recLine, style: TextStyle(color: recBad || AutoRecordings.missing > 0 ? Pal.warn : Pal.muted, fontSize: 13)),
-          if (AutoRecordings.missing > 0 || (rec != null && rec.folders == 0))
+          // a company that records no calls («تسجيل المكالمات» off) has no recordings line
+          if (Session.callRecording) Text(recLine, style: TextStyle(color: recBad || AutoRecordings.missing > 0 ? Pal.warn : Pal.muted, fontSize: 13)),
+          if (Session.callRecording && (AutoRecordings.missing > 0 || (rec != null && rec.folders == 0)))
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(

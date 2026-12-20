@@ -8,6 +8,7 @@ import '../core/recording_consent.dart';
 import '../core/recording_matcher.dart';
 import '../core/recording_queue.dart';
 import '../core/recording_uploader.dart';
+import '../core/session.dart';
 import '../core/theme.dart';
 import 'auto_record_help.dart';
 
@@ -25,6 +26,8 @@ class RecordingSheet extends StatefulWidget {
   /// answered (no recording can exist), or, with [onlyConnected], when the log does not show an answered call at all.
   static Future<void> maybeShow(BuildContext context, {required int leadId, required String phone, required DateTime openedAt, bool onlyConnected = false}) async {
     if (!Platform.isAndroid) return;
+    // the company records no calls («تسجيل المكالمات» off in its settings): the result is sent without one
+    if (!Session.callRecording) return;
     final call = await _window(phone, openedAt);
     if (call == null) return;
     if (onlyConnected && !call.fromCallLog) return;

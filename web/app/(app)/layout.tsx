@@ -107,7 +107,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       }
     >
       {/* the count of answered lead calls with no recording, on «تسجيلات المكالمات» */}
-      {!me.view_as && me.permissions.includes('recordings.manage') && <RecordingAlertsBadge />}
+      {/* no missing-recording alerts for a company that switched «تسجيل المكالمات» off */}
+      {!me.view_as && me.permissions.includes('recordings.manage') && me.company?.features?.call_recording !== false && <RecordingAlertsBadge />}
       {/* the chat corner button: a company's own people only (not the platform admin viewing a company) */}
       {!me.view_as && <ChatWidget />}
       {/* the welcome windows: open by themselves on a person's first visit, and again from «جولة تعريفية» */}
