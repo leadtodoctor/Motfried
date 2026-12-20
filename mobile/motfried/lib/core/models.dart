@@ -84,6 +84,8 @@ class Lead {
         campaignName = _s(j['campaignName']),
         version = _i(j['version'], 1),
         contactedBefore = _b(j['contactedBefore']),
+        registrations = _i(j['registrations'], 1),
+        bookedBeforeAt = _s(j['bookedBeforeAt']),
         needsDoctor = _b(j['needsDoctor']),
         serviceName = _s(j['serviceName']),
         notes = _s(j['notes']),
@@ -121,6 +123,19 @@ class Lead {
   final int version;
   /** «تم التواصل معه من قبل»: the call center reached this person before (an earlier version, or a rep added them). */
   final bool contactedBefore;
+  /** A later version: how many times the client registered in this campaign (versions and repeats). */
+  final int registrations;
+  /** A later version: the client's live booking on an earlier one, Cairo wall time "2026-12-20 05:00". */
+  final String? bookedBeforeAt;
+  static const _ordinals = {2: 'الثانية', 3: 'الثالثة', 4: 'الرابعة', 5: 'الخامسة', 6: 'السادسة'};
+  /** «سجّل العميل للمرة الثانية في هذه الحملة · محجوز بالفعل: …»: the repeat is the client's, not the system's. */
+  String? get repeatWarning {
+    final parts = <String>[
+      if (registrations >= 2) 'سجّل العميل للمرة ${_ordinals[registrations] ?? 'رقم $registrations'} في هذه الحملة',
+      if (bookedBeforeAt != null) 'محجوز بالفعل: $bookedBeforeAt',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
   /** Where this registration came from, in words: the ad's sheet, the doctor's link, or the call center by hand. */
   String get sourceLabel => switch (source) {
         'rep' => 'كول سنتر',

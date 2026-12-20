@@ -764,6 +764,24 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
           : l == null
               ? const Center(child: CircularProgressIndicator())
               : ListView(padding: const EdgeInsets.all(16), children: [
+                  // the client registered again (and may be booked already): said first, before any call
+                  if (l.repeatWarning != null)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: Pal.warn.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12), border: Border.all(color: Pal.warn.withValues(alpha: 0.5))),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Icon(Icons.warning_amber_rounded, color: Pal.warn),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(l.repeatWarning!, style: TextStyle(color: Pal.warn, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 2),
+                            Text('التكرار من العميل نفسه وليس من النظام${l.bookedBeforeAt != null ? '؛ راجع حجزه قبل الاتصال' : ''}', style: TextStyle(color: Pal.muted, fontSize: 12)),
+                          ]),
+                        ),
+                      ]),
+                    ),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(14),
