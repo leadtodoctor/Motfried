@@ -94,6 +94,8 @@ export class MobileLeadsService {
       // a later version: how many times the client registered in this campaign, and their live booking on an earlier one
       registrations: repeats.get(Number(l.id))?.registrations ?? 1,
       bookedBeforeAt: wallTime(repeats.get(Number(l.id))?.bookedAt ?? null),
+      // the client's registrations in other campaigns (another doctor's ad): «د فلان · حملة … (مع فلانة، مهتم)»
+      alsoRegistered: repeats.get(Number(l.id))?.alsoIn ?? [],
       // «آخر متابعة»: the last call, note, result or message on the lead, by anyone (UTC, as the other stamps)
       lastContactAt: stamp(lastContact.get(Number(l.id))),
       ...names(l),
@@ -354,6 +356,7 @@ export class MobileLeadsService {
       const from = h.from?.user?.name ?? null;
       const to = h.to?.user?.name ?? null;
       const label = h.reason === 'booked_before' ? 'وصل تلقائيًا لصاحب الحجز السابق'
+        : h.reason === 'same_client' ? 'وصل تلقائيًا للمسؤول عن نفس العميل في حملة أخرى'
         : h.to_user_id && !h.from_user_id ? 'استلمه من المخزون'
         : h.to_user_id && h.from_user_id ? `اتحوّل${from ? ` من ${from}` : ''}${to ? ` لـ ${to}` : ''}`
         : HANDOVER_BACK_LABELS[h.reason] || 'رجع للمخزون';

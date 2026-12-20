@@ -216,7 +216,7 @@ export class LeadsService {
     const info = await repeatInfo(this.dataSource, companyId, rows.map((r) => ({ id: Number(r.id), version: Number(r.version ?? 1), root_lead_id: r.root_lead_id == null ? null : Number(r.root_lead_id), campaign_id: r.campaign_id == null ? null : Number(r.campaign_id) })));
     return (r: { id: unknown }) => {
       const x = info.get(Number(r.id));
-      return { registrations: x?.registrations ?? 1, booked_before_at: x?.bookedAt ? cairoWallStamp(x.bookedAt).slice(0, 16) : null };
+      return { registrations: x?.registrations ?? 1, booked_before_at: x?.bookedAt ? cairoWallStamp(x.bookedAt).slice(0, 16) : null, also_in: x?.alsoIn ?? [] };
     };
   }
 

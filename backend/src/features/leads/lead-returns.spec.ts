@@ -3,7 +3,7 @@ import { recordReturn, repAddExisting, REOPEN_AFTER_DAYS, rowKey, rowRegisteredA
 const DAY = 24 * 3600 * 1000;
 
 /** A fake manager: answers the lookups and records every write. */
-function fakeEm(lead: Record<string, unknown>, seen = false, liveBooking: { at: Date; repId: string | null } | null = null) {
+function fakeEm(lead: Record<string, unknown>, seen = false, liveBooking: { at: Date; repId: string | null } | null = null, activeUsers: string[] = []) {
   const writes: { sql: string; params: unknown[] }[] = [];
   return {
     writes,
@@ -12,6 +12,7 @@ function fakeEm(lead: Record<string, unknown>, seen = false, liveBooking: { at: 
         if (/source_key = \?/.test(sql) && /^SELECT/.test(sql.trim())) return seen ? [{ x: 1 }] : [];
         if (/FOR UPDATE/.test(sql)) return [lead];
         if (/FROM bookings b JOIN leads l/.test(sql)) return liveBooking ? [liveBooking] : [];
+        if (/^SELECT id FROM users WHERE id = \?/.test(sql)) return activeUsers.includes(String(params[0])) ? [{ id: params[0] }] : [];
         if (/COALESCE\(l\.root_lead_id, l\.id\) AS root/.test(sql)) return [{ id: 7, name: 'Ali', phone: '010', whatsapp: null, altPhone: null, version: lead.version ?? 1, root: 7, campaignName: 'A' }];
         if (/SELECT MAX\(version\)/.test(sql)) return [{ n: lead.version ?? 1 }];
         if (/FROM call_results cr/.test(sql)) return [];
@@ -56,7 +57,25 @@ describe('recordReturn', () => {
     const ins = madeLead(f)!;
     expect(ins.params[15]).toBe('rep1'); // owner
     expect(String(ins.params[11])).toMatch(/محجوز بالفعل \(2026-12-20 05:00\)/);
-    expect(f.writes.find((w) => /INSERT INTO lead_handovers/.test(w.sql))!.params).toEqual(['co', 99, 'rep1']);
+    expect(f.writes.find((w) => /INSERT INTO lead_handovers/.test(w.sql))!.params).toEqual(['co', 99, 'rep1', 'booked_before']);
+  });
+
+  it('another doctor\'s ad while the first is still worked: the new version goes to the same rep, marked as the client\'s repeat', async () => {
+    const f = fakeEm(lead({ owner: 'rep2', campaignName: 'حملة داماس' }), false, null, ['rep2']);
+    expect(await recordReturn(f.em as any, { ...base, registeredAt: new Date() })).toBe('version');
+    const ins = madeLead(f)!;
+    expect(ins.params[15]).toBe('rep2');
+    expect(String(ins.params[11])).toMatch(/مسجّل أيضًا في «حملة داماس»/);
+    expect(f.writes.find((w) => /INSERT INTO lead_handovers/.test(w.sql))!.params).toEqual(['co', 99, 'rep2', 'same_client']);
+  });
+
+  it('another doctor\'s ad, the first rep gone or the first lead closed: the pool', async () => {
+    const gone = fakeEm(lead({ owner: 'old' }));
+    await recordReturn(gone.em as any, { ...base, registeredAt: new Date() });
+    expect(madeLead(gone)!.params[15]).toBeNull();
+    const done = fakeEm(lead({ owner: 'rep2', status: 'not_interested' }), false, null, ['rep2']);
+    await recordReturn(done.em as any, { ...base, registeredAt: new Date() });
+    expect(madeLead(done)!.params[15]).toBeNull();
   });
 
   it('a new version with nothing booked waits in the pool', async () => {

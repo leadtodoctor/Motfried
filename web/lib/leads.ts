@@ -68,6 +68,8 @@ export interface LeadRow {
   registrations?: number;
   /** A later version: the client's live booking on an earlier one, Cairo wall time «2026-12-20 05:00». */
   booked_before_at?: string | null;
+  /** The client's registrations in other campaigns (another doctor's ad): «فلان · حملة … (مع فلانة، مهتم)». */
+  also_in?: string[];
   doctor_id: number;
   doctor_name: string;
   service_id: number | null;
@@ -164,10 +166,11 @@ const ORDINALS: Record<number, string> = { 2: 'الثانية', 3: 'الثالث
  * The warning on a later version: the client registered again in the same campaign (the repeat is theirs, not the
  * system's), and is already booked on an earlier version. Null when neither applies.
  */
-export function repeatWarning(l: { registrations?: number; booked_before_at?: string | null }): string | null {
+export function repeatWarning(l: { registrations?: number; booked_before_at?: string | null; also_in?: string[] }): string | null {
   const parts: string[] = [];
   const n = l.registrations ?? 1;
   if (n >= 2) parts.push(`سجّل العميل للمرة ${ORDINALS[n] ?? `رقم ${n}`} في هذه الحملة`);
   if (l.booked_before_at) parts.push(`محجوز بالفعل: ${l.booked_before_at}`);
+  if (l.also_in?.length) parts.push(`مسجّل أيضًا في: ${l.also_in.join('، ')}`);
   return parts.length ? `⚠️ ${parts.join(' · ')}` : null;
 }

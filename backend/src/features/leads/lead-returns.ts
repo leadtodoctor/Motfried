@@ -113,6 +113,12 @@ export async function makeVersion(
 const wallStamp = (d: Date) => cairoWallStamp(d).slice(0, 16);
 const marks = (xs: unknown[]) => xs.map(() => '?').join(',');
 
+/** The user's id while they are still active (or pending), else null. */
+async function activeUser(em: Pick<EntityManager, 'query'>, userId: string): Promise<string | null> {
+  const [u] = await em.query("SELECT id FROM users WHERE id = ? AND status IN ('active','pending')", [userId]);
+  return u ? String(u.id) : null;
+}
+
 /**
  * The person's live (scheduled) booking on any of their versions, and the rep to hand a new registration to: the one who
  * booked it, else the rep of that lead, while still active. Null when nothing is booked.
@@ -131,24 +137,51 @@ export async function liveBookingOf(em: Pick<EntityManager, 'query'>, companyId:
   return b ? { at: toDate(b.at), repId: b.repId ?? null } : null;
 }
 
+/** Fallback words for a status in the «also registered» line (lead-returns is below the reports that hold the company's words). */
+const STATUS_WORDS: Record<string, string> = {
+  new: 'جديد', no_answer: 'لم يرد', very_interested: 'مهتم جداً', interested: 'مهتم', not_interested: 'غير مهتم', follow_up: 'متابعة لاحقة',
+  booked: 'تم الحجز', examined: 'تم الكشف', no_show: 'لم يحضر', unreachable: 'مغلق - لا يرد', won: 'تم',
+};
+
+export interface RepeatInfo {
+  /** How many times the person registered in this lead's campaign up to it (versions and repeats). */
+  registrations: number;
+  /** The live booking on another of the person's versions. */
+  bookedAt: Date | null;
+  /** The person's versions in other campaigns: «فلان · حملة … (مع فلانة، مهتم)». */
+  alsoIn: string[];
+}
+
 /**
- * For each lead of a later version (v2, v3…): how many times the person registered in that lead's campaign up to it
- * (versions and repeats), and the live booking on another of their versions. What the dashboard and the app show as
- * «سجّل للمرة الثانية في هذه الحملة … محجوز بالفعل»: the client registered twice, the system did not duplicate them.
+ * For each lead of a person who registered more than once: how many times they registered in that lead's campaign up to
+ * it, their live booking on another version, and their versions in other campaigns (another doctor's ad). What the
+ * dashboard and the app show as «سجّل للمرة الثانية في هذه الحملة · محجوز بالفعل · مسجّل أيضًا مع د …»: the client
+ * registered again, the system did not duplicate them.
  */
 export async function repeatInfo(
   em: Pick<EntityManager, 'query'>,
   companyId: string,
   leads: { id: number; version: number; root_lead_id: number | null; campaign_id: number | null }[],
-): Promise<Map<number, { registrations: number; bookedAt: Date | null }>> {
-  const out = new Map<number, { registrations: number; bookedAt: Date | null }>();
-  const later = leads.filter((l) => Number(l.version ?? 1) > 1 && l.root_lead_id != null);
-  if (!later.length) return out;
-  const roots = [...new Set(later.map((l) => Number(l.root_lead_id)))];
-  const chain: { id: number; version: number; campaignId: number; root: number }[] = (
-    await em.query(`SELECT id, version, campaign_id AS campaignId, COALESCE(root_lead_id, id) AS root FROM leads WHERE company_id = ? AND (id IN (${marks(roots)}) OR root_lead_id IN (${marks(roots)}))`, [companyId, ...roots, ...roots])
-  ).map((x: any) => ({ id: Number(x.id), version: Number(x.version ?? 1), campaignId: Number(x.campaignId), root: Number(x.root) }));
-  const ids = chain.map((x) => x.id);
+): Promise<Map<number, RepeatInfo>> {
+  const out = new Map<number, RepeatInfo>();
+  if (!leads.length) return out;
+  const rootOf = (l: { id: number; root_lead_id: number | null }) => Number(l.root_lead_id ?? l.id);
+  const roots = [...new Set(leads.map(rootOf))];
+  const chain: { id: number; version: number; campaignId: number; root: number; status: string; campaign: string; doctor: string | null; rep: string | null }[] = (
+    await em.query(
+      `SELECT l.id, l.version, l.campaign_id AS campaignId, COALESCE(l.root_lead_id, l.id) AS root, l.status, c.name AS campaign, COALESCE(ld.name, cd.name) AS doctor, u.name AS rep
+         FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+         LEFT JOIN doctors ld ON ld.company_id = l.company_id AND ld.id = l.doctor_id
+         LEFT JOIN doctors cd ON cd.company_id = c.company_id AND cd.id = c.doctor_id
+         LEFT JOIN users u ON u.id = l.owner_user_id
+        WHERE l.company_id = ? AND (l.id IN (${marks(roots)}) OR l.root_lead_id IN (${marks(roots)}))`,
+      [companyId, ...roots, ...roots],
+    )
+  ).map((x: any) => ({ id: Number(x.id), version: Number(x.version ?? 1), campaignId: Number(x.campaignId), root: Number(x.root), status: x.status, campaign: x.campaign, doctor: x.doctor ?? null, rep: x.rep ?? null }));
+  const byRoot = new Map<number, typeof chain>();
+  for (const x of chain) byRoot.set(x.root, [...(byRoot.get(x.root) ?? []), x]);
+  const ids = chain.filter((x) => (byRoot.get(x.root)?.length ?? 0) > 1).map((x) => x.id);
+  if (!ids.length) return out;
   const repeats = new Map<number, number>();
   for (const x of await em.query(`SELECT lead_id AS id, COUNT(*) AS n FROM lead_returns WHERE company_id = ? AND action = 'repeat' AND lead_id IN (${marks(ids)}) GROUP BY lead_id`, [companyId, ...ids])) {
     repeats.set(Number(x.id), Number(x.n));
@@ -157,13 +190,21 @@ export async function repeatInfo(
   for (const x of await em.query(`SELECT lead_id AS id, MAX(scheduled_for) AS at FROM bookings WHERE company_id = ? AND status = 'scheduled' AND lead_id IN (${marks(ids)}) GROUP BY lead_id`, [companyId, ...ids])) {
     booked.set(Number(x.id), toDate(x.at));
   }
-  for (const l of later) {
-    const mine = chain.filter((x) => x.root === Number(l.root_lead_id));
-    const before = mine.filter((x) => x.campaignId === Number(l.campaign_id) && x.version <= Number(l.version));
+  for (const l of leads) {
+    const mine = byRoot.get(rootOf(l)) ?? [];
+    if (mine.length < 2) continue;
+    const before = mine.filter((x) => x.campaignId === Number(l.campaign_id) && x.version <= Number(l.version ?? 1));
     const registrations = before.length + before.reduce((n, x) => n + (repeats.get(x.id) ?? 0), 0);
     const other = mine.filter((x) => x.id !== Number(l.id) && booked.has(x.id)).map((x) => booked.get(x.id)!);
     const bookedAt = other.length ? new Date(Math.max(...other.map((d) => d.getTime()))) : null;
-    out.set(Number(l.id), { registrations, bookedAt });
+    const alsoIn = mine
+      .filter((x) => x.campaignId !== Number(l.campaign_id) && x.status !== 'archived')
+      .sort((a, b) => a.version - b.version)
+      .map((x) => {
+        const who = [x.rep ? `مع ${x.rep}` : 'في المخزون', STATUS_WORDS[x.status] ?? x.status].join('، ');
+        return `${x.doctor ? `${x.doctor} · ` : ''}${x.campaign} (${who})`;
+      });
+    out.set(Number(l.id), { registrations, bookedAt, alsoIn });
   }
   return out;
 }
@@ -177,7 +218,8 @@ export async function recordReturn(em: Pick<EntityManager, 'query'>, r: ReturnIn
   const [l] = await em.query(
     `SELECT l.id, l.status, l.campaign_id AS campaignId, l.doctor_id AS leadDoctor, c.doctor_id AS campaignDoctor, l.created_at AS createdAt, COALESCE(l.root_lead_id, l.id) AS root,
             (SELECT MAX(x.registered_at) FROM lead_returns x WHERE x.company_id = l.company_id AND x.lead_id = l.id) AS lastReturn,
-            EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id) AS hasBooking
+            EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id) AS hasBooking,
+            c.name AS campaignName, l.owner_user_id AS owner
        FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
       WHERE l.company_id = ? AND l.id = ? FOR UPDATE`,
     [r.companyId, r.leadId],
@@ -200,14 +242,22 @@ export async function recordReturn(em: Pick<EntityManager, 'query'>, r: ReturnIn
     // still booked on an earlier version: the new version goes straight to the rep of that booking, never to the pool,
     // so no colleague calls a client who already has an appointment (the person's rule 2026-12-20)
     const booked = await liveBookingOf(em, r.companyId, Number(l.root));
-    const warn = booked ? `تنبيه: سجّل العميل مرة أخرى وهو محجوز بالفعل (${wallStamp(booked.at)})؛ التكرار من العميل لا من النظام` : null;
+    // another doctor's ad while the earlier version is still being worked: the same rep takes the new one too, so two
+    // reps never chase one client (the person's rule 2026-12-20, «1»)
+    const sameRep = !booked?.repId && otherCampaign && !closed && l.owner ? await activeUser(em, String(l.owner)) : null;
+    const owner = booked?.repId ?? sameRep;
+    const warn = booked
+      ? `تنبيه: سجّل العميل مرة أخرى وهو محجوز بالفعل (${wallStamp(booked.at)})؛ التكرار من العميل لا من النظام`
+      : otherCampaign
+        ? `تنبيه: العميل مسجّل أيضًا في «${l.campaignName}»؛ التكرار من العميل لا من النظام`
+        : null;
     newLead = await makeVersion(em, {
       companyId: r.companyId, fromLeadId: r.leadId, campaignId: r.campaignId, doctorId: r.doctorId, serviceId: r.serviceId, source: r.source,
       sheetId: r.sheetId, sheetRow: r.sheetRow, registeredAt: r.registeredAt, name: r.name, note: [warn, r.note].filter(Boolean).join('\n') || null,
-      campaignName: r.campaignName, ownerUserId: booked?.repId ?? null,
+      campaignName: r.campaignName, ownerUserId: owner ?? null,
     });
-    if (booked?.repId) {
-      await em.query("INSERT INTO lead_handovers (company_id, lead_id, from_user_id, to_user_id, reason, attempts) VALUES (?,?,NULL,?,'booked_before',0)", [r.companyId, newLead, booked.repId]);
+    if (owner) {
+      await em.query('INSERT INTO lead_handovers (company_id, lead_id, from_user_id, to_user_id, reason, attempts) VALUES (?,?,NULL,?,?,0)', [r.companyId, newLead, owner, booked?.repId ? 'booked_before' : 'same_client']);
     }
   }
   try {
