@@ -24,6 +24,13 @@ export class ClinicsController {
     return this.doctors.list(user, { active: active === 'true' ? true : active === 'false' ? false : undefined });
   }
 
+  /** The first day each doctor, campaign and person has anything: date fields filtered by them start there. */
+  @Get('date-floors')
+  @RequirePermission('dashboard.view')
+  dateFloors(@Tenant() user: TenantPrincipal) {
+    return this.doctors.dateFloors(user);
+  }
+
   @Get('doctors/suggest-slug')
   @RequirePermission('doctors.manage')
   suggestSlug(@Query('name') name: string) {

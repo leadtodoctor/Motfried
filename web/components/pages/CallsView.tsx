@@ -6,7 +6,8 @@ import { cairoToday } from '../../lib/bookings';
 import { downloadFile } from '../../lib/download';
 import { apiRequest } from '../../lib/http';
 import { Select } from '../ui/Select';
-import { DateField } from '../ui/DatePicker';
+import { DateField, useDateFloor } from '../ui/DatePicker';
+import { floorOf, useDateFloors } from '../../lib/dateFloors';
 import { withAl } from '../../lib/terms';
 import { useTerms } from '../shell/TermsProvider';
 import { STATUS_COLOR, statusLabel } from '../../lib/leads';
@@ -159,6 +160,11 @@ export function CallsView() {
   const [to, setTo] = useState(today);
   const [type, setType] = useState('');
   const [repId, setRepId] = useState('');
+  // a chosen employee's dates start on the day they joined
+  const floors = useDateFloors();
+  const since = floorOf(floors, { user: repId });
+  useDateFloor(since, from, setFrom);
+  useDateFloor(since, to, setTo);
   const [match, setMatch] = useState('');
   const [recording, setRecording] = useState('');
   const [notes, setNotes] = useState('');
@@ -232,7 +238,7 @@ export function CallsView() {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card calls-filters">
-        <div className="calls-f"><span>من</span><DateField value={from} max={to} onChange={setFrom} aria-label="من" /></div>
+        <div className="calls-f"><span>من</span><DateField value={from} min={since} max={to} onChange={setFrom} aria-label="من" /></div>
         <div className="calls-f"><span>إلى</span><DateField value={to} min={from} max={today} onChange={setTo} aria-label="إلى" /></div>
         <label className="calls-f"><span>النوع</span><Select value={type} onChange={(e) => setType(e.target.value)}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
         <label className="calls-f"><span>Call Center</span><Select value={repId} onChange={(e) => setRepId(e.target.value)}><option value="">الكل</option>{reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></label>

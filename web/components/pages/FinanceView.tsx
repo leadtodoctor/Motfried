@@ -28,9 +28,12 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
   const [flagged, setFlagged] = useState(false);
   const [doctors, setDoctors] = useState<Opt[]>([]);
   // a chosen doctor's months start with the month it joined the system
-  const sinceMonth = doctors.find((d) => String(d.id) === doctorId)?.since?.slice(0, 7);
-  useDateFloor(sinceMonth, month, setMonth);
   const [staff, setStaff] = useState<Employee[]>([]);
+  // and a chosen employee's with the month they joined
+  const empMonth = staff.find((e) => String(e.id) === employeeId)?.joinedOn?.slice(0, 7);
+  const docMonth = doctors.find((d) => String(d.id) === doctorId)?.since?.slice(0, 7);
+  const sinceMonth = docMonth && empMonth ? (docMonth > empMonth ? docMonth : empMonth) : docMonth || empMonth;
+  useDateFloor(sinceMonth, month, setMonth);
   const [cases, setCases] = useState<Case[] | null>(null);
   const [flagLabels, setFlagLabels] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<number | null>(null);

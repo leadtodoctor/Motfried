@@ -9,6 +9,7 @@ import { SEARCH_DELAY_MS, SEARCH_DELAY_TEXT } from '../../lib/search';
 import type { Terms } from '../../lib/terms';
 import type { Campaign, Doctor } from '../../lib/types';
 import { DateRangeField, doctorSince } from '../ui/DatePicker';
+import { floorOf, laterDay, useDateFloors } from '../../lib/dateFloors';
 import { Select } from '../ui/Select';
 
 const PAGE_SIZES = [25, 50, 100, 200];
@@ -76,7 +77,9 @@ export function OverdueView({ terms: t, initial, initialError, doctors }: { term
   }, [filters.doctor_id]);
 
   // the chosen doctor's (or the only one's) dates start on the day it joined the system
-  const since = doctorSince(doctors.find((d) => String(d.id) === String(filters.doctor_id)) ?? (doctors.length === 1 ? doctors[0] : undefined));
+  // (not the rep's: a lead handed over keeps its older appointments)
+  const floors = useDateFloors();
+  const since = laterDay(doctorSince(doctors.find((d) => String(d.id) === String(filters.doctor_id)) ?? (doctors.length === 1 ? doctors[0] : undefined)), floorOf(floors, { campaign: filters.campaign_id }));
   useEffect(() => {
     if (!since) return;
     setFilters((f) => {

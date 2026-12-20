@@ -7,7 +7,8 @@ import { downloadFile } from '../../lib/download';
 import { apiRequest } from '../../lib/http';
 import { withAl, type Terms } from '../../lib/terms';
 import { Select } from '../ui/Select';
-import { DateField } from '../ui/DatePicker';
+import { DateField, useDateFloor } from '../ui/DatePicker';
+import { floorOf, useDateFloors } from '../../lib/dateFloors';
 
 interface Kpi { total: number; outgoing: number; incoming: number; missed: number; answered: number; unanswered: number; uniqueNumbers: number; totalDuration: number; avgDuration: number; answerRate: number; withRecording: number; withoutRecording: number; unmatched: number; bookings: number }
 interface SetterRow { userId: string; name: string; total: number; outgoing: number; incoming: number; missed: number; answered: number; unanswered: number; talkSeconds: number; avgDuration: number; answerRate: number; uniqueLeads: number; callsPerActiveHour: number; bookings: number; conversion: number; recordingCoverage: number; leadsReceived: number; leadsBooked: number; leadsExamined: number; leadsPlanStarted: number; examToPlan: number }
@@ -201,6 +202,11 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
   const [direction, setDirection] = useState('');
   const [recording, setRecording] = useState('');
   const [campaignId, setCampaignId] = useState('');
+  // a chosen Setter's or campaign's dates start on the day it joined the system
+  const floors = useDateFloors();
+  const since = floorOf(floors, { user: repId, campaign: campaignId });
+  useDateFloor(since, from, setFrom);
+  useDateFloor(since, to, setTo);
   const [rank, setRank] = useState<keyof SetterRow>('total');
   const [data, setData] = useState<Analytics | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -296,7 +302,7 @@ export function CallAnalyticsView({ terms: t }: { terms: Terms }) {
                 <button key={n} type="button" className={from === shift(today, -(n - 1)) && to === today ? 'on' : ''} onClick={() => preset(n)}>{l}</button>
               ))}
             </div>
-            <div className="ca-f"><span>من</span><DateField value={from} max={to} onChange={setFrom} aria-label="من" /></div>
+            <div className="ca-f"><span>من</span><DateField value={from} min={since} max={to} onChange={setFrom} aria-label="من" /></div>
             <div className="ca-f"><span>إلى</span><DateField value={to} min={from} max={today} onChange={setTo} aria-label="إلى" /></div>
             <label className="ca-f"><span>Call Center</span>
               <Select value={repId} onChange={(e) => setRepId(e.target.value)}><option value="">الكل</option>{reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select>

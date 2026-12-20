@@ -102,6 +102,48 @@ export class DoctorsService {
     );
   }
 
+  /**
+   * The first day each doctor, campaign and person has anything in the company, as Cairo days: date fields filtered by
+   * one of them start there. A doctor or campaign starts on the day it was added, or on its first lead if that is older
+   * (leads imported with their old dates); a person on the day they joined the company, or their account if older.
+   */
+  async dateFloors(user: TenantPrincipal) {
+    const companyId = tenantScope(user) as string;
+    const [doctors, campaigns, users] = (await Promise.all([
+      this.doctors.query(
+        `SELECT d.id, LEAST(d.created_at, COALESCE(f.firstAt, d.created_at)) AS at
+           FROM doctors d
+           LEFT JOIN (SELECT COALESCE(l.doctor_id, c.doctor_id) AS doctorId, MIN(l.created_at) AS firstAt
+                        FROM leads l LEFT JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+                       WHERE l.company_id = ? GROUP BY COALESCE(l.doctor_id, c.doctor_id)) f ON f.doctorId = d.id
+          WHERE d.company_id = ?`,
+        [companyId, companyId],
+      ),
+      this.doctors.query(
+        `SELECT c.id, LEAST(c.created_at, COALESCE(f.firstAt, c.created_at)) AS at
+           FROM campaigns c
+           LEFT JOIN (SELECT l.campaign_id AS campaignId, MIN(l.created_at) AS firstAt FROM leads l WHERE l.company_id = ? GROUP BY l.campaign_id) f ON f.campaignId = c.id
+          WHERE c.company_id = ?`,
+        [companyId, companyId],
+      ),
+      this.doctors.query(
+        `SELECT m.user_id AS id, LEAST(m.created_at, COALESCE(u.created_at, m.created_at)) AS at
+           FROM company_memberships m LEFT JOIN users u ON u.id = m.user_id
+          WHERE m.company_id = ?`,
+        [companyId],
+      ),
+    ])) as { id: number | string; at: Date | string | null }[][];
+    const days = (rows: { id: number | string; at: Date | string | null }[]) => {
+      const out: Record<string, string> = {};
+      for (const r of rows) {
+        const day = r.at ? cairoDayOfStamp(r.at) : null;
+        if (day) out[String(r.id)] = day;
+      }
+      return out;
+    };
+    return { doctors: days(doctors), campaigns: days(campaigns), users: days(users) };
+  }
+
   async get(user: TenantPrincipal, id: number) {
     const d = await this.findInScope(user, id);
     const campaigns = await this.campaigns.find({ where: { company_id: d.company_id, doctor_id: d.id }, order: { id: 'ASC' } });

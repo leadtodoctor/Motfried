@@ -6,6 +6,7 @@ import { apiRequest } from '../../lib/http';
 import { splitWall } from '../../lib/bookings';
 import { Select } from '../ui/Select';
 import { DateField, doctorSince, useDateFloor } from '../ui/DatePicker';
+import { floorOf, laterDay, useDateFloors } from '../../lib/dateFloors';
 import { useTerms } from '../shell/TermsProvider';
 import { OverviewTileSets, type DetailRow } from './OverviewTileSets';
 
@@ -88,8 +89,9 @@ export function OverviewBoard({ canManage }: { canManage: boolean }) {
   const [unworked, setUnworked] = useState<Unworked | null>(null);
   const [badges, setBadges] = useState<BadgeRow[] | null>(null);
   const [error, setError] = useState('');
-  // a chosen doctor's dates start on the day it joined the system
-  const since = doctors.find((d) => String(d.id) === doctorId)?.since;
+  // the dates start on the latest day the chosen doctor, campaign and rep joined the system
+  const floors = useDateFloors();
+  const since = laterDay(doctors.find((d) => String(d.id) === doctorId)?.since, floorOf(floors, { doctor: doctorId, campaign: campaignId, user: repId }));
   useDateFloor(since, from, setFrom);
   useDateFloor(since, to, setTo);
 
