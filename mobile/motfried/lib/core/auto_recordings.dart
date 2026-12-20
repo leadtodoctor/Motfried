@@ -28,6 +28,24 @@ class AutoRecordings {
 
   static String _key(String phone) => callKey(phone);
 
+  /// [_leadNumbers]' last answer and when: it fetched the whole list and 200 of the history after every call.
+  static Map<String, int>? _leadsMap;
+  static DateTime _leadsAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// The lead ids for these call numbers (callKey): the last list while it is under ten minutes old and knows every number
+  /// the server counts as a lead; fetched again otherwise.
+  static Future<Map<String, int>> _leadsFor(Iterable<String?> numbers) async {
+    final cached = _leadsMap;
+    if (cached != null && DateTime.now().difference(_leadsAt) < const Duration(minutes: 10)) {
+      final leads = await DeviceCalls.leadNumbers(numbers);
+      if (leads.every(cached.containsKey)) return cached;
+    }
+    final fresh = await _leadNumbers();
+    _leadsMap = fresh;
+    _leadsAt = DateTime.now();
+    return fresh;
+  }
+
   /// Lead id by the last digits of each of its numbers: the leads in hand and today's called leads.
   static Future<Map<String, int>> _leadNumbers() async {
     final out = <String, int>{};
@@ -59,16 +77,19 @@ class AutoRecordings {
     try {
       final now = DateTime.now();
       // the work SIM only: nothing from the personal line is uploaded
+      final tasks = await RecordingQueue.tasks();
+      final queued = {for (final t in tasks) t.deviceCallId};
       final calls = (await DeviceCalls.since(now.subtract(_lookBack)))
           .where((e) => (e.duration ?? 0) > 0 && (e.timestamp ?? 0) > 0)
           .where((e) => DeviceCalls.direction(e.callType) != 'missed')
+          // a call whose recording is already queued or sent needs nothing more
+          .where((e) => !queued.contains(e.timestamp))
           .toList();
       if (calls.isEmpty) {
         missing = 0;
         return 0;
       }
-      final leads = await _leadNumbers();
-      final tasks = await RecordingQueue.tasks();
+      final leads = await _leadsFor(calls.map((e) => e.number));
       // calls that already have a recording queued or sent (by the call's start time and lead)
       final done = {for (final t in tasks) '${t.leadId}:${t.occurredAt ~/ 60000}'};
       var noFile = 0;

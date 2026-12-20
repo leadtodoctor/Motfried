@@ -20,6 +20,11 @@ class MainActivity : FlutterActivity() {
     private val io = Executors.newSingleThreadExecutor()
     /** The call log has its own line, so a long recording upload on [io] never holds up the check after a call. */
     private val callLogIo = Executors.newSingleThreadExecutor()
+    /**
+     * Recording uploads have their own line too: one big file on a slow network takes up to two minutes, and the search
+     * for the recording after a call (find, stat on [io]) waited behind it with the sheet spinning.
+     */
+    private val uploadIo = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var pickResult: MethodChannel.Result? = null
     private var dictateResult: MethodChannel.Result? = null
@@ -103,7 +108,7 @@ class MainActivity : FlutterActivity() {
                     if (uri == null || url == null) {
                         result.success(-1)
                     } else {
-                        io.execute {
+                        uploadIo.execute {
                             val code = try {
                                 RecordingFinder.put(applicationContext, Uri.parse(uri), url, mime)
                             } catch (e: Exception) {

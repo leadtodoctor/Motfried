@@ -75,7 +75,14 @@ class DeviceRecordingCompatibility {
 
   /// Fully supported once a call recording from the last month was found; manual when the files are readable but none
   /// came from a dialer; partial without the permission to read audio (the picker still works).
-  static Future<RecordingSupport> check() async {
+  static DateTime _checkedAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// [force]: look again now. Otherwise «fully supported» stands for six hours: the 30-day scan of the phone's audio
+  /// files ran 30 seconds after every call.
+  static Future<RecordingSupport> check({bool force = false}) async {
+    final known = last;
+    if (!force && known == RecordingSupport.fullySupported && DateTime.now().difference(_checkedAt) < const Duration(hours: 6)) return known!;
+    _checkedAt = DateTime.now();
     if (!Platform.isAndroid) return last = RecordingSupport.unsupported;
     final dev = await RecordingChannel.device();
     if (((dev['sdk'] as num?) ?? 0) < 26) return last = RecordingSupport.unsupported;

@@ -9,6 +9,7 @@ import '../core/session.dart';
 import '../core/terms.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/cursor_pager.dart';
 import '../widgets/motion.dart';
 import '../widgets/work_end_banner.dart';
 import 'add_lead_screen.dart';
@@ -104,7 +105,7 @@ class LeadsScreenState extends State<LeadsScreen> {
     _load();
   }
 
-  Future<void> _open(Lead l) => _place.open(context, LeadWorkScreen(leadId: l.id), reload: _load);
+  Future<void> _open(Lead l) => _place.open(context, LeadWorkScreen(leadId: l.id, initial: l), reload: _load);
 
   Future<void> _autoDial(List<Lead> queue) async {
     if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
@@ -568,12 +569,16 @@ class _LeadCard extends StatelessWidget {
                     // (outside working hours only) it stays, greyed, and says why. WhatsApp joins it once the
                     // lead was answered, or its calls are used up.
                     Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      _RoundAction(
+                      ValueListenableBuilder<int?>(
+                        valueListenable: dialingLead,
+                        builder: (context, dialing, _) => _RoundAction(
                           icon: Icons.call_rounded,
                           color: l.callBlock == null ? Pal.teal : Pal.muted,
                           tooltip: l.callBlock ?? 'اتصال',
+                          busy: dialing == l.id,
                           onTap: () => l.callBlock == null ? dialLead(context, l.id, l.phone, onLead: (_) => onCounted?.call()) : toast(context, l.callBlock!),
                         ),
+                      ),
                       if (l.lastStep || !l.chasing || l.nextAction?.action == 'close') const SizedBox(height: 8),
                       if (l.lastStep || !l.chasing || l.nextAction?.action == 'close')
                         _RoundAction(
@@ -621,7 +626,8 @@ class _Info extends StatelessWidget {
 }
 
 class _RoundAction extends StatelessWidget {
-  const _RoundAction({required this.icon, required this.color, required this.tooltip, required this.onTap});
+  const _RoundAction({required this.icon, required this.color, required this.tooltip, required this.onTap, this.busy = false});
+  final bool busy;
   final IconData icon;
   final Color color;
   final String tooltip;
@@ -634,7 +640,13 @@ class _RoundAction extends StatelessWidget {
           child: Material(
             color: color.withValues(alpha: 0.15),
             shape: const CircleBorder(),
-            child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: SizedBox(width: 42, height: 42, child: Icon(icon, color: color, size: 21))),
+            child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: SizedBox(
+                width: 42,
+                height: 42,
+                child: busy
+                    ? Padding(padding: const EdgeInsets.all(11), child: CircularProgressIndicator(strokeWidth: 2.2, color: color))
+                    : Icon(icon, color: color, size: 21),
+              )),
           ),
         ),
       );
@@ -649,63 +661,52 @@ class LeadHistoryScreen extends StatefulWidget {
 }
 
 class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
-  List<Lead> _rows = [];
   String _q = '';
-  bool _busy = false;
-  String? _error;
   final _debounce = Debouncer();
-  /// Only the answer to the last query typed is shown: an older, slower one is dropped.
-  int _seq = 0;
   /// Back from a lead, the results are where the rep left them.
   final _place = ListPlace();
+  /// The results a page at a time (the server's cursor), in the rep's chosen order; more load as the rep scrolls.
+  late final _pager = CursorPager<Lead>(_page)..addListener(_changed);
+  /// Kept here: the box scrolls out of the lazy list (and is rebuilt) without losing what was typed.
+  final _box = TextEditingController();
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
     _debounce.cancel();
+    _pager.dispose();
+    _box.dispose();
     _place.dispose();
     super.dispose();
+  }
+
+  Future<(List<Lead>, String?)> _page(String cursor) async {
+    final t = asciiDigits(_q.trim());
+    final order = Session.newestFirstIn('leads-log') ? 'newest' : 'oldest';
+    final r = await Api.get('/leads/history?scope=all&pageSize=30&order=$order&cursor=${Uri.encodeQueryComponent(cursor)}&q=${Uri.encodeQueryComponent(t)}');
+    var rows = ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
+    // a server without cursor pages sends everything newest first in one go: put it in the rep's order here
+    if (cursor.isEmpty && order == 'oldest' && !r.containsKey('nextCursor')) rows = rows.reversed.toList();
+    return (rows, r['nextCursor'] as String?);
   }
 
   void _typed(String q) {
     _q = q;
     if (q.trim().length < 2) {
       _debounce.cancel();
-      _seq++;
-      setState(() {
-        _rows = [];
-        _error = null;
-        _busy = false;
-      });
+      _pager.clear();
       return;
     }
-    setState(() => _busy = true);
     _debounce(() => _search(q));
   }
 
-  Future<void> _search(String q) async {
+  Future<void> _search(String q) {
     _q = q;
-    final t = asciiDigits(q.trim());
-    if (t.length < 2) return;
-    final seq = ++_seq;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final r = await Api.get('/leads/history?scope=all&pageSize=100&q=${Uri.encodeQueryComponent(t)}');
-      if (seq != _seq || !mounted) return;
-      setState(() {
-        // the server sends the newest first; the app shows them in the rep's chosen order
-        _rows = Session.inOrder('leads-log', ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList().reversed);
-        _busy = false;
-      });
-    } catch (e) {
-      if (seq != _seq || !mounted) return;
-      setState(() {
-        _busy = false;
-        _error = errorText(e, 'تعذّر البحث، حاول مرة أخرى');
-      });
-    }
+    if (asciiDigits(q.trim()).length < 2) return Future.value();
+    return _pager.reset();
   }
 
   Future<void> _open(Lead l) async {
@@ -744,22 +745,35 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final short = _q.trim().length < 2;
+    final rows = _pager.items;
+    final busy = _pager.loading && rows.isEmpty;
+    final head = <Widget>[
+      Text('كل ${Session.terms.lead} عملت عليه، حتى المغلق.', style: TextStyle(color: Pal.muted, fontSize: 12.5)),
+      const SizedBox(height: 10),
+      TextField(
+        controller: _box,
+        autofocus: true,
+        onChanged: _typed,
+        decoration: const InputDecoration(hintText: 'اكتب الاسم أو الرقم (حرفان على الأقل)', prefixIcon: Icon(Icons.search_rounded)),
+      ),
+      const SizedBox(height: 12),
+      if (busy) const LinearProgressIndicator(),
+      if (_pager.error != null && rows.isEmpty) ErrorBox(errorText(_pager.error!, 'تعذّر البحث، حاول مرة أخرى'), () => _search(_q)),
+      if (!_pager.loading && _pager.error == null && !short && rows.isEmpty) EmptyBox('لا يوجد ${Session.terms.lead} بهذا الاسم أو الرقم في سجلك'),
+    ];
     return Scaffold(
-      appBar: AppBar(title: Text('سجل ${Session.terms.leads}'), actions: [SortToggle(page: 'leads-log', onChanged: () => setState(() => _rows = _rows.reversed.toList()))]),
-      body: ListView(controller: _place.scroll, padding: const EdgeInsets.all(16), children: [
-        Text('كل ${Session.terms.lead} عملت عليه، حتى المغلق.', style: TextStyle(color: Pal.muted, fontSize: 12.5)),
-        const SizedBox(height: 10),
-        TextField(
-          autofocus: true,
-          onChanged: _typed,
-          decoration: const InputDecoration(hintText: 'اكتب الاسم أو الرقم (حرفان على الأقل)', prefixIcon: Icon(Icons.search_rounded)),
-        ),
-        const SizedBox(height: 12),
-        if (_busy) const LinearProgressIndicator(),
-        if (_error != null) ErrorBox(_error!, () => _search(_q)),
-        if (!_busy && _error == null && !short && _rows.isEmpty) EmptyBox('لا يوجد ${Session.terms.lead} بهذا الاسم أو الرقم في سجلك'),
-        for (final l in _rows)
-          Padding(
+      appBar: AppBar(title: Text('سجل ${Session.terms.leads}'), actions: [SortToggle(page: 'leads-log', onChanged: () => _search(_q))]),
+      body: NotificationListener<ScrollNotification>(
+        onNotification: _pager.nearEnd,
+        child: ListView.builder(
+          controller: _place.scroll,
+          padding: const EdgeInsets.all(16),
+          itemCount: head.length + rows.length + 1,
+          itemBuilder: (context, i) {
+            if (i < head.length) return head[i];
+            if (i == head.length + rows.length) return PagerFooter(_pager, onRetry: _pager.more);
+            final l = rows[i - head.length];
+            return Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Card(
               child: ListTile(
@@ -785,8 +799,10 @@ class _LeadHistoryScreenState extends State<LeadHistoryScreen> {
                 trailing: StatusChip(l.status, label: l.statusLabel),
               ),
             ),
-          ),
-      ]),
+          );
+          },
+        ),
+      ),
     );
   }
 }
@@ -814,11 +830,15 @@ class TodayLeadsScreen extends StatefulWidget {
 }
 
 class _TodayLeadsScreenState extends State<TodayLeadsScreen> {
-  List<Lead> _rows = [];
   String _q = '';
-  bool _busy = false;
   final _debounce = Debouncer();
-  int _seq = 0;
+  /// Today's called leads a page at a time (the server's cursor), in the rep's chosen order.
+  late final _pager = CursorPager<Lead>(_page)..addListener(_changed);
+  final _box = TextEditingController();
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
@@ -829,29 +849,30 @@ class _TodayLeadsScreenState extends State<TodayLeadsScreen> {
   @override
   void dispose() {
     _debounce.cancel();
+    _pager.dispose();
+    _box.dispose();
     super.dispose();
   }
 
   void _typed(String q) {
     _q = q;
-    setState(() => _busy = true);
     _debounce(() => _search(q));
+  }
+
+  Future<(List<Lead>, String?)> _page(String cursor) async {
+    final t = asciiDigits(_q.trim());
+    final order = Session.newestFirstIn('leads-today') ? 'newest' : 'oldest';
+    final r = await Api.get('/leads/history?pageSize=30&order=$order&cursor=${Uri.encodeQueryComponent(cursor)}${t.isEmpty ? '' : '&q=${Uri.encodeQueryComponent(t)}'}');
+    var rows = ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList();
+    if (cursor.isEmpty && order == 'oldest' && !r.containsKey('nextCursor')) rows = rows.reversed.toList();
+    return (rows, r['nextCursor'] as String?);
   }
 
   /// The record is today's calls only (number + status); nothing older is kept on the server side for the rep.
   Future<void> _search(String q) async {
     _q = q;
-    final t = asciiDigits(q.trim());
-    final seq = ++_seq;
-    setState(() => _busy = true);
-    try {
-      final r = await Api.get(t.isEmpty ? '/leads/history' : '/leads/history?q=${Uri.encodeQueryComponent(t)}');
-      if (seq != _seq || !mounted) return;
-      setState(() => _rows = Session.inOrder('leads-today', ((r['leads'] as List?) ?? const []).map((e) => Lead(Map<String, dynamic>.from(e as Map))).toList().reversed));
-    } catch (e) {
-      if (seq == _seq && mounted) toast(context, errorText(e));
-    }
-    if (seq == _seq && mounted) setState(() => _busy = false);
+    await _pager.reset();
+    if (_pager.error != null && mounted && _pager.items.isEmpty) toast(context, errorText(_pager.error!));
   }
 
   Future<void> _reopen(Lead l) async {
@@ -870,25 +891,40 @@ class _TodayLeadsScreenState extends State<TodayLeadsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('${Session.terms.leads} اليوم'), actions: [SortToggle(page: 'leads-today', onChanged: () => setState(() => _rows = _rows.reversed.toList()))]),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        TextField(onChanged: _typed, decoration: const InputDecoration(hintText: 'ابحث في مكالمات اليوم (اسم أو رقم)', prefixIcon: Icon(Icons.search))),
-        const SizedBox(height: 12),
-        if (_busy) const LinearProgressIndicator(),
-        if (!_busy && _rows.isEmpty) Padding(padding: const EdgeInsets.only(top: 24), child: Center(child: Text(_q.trim().isEmpty ? 'لا توجد مكالمات اليوم بعد' : 'لا يوجد في مكالمات اليوم بهذا الاسم أو الرقم'))),
-        for (final l in _rows)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Card(
-              child: ListTile(
-                leading: Avatar(l.displayName),
-                title: Text(l.displayName),
-                subtitle: Row(children: [Flexible(child: CopyPhone(l.phone)), Text(' • ${l.statusLabel}')]),
-                trailing: TextButton(onPressed: () => _reopen(l), child: const Text('إعادته')),
-              ),
-            ),
+      appBar: AppBar(title: Text('${Session.terms.leads} اليوم'), actions: [SortToggle(page: 'leads-today', onChanged: () => _search(_q))]),
+      body: Builder(builder: (context) {
+        final rows = _pager.items;
+        final head = <Widget>[
+          TextField(controller: _box, onChanged: _typed, decoration: const InputDecoration(hintText: 'ابحث في مكالمات اليوم (اسم أو رقم)', prefixIcon: Icon(Icons.search))),
+          const SizedBox(height: 12),
+          if (_pager.loading && rows.isEmpty) const LinearProgressIndicator(),
+          if (!_pager.loading && rows.isEmpty)
+            Padding(padding: const EdgeInsets.only(top: 24), child: Center(child: Text(_q.trim().isEmpty ? 'لا توجد مكالمات اليوم بعد' : 'لا يوجد في مكالمات اليوم بهذا الاسم أو الرقم'))),
+        ];
+        return NotificationListener<ScrollNotification>(
+          onNotification: _pager.nearEnd,
+          child: ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: head.length + rows.length + 1,
+            itemBuilder: (context, i) {
+              if (i < head.length) return head[i];
+              if (i == head.length + rows.length) return PagerFooter(_pager, onRetry: _pager.more);
+              final l = rows[i - head.length];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Card(
+                  child: ListTile(
+                    leading: Avatar(l.displayName),
+                    title: Text(l.displayName),
+                    subtitle: Row(children: [Flexible(child: CopyPhone(l.phone)), Text(' • ${l.statusLabel}')]),
+                    trailing: TextButton(onPressed: () => _reopen(l), child: const Text('إعادته')),
+                  ),
+                ),
+              );
+            },
           ),
-      ]),
+        );
+      }),
     );
   }
 }

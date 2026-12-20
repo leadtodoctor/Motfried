@@ -76,6 +76,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
   /// The original app's filters: a search, the day it is due, the day a booking was made, what is due now only, and
   /// the bookings whose reminder went unanswered.
   String _q = '';
+  /// The search box's text, kept here: the box scrolls out of the lazy list (and is rebuilt) without losing it.
+  final _qBox = TextEditingController();
   String _when = 'all';
   DateTime? _onDay;
   String _booked = 'any';
@@ -92,6 +94,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
 
   void _resetFilters() {
     _q = '';
+    _qBox.clear();
     _when = 'all';
     _onDay = null;
     _booked = 'any';
@@ -221,6 +224,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       out.add(Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: TextField(
+          controller: _qBox,
           onChanged: (v) => setState(() => _q = v),
           decoration: InputDecoration(hintText: 'ابحث بالاسم أو الرقم أو اسم ${Terms.al(Session.terms['case'])} أو ${Terms.al(Session.terms.unit)}', prefixIcon: Icon(Icons.search_rounded)),
         ),
@@ -316,6 +320,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _place.dispose();
+    _qBox.dispose();
     super.dispose();
   }
 
@@ -925,13 +930,18 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
           },
           child: AnimatedSwitcher(
             duration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 220),
-            child: ListView(
-              key: ValueKey(_kind == null ? 'hub' : 'list'),
-              // only the open list keeps its place (the hub and the list are both on screen while one fades into the other)
-              controller: _kind == null ? null : _place.scroll,
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              children: _kind == null ? _hub() : _list(),
-            ),
+            child: Builder(builder: (context) {
+              final children = _kind == null ? _hub() : _list();
+              // built as they scroll into view: a long list of cases no longer lays out every card at once
+              return ListView.builder(
+                key: ValueKey(_kind == null ? 'hub' : 'list'),
+                // only the open list keeps its place (the hub and the list are both on screen while one fades into the other)
+                controller: _kind == null ? null : _place.scroll,
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                itemCount: children.length,
+                itemBuilder: (context, i) => children[i],
+              );
+            }),
           ),
         ),
       ),

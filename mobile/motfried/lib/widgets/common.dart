@@ -100,7 +100,9 @@ class ErrorBox extends StatelessWidget {
 }
 
 class GreenButton extends StatelessWidget {
-  const GreenButton(this.label, this.icon, this.onTap, {super.key, this.color, this.fg, this.onLongPress});
+  const GreenButton(this.label, this.icon, this.onTap, {super.key, this.color, this.fg, this.onLongPress, this.busy = false});
+  /// Working on the press: a spinner in place of the icon, at once, so the rep sees the tap was taken.
+  final bool busy;
   final String label;
   final IconData icon;
   final VoidCallback? onTap;
@@ -115,7 +117,7 @@ class GreenButton extends StatelessWidget {
         child: FilledButton.icon(
           onPressed: onTap,
           onLongPress: onLongPress,
-          icon: Icon(icon, size: 20),
+          icon: busy ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2, color: fg)) : Icon(icon, size: 20),
           label: Text(label),
           style: FilledButton.styleFrom(backgroundColor: color, foregroundColor: fg, minimumSize: const Size.fromHeight(52)),
         ),

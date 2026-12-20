@@ -26,6 +26,7 @@ class CallEndReceiver : BroadcastReceiver() {
         val previous = prefs.getString("callState", TelephonyManager.EXTRA_STATE_IDLE)
         if (state == previous) return
         prefs.edit().putString("callState", state).apply()
+        recordPhoneState(context, state, previous)
         if (state != TelephonyManager.EXTRA_STATE_IDLE) return
         // after a call (OFFHOOK) and after an incoming ring nobody took (RINGING: missed or rejected), so its ring is known too
         if (previous == TelephonyManager.EXTRA_STATE_OFFHOOK || previous == TelephonyManager.EXTRA_STATE_RINGING) recordCallEnd(context)
@@ -39,6 +40,20 @@ class CallEndReceiver : BroadcastReceiver() {
         } catch (e: Exception) {
             // WorkManager not ready: the periodic run uploads the call anyway
         }
+    }
+
+    /**
+     * Whether a call is going on, since when, and when the phone last went idle, in the Flutter preferences: the call-log
+     * upload (the app's DeviceCalls.sync and SyncWorker) reaches back to the start of a call that was going on when the
+     * previous upload ran, and otherwise sends only the last couple of minutes again.
+     */
+    private fun recordPhoneState(context: Context, state: String, previous: String?) {
+        val now = System.currentTimeMillis()
+        val e = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE).edit()
+        e.putString("flutter.phoneState", if (state == TelephonyManager.EXTRA_STATE_IDLE) "IDLE" else "BUSY")
+        if (state == TelephonyManager.EXTRA_STATE_IDLE) e.putLong("flutter.callIdleAt", now)
+        else if (previous == null || previous == TelephonyManager.EXTRA_STATE_IDLE) e.putLong("flutter.callBusySince", now)
+        e.apply()
     }
 
     /**

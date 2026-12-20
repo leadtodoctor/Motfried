@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../core/terms.dart';
 import '../core/api.dart';
 import '../core/device_calls.dart';
@@ -23,8 +24,10 @@ import 'lead_messages_screen.dart';
 /// where the call is placed as soon as the lead loads). The ready WhatsApp messages ([LeadMessagesScreen]) open from
 /// the lead, the one that fits the recorded result first.
 class LeadWorkScreen extends StatefulWidget {
-  const LeadWorkScreen({super.key, required this.leadId, this.autoDial = false, this.position});
+  const LeadWorkScreen({super.key, required this.leadId, this.autoDial = false, this.position, this.initial});
   final int leadId;
+  /// The lead as the list that opened it already has it: shown at once, while the screen reads it fresh.
+  final Lead? initial;
   final bool autoDial;
   /// "3 / 12" in an auto-dial session.
   final String? position;
@@ -80,6 +83,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   String? _lastDialed;
   LastCall? _lastCall;
   bool _checkingCall = false;
+  /// «اتصل» was pressed and the phone is not ringing yet: the button spins and further presses are ignored.
+  bool _dialing = false;
   /// This screen's id for the result it submits: a retry, or a result queued offline, is stored once on the server.
   String? _requestId;
 
@@ -87,6 +92,14 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final first = widget.initial;
+    if (first != null && first.id == widget.leadId) {
+      _lead = first;
+      _notes.text = first.notes ?? '';
+      _notesSaved = _notes.text;
+      _name.text = first.unnamed ? '' : first.name;
+      _nameSaved = _name.text;
+    }
     _load();
   }
 
@@ -195,7 +208,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   /// «اتصل», «إعادة الاتصال» and the auto dialer: one number rings at once; with more, the rep picks which one to ring.
   Future<void> _callAsk() async {
     final l = _lead;
-    if (l == null) return;
+    if (l == null || _dialing) return;
     if (l.callBlock != null) {
       toast(context, l.callBlock!);
       return;
@@ -230,6 +243,17 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       toast(context, block);
       return;
     }
+    if (_dialing) return;
+    HapticFeedback.lightImpact();
+    setState(() => _dialing = true);
+    try {
+      await _callNow(phone);
+    } finally {
+      if (mounted) setState(() => _dialing = false);
+    }
+  }
+
+  Future<void> _callNow(String phone) async {
     // the server counts the try first (and refuses one past today's allowance), so «محاولة n من m» moves before the ring
     try {
       final fresh = await startLeadCall(widget.leadId, phone);
@@ -580,9 +604,11 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
 
   /// Posts at once: the phone's background upload (4 s after the call ends) has usually sent the call already. Only when
   /// the server has not seen the call yet is the call log uploaded here, then the post retried with a growing delay.
-  /// (It used to upload the whole log first on every result, which kept the rep waiting on the button.)
+  /// (It used to upload the whole log first on every result, which kept the rep waiting on the button.) The log goes up
+  /// once (at most 6 s), then the post is tried again at once and once more after 2 s: about 8 s at worst, where it
+  /// was up to four uploads over about 12 s.
   Future<void> _post(Map<String, dynamic> body) async {
-    const delays = [0, 0, 2, 4, 6];
+    const delays = [0, 0, 2];
     for (var i = 0; i < delays.length; i++) {
       if (delays[i] > 0) await Future.delayed(Duration(seconds: delays[i]));
       try {
@@ -590,9 +616,11 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
         return;
       } on ApiException catch (e) {
         if (e.code != 'NEEDS_REAL_CALL' || i == delays.length - 1) rethrow;
-        try {
-          await DeviceCalls.sync();
-        } catch (_) {}
+        if (i == 0) {
+          try {
+            await DeviceCalls.sync().timeout(const Duration(seconds: 6));
+          } catch (_) {}
+        }
       }
     }
   }
@@ -865,7 +893,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                   // last try is WhatsApp, and the call button stays beside it. Answered: either.
                   if (l.lastStep)
                     Row(children: [
-                      Expanded(child: GreenButton(Session.terms['act_call'], Icons.call, () => _callAsk(), color: l.callBlock == null ? null : Pal.muted)),
+                      Expanded(child: GreenButton(_dialing ? 'جارٍ الاتصال…' : Session.terms['act_call'], Icons.call, () => _callAsk(), color: l.callBlock == null ? null : Pal.muted, busy: _dialing)),
                       const SizedBox(width: 10),
                       Expanded(
                         child: GreenButton('راسله عبر واتساب${l.whatsappCount > 0 ? ' ✓${l.whatsappCount}' : ''}', Icons.chat, _whatsappNow,
@@ -873,10 +901,10 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                       ),
                     ])
                   else if (l.chasing)
-                    GreenButton(Session.terms['act_call'], Icons.call, () => _callAsk(), color: l.callBlock == null ? null : Pal.muted)
+                    GreenButton(_dialing ? 'جارٍ الاتصال…' : Session.terms['act_call'], Icons.call, () => _callAsk(), color: l.callBlock == null ? null : Pal.muted, busy: _dialing)
                   else
                     Row(children: [
-                      Expanded(child: GreenButton(Session.terms['act_call'], Icons.call, () => _callAsk(), color: l.callBlock == null ? null : Pal.muted)),
+                      Expanded(child: GreenButton(_dialing ? 'جارٍ الاتصال…' : Session.terms['act_call'], Icons.call, () => _callAsk(), color: l.callBlock == null ? null : Pal.muted, busy: _dialing)),
                       const SizedBox(width: 10),
                       Expanded(
                         child: GreenButton('${Session.terms['act_whatsapp']}${l.whatsappCount > 0 ? ' ✓${l.whatsappCount}' : ''}', Icons.chat, _whatsappNow,

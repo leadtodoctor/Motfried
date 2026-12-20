@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'device_calls.dart';
 import 'helpers.dart';
+import 'session.dart';
 
 /// Why marking a call or a number private did not go through.
 class PrivacyRefused implements Exception {
@@ -106,11 +107,14 @@ class CallPrivacy {
     await _load();
     _numbers!.remove(key(phone));
     await _save();
+    // its calls of the last two weeks go up with the next upload
+    await Session.rewindCallSync(DateTime.now().subtract(const Duration(days: 14)).millisecondsSinceEpoch);
   }
 
   static Future<void> unmarkCall(int callId) async {
     await _load();
     _calls!.remove(callId);
     await _save();
+    await Session.rewindCallSync(callId - 60 * 1000);
   }
 }

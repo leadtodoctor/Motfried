@@ -83,59 +83,39 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
     super.dispose();
   }
 
+  /// The server's matches a page at a time (its cursor), newest first: the next page is asked for only when the list
+  /// shows a call older than the oldest one read so far ([_needServerBefore]).
+  String? _serverNext;
+  int? _serverOldest;
+  bool _serverLoading = false;
+  final Map<String, _Server> _byNumber = {};
+  /// Bumped on every [_load]: an older load's pages are dropped.
+  int _gen = 0;
+
+  /// The phone's own calls show at once; the upload and the names from the server follow without holding the screen.
+  /// (It used to wait up to eight seconds on the upload before showing anything.)
   Future<void> _load() async {
+    final gen = ++_gen;
     setState(() {
       _loading = !_loadedOnce;
       _error = null;
     });
+    var perm = false;
     try {
-      final perm = await DeviceCalls.hasPermission();
+      perm = await DeviceCalls.hasPermission();
       final from = DeviceCalls.startOfToday().subtract(const Duration(days: 1));
       final rows = perm ? await DeviceCalls.since(from) : <CallLogEntry>[];
       rows.sort((a, b) => Session.newestFirstIn('calls') ? (b.timestamp ?? 0).compareTo(a.timestamp ?? 0) : (a.timestamp ?? 0).compareTo(b.timestamp ?? 0)); // the rep's chosen order
       final tasks = await RecordingQueue.tasks();
-      final server = <int, _Server>{};
-      var offline = false;
-      // A call the rep didn't place from the app (a client ringing the work line) reaches the server only with the
-      // background sync, every 15 minutes, so it showed here as a bare number. Sending it now brings it back named.
-      if (perm) {
-        try {
-          await DeviceCalls.sync().timeout(const Duration(seconds: 8));
-        } catch (_) {}
-      }
-      // The lead each number belongs to, from the calls the server already matched: the name for a call not synced yet.
-      final byNumber = <String, _Server>{};
-      try {
-        final res = await Api.get('/call-log/recent?limit=100');
-        for (final e in (res['entries'] as List? ?? const [])) {
-          final m = e as Map;
-          final id = (m['deviceCallId'] as num?)?.toInt() ?? (m['occurredAt'] as num?)?.toInt();
-          if (id == null) continue;
-          final leadId = (m['leadId'] as num?)?.toInt();
-          server[id] = _Server(m['leadName'] as String?, leadId != null, m['note'] as String?, leadId);
-          final k = _numberKey(m['phoneNumber'] as String?);
-          if (leadId != null && k != null) byNumber.putIfAbsent(k, () => _Server(m['leadName'] as String?, true, null, leadId));
-        }
-        for (final r in rows) {
-          final ts = r.timestamp;
-          if (ts == null || server.containsKey(ts)) continue;
-          final known = byNumber[_numberKey(r.number)];
-          if (known != null) server[ts] = known;
-        }
-      } catch (_) {
-        offline = true;
-      }
       final pc = await CallPrivacy.calls();
       final pn = await CallPrivacy.numbers();
-      if (!mounted) return;
+      if (!mounted || gen != _gen) return;
       setState(() {
         _perm = perm;
         _all = rows;
         _rec = {for (final t in tasks) t.deviceCallId: t};
-        _server = server;
         _privCalls = pc;
         _privNumbers = pn;
-        _offline = offline;
         _loading = false;
         _loadedOnce = true;
       });
@@ -144,7 +124,72 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
         _loading = false;
         _error = 'تعذّرت قراءة سجل المكالمات';
       });
+      return;
     }
+    // A call the rep didn't place from the app (a client ringing the work line) reaches the server only with the
+    // background sync, every 15 minutes, so it showed here as a bare number. Sending it now brings it back named.
+    if (perm) {
+      try {
+        await DeviceCalls.sync().timeout(const Duration(seconds: 8));
+      } catch (_) {}
+    }
+    if (!mounted || gen != _gen) return;
+    _serverNext = null;
+    _serverOldest = null;
+    await _serverPage('', gen, fresh: true);
+  }
+
+  /// One page of the server's matches (the lead each call went to, the rep's note).
+  Future<void> _serverPage(String cursor, int gen, {bool fresh = false}) async {
+    if (_serverLoading && !fresh) return;
+    _serverLoading = true;
+    try {
+      final res = await Api.get('/call-log/recent?limit=100&cursor=${Uri.encodeQueryComponent(cursor)}');
+      if (!mounted || gen != _gen) return;
+      final server = fresh ? <int, _Server>{} : {..._server};
+      if (fresh) _byNumber.clear();
+      final entries = (res['entries'] as List? ?? const []);
+      for (final e in entries) {
+        final m = e as Map;
+        final occurred = (m['occurredAt'] as num?)?.toInt();
+        if (occurred != null && (_serverOldest == null || occurred < _serverOldest!)) _serverOldest = occurred;
+        final id = (m['deviceCallId'] as num?)?.toInt() ?? occurred;
+        if (id == null) continue;
+        final leadId = (m['leadId'] as num?)?.toInt();
+        server[id] = _Server(m['leadName'] as String?, leadId != null, m['note'] as String?, leadId);
+        final k = _numberKey(m['phoneNumber'] as String?);
+        if (leadId != null && k != null) _byNumber.putIfAbsent(k, () => _Server(m['leadName'] as String?, true, null, leadId));
+      }
+      // The lead each number belongs to, from the calls the server already matched: the name for a call not synced yet.
+      for (final r in _all) {
+        final ts = r.timestamp;
+        if (ts == null || server.containsKey(ts)) continue;
+        final known = _byNumber[_numberKey(r.number)];
+        if (known != null) server[ts] = known;
+      }
+      final next = res['nextCursor'];
+      setState(() {
+        _server = server;
+        _serverNext = next is String && next.isNotEmpty && entries.isNotEmpty ? next : null;
+        _offline = false;
+      });
+    } catch (_) {
+      // a failed page is not asked again on every scroll; a pull to refresh starts over
+      if (mounted && gen == _gen) setState(() {
+        _offline = true;
+        _serverNext = null;
+      });
+    } finally {
+      _serverLoading = false;
+    }
+  }
+
+  /// Building a call older than the server's pages reach: the next page, once.
+  void _needServerBefore(int? ts) {
+    final next = _serverNext;
+    if (ts == null || next == null || _serverLoading || (_serverOldest != null && ts >= _serverOldest!)) return;
+    final gen = _gen;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _serverPage(next, gen));
   }
 
   Future<void> _ask() async {
@@ -336,7 +381,8 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
     return SafeArea(
       child: RefreshIndicator(
         onRefresh: _load,
-        child: ListView(controller: _place.scroll, padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
+        child: Builder(builder: (context) {
+        final head = <Widget>[
           ScreenHeader(
             'السجل',
             subtitle: 'مكالماتك على خط العمل',
@@ -380,10 +426,22 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
               ),
             )
           else if (rows.isEmpty)
-            const EmptyBox('لا توجد مكالمات هنا.')
-          else
-            for (final e in rows) _CallTile(e, _rec[e.timestamp ?? -1], _server[e.timestamp ?? -1], _isPrivate(e), () => _details(e)),
-        ]),
+            const EmptyBox('لا توجد مكالمات هنا.'),
+        ];
+        final list = _loading || _error != null || !_perm ? const <CallLogEntry>[] : rows;
+        // a Call Center day is hundreds of calls: only the ones on screen are built
+        return ListView.builder(
+          controller: _place.scroll,
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          itemCount: head.length + list.length,
+          itemBuilder: (context, i) {
+            if (i < head.length) return head[i];
+            final e = list[i - head.length];
+            _needServerBefore(e.timestamp);
+            return _CallTile(e, _rec[e.timestamp ?? -1], _server[e.timestamp ?? -1], _isPrivate(e), () => _details(e));
+          },
+        );
+        }),
       ),
     );
   }

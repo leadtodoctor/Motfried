@@ -160,6 +160,8 @@ class Session {
       await _p.remove('workLine');
     } else {
       await _p.setString('workLine', accountId);
+      // calls already on the newly chosen line go up with the next upload
+      await rewindCallSync(DateTime.now().subtract(const Duration(days: 2)).millisecondsSinceEpoch);
     }
   }
 
@@ -170,7 +172,7 @@ class Session {
     'resultOutbox', // call results recorded offline (ResultOutbox)
     'recording_queue_v1', // recordings waiting to upload (RecordingQueue)
     'private_numbers_v1', 'private_calls_v1', 'private_numbers_csv', 'private_calls_csv', // CallPrivacy, and SyncWorker.kt's copy
-    'callSyncFrom', // where the call-log upload stopped: kept so private calls are not re-read from two days back
+    'callSyncFrom', 'callSyncPoint', // where the call-log upload stopped: kept so private calls are not re-read from two days back
   ];
   static const _ownerKey = 'dataOwner';
   /// The phone's own settings, kept for whoever signs in next.
@@ -264,7 +266,24 @@ class Session {
     final j = joinedAt;
     return j == null ? null : DateTime.fromMillisecondsSinceEpoch(j - 10 * 60 * 1000);
   }
-  static Future<void> setCallSyncFrom(int ms) => _p.setInt('callSyncFrom', ms);
+  /// Where the next upload reads from (see DeviceCalls._syncPoint), written with [callSyncFrom]; when the phone could not
+  /// say, it is removed and the next upload reaches six hours back from [callSyncFrom] as before.
+  static int? get callSyncPoint => _p.getInt('callSyncPoint');
+  /// The next upload reads again from [ms] (a call no longer private, a new work line): with only two minutes of overlap,
+  /// nothing older would be sent again by itself.
+  static Future<void> rewindCallSync(int ms) async {
+    final at = callSyncPoint ?? callSyncFrom;
+    if (at != null && at <= ms) return;
+    await _p.setInt('callSyncPoint', ms);
+  }
+  static Future<void> setCallSyncFrom(int ms, [int? point]) async {
+    await _p.setInt('callSyncFrom', ms);
+    if (point == null) {
+      await _p.remove('callSyncPoint');
+    } else {
+      await _p.setInt('callSyncPoint', point);
+    }
+  }
 
   /// The phone number last used to sign in on this device (kept through sign-out and an expired session).
   static String get lastPhone => _p.getString('lastPhone') ?? '';

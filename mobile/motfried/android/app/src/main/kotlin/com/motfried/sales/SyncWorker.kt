@@ -205,7 +205,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
 
         val startedAt = System.currentTimeMillis()
         val saved = if (prefs.contains("flutter.callSyncFrom")) prefs.getLong("flutter.callSyncFrom", 0L) else 0L
-        var from = if (saved > 0) saved - OVERLAP_MS else startedAt - TWO_DAYS_MS
+        val point = syncPoint(prefs, startedAt)
+        var from = when {
+            prefs.contains("flutter.callSyncPoint") -> prefs.getLong("flutter.callSyncPoint", 0L) - SHORT_OVERLAP_MS
+            saved > 0 -> saved - OVERLAP_MS
+            else -> startedAt - TWO_DAYS_MS
+        }
         if (from < startedAt - MAX_BACK_MS) from = startedAt - MAX_BACK_MS
         // never a call from before the rep joined this company: the same floor as the app (Session.callsFloor)
         val joined = if (prefs.contains("flutter.joinedAt")) prefs.getLong("flutter.joinedAt", 0L) else 0L
@@ -244,7 +249,23 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             request("POST", "$base/call-log/sync", token, body.toString())
             i += CHUNK
         }
-        prefs.edit().putLong("flutter.callSyncFrom", startedAt).apply()
+        val done = prefs.edit().putLong("flutter.callSyncFrom", startedAt)
+        if (point == null) done.remove("flutter.callSyncPoint") else done.putLong("flutter.callSyncPoint", point)
+        done.apply()
+    }
+
+    /**
+     * Where the next upload must read from, as the app's DeviceCalls._syncPoint: now, unless a call is going on or has
+     * just ended (its row may not be written yet), then that call's start (CallEndReceiver). Null when the phone has not
+     * said: the next upload then reaches six hours back.
+     */
+    private fun syncPoint(prefs: SharedPreferences, now: Long): Long? {
+        val state = prefs.getString("flutter.phoneState", null)
+        if (state == null || !prefs.contains("flutter.callBusySince")) return null
+        val busySince = prefs.getLong("flutter.callBusySince", 0L)
+        val lastIdle = if (prefs.contains("flutter.callIdleAt")) prefs.getLong("flutter.callIdleAt", 0L) else 0L
+        val justEnded = now - lastIdle < 60_000L
+        return if ((state != "IDLE" || justEnded) && busySince < now) busySince else now
     }
 
     // ───────────── follow-up notifications ─────────────
@@ -450,6 +471,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         private const val MAX_BACK_MS = 13 * DAY_MS
         private const val JOINED_SLACK_MS = 10 * 60 * 1000L
         private const val OVERLAP_MS = 6L * 60 * 60 * 1000
+        private const val SHORT_OVERLAP_MS = 2L * 60 * 1000
         private const val DUE_AHEAD_MS = 15L * 60 * 1000
         private const val DUE_LATE_MS = 20L * 60 * 1000
         private const val NEW_LEADS_EVERY_MS = 29L * 60 * 1000

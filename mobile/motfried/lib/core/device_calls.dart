@@ -263,20 +263,63 @@ class DeviceCalls {
 
   /// The server keeps calls up to 14 days old; the phone never reaches back further than this.
   static const _maxBack = Duration(days: 13);
-  /// Overlap with the previous upload: a call is written to the log when it ends, stamped with its start time.
+  /// Overlap with the previous upload when the phone cannot say whether a call was going on then (an older build of
+  /// CallEndReceiver, no phone-state permission): a call is written to the log when it ends, stamped with its start time.
   static const _overlap = Duration(hours: 6);
+  /// The overlap otherwise: a row is written a moment after the call ends, so a couple of minutes is enough.
+  static const _shortOverlap = Duration(minutes: 2);
+
+  /// Where the next upload must start reading, decided when this one starts ([now]): now, unless a call is going on or
+  /// has just ended (its row may not be written yet), then that call's start (CallEndReceiver writes when the phone left
+  /// idle). The next upload sends again only the two minutes before it. It used to send the last six hours again every
+  /// time: a Call Center rep on 300 calls a day sent well over a hundred calls after every single call, from the app and
+  /// the background both. Null when the phone has not said (an older build, no phone-state permission): six hours then.
+  static Future<int?> _syncPoint(DateTime now) async {
+    final p = await SharedPreferences.getInstance();
+    // CallEndReceiver writes these from Android; the cache in Dart does not see them without a reload
+    await p.reload();
+    final state = p.getString('phoneState');
+    final busySince = p.getInt('callBusySince');
+    if (state == null || busySince == null) return null;
+    final ms = now.millisecondsSinceEpoch;
+    final justEnded = ms - (p.getInt('callIdleAt') ?? 0) < const Duration(minutes: 1).inMilliseconds;
+    return (state != 'IDLE' || justEnded) && busySince < ms ? busySince : ms;
+  }
+
+  /// The upload running now, and the one asked for while it runs (every caller meanwhile shares that single next run,
+  /// so a call that ended during the first one is still sent).
+  static Future<int>? _syncing, _syncNext;
 
   /// Uploads the work line's calls since the last successful upload (the first time: the last two days). The server
   /// keeps one row per call and drops duplicates, so the overlap is harmless. Calls on any other SIM never leave the
   /// phone, and neither do the names saved in the phone's contacts.
   /// Returns how many rows the server stored, or -1 when there was nothing to send / no permission.
-  static Future<int> sync() async {
+  static Future<int> sync() {
+    final running = _syncing;
+    if (running == null) {
+      final run = _sync();
+      _syncing = run;
+      run.whenComplete(() {
+        if (identical(_syncing, run)) _syncing = null;
+      }).catchError((_) => 0);
+      return run;
+    }
+    return _syncNext ??= running.then((_) => 0, onError: (_) => 0).then((_) {
+      _syncNext = null;
+      return sync();
+    });
+  }
+
+  static Future<int> _sync() async {
     if (!await hasPermission()) return -1;
     final startedAt = DateTime.now();
-    final saved = Session.callSyncFrom;
-    var from = saved == null
-        ? startedAt.subtract(const Duration(days: 2))
-        : DateTime.fromMillisecondsSinceEpoch(saved).subtract(_overlap);
+    final point = await _syncPoint(startedAt);
+    final savedPoint = Session.callSyncPoint, saved = Session.callSyncFrom;
+    var from = savedPoint != null
+        ? DateTime.fromMillisecondsSinceEpoch(savedPoint).subtract(_shortOverlap)
+        : saved != null
+            ? DateTime.fromMillisecondsSinceEpoch(saved).subtract(_overlap)
+            : startedAt.subtract(const Duration(days: 2));
     final floor = startedAt.subtract(_maxBack);
     if (from.isBefore(floor)) from = floor;
     // calls the rep marked private never leave the phone
@@ -286,7 +329,7 @@ class DeviceCalls {
         .where((e) => !privateCalls.contains(e.timestamp) && !privateNumbers.contains(CallPrivacy.key(e.number)))
         .toList();
     if (rows.isEmpty) {
-      await Session.setCallSyncFrom(startedAt.millisecondsSinceEpoch);
+      await Session.setCallSyncFrom(startedAt.millisecondsSinceEpoch, point);
       lastSyncAt = DateTime.now();
       lastSyncSent = 0;
       lastSyncError = null;
@@ -318,7 +361,7 @@ class DeviceCalls {
       lastSyncError = e is ApiException ? e.message : 'لا يوجد اتصال بالإنترنت أو الخادم لا يستجيب';
       rethrow;
     }
-    await Session.setCallSyncFrom(startedAt.millisecondsSinceEpoch);
+    await Session.setCallSyncFrom(startedAt.millisecondsSinceEpoch, point);
     lastSyncAt = DateTime.now();
     lastSyncSent = rows.length;
     lastSyncError = null;

@@ -109,9 +109,15 @@ class CallRefused implements Exception {
 /// (live) for everybody, and the server refuses a call past the day's allowance. Returns the lead as the server now counts
 /// it, or null when the server could not be reached in a few seconds (the call still goes ahead; the phone's own log
 /// counts it once it syncs). Throws [CallRefused] when the server says no.
+///
+/// The wait is short on purpose: on a weak line the rep used to stare at a button that did nothing for five seconds and
+/// press it again (a second attempt counted, sometimes a second call). After [dialWait] the phone rings anyway; the
+/// request still reaches the server and counts the try.
+const dialWait = Duration(milliseconds: 2500);
+
 Future<Lead?> startLeadCall(int leadId, String phone) async {
   try {
-    final r = await Api.post('/leads/$leadId/dial', {'phone': digits(phone)}).timeout(const Duration(seconds: 5));
+    final r = await Api.post('/leads/$leadId/dial', {'phone': digits(phone)}).timeout(dialWait);
     final l = r['lead'];
     return l is Map ? Lead(Map<String, dynamic>.from(l)) : null;
   } on ApiException catch (e) {
@@ -126,18 +132,28 @@ Future<Lead?> startLeadCall(int leadId, String phone) async {
 
 /// «اتصل» on a lead: counted by the server first ([startLeadCall]), then rung. False when the server refused the call
 /// (the reason is shown); [onLead] gets the lead as the server counts it either way, so the card updates at once.
+/// The lead whose call is being started from a list (its button shows a spinner); a second press meanwhile is ignored.
+final ValueNotifier<int?> dialingLead = ValueNotifier(null);
+
 Future<bool> dialLead(BuildContext context, int leadId, String phone, {void Function(Lead lead)? onLead}) async {
+  if (dialingLead.value != null) return false;
+  dialingLead.value = leadId;
+  HapticFeedback.lightImpact();
   try {
-    final fresh = await startLeadCall(leadId, phone);
-    if (fresh != null) onLead?.call(fresh);
-  } on CallRefused catch (e) {
-    if (e.lead != null) onLead?.call(e.lead!);
-    if (context.mounted) toast(context, e.message);
-    return false;
+    try {
+      final fresh = await startLeadCall(leadId, phone);
+      if (fresh != null) onLead?.call(fresh);
+    } on CallRefused catch (e) {
+      if (e.lead != null) onLead?.call(e.lead!);
+      if (context.mounted) toast(context, e.message);
+      return false;
+    }
+    if (!context.mounted) return false;
+    await dial(context, phone);
+    return true;
+  } finally {
+    dialingLead.value = null;
   }
-  if (!context.mounted) return false;
-  await dial(context, phone);
-  return true;
 }
 
 /// Egyptian mobile numbers go to WhatsApp in international form.
