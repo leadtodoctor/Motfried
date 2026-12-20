@@ -306,7 +306,8 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
         next_poll_at: new Date(now.getTime() + sheet.interval_minutes * 60000),
       },
     );
-    if (added > 0) this.live?.leadsChanged(sheet.company_id, 'sheet');
+    // new rows wait in the pool: only the pools' counts move, nobody's list
+    if (added > 0) this.live?.poolMayHaveChanged(sheet.company_id, 'sheet');
     return { status, added, message };
   }
 

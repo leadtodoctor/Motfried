@@ -186,7 +186,8 @@ export class PublicFormService {
         await em.getRepository(LeadPhone).save(rows as any);
         await linkToArchived(em, companyId, [Number(lead.id)]);
       });
-      this.live?.leadsChanged(companyId, 'public-form');
+      // a new lead waits in its doctor's pool: only the pools' counts move, nobody's list
+      this.live?.poolMayHaveChanged(companyId, 'public-form');
     } catch (e) {
       if (!isDuplicate(e)) throw e; // a race with the same number: it is a duplicate, the visitor is not told
     }

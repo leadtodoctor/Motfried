@@ -56,7 +56,8 @@ export class MobileChatController {
   @Get('socket')
   async socket(@Tenant() user: TenantPrincipal) {
     const token = await this.jwt.signAsync({ sub: user.id, cid: user.company_id, purpose: CHAT_TOKEN_PURPOSE }, { expiresIn: '10m' });
-    return { url: publicOrigin(process.env.API_BASE_URL) || null, path: '/socket.io', namespace: '/chat', token };
+    // me: the app skips the live notes of its own writes (their `by`), which it has already shown
+    return { url: publicOrigin(process.env.API_BASE_URL) || null, path: '/socket.io', namespace: '/chat', token, me: user.id };
   }
 
   /** Unread count and last message, without marking anything read: the phone's background check for a new message. */
