@@ -37,7 +37,8 @@ describe('isPublicPath', () => {
     for (const p of ['/welcome', '/robots.txt', '/sitemap.xml', '/manifest.webmanifest']) expect([p, isPublicPath(p)]).toEqual([p, true]);
   });
   it('treats everything else as private, including look-alikes', () => {
-    for (const p of ['/', '/leads', '/doctors', '/loginx', '/login/../leads', '/drx/y', '/clinics', '/dr', '/change-password', '/brand', '/brandx/logo.svg', '/icon.png/x']) {
+    // '/drx/y' is no look-alike any more: it is company «drx»'s campaign «y» (readable links, form-path.ts)
+    for (const p of ['/', '/leads', '/doctors', '/loginx', '/login/../leads', '/drx', '/drx/y/z', '/brandx/logo.svg', '/x/logo.svg', '/clinics', '/dr', '/change-password', '/brand', '/icon.png/x']) {
       expect([p, isPublicPath(p)]).toEqual([p, false]);
     }
   });

@@ -12,13 +12,13 @@ export const TOP_LEVEL = [
 
 const TOP = new Set(TOP_LEVEL);
 
-/** /<company>/<campaign>: two parts, the first not a page of the site. */
+/** /<company>/<campaign>: two parts, the first not a page of the site, and no dot in either (a slug never has one, a file does). */
 export function isCampaignFormPath(pathname: string): boolean {
   const parts = pathname.split('/');
   if (parts.length !== 3 || parts[0] !== '' || !parts[1] || !parts[2]) return false;
-  let first = parts[1];
-  try { first = decodeURIComponent(first); } catch { return false; }
-  return !TOP.has(first.toLowerCase()) && !first.includes('.');
+  let first: string, second: string;
+  try { [first, second] = [decodeURIComponent(parts[1]), decodeURIComponent(parts[2])]; } catch { return false; }
+  return !TOP.has(first.toLowerCase()) && !first.includes('.') && !second.includes('.');
 }
 
 /** The public lead forms, where the first-visit loading curtain is never shown. */
