@@ -342,11 +342,11 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
       if (firstRead) await this.ds.getRepository(DoctorSheet).update({ id: sheet.id }, { returns_since: now } as any);
       return 0;
     }
-    const leads = new Map<string, { id: number; createdAt: number; sheetId: number | null; row: number | null; sheetUrl: string | null }>();
+    const leads = new Map<string, { id: number; createdAt: number; sheetId: number | null; row: number | null; sheetUrl: string | null; root: number }>();
     for (let i = 0; i < fresh.length; i += 500) {
       const part = fresh.slice(i, i + 500);
       const found: any[] = await this.ds.query(
-        `SELECT p.phone_key AS k, l.id, l.created_at AS createdAt, l.source_sheet_id AS sheetId, l.source_sheet_row AS rowNo, s.sheet_url AS sheetUrl
+        `SELECT p.phone_key AS k, l.id, l.created_at AS createdAt, l.source_sheet_id AS sheetId, l.source_sheet_row AS rowNo, s.sheet_url AS sheetUrl, COALESCE(l.root_lead_id, l.id) AS root
            FROM lead_phones p JOIN leads l ON l.company_id = p.company_id AND l.id = p.lead_id
            LEFT JOIN doctor_sheets s ON s.company_id = l.company_id AND s.id = l.source_sheet_id
           WHERE p.company_id = ? AND p.phone_key IN (${part.map(() => '?').join(',')})`,
@@ -354,7 +354,23 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
       );
       for (const f of found) {
         const created = f.createdAt instanceof Date ? f.createdAt : new Date(String(f.createdAt).replace(' ', 'T') + 'Z');
-        leads.set(f.k, { id: Number(f.id), createdAt: created.getTime(), sheetId: f.sheetId == null ? null : Number(f.sheetId), row: f.rowNo == null ? null : Number(f.rowNo), sheetUrl: f.sheetUrl });
+        leads.set(f.k, { id: Number(f.id), createdAt: created.getTime(), sheetId: f.sheetId == null ? null : Number(f.sheetId), row: f.rowNo == null ? null : Number(f.rowNo), sheetUrl: f.sheetUrl, root: Number(f.root) });
+      }
+    }
+    // the rows the person's earlier versions came from: once the numbers move to a later version, an earlier version's own
+    // row (above all one with no date to tell it apart) is still that version's registration, never a new one
+    const ownRows = new Set<string>();
+    const roots = [...new Set([...leads.values()].map((l) => l.root))];
+    for (let i = 0; i < roots.length; i += 500) {
+      const part = roots.slice(i, i + 500);
+      const marks = part.map(() => '?').join(',');
+      for (const r of await this.ds.query(
+        `SELECT COALESCE(l.root_lead_id, l.id) AS root, l.source_sheet_row AS rowNo, l.source_sheet_id AS sheetId, s.sheet_url AS sheetUrl
+           FROM leads l LEFT JOIN doctor_sheets s ON s.company_id = l.company_id AND s.id = l.source_sheet_id
+          WHERE l.company_id = ? AND (l.id IN (${marks}) OR l.root_lead_id IN (${marks})) AND l.source_sheet_row IS NOT NULL`,
+        [sheet.company_id, ...part, ...part],
+      )) {
+        if (Number(r.sheetId) === Number(sheet.id) || String(r.sheetUrl ?? '').includes(spreadsheet)) ownRows.add(`${Number(r.root)}:${Number(r.rowNo)}`);
       }
     }
     const [c] = await this.ds.query(
@@ -374,6 +390,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
       if (!lead) continue;
       // the lead's own row (read from this sheet, or from another link of the same sheet)
       if (lead.row === x.row && (lead.sheetId === Number(sheet.id) || (lead.sheetUrl ?? '').includes(spreadsheet))) continue;
+      if (ownRows.has(`${lead.root}:${x.row}`)) continue;
       // a row filled in before the lead existed is its first registration (or one before it), not a return
       if (x.at && x.at.getTime() <= lead.createdAt) continue;
       const seenOnly = !x.at && firstRead;
