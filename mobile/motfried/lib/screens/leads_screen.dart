@@ -609,7 +609,7 @@ class _LeadCard extends StatelessWidget {
                           color: l.callBlock == null ? Pal.teal : Pal.muted,
                           tooltip: l.callBlock ?? 'اتصال',
                           busy: dialing == l.id,
-                          onTap: () => l.callBlock == null ? dialLead(context, l.id, l.phone, onLead: (_) => onCounted?.call()) : toast(context, l.callBlock!),
+                          onTap: () => l.callBlock == null ? dialLeadAsk(context, l, onLead: (_) => onCounted?.call()) : toast(context, l.callBlock!),
                         ),
                       ),
                       if (l.lastStep || !l.chasing || l.nextAction?.action == 'close') const SizedBox(height: 8),

@@ -185,26 +185,6 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     }
   }
 
-  /// Every number this lead can be rung on, each once: the main one, the WhatsApp one when it differs, the other contact.
-  List<(String, String, IconData)> _numbers(Lead l) {
-    String key(String n) {
-      final d = digits(n).replaceAll('+', '');
-      return d.length > 9 ? d.substring(d.length - 9) : d;
-    }
-    final out = <(String, String, IconData)>[];
-    final seen = <String>{};
-    void add(String? n, String label, IconData icon) {
-      if (n == null || n.trim().isEmpty) return;
-      final k = key(n);
-      if (k.isEmpty || !seen.add(k)) return;
-      out.add((label, n.trim(), icon));
-    }
-    add(l.phone, 'الرقم الأساسي', Icons.phone_rounded);
-    add(l.whatsappPhone, 'رقم الواتساب', Icons.chat_rounded);
-    add(l.altPhone, l.altName == null ? 'الرقم الآخر' : 'الرقم الآخر (${l.altName})', Icons.contact_phone_rounded);
-    return out;
-  }
-
   /// «اتصل», «إعادة الاتصال» and the auto dialer: one number rings at once; with more, the rep picks which one to ring.
   Future<void> _callAsk() async {
     final l = _lead;
@@ -213,26 +193,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       toast(context, l.callBlock!);
       return;
     }
-    final nums = _numbers(l);
-    if (nums.length <= 1) return _call(l.phone);
-    final last = _lastDialed == null ? null : digits(_lastDialed!);
-    final to = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Pal.high,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(title: const Text('الاتصال على أي رقم؟', style: TextStyle(fontWeight: FontWeight.w800)), subtitle: Text('لهذا ${Terms.al(Session.terms.client)} أكثر من رقم، اختر الرقم الذي تتصل به')),
-          for (final (label, number, icon) in nums)
-            ListTile(
-              leading: Icon(icon, color: Pal.teal),
-              title: Text(label),
-              subtitle: Text(number, textDirection: TextDirection.ltr, textAlign: TextAlign.right),
-              trailing: last != null && digits(number) == last ? Text('آخر اتصال', style: TextStyle(color: Pal.muted, fontSize: 12)) : Icon(Icons.call, color: Pal.teal),
-              onTap: () => Navigator.pop(c, number),
-            ),
-        ]),
-      ),
-    );
+    final to = await pickNumber(context, leadNumbers(l), last: _lastDialed);
     if (to == null || !mounted) return;
     await _call(to);
   }
@@ -342,27 +303,6 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     } catch (e) {
       if (mounted) setState(() => _notesState = 'تعذّر حفظ الملاحظات — تُرسل مع النتيجة');
     }
-  }
-
-  /// A ready message: to the main number, or (when the lead has one) the other number, as the rep picks.
-  Future<void> _sendMessageAsk(Map<String, dynamic> m) async {
-    final l = _lead!;
-    if (l.altPhone == null) return _sendMessage(m);
-    final to = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Pal.high,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(title: Text('${m['title'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: const Text('تُفتح على واتساب مكتوبة وجاهزة، إلى أي رقم؟')),
-          ListTile(leading: const Icon(Icons.phone_android_rounded), title: Text(l.whatsappPhone != null ? 'رقم الواتساب' : 'الرقم الأساسي'), subtitle: Text(l.messagingPhone, textDirection: TextDirection.ltr), onTap: () => Navigator.pop(c, 'main')),
-          ListTile(leading: const Icon(Icons.phone_rounded), title: Text(l.altName == null ? 'الرقم الآخر' : 'الرقم الآخر (${l.altName})'), subtitle: Text(l.altPhone!, textDirection: TextDirection.ltr), onTap: () => Navigator.pop(c, 'alt')),
-        ]),
-      ),
-    );
-    if (to == null || !mounted) return;
-    if (to == 'main') return _sendMessage(m);
-    await openWhatsapp(context, l.altPhone!, text: '${m['text'] ?? ''}');
-    Api.post('/leads/${l.id}/whatsapp-sent').catchError((_) => <String, dynamic>{});
   }
 
   /// The visit has passed: did the client come? Recorded from the lead itself, as on the follow-ups' booking card.
@@ -582,7 +522,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       messageOnWhatsapp(context, l);
       return;
     }
-    _sendMessageAsk(m);
+    _sendMessage(m);
   }
 
   /// No internet, or the server busy for a moment: the result is kept on the phone and sent on its own once the server

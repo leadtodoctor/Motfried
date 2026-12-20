@@ -156,6 +156,85 @@ Future<bool> dialLead(BuildContext context, int leadId, String phone, {void Func
   }
 }
 
+/// One number a client can be reached on, as the number picker lists it.
+typedef ContactNumber = ({String label, String number, IconData icon});
+
+/// The numbers given, each once (the same number written twice, with or without the country code, is one): empty ones
+/// are skipped, the order is kept.
+List<ContactNumber> contactNumbers(List<(String?, String, IconData)> given) {
+  String key(String n) {
+    final d = digits(n).replaceAll('+', '');
+    return d.length > 9 ? d.substring(d.length - 9) : d;
+  }
+  final out = <ContactNumber>[];
+  final seen = <String>{};
+  for (final (n, label, icon) in given) {
+    if (n == null || n.trim().isEmpty) continue;
+    final k = key(n);
+    if (k.isEmpty || !seen.add(k)) continue;
+    out.add((label: label, number: n.trim(), icon: icon));
+  }
+  return out;
+}
+
+String _altLabel(String? altName) => altName == null ? 'الرقم الآخر' : 'الرقم الآخر ($altName)';
+
+/// A client's numbers for a call (the main one first) or for WhatsApp (the WhatsApp one first).
+List<ContactNumber> clientNumbers({required String phone, String? whatsappPhone, String? altPhone, String? altName, bool whatsapp = false}) =>
+    contactNumbers([
+      if (whatsapp) (whatsappPhone, 'رقم الواتساب', Icons.chat_rounded),
+      (phone, 'الرقم الأساسي', Icons.phone_rounded),
+      if (!whatsapp) (whatsappPhone, 'رقم الواتساب', Icons.chat_rounded),
+      (altPhone, _altLabel(altName), Icons.contact_phone_rounded),
+    ]);
+
+List<ContactNumber> leadNumbers(Lead l, {bool whatsapp = false}) =>
+    clientNumbers(phone: l.phone, whatsappPhone: l.whatsappPhone, altPhone: l.altPhone, altName: l.altName, whatsapp: whatsapp);
+
+List<ContactNumber> followUpNumbers(FollowUp f, {bool whatsapp = false}) =>
+    clientNumbers(phone: f.leadPhone, whatsappPhone: f.whatsappPhone, altPhone: f.altPhone, altName: f.altName, whatsapp: whatsapp);
+
+/// «اتصال» or «واتساب» on a client with more than one number: the rep picks which one. One number is returned at once;
+/// null when there is none or the rep backs out.
+Future<String?> pickNumber(BuildContext context, List<ContactNumber> nums, {bool whatsapp = false, String? last, String? title}) async {
+  if (nums.isEmpty) return null;
+  if (nums.length == 1) return nums.first.number;
+  final color = whatsapp ? Pal.whatsapp : Pal.teal;
+  final lastKey = last == null ? null : digits(last);
+  return showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Pal.high,
+    builder: (c) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(
+          title: Text(title ?? (whatsapp ? 'المراسلة على أي رقم؟' : 'الاتصال على أي رقم؟'), style: const TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: Text(whatsapp
+              ? 'لهذا ${Terms.al(Session.terms.client)} أكثر من رقم، اختر الرقم الذي تفتح محادثته على واتساب'
+              : 'لهذا ${Terms.al(Session.terms.client)} أكثر من رقم، اختر الرقم الذي تتصل به'),
+        ),
+        for (final n in nums)
+          ListTile(
+            leading: Icon(n.icon, color: color),
+            title: Text(n.label),
+            subtitle: Text(n.number, textDirection: TextDirection.ltr, textAlign: TextAlign.right),
+            trailing: lastKey != null && digits(n.number) == lastKey
+                ? Text('آخر اتصال', style: TextStyle(color: Pal.muted, fontSize: 12))
+                : Icon(whatsapp ? Icons.chat_rounded : Icons.call, color: color),
+            onTap: () => Navigator.pop(c, n.number),
+          ),
+      ]),
+    ),
+  );
+}
+
+/// «اتصل» on a lead's card: the rep picks the number first when the lead has more than one, then [dialLead].
+Future<bool> dialLeadAsk(BuildContext context, Lead l, {void Function(Lead lead)? onLead}) async {
+  if (dialingLead.value != null) return false;
+  final to = await pickNumber(context, leadNumbers(l));
+  if (to == null || !context.mounted) return false;
+  return dialLead(context, l.id, to, onLead: onLead);
+}
+
 /// Egyptian mobile numbers go to WhatsApp in international form.
 String waNumber(String phone) {
   var d = digits(phone).replaceAll('+', '');
@@ -232,9 +311,20 @@ Future<void> openWhatsapp(BuildContext context, String phone, {String? text, Str
   if (!ok && context.mounted) toast(context, 'تعذّر فتح واتساب');
 }
 
-/// Messages a lead on WhatsApp and records it, so the chase knows its last step was taken.
+/// WhatsApp to a client: the rep picks the number first when there is more than one. A ready message's link is made for
+/// the WhatsApp number, so another number gets the same text in a link of its own. False when the rep backed out.
+Future<bool> whatsappClient(BuildContext context, List<ContactNumber> nums, {String? text, String? url}) async {
+  final to = await pickNumber(context, nums, whatsapp: true);
+  if (to == null || !context.mounted) return false;
+  final own = to == nums.first.number;
+  await openWhatsapp(context, to, text: text, url: own ? url : null);
+  return true;
+}
+
+/// Messages a lead on WhatsApp (on the number the rep picks, when it has more than one) and records it, so the chase
+/// knows its last step was taken.
 Future<void> messageOnWhatsapp(BuildContext context, Lead l, {String? text, String? url}) async {
-  await openWhatsapp(context, l.messagingPhone, text: text, url: url);
+  if (!await whatsappClient(context, leadNumbers(l, whatsapp: true), text: text, url: url)) return;
   Api.post('/leads/${l.id}/whatsapp-sent').catchError((_) => <String, dynamic>{});
 }
 

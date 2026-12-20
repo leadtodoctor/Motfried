@@ -62,13 +62,6 @@ class PlanCase {
 
   String get title => (caseName ?? '').trim().isEmpty ? '${Session.terms['case']} بدون اسم' : caseName!.trim();
   String? get mainPhone => phone ?? (phones.isEmpty ? null : phones.first);
-  String? get altPhone {
-    final main = mainPhone;
-    for (final p in phones) {
-      if (p != main) return p;
-    }
-    return null;
-  }
 }
 
 List<(String, String)> get _closeReasons => [
@@ -505,8 +498,8 @@ class _PlanPanelState extends State<PlanPanel> {
   }
 
   Widget _card(PlanCase c) {
-    final alt = c.altPhone;
     final main = c.mainPhone;
+    final nums = contactNumbers([(main, 'الرقم الأساسي', Icons.phone_rounded), for (final p in c.phones) (p, 'رقم آخر', Icons.contact_phone_rounded)]);
     final fresh = !widget.startOnly && c.fresh;
     return Card(
       color: fresh ? Color.alphaBlend(Pal.accent.withValues(alpha: 0.13), Pal.card) : null,
@@ -544,13 +537,17 @@ class _PlanPanelState extends State<PlanPanel> {
               if (main != null)
                 IconButton.filledTonal(
                   style: IconButton.styleFrom(backgroundColor: (Session.callOpen ? Pal.teal : Pal.muted).withValues(alpha: 0.15)),
-                  onPressed: () => Session.callOpen ? dial(context, main) : toast(context, Session.closedHoursText),
+                  onPressed: () async {
+                    if (!Session.callOpen) return toast(context, Session.closedHoursText);
+                    final to = await pickNumber(context, nums);
+                    if (to != null && mounted) dial(context, to);
+                  },
                   icon: Icon(Icons.call_rounded, color: Session.callOpen ? Pal.teal : Pal.muted),
                 ),
               if (main != null)
                 IconButton.filledTonal(
                   style: IconButton.styleFrom(backgroundColor: Pal.whatsapp.withValues(alpha: 0.15)),
-                  onPressed: () => openWhatsapp(context, main),
+                  onPressed: () => whatsappClient(context, nums),
                   icon: const Icon(Icons.chat_rounded, color: Pal.whatsapp),
                 ),
             ]),
@@ -573,15 +570,6 @@ class _PlanPanelState extends State<PlanPanel> {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text('آخر ملاحظة: ${c.lastNote}', style: TextStyle(color: Pal.muted, fontSize: 13)),
-            ),
-          if (alt != null)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                onPressed: () => Session.callOpen ? dial(context, alt) : toast(context, Session.closedHoursText),
-                icon: const Icon(Icons.call_outlined, size: 18),
-                label: Text('اتصل بالرقم الآخر ($alt)'),
-              ),
             ),
           const SizedBox(height: 6),
           if (_busy[c.id] != null)

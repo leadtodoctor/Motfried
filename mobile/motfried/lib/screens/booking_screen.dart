@@ -214,7 +214,7 @@ class _BookingScreenState extends State<BookingScreen> {
           const SizedBox(height: 12),
           if (_summary!.isNotEmpty) GreenButton('نسخ الملخص', Icons.copy, () => copy(context, _summary!), color: Pal.primaryFill, fg: Pal.onPrimary),
           const SizedBox(height: 10),
-          OutlinedButton.icon(onPressed: () => openWhatsapp(context, widget.lead.messagingPhone, text: _summary), icon: const Icon(Icons.chat), label: const Text('أرسله عبر واتساب')),
+          OutlinedButton.icon(onPressed: () => whatsappClient(context, leadNumbers(widget.lead, whatsapp: true), text: _summary), icon: const Icon(Icons.chat), label: const Text('أرسله عبر واتساب')),
           const SizedBox(height: 10),
           if (_attendance != null)
             Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(_attendance!, textAlign: TextAlign.center, style: TextStyle(color: Pal.teal, fontWeight: FontWeight.w700)))

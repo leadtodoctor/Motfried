@@ -76,7 +76,7 @@ class _LeadMessagesScreenState extends State<LeadMessagesScreen> {
 
   Future<void> _toClient(Lead l, {String? text, String? url}) async {
     if (_records) return messageOnWhatsapp(context, l, text: text, url: url);
-    return openWhatsapp(context, l.messagingPhone, text: text, url: url);
+    await whatsappClient(context, leadNumbers(l, whatsapp: true), text: text, url: url);
   }
 
   /// Forward: WhatsApp opens with the text written and asks which chat it goes to.
@@ -90,32 +90,11 @@ class _LeadMessagesScreenState extends State<LeadMessagesScreen> {
     await _toClient(l);
   }
 
-  /// A ready message: to the main number, or (when the lead has one) the other number, as the rep picks.
+  /// A ready message, on the number the rep picks when the lead has more than one.
   Future<void> _send(Map<String, dynamic> m) async {
     final l = _lead;
     if (l == null) return;
-    var to = 'main';
-    if (l.altPhone != null) {
-      final picked = await showModalBottomSheet<String>(
-        context: context,
-        backgroundColor: Pal.high,
-        builder: (c) => SafeArea(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ListTile(title: Text('${m['title'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: const Text('تُفتح على واتساب مكتوبة وجاهزة، إلى أي رقم؟')),
-            ListTile(leading: const Icon(Icons.phone_android_rounded), title: Text(l.whatsappPhone != null ? 'رقم الواتساب' : 'الرقم الأساسي'), subtitle: Text(l.messagingPhone, textDirection: TextDirection.ltr), onTap: () => Navigator.pop(c, 'main')),
-            ListTile(leading: const Icon(Icons.phone_rounded), title: Text(l.altName == null ? 'الرقم الآخر' : 'الرقم الآخر (${l.altName})'), subtitle: Text(l.altPhone!, textDirection: TextDirection.ltr), onTap: () => Navigator.pop(c, 'alt')),
-          ]),
-        ),
-      );
-      if (picked == null || !mounted) return;
-      to = picked;
-    }
-    if (to == 'alt') {
-      await openWhatsapp(context, l.altPhone!, text: '${m['text'] ?? ''}');
-      if (_records) Api.post('/leads/${l.id}/whatsapp-sent').catchError((_) => <String, dynamic>{});
-    } else {
-      await _toClient(l, url: '${m['whatsappUrl'] ?? ''}', text: '${m['text'] ?? ''}');
-    }
+    await _toClient(l, url: '${m['whatsappUrl'] ?? ''}', text: '${m['text'] ?? ''}');
     if (mounted) setState(() => _sent.add(_keyOf(m)));
   }
 

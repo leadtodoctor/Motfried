@@ -569,6 +569,9 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
   /// WhatsApp with the doctor's ready reminder message written in (an empty chat when there is none). Opening it marks
   /// the reminder message as sent («أُرسلت رسالة التذكير ✓», logged on the booking), as the card's own link does.
   Future<void> _whatsappReminder(FollowUp f) async {
+    final nums = followUpNumbers(f, whatsapp: true);
+    final to = await pickNumber(context, nums, whatsapp: true);
+    if (to == null || !mounted) return;
     String? text;
     try {
       final r = await Api.get('/leads/${f.leadId}/doctor-messages');
@@ -578,7 +581,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     } catch (_) {}
     if (!mounted) return;
     if (text == null) toast(context, 'لا توجد رسالة تذكير جاهزة لهذا ${Session.terms.unit} — فُتحت المحادثة فارغة');
-    await openWhatsapp(context, f.messagingPhone, text: text);
+    await openWhatsapp(context, to, text: text);
     if (f.reminderMessageAt == null && f.bookingId != null && Session.canWork && mounted) {
       await _run(() => Api.post('/bookings/${f.bookingId}/reminder-message'), 'سُجّل أن رسالة التذكير أُرسلت ✓');
     }
@@ -650,13 +653,15 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     // a booking examined, missed or cancelled since (only «حُجز يوم» lists those): shown, with nothing left to record on it
     final closed = isBooking && f.bookingStatus != null && f.bookingStatus != 'scheduled';
     final callable = Session.callOpen;
-    void call(String phone) {
+    Future<void> call() async {
       if (!callable) {
         toast(context, Session.closedHoursText);
         return;
       }
-      // no sheet after the call: the rep presses the result on the card themselves
-      dial(context, phone);
+      // the rep picks the number when the client has more than one; no sheet after the call: the rep presses the result
+      // on the card themselves
+      final to = await pickNumber(context, followUpNumbers(f));
+      if (to != null && mounted) dial(context, to);
     }
     final settled = f.reminderOutcome == null ? null : _reminderSettled[f.reminderOutcome];
     return Card(
@@ -688,12 +693,12 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
               ),
               IconButton.filledTonal(
                 style: IconButton.styleFrom(backgroundColor: (callable ? Pal.teal : Pal.muted).withValues(alpha: 0.15)),
-                onPressed: () => call(f.leadPhone),
+                onPressed: call,
                 icon: Icon(Icons.call_rounded, color: callable ? Pal.teal : Pal.muted),
               ),
               IconButton.filledTonal(
                 style: IconButton.styleFrom(backgroundColor: Pal.whatsapp.withValues(alpha: 0.15)),
-                onPressed: () => isBooking && !closed && _bk && !f.visitPassed ? _whatsappReminder(f) : openWhatsapp(context, f.messagingPhone),
+                onPressed: () => isBooking && !closed && _bk && !f.visitPassed ? _whatsappReminder(f) : whatsappClient(context, followUpNumbers(f, whatsapp: true)),
                 icon: const Icon(Icons.chat_rounded, color: Pal.whatsapp),
               ),
             ]),
@@ -707,15 +712,6 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
             if (_kind == 'untouched' && f.callsLeftToday != null) Chip2(f.callsLeftToday! > 0 ? 'بقي ${f.callsLeftToday} مكالمة اليوم' : 'انتهت مكالمات اليوم', color: Pal.muted),
           ]),
           if (f.notes != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(f.notes!, style: TextStyle(color: Pal.muted, fontSize: 13))),
-          if (f.altPhone != null)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                onPressed: () => call(f.altPhone!),
-                icon: const Icon(Icons.call_outlined, size: 18),
-                label: Text('اتصل بالرقم الآخر${f.altName == null ? '' : ' (${f.altName})'}'),
-              ),
-            ),
           if (isBooking && !closed && _bk) ...[
             const SizedBox(height: 6),
             // what was booked, beside «تم الكشف», so the lead's history need not be opened to know it
