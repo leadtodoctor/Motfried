@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'shell.dart';
 import '../core/api.dart';
+import '../core/live.dart';
 import '../core/helpers.dart';
 import '../core/models.dart';
 import '../core/session.dart';
@@ -59,6 +60,38 @@ class LeadsScreenState extends State<LeadsScreen> {
   }
 
   Future<void> reload() => _load();
+
+  bool _claimLoading = false;
+
+  /// The pools' counts the server sent: the pull status is asked again only when a pool this rep draws from moved, and
+  /// the lead list is not fetched at all (every rep's phone fetched it on every pull anywhere in the company).
+  void poolsMoved(LivePools p) {
+    final c = _claim;
+    if (c == null || _claimLoading) return;
+    final moved = c.tiers.any((t) {
+      final n = t.campaignId != null ? p.campaigns['${t.campaignId}'] : p.doctors[t.doctorId == null ? 'none' : '${t.doctorId}'];
+      return n != null && n != t.available;
+    });
+    if (moved) _reloadClaim();
+  }
+
+  Future<void> _reloadClaim() async {
+    _claimLoading = true;
+    try {
+      final r = await Api.get('/my/claim-status');
+      if (mounted) setState(() => _claim = ClaimStatus(r));
+    } catch (_) {
+    } finally {
+      _claimLoading = false;
+    }
+  }
+
+  /// Leads taken from this rep by someone else: off the list at once, nothing fetched.
+  void dropLeads(Set<int> ids) {
+    if (!mounted || !_leads.any((l) => ids.contains(l.id))) return;
+    setState(() => _leads = _leads.where((l) => !ids.contains(l.id)).toList());
+    widget.onLeadCount?.call(_leads.length);
+  }
 
   Future<void> _load() async {
     try {

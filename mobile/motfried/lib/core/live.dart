@@ -10,9 +10,12 @@ import 'api.dart';
 /// change instead of on the next refresh.
 ///
 /// It speaks Socket.IO (engine.io v4) over a plain WebSocket, the little of it this needs: open, join the namespace with a
-/// ten-minute token from `/chat/socket`, answer the server's pings, read events. The server only says "the company's
-/// leads changed"; the screens fetch what they show over HTTP as before. Kept up while the app is in front, reconnected
-/// with growing pauses when the line drops; while it is down the shell falls back to a slow poll.
+/// ten-minute token from `/chat/socket`, answer the server's pings, read events. The server says which of the rep's leads
+/// changed (`leads:mine`, only to the reps concerned), which pools' counts moved (`pool:changed`, as numbers), or, for a
+/// change nobody can pin down, that the company's leads changed (`leads:changed`); the screens fetch what they show over
+/// HTTP as before. Notes of the rep's own writes are skipped: the screen that made them shows them already. Kept up while
+/// the app is in front, reconnected with growing pauses when the line drops; while it is down the shell falls back to a
+/// slow poll.
 class Live {
   Live._();
 
@@ -21,6 +24,20 @@ class Live {
   /// Fires when the company's leads changed on the server, and once on every (re)connect, since changes may have been
   /// missed while the line was down.
   static Stream<void> get changes => _changes.stream;
+
+  static final _mine = StreamController<List<LiveLead>>.broadcast();
+
+  /// Some of the rep's leads changed, or left them (taken back to the pool, given to another rep), by someone else.
+  static Stream<List<LiveLead>> get mine => _mine.stream;
+
+  static final _pools = StreamController<LivePools>.broadcast();
+
+  /// The pools' counts that moved (by doctor and by campaign); the work tab asks for its pull status only when one of its
+  /// own moved.
+  static Stream<LivePools> get pools => _pools.stream;
+
+  /// The signed-in user's id, as the server names the author of a change (`by`).
+  static String _me = '';
 
   static final _chat = StreamController<void>.broadcast();
 
@@ -33,6 +50,8 @@ class Live {
   static final connected = ValueNotifier<bool>(false);
 
   static const _leadsChanged = 'leads:changed';
+  static const _leadsMine = 'leads:mine';
+  static const _poolChanged = 'pool:changed';
   static const _backoff = [2, 5, 10, 30, 60];
 
   static bool _wanted = false;
@@ -66,6 +85,7 @@ class Live {
     try {
       final j = await Api.get('/chat/socket');
       _token = '${j['token'] ?? ''}';
+      _me = '${j['me'] ?? ''}';
       _ns = '${j['namespace'] ?? '/chat'}';
       var path = '${j['path'] ?? '/socket.io'}';
       if (!path.endsWith('/')) path = '$path/';
@@ -143,11 +163,31 @@ class Live {
       case '2':
         try {
           final a = jsonDecode(rest.substring(rest.indexOf('[')));
-          if (a is List && a.isNotEmpty && a.first == _leadsChanged) _changes.add(null);
-          if (a is List && a.isNotEmpty && a.first == _chatMessage) _chat.add(null);
+          if (a is! List || a.isEmpty) return;
+          final data = a.length > 1 && a[1] is Map ? Map<String, dynamic>.from(a[1] as Map) : const <String, dynamic>{};
+          if (a.first == _chatMessage) {
+            _chat.add(null);
+            return;
+          }
+          if (_onlyMine(data['by'])) return;
+          if (a.first == _leadsChanged) _changes.add(null);
+          if (a.first == _leadsMine) {
+            final leads = ((data['leads'] as List?) ?? const [])
+                .whereType<Map>()
+                .map((m) => LiveLead((m['id'] as num?)?.toInt() ?? 0, m['owner'] == null ? null : '${m['owner']}', m['owner'] == null || (_me.isNotEmpty && '${m['owner']}' != _me)))
+                .where((l) => l.id > 0)
+                .toList();
+            if (leads.isNotEmpty) _mine.add(leads);
+          }
+          if (a.first == _poolChanged) _pools.add(LivePools(_counts(data['doctors']), _counts(data['campaigns'])));
         } catch (_) {}
     }
   }
+
+  /// A note whose changes were all the rep's own (this phone, or the dashboard in the same name) needs nothing here.
+  static bool _onlyMine(dynamic by) => _me.isNotEmpty && by is List && by.isNotEmpty && by.every((u) => '$u' == _me);
+
+  static Map<String, int> _counts(dynamic m) => m is Map ? {for (final e in m.entries) '${e.key}': (e.value as num?)?.toInt() ?? 0} : const {};
 
   /// The server pings every 25 s or so; nothing heard for longer than ping + grace means the line is dead.
   static void _arm() {
@@ -179,4 +219,19 @@ class Live {
     _failures++;
     _retry = Timer(Duration(seconds: wait), _open);
   }
+}
+
+/// One of the rep's leads as `leads:mine` names it: who holds it now ([gone]: not this rep any more).
+class LiveLead {
+  const LiveLead(this.id, this.owner, this.gone);
+  final int id;
+  final String? owner;
+  final bool gone;
+}
+
+/// The pools' counts that moved: by doctor id ("none": a campaign with no doctor) and by campaign id.
+class LivePools {
+  const LivePools(this.doctors, this.campaigns);
+  final Map<String, int> doctors;
+  final Map<String, int> campaigns;
 }

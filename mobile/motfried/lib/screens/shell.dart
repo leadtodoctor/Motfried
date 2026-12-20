@@ -38,6 +38,8 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
   final _workKey = GlobalKey<LeadsScreenState>();
   final _homeKey = GlobalKey<HomeScreenState>();
   StreamSubscription<void>? _live;
+  StreamSubscription<List<LiveLead>>? _liveMine;
+  StreamSubscription<LivePools>? _livePools;
   Timer? _liveWait;
   DateTime _liveLast = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _poll;
@@ -81,6 +83,8 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     PhoneSetup.refreshAlarms();
     // live: a lead's status set elsewhere, a pull, leads back in the pool all show at once (Live), with a slow poll when it is down
     _live = Live.changes.listen((_) => _onLiveChange());
+    _liveMine = Live.mine.listen(_onMine);
+    _livePools = Live.pools.listen((p) => _workKey.currentState?.poolsMoved(p));
     Live.start();
     _poll = Timer.periodic(_pollEvery, (_) {
       if (_front && !Live.connected.value) _refreshLists();
@@ -102,6 +106,8 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _live?.cancel();
+    _liveMine?.cancel();
+    _livePools?.cancel();
     _liveWait?.cancel();
     _poll?.cancel();
     Live.stop();
@@ -117,6 +123,24 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
       _liveLast = DateTime.now();
       _refreshLists();
     });
+  }
+
+  /// Someone else changed some of this rep's leads. Leads that left the rep (back to the pool, given to another) go off the
+  /// work list at once with nothing fetched, and the other tabs read again when next opened; any other change refreshes
+  /// the tab on screen as a company-wide note did, but now only on this rep's phone.
+  void _onMine(List<LiveLead> leads) {
+    if (!mounted) return;
+    if (leads.every((l) => l.gone)) {
+      _workKey.currentState?.dropLeads(leads.map((l) => l.id).toSet());
+      _tabAt.removeWhere((tab, _) => tab != workTab);
+      _loadBadge(force: true);
+      if (_tab == followTab) {
+        _tabAt[followTab] = DateTime.now();
+        _followKey.currentState?.reload();
+      }
+      return;
+    }
+    _onLiveChange();
   }
 
   /// Only the tab on screen fetches again; the others are marked stale and fetch when next opened. (Every rep's phone used

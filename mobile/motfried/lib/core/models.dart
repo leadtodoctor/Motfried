@@ -246,8 +246,13 @@ class ClaimTier {
   ClaimTier(Map<String, dynamic> j)
       : campaignName = _s(j['campaignName']),
         doctorName = _s(j['doctorName']),
+        doctorId = j['doctorId'] == null ? null : _i(j['doctorId']),
+        campaignId = j['campaignId'] == null ? null : _i(j['campaignId']),
         available = _i(j['available']);
 
+  /// The pool this tier draws from: one campaign when [campaignId] is set, else every campaign of [doctorId].
+  final int? doctorId;
+  final int? campaignId;
   final String? campaignName;
   final String? doctorName;
   final int available;
