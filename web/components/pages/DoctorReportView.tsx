@@ -7,7 +7,7 @@ import type { Doctor } from '../../lib/types';
 import { useTerms } from '../shell/TermsProvider';
 import { Select } from '../ui/Select';
 import { DoctorCampaigns, type DoctorCampaignRow } from './DoctorCampaigns';
-import { DateField } from '../ui/DatePicker';
+import { DateField, doctorSince, useDateFloor } from '../ui/DatePicker';
 
 interface Report {
   period: { from: string; to: string };
@@ -46,12 +46,17 @@ export function DoctorReportView({ doctors, terms, clinic = false }: { doctors: 
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [svcFilter, setSvcFilter] = useState<string | null>(null);
+  // days before the chosen doctor joined the system cannot be picked, and «من» never starts before them
+  const since = doctorSince(doctors.find((d) => String(d.id) === doctorId));
+  useDateFloor(since, from, setFrom);
+  useDateFloor(since, to, setTo);
 
   useEffect(() => {
     setR(null); setError(null); setSvcFilter(null);
     if (!doctorId) return;
+    if (since && (from < since || to < since)) return; // the floor moves the day first; this runs again then
     apiRequest<Report>(`/doctors/${doctorId}/report?from=${from}&to=${to}`).then(setR).catch((e) => setError(e instanceof Error ? e.message : 'حدث خطأ'));
-  }, [doctorId, from, to]);
+  }, [doctorId, from, to, since]);
 
   // Only the statuses some service actually has get a column, in the report's own order.
   const statusCols = r ? r.leads.byStatus.filter((st) => r.services.some((sv) => (sv.byStatus?.[st.status] ?? 0) > 0)) : [];
@@ -89,8 +94,8 @@ export function DoctorReportView({ doctors, terms, clinic = false }: { doctors: 
           <option value="">اختر {terms.unit}…</option>
           {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </Select>
-        <span className="hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>من <DateField value={from} max={to || undefined} onChange={setFrom} aria-label="من" /></span>
-        <span className="hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>إلى <DateField value={to} min={from || undefined} onChange={setTo} aria-label="إلى" /></span>
+        <span className="hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>من <DateField value={from} min={since} max={to || undefined} onChange={setFrom} aria-label="من" /></span>
+        <span className="hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>إلى <DateField value={to} min={from || since} onChange={setTo} aria-label="إلى" /></span>
         {r && <button type="button" onClick={print}>طباعة</button>}
       </div>
       {error && <p className="hint" role="alert" style={{ color: 'var(--critical)' }}>{error}</p>}

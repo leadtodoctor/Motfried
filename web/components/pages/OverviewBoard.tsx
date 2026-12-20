@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../../lib/http';
 import { splitWall } from '../../lib/bookings';
 import { Select } from '../ui/Select';
-import { DateField } from '../ui/DatePicker';
+import { DateField, doctorSince, useDateFloor } from '../ui/DatePicker';
 import { useTerms } from '../shell/TermsProvider';
 import { OverviewTileSets, type DetailRow } from './OverviewTileSets';
 
@@ -39,7 +39,7 @@ interface PoolRow { id: number; name: string; doctorId: number | null; doctorNam
 interface Assign { reps: { primaryDoctorId: number | null; secondaryDoctorId: number | null; tertiaryDoctorId: number | null }[] }
 interface Unworked { reps: { id: string; name: string; uncalled: number }[] }
 interface BadgeRow { id: string; name: string; badge: { status: string; reason: string | null } }
-interface Opt { id: number | string; name: string; doctorId?: number | null }
+interface Opt { id: number | string; name: string; doctorId?: number | null; since?: string }
 
 
 const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
@@ -88,9 +88,13 @@ export function OverviewBoard({ canManage }: { canManage: boolean }) {
   const [unworked, setUnworked] = useState<Unworked | null>(null);
   const [badges, setBadges] = useState<BadgeRow[] | null>(null);
   const [error, setError] = useState('');
+  // a chosen doctor's dates start on the day it joined the system
+  const since = doctors.find((d) => String(d.id) === doctorId)?.since;
+  useDateFloor(since, from, setFrom);
+  useDateFloor(since, to, setTo);
 
   useEffect(() => {
-    void opt(apiRequest<any[]>('/doctors')).then((d) => setDoctors((d ?? []).filter((x) => x.active !== false).map((x) => ({ id: x.id, name: x.name }))));
+    void opt(apiRequest<any[]>('/doctors')).then((d) => setDoctors((d ?? []).filter((x) => x.active !== false).map((x) => ({ id: x.id, name: x.name, since: doctorSince(x) }))));
     void opt(apiRequest<any[]>('/campaigns')).then((c) => setCampaigns((c ?? []).map((x) => ({ id: x.id, name: x.name, doctorId: x.doctor_id ?? x.doctorId ?? null }))));
   }, []);
 
@@ -163,8 +167,8 @@ export function OverviewBoard({ canManage }: { canManage: boolean }) {
             {reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           </Select>
         </label>
-        <div className="ov-field"><span>من</span><DateField value={from} max={to || today} clearable onChange={setFrom} aria-label="من" /></div>
-        <div className="ov-field"><span>إلى</span><DateField value={to} min={from || undefined} max={today} clearable onChange={setTo} aria-label="إلى" /></div>
+        <div className="ov-field"><span>من</span><DateField value={from} min={since} max={to || today} clearable onChange={setFrom} aria-label="من" /></div>
+        <div className="ov-field"><span>إلى</span><DateField value={to} min={from || since} max={today} clearable onChange={setTo} aria-label="إلى" /></div>
         {filtered && <button type="button" onClick={clear}>مسح التصفية</button>}
       </div>
       {error && <p className="hint" role="alert">{error}</p>}

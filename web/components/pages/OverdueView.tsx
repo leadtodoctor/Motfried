@@ -8,7 +8,7 @@ import { ApiError, apiRequest } from '../../lib/http';
 import { SEARCH_DELAY_MS, SEARCH_DELAY_TEXT } from '../../lib/search';
 import type { Terms } from '../../lib/terms';
 import type { Campaign, Doctor } from '../../lib/types';
-import { DateRangeField } from '../ui/DatePicker';
+import { DateRangeField, doctorSince } from '../ui/DatePicker';
 import { Select } from '../ui/Select';
 
 const PAGE_SIZES = [25, 50, 100, 200];
@@ -75,6 +75,16 @@ export function OverdueView({ terms: t, initial, initialError, doctors }: { term
     apiRequest<Campaign[]>(`/doctors/${filters.doctor_id}/campaigns`).then(setCampaigns).catch(() => setCampaigns([]));
   }, [filters.doctor_id]);
 
+  // the chosen doctor's (or the only one's) dates start on the day it joined the system
+  const since = doctorSince(doctors.find((d) => String(d.id) === String(filters.doctor_id)) ?? (doctors.length === 1 ? doctors[0] : undefined));
+  useEffect(() => {
+    if (!since) return;
+    setFilters((f) => {
+      const up = (d: string) => (d && d < since ? since : d);
+      const next = { ...f, from: up(f.from), to: up(f.to) };
+      return next.from !== f.from || next.to !== f.to ? next : f;
+    });
+  }, [since]);
   const setFilter = <K extends keyof OverdueFilters>(k: K, v: OverdueFilters[K]) => {
     setPage(1);
     setFilters((f) => ({ ...f, [k]: v, ...(k === 'doctor_id' && { campaign_id: '' }) }));
@@ -162,6 +172,7 @@ export function OverdueView({ terms: t, initial, initialError, doctors }: { term
             placeholder="كل المواعيد"
             from={filters.from}
             to={filters.to}
+            min={since}
             onChange={(r) => {
               setPage(1);
               setFilters((f) => ({ ...f, ...r }));

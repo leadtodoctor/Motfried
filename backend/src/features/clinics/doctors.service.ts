@@ -8,6 +8,7 @@ import { normaliseSlug, slugError, suggestSlug } from '../../common/slug/public-
 import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant/tenant-scope';
 import { CampaignNameDto, CreateDoctorDto, UpdateDoctorDto } from './dto/clinics.dto';
 import { assertWorkHours } from '../../domain/work-hours';
+import { cairoDayOfStamp } from '../../common/clock/cairo-clock';
 import { PlanLimitsService } from '../../modules/subscriptions/plan-limits.service';
 
 const isDuplicate = (e: any) => (e?.code ?? e?.driverError?.code) === 'ER_DUP_ENTRY';
@@ -71,7 +72,7 @@ export class DoctorsService {
     if (!s.all) qb.andWhere('d.team_id = :t', { t: s.teamId });
     if (opts.active !== undefined) qb.andWhere('d.active = :a', { a: opts.active });
     const rows = await qb.orderBy('d.name', 'ASC').addOrderBy('d.id', 'ASC').getMany();
-    const [teams, counts] = await Promise.all([
+    const [teams, counts, firsts] = await Promise.all([
       this.teams.find({ where: { company_id: s.companyId } }),
       this.campaigns
         .createQueryBuilder('c')
@@ -80,10 +81,25 @@ export class DoctorsService {
         .where('c.company_id = :c', { c: s.companyId })
         .groupBy('c.doctor_id')
         .getRawMany<{ doctor_id: string; n: string }>(),
+      // each doctor's first lead: a lead imported with an older date than the doctor itself still keeps its day reachable
+      this.doctors.query(
+        `SELECT COALESCE(l.doctor_id, c.doctor_id) AS doctorId, MIN(l.created_at) AS firstAt
+           FROM leads l LEFT JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+          WHERE l.company_id = ? GROUP BY COALESCE(l.doctor_id, c.doctor_id)`,
+        [s.companyId],
+      ) as Promise<{ doctorId: number | string | null; firstAt: Date | string | null }[]>,
     ]);
     const teamById = new Map(teams.map((t) => [t.id, t]));
     const countBy = new Map(counts.map((r) => [Number(r.doctor_id), Number(r.n)]));
-    return Promise.all(rows.map((d) => this.view(d, { team: d.team_id ? teamById.get(d.team_id) ?? null : null, campaigns_count: countBy.get(d.id) ?? 0 })));
+    const firstBy = new Map(firsts.filter((r) => r.doctorId != null && r.firstAt).map((r) => [Number(r.doctorId), cairoDayOfStamp(r.firstAt as Date | string)]));
+    return Promise.all(
+      rows.map(async (d) => {
+        const v = await this.view(d, { team: d.team_id ? teamById.get(d.team_id) ?? null : null, campaigns_count: countBy.get(d.id) ?? 0 });
+        // since: the first day the doctor has anything in the system (added, or its first lead if older); date pickers start there
+        const days = [cairoDayOfStamp(d.created_at), firstBy.get(d.id) ?? null].filter((x): x is string => !!x).sort();
+        return { ...v, since: days[0] ?? null };
+      }),
+    );
   }
 
   async get(user: TenantPrincipal, id: number) {

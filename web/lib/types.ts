@@ -33,6 +33,9 @@ export interface Doctor {
   active: boolean;
   campaigns_count?: number;
   campaigns?: Campaign[];
+  created_at?: string;
+  /** GET /doctors: the first Cairo day the doctor has anything in the system ('YYYY-MM-DD'); date pickers start there. */
+  since?: string | null;
 }
 
 /** GET /api/services */

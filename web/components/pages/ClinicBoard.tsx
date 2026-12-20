@@ -3,7 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import type { DoctorCampaignRow } from './DoctorCampaigns';
-import { DateField } from '../ui/DatePicker';
+import { DateField, useDateFloor } from '../ui/DatePicker';
 
 export interface ClinicEvent { kind: string; detail: any; at: string | null; byName: string | null }
 export interface ClinicBooking {
@@ -21,6 +21,8 @@ export interface ClinicData {
   /** The company is a dental clinic: the page adds «ركّب التقويم». */
   dental?: boolean;
   today: string;
+  /** The first day the clinic has anything in the system: the date fields start there. */
+  since?: string | null;
   generatedAt: string;
   leadDays?: number;
   leads?: ClinicLead[];
@@ -105,6 +107,9 @@ export function ClinicBoard({ data, onRefresh, busy, onWindow }: { data: ClinicD
   const [range, setRange] = useState<Range>('week');
   const [from, setFrom] = useState(() => addDays(data.today, -1));
   const [to, setTo] = useState(() => data.today);
+  const since = data.since ?? undefined;
+  useDateFloor(since, from, setFrom);
+  useDateFloor(since, to, setTo);
   const [state, setState] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<Set<number>>(() => new Set());
@@ -233,7 +238,7 @@ export function ClinicBoard({ data, onRefresh, busy, onWindow }: { data: ClinicD
 
       {range === 'custom' && (
         <div className="kc-range">
-          <span className="kc-range-f">من <DateField value={from} max={to} onChange={(v) => v && setFrom(v)} aria-label="من" /></span>
+          <span className="kc-range-f">من <DateField value={from} min={since} max={to} onChange={(v) => v && setFrom(v)} aria-label="من" /></span>
           <span className="kc-range-f">إلى <DateField value={to} min={from} onChange={(v) => v && setTo(v)} aria-label="إلى" /></span>
           <button type="button" className="kc-link" onClick={() => { setFrom(addDays(today, -1)); setTo(today); }}>من أمس إلى اليوم</button>
         </div>

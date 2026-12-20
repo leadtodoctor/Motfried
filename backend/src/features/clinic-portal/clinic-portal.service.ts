@@ -213,6 +213,14 @@ export class ClinicPortalService {
   /** Every booking of one doctor with its state and its story, plus the examinations the accounts hold with no booking. */
   private async board(companyId: string, doctorId: number, clinic: { name: string; city: string | null }, range: CampaignRange = {}) {
     const today = cairoDay();
+    // the first day the clinic has anything in the system (added, or its first lead if older): the page's dates start there
+    const [first]: any[] = await this.ds.query(
+      `SELECT LEAST(d.created_at, COALESCE((SELECT MIN(l.created_at) FROM leads l LEFT JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+                                            WHERE l.company_id = d.company_id AND COALESCE(l.doctor_id, c.doctor_id) = d.id), d.created_at)) AS firstAt
+         FROM doctors d WHERE d.company_id = ? AND d.id = ?`,
+      [companyId, doctorId],
+    );
+    const firstDay = first?.firstAt ? cairoDayOfStamp(first.firstAt) : null;
     const rows: any[] = await this.ds.query(
       `SELECT b.id, b.lead_id AS leadId, b.status, b.scheduled_for AS scheduledFor, b.contacted_at AS contactedAt, b.created_at AS bookedAt,
               b.reminder_call_at AS reminderCallAt, b.reminder_outcome AS reminderOutcome, b.reminder_message_at AS reminderMessageAt, b.notes, b.case_name AS caseName,
@@ -305,7 +313,7 @@ export class ClinicPortalService {
     const dental = co?.specialty === 'dentistry';
     const campaigns = await doctorCampaignBreakdown(this.ds, companyId, doctorId, cStart, sqlStamp(cairoDayRange(toDay).end));
     return {
-      clinic: { name: clinic.name, city: clinic.city }, dental, today, generatedAt: new Date().toISOString(), leadDays: LEAD_DAYS, leads, bookings: [...own, ...fromCases],
+      clinic: { name: clinic.name, city: clinic.city }, dental, today, since: firstDay, generatedAt: new Date().toISOString(), leadDays: LEAD_DAYS, leads, bookings: [...own, ...fromCases],
       campaigns, campaignRange: { from: fromDay, to: toDay },
     };
   }

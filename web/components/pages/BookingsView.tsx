@@ -29,7 +29,7 @@ import { useDialogs } from '../ui/useDialogs';
 import { useToasts } from '../ui/useToasts';
 import type { Rep } from './LeadForm';
 import { Select } from '../ui/Select';
-import { DateField, DateRangeField, PAST_PRESETS } from '../ui/DatePicker';
+import { DateField, DateRangeField, doctorSince, PAST_PRESETS } from '../ui/DatePicker';
 
 const failed = (e: unknown) => (e instanceof ApiError ? e.message : 'حدثت مشكلة، حاول مرة أخرى');
 
@@ -104,6 +104,16 @@ export function BookingsView({
     setPage(p);
     top.current?.scrollIntoView({ block: 'start' });
   };
+  // the chosen doctor's (or the only one's) dates start on the day it joined the system
+  const since = doctorSince(doctors.find((d) => String(d.id) === String(filters.doctor_id)) ?? (doctors.length === 1 ? doctors[0] : undefined));
+  useEffect(() => {
+    if (!since) return;
+    setFilters((f) => {
+      const up = (d: string) => (d && d < since ? since : d);
+      const next = { ...f, from: up(f.from), to: up(f.to), booked_from: up(f.booked_from), booked_to: up(f.booked_to) };
+      return next.from !== f.from || next.to !== f.to || next.booked_from !== f.booked_from || next.booked_to !== f.booked_to ? next : f;
+    });
+  }, [since]);
   const set = <K extends keyof BookingFilters>(k: K, v: BookingFilters[K]) => setFilters((f) => ({ ...f, [k]: v }));
   const rows = data.bookings;
   const isSearch = searching(filters);
@@ -274,6 +284,7 @@ export function BookingsView({
             from={filters.from}
             to={filters.to}
             presets={['today', 'tomorrow', 'yesterday', 'thisWeek', 'nextWeek', 'last7', 'thisMonth', 'lastMonth', 'all']}
+            min={since}
             onChange={(r) => setFilters((f) => ({ ...f, ...r, needs_attendance: false }))}
           />
         </fieldset>
@@ -285,6 +296,7 @@ export function BookingsView({
             from={filters.booked_from}
             to={filters.booked_to}
             presets={PAST_PRESETS}
+            min={since}
             max={today}
             onChange={(r) => setFilters((f) => ({ ...f, booked_from: r.from, booked_to: r.to }))}
           />

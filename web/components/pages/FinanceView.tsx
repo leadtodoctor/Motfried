@@ -6,11 +6,11 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../../lib/http';
 import { Select } from '../ui/Select';
-import { MonthField } from '../ui/DatePicker';
+import { doctorSince, MonthField, useDateFloor } from '../ui/DatePicker';
 
 interface Case { id: number; day: string; doctorId: number | null; clinicName: string | null; caseName: string | null; phone: string | null; employeeId: number | null; employeeName: string | null; arrived: boolean; planStarted: boolean; planStartedOn: string | null; notes: string | null; leadId: number | null; bonusPaidAt: string | null; flags: string | null; planReportedByName?: string | null }
 interface Employee { id: number; name: string; salary: number | null; joinedOn: string | null; status: string; groupName: string | null; bonus: number | null; planStartedThisMonth: number; needsData: boolean; doctorIds?: number[] }
-interface Opt { id: number; name: string }
+interface Opt { id: number; name: string; since?: string }
 interface SumRow { key: string; name: string; total: number; started: number; paid: number; unpaid: number }
 
 const thisMonth = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date()).slice(0, 7);
@@ -27,6 +27,9 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
   const [plan, setPlan] = useState('');
   const [flagged, setFlagged] = useState(false);
   const [doctors, setDoctors] = useState<Opt[]>([]);
+  // a chosen doctor's months start with the month it joined the system
+  const sinceMonth = doctors.find((d) => String(d.id) === doctorId)?.since?.slice(0, 7);
+  useDateFloor(sinceMonth, month, setMonth);
   const [staff, setStaff] = useState<Employee[]>([]);
   const [cases, setCases] = useState<Case[] | null>(null);
   const [flagLabels, setFlagLabels] = useState<Record<string, string>>({});
@@ -44,7 +47,7 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
 
   // the filter lists: every unit, and every employee with the units they work
   useEffect(() => {
-    apiRequest<any[]>('/doctors').then((d) => setDoctors((d ?? []).map((x) => ({ id: Number(x.id), name: String(x.name) })))).catch(() => setDoctors([]));
+    apiRequest<any[]>('/doctors').then((d) => setDoctors((d ?? []).map((x) => ({ id: Number(x.id), name: String(x.name), since: doctorSince(x) })))).catch(() => setDoctors([]));
     apiRequest<{ employees: Employee[] }>('/finance/employees').then((d) => setStaff(d.employees)).catch(() => setStaff([]));
   }, []);
 
@@ -86,7 +89,7 @@ export function FinanceView({ planWord, canManage = false }: { planWord: string;
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card" style={{ padding: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <strong>{t.cases}</strong>
-        <span style={{ marginInlineStart: 'auto' }}><MonthField value={month} onChange={setMonth} aria-label="الشهر" /></span>
+        <span style={{ marginInlineStart: 'auto' }}><MonthField value={month} min={sinceMonth} onChange={setMonth} aria-label="الشهر" /></span>
       </div>
 
       {(

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../../lib/http';
 import { splitWall } from '../../lib/bookings';
 import { Select } from '../ui/Select';
-import { DateField } from '../ui/DatePicker';
+import { DateField, doctorSince, useDateFloor } from '../ui/DatePicker';
 import { useTerms } from '../shell/TermsProvider';
 import { withAl } from '../../lib/terms';
 import { PendingBooking, TeamWatchConfirm } from './TeamWatchConfirm';
@@ -86,14 +86,18 @@ export function TeamWatchView() {
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
   const [doctorId, setDoctorId] = useState('');
-  const [doctors, setDoctors] = useState<{ id: number; name: string }[]>([]);
+  const [doctors, setDoctors] = useState<{ id: number; name: string; since?: string }[]>([]);
   const [data, setData] = useState<Data | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [person, setPerson] = useState('');
   const [type, setType] = useState('');
 
-  useEffect(() => { apiRequest<any[]>('/doctors').then((d) => setDoctors(d.filter((x) => x.active !== false).map((x) => ({ id: x.id, name: x.name })))).catch(() => setDoctors([])); }, []);
+  useEffect(() => { apiRequest<any[]>('/doctors').then((d) => setDoctors(d.filter((x) => x.active !== false).map((x) => ({ id: x.id, name: x.name, since: doctorSince(x) })))).catch(() => setDoctors([])); }, []);
+  // a chosen doctor's dates start on the day it joined the system
+  const since = doctors.find((d) => String(d.id) === doctorId)?.since;
+  useDateFloor(since, from, setFrom);
+  useDateFloor(since, to, setTo);
   const load = useCallback(async () => {
     setLoading(true); setError('');
     const qs = new URLSearchParams({ from, to });
@@ -124,7 +128,7 @@ export function TeamWatchView() {
       </div>
 
       <div className="card ov-filters" role="search">
-        <div className="ov-field"><span>من</span><DateField value={from} max={to} onChange={(v) => setFrom(v || today)} aria-label="من" /></div>
+        <div className="ov-field"><span>من</span><DateField value={from} min={since} max={to} onChange={(v) => setFrom(v || today)} aria-label="من" /></div>
         <div className="ov-field"><span>إلى</span><DateField value={to} min={from} max={today} onChange={(v) => setTo(v || today)} aria-label="إلى" /></div>
         <label><span>{t.unit}</span>
           <Select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>

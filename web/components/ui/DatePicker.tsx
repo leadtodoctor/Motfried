@@ -80,6 +80,26 @@ export const PRESETS: Record<string, RangePreset> = {
 export const UPCOMING_PRESETS = ['today', 'tomorrow', 'thisWeek', 'nextWeek', 'next7', 'thisMonth', 'all'];
 export const PAST_PRESETS = ['today', 'yesterday', 'last7', 'last30', 'thisMonth', 'lastMonth', 'all'];
 
+/**
+ * The first day a doctor (or project) has anything in the system: the API's `since` (the day it was added, or its first
+ * lead if that is older), else the day of `created_at`. Date fields scoped to that doctor take it as their `min`, so days
+ * before it show faded and cannot be picked.
+ */
+export function doctorSince(d: { since?: string | null; created_at?: string | null } | null | undefined): string | undefined {
+  if (!d) return undefined;
+  if (d.since && /^\d{4}-\d{2}-\d{2}$/.test(d.since)) return d.since;
+  if (!d.created_at) return undefined;
+  const t = new Date(d.created_at);
+  return Number.isNaN(t.getTime()) ? undefined : new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(t);
+}
+
+/** Moves a «from» day that falls before `min` up to `min` (when another doctor is chosen, or the list arrives). */
+export function useDateFloor(min: string | undefined, from: string, setFrom: (day: string) => void) {
+  useEffect(() => {
+    if (min && from && from < min) setFrom(min);
+  }, [min, from, setFrom]);
+}
+
 // ───────────────────────────── shared popover ─────────────────────────────
 
 const EASE = [0.23, 1, 0.32, 1] as const;
@@ -281,7 +301,7 @@ function Calendar({
   return (
     <div className="mf-cal">
       <div className="mf-cal-head">
-        <button type="button" className="mf-cal-nav" aria-label="الشهر السابق" onClick={() => go(-1)}>
+        <button type="button" className="mf-cal-nav" aria-label="الشهر السابق" disabled={!!min && iso(month) <= min} onClick={() => go(-1)}>
           <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M6 4l4 4-4 4" />
           </svg>
@@ -299,7 +319,7 @@ function Calendar({
             {MONTHS[month.getMonth()]} {month.getFullYear()}
           </motion.strong>
         </AnimatePresence>
-        <button type="button" className="mf-cal-nav" aria-label="الشهر التالي" onClick={() => go(1)}>
+        <button type="button" className="mf-cal-nav" aria-label="الشهر التالي" disabled={!!max && iso(addMonths(month, 1)) > max} onClick={() => go(1)}>
           <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M10 4l-4 4 4 4" />
           </svg>
@@ -489,9 +509,12 @@ export function DateRangeField({
     }
   }, [pop.open]);
 
+  // a preset reaching before `min` starts at `min`; one wholly before it (or after `max`) cannot be chosen
+  const bound = (r: { from: string; to: string }) => ({ from: r.from && min && r.from < min ? min : r.from, to: r.to && max && r.to > max ? max : r.to });
+  const outOfBounds = (r: { from: string; to: string }) => (!!min && !!r.to && r.to < min) || (!!max && !!r.from && r.from > max);
   const list = presets.map((k) => PRESETS[k]).filter(Boolean);
   const activeKey = list.find((p) => {
-    const r = p.range(todayDate);
+    const r = bound(p.range(todayDate));
     return r.from === from && r.to === to;
   })?.key;
   const label = !from && !to ? placeholder : (activeKey && activeKey !== 'all' ? `${PRESETS[activeKey].label} · ` : '') + rangeLabel(from, to);
@@ -511,7 +534,7 @@ export function DateRangeField({
     choose({ from: a, to: b });
   }
 
-  const initial = parseIso(start ?? from) ?? parseIso(to) ?? todayDate;
+  const initial = parseIso(start ?? from) ?? parseIso(to) ?? (min && iso(todayDate) < min ? parseIso(min)! : todayDate);
 
   return (
     <>
@@ -542,7 +565,7 @@ export function DateRangeField({
             {list.map((p) => {
               const on = p.key === activeKey || (p.key === 'all' && !from && !to);
               return (
-                <button key={p.key} type="button" role="option" aria-selected={on} className={`mf-preset${on ? ' on' : ''}`} onClick={() => choose(p.range(todayDate))}>
+                <button key={p.key} type="button" role="option" aria-selected={on} className={`mf-preset${on ? ' on' : ''}`} disabled={outOfBounds(p.range(todayDate))} onClick={() => choose(bound(p.range(todayDate)))}>
                   {on && <motion.span className="mf-preset-hl" layoutId={`preset-${uid}`} transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 38 }} />}
                   <span>{p.label}</span>
                 </button>
