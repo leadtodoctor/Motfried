@@ -18,6 +18,7 @@ import { lockedAmong, lockedHeldIds } from '../lifecycle/lead-lock';
 import { loadAttemptHistory } from '../lifecycle/attempt-history';
 import { loadLastContact } from './last-contact';
 import { repeatInfo } from '../../../features/leads/lead-returns';
+import { decodeCursor, encodeCursor } from '../../../common/pagination/cursor';
 import { loadCallPolicy } from '../lifecycle/call-policy';
 import {
   HISTORY_PAGE_SIZE_MAX, LEAD_GONE_MESSAGE, LiveBooking, TERMINAL_LEAD_STATUSES, isWorkNow,
@@ -221,14 +222,20 @@ export class MobileLeadsService {
    * The rep's record of today: every lead they called today, with its status; a query narrows it by name
    * (Arabic-folded) or by number digits.
    */
-  async history(companyId: string, userId: string, params: { q?: unknown; page?: unknown; pageSize?: unknown; scope?: unknown }) {
+  async history(companyId: string, userId: string, params: { q?: unknown; page?: unknown; pageSize?: unknown; scope?: unknown; cursor?: unknown; order?: unknown }) {
+    // ?cursor= (app 1.0.142+): keyset pages, the next one from after the last row of the previous one, with no OFFSET and
+    // no count of everything; the first page is asked with cursor= empty. ?page= stays for older builds.
+    const cursorMode = params.cursor !== undefined;
+    const cursor = decodeCursor(params.cursor);
+    // ?order=oldest with a cursor: the rep reads the list oldest first, and the pages follow that order
+    const asc = cursorMode && String(params.order ?? '') === 'oldest';
     const page = Math.max(1, Math.floor(Number(params.page) || 1));
     const pageSize = Math.min(HISTORY_PAGE_SIZE_MAX, Math.max(1, Math.floor(Number(params.pageSize) || 50)));
     const q = String(params.q ?? '').trim().slice(0, 60);
     // «سجل الليدز»: a search over every lead the rep ever worked, closed ones too, as the original app had it, newest first.
     // Only a search (two characters at least), never a list of everything.
     const all = String(params.scope ?? '') === 'all';
-    if (all && q.length < 2) return { leads: [], page, pageSize, total: 0, hasMore: false, q: q || null };
+    if (all && q.length < 2) return { leads: [], page, pageSize, total: 0, hasMore: false, nextCursor: null, q: q || null };
 
     const qb = this.baseQuery()
       .leftJoinAndSelect('l.owner', 'm')
@@ -264,14 +271,22 @@ export class MobileLeadsService {
       }
     }
 
-    const total = await qb.getCount();
-    const rows = await qb
-      .addSelect('COALESCE(l.claimed_at, l.created_at)', 'sort_at')
-      .orderBy('sort_at', 'DESC')
-      .addOrderBy('l.id', 'DESC')
-      .offset((page - 1) * pageSize)
-      .limit(pageSize)
-      .getMany();
+    const total = cursorMode ? null : await qb.getCount();
+    if (cursor) {
+      const op = asc ? '>' : '<';
+      qb.andWhere(`(COALESCE(l.claimed_at, l.created_at) ${op} :cAt OR (COALESCE(l.claimed_at, l.created_at) = :cAt AND l.id ${op} :cId))`, {
+        cAt: new Date(cursor.at),
+        cId: cursor.id,
+      });
+    }
+    const dir = asc ? 'ASC' : 'DESC';
+    qb.addSelect('COALESCE(l.claimed_at, l.created_at)', 'sort_at').orderBy('sort_at', dir).addOrderBy('l.id', dir);
+    // one row past the page tells whether another page follows
+    const fetched = cursorMode ? await qb.limit(pageSize + 1).getMany() : await qb.offset((page - 1) * pageSize).limit(pageSize).getMany();
+    const more = cursorMode && fetched.length > pageSize;
+    const rows = more ? fetched.slice(0, pageSize) : fetched;
+    const last = rows[rows.length - 1];
+    const nextCursor = more && last ? encodeCursor(last.claimed_at ?? last.created_at, last.id) : null;
 
     const decorated = await this.decorate(companyId, rows);
     const byId = new Map(rows.map((l) => [Number(l.id), l]));
@@ -285,7 +300,8 @@ export class MobileLeadsService {
         ownerActive: owner ? [UserStatus.ACTIVE, UserStatus.PENDING].includes(owner.status) : null,
       };
     });
-    return { leads, page, pageSize, total, hasMore: page * pageSize < total, q: q || null };
+    if (cursorMode) return { leads, pageSize, hasMore: more, nextCursor, q: q || null };
+    return { leads, page, pageSize, total, hasMore: page * pageSize < (total ?? 0), q: q || null };
   }
 
   /** The lead's story: every recorded call, the WhatsApp, the client's written contact, the phone's own calls. */

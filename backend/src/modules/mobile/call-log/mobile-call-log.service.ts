@@ -6,6 +6,7 @@ import { Lead } from '../../../domain/core/lead.entity';
 import { CallLogEntry } from '../../../domain/history/call-log-entry.entity';
 import { callPhoneKey, callPhoneTail, phoneMatchSets } from '../../../common/phone/call-phone';
 import { loadCallRetentionDays } from '../lifecycle/call-policy';
+import { decodeCursor, encodeCursor } from '../../../common/pagination/cursor';
 
 export const CALL_DIRECTIONS = ['outbound', 'inbound', 'missed'];
 export const MAX_CALL_DURATION_SECONDS = 6 * 60 * 60;
@@ -251,19 +252,23 @@ export class MobileCallLogService {
   }
 
   /** The rep's own persisted call log, newest first, joined to the lead's current name. */
-  async recent(companyId: string, userId: string, limitParam: unknown) {
+  /** [cursorParam] (app 1.0.142+): the next page after the one that returned it (keyset, newest first); null when none. */
+  async recent(companyId: string, userId: string, limitParam: unknown, cursorParam?: unknown) {
     const limit = Math.min(Math.max(Number(limitParam) || 30, 1), 100);
-    const rows = await this.calls
+    const cursor = decodeCursor(cursorParam);
+    const qb = this.calls
       .createQueryBuilder('e')
       .leftJoinAndSelect('e.lead', 'lead')
       .where('e.company_id = :companyId AND e.user_id = :userId', { companyId, userId })
       // rows an older build uploaded from before the rep joined (another company's calls on the same phone) stay hidden
-      .andWhere('e.occurred_at >= :floor', { floor: await callsFloor(this.calls.manager, companyId, userId) })
-      .orderBy('e.occurred_at', 'DESC')
-      .addOrderBy('e.id', 'DESC')
-      .limit(limit)
-      .getMany();
+      .andWhere('e.occurred_at >= :floor', { floor: await callsFloor(this.calls.manager, companyId, userId) });
+    if (cursor) qb.andWhere('(e.occurred_at < :cAt OR (e.occurred_at = :cAt AND e.id < :cId))', { cAt: cursor.at, cId: cursor.id });
+    const fetched = await qb.orderBy('e.occurred_at', 'DESC').addOrderBy('e.id', 'DESC').limit(limit + 1).getMany();
+    const rows = fetched.slice(0, limit);
+    const last = rows[rows.length - 1];
+    const nextCursor = fetched.length > limit && last ? encodeCursor(last.occurred_at, last.id) : null;
     return {
+      nextCursor,
       entries: rows.map((e) => ({
         id: Number(e.id),
         phoneNumber: e.phone_number,

@@ -97,7 +97,7 @@ export class MobileCallLogController {
   }
 
   @Get('call-log/recent')
-  recent(@Query('limit') limit: string, @Tenant() user: TenantPrincipal) {
-    return this.service.recent(tenantScope(user) as string, user.id, limit);
+  recent(@Query('limit') limit: string, @Query('cursor') cursor: string, @Tenant() user: TenantPrincipal) {
+    return this.service.recent(tenantScope(user) as string, user.id, limit, cursor);
   }
 }
