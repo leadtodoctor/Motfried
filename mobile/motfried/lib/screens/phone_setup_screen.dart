@@ -5,6 +5,7 @@ import '../core/device_calls.dart';
 import '../core/helpers.dart';
 import '../core/phone_setup.dart';
 import '../core/session.dart';
+import '../core/terms.dart';
 import '../core/theme.dart';
 
 /// «تجهيز الهاتف»: the few settings without which Android stops the app in the background, one step each, with
@@ -113,6 +114,14 @@ class _PhoneSetupScreenState extends State<PhoneSetupScreen> with WidgetsBinding
               _step(n: 3, title: 'العمل في الخلفية', why: 'بدونه يوقف Android رفع المكالمات بعد غلق التطبيق.', done: !s.batteryRestricted, action: 'اسمح', onTap: PhoneSetup.requestBattery),
               if (s.autostartNeeded)
                 _step(n: 4, title: 'التشغيل التلقائي', why: 'هاتفك يمنع التطبيقات من العمل وحدها ما لم تسمح بذلك.', done: s.autostartDone, action: 'افتح', onTap: _autostart),
+              _step(
+                n: s.autostartNeeded ? 5 : 4,
+                title: 'اسم المتصل فوق شاشة الاتصال',
+                why: 'يظهر اسم ${Terms.al(Session.terms.client)} و${Terms.al(Session.terms.unit)} و${Terms.al(Session.terms.campaign)} أثناء الرنين. فعّل «الظهور فوق التطبيقات» لمتفرّد.',
+                done: s.overlay,
+                action: 'افتح',
+                onTap: PhoneSetup.requestOverlay,
+              ),
               const SizedBox(height: 16),
               if (s.missing == 0)
                 Card(

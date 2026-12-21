@@ -30,8 +30,11 @@ Body `{ deviceCallId, note }` (empty note clears). The call must already be sync
 ## POST /mobile/call-log/untrack — `leads.work`, 20/min
 Body `{ deviceCallIds: number[] }` (≤ 200). Deletes the caller's own rows with those ids that have no lead and no recording. Response `{ ok, removed, kept }`; `kept > 0` means some were lead calls and stayed.
 
+## GET /mobile/call-log/caller?number= — `leads.work`, 60/min
+The lead a ringing or dialled number belongs to (the same lead the call will be filed under): `{ lead: { id, name, doctorName, campaignName, mine } }`, or `{ lead: null }` for an unknown number. The app (1.0.148+) shows it over the call screen.
+
 ## Extended
-- `GET /mobile/call-log/recent` now also returns `deviceCallId` and `note`.
+- `GET /mobile/call-log/recent` now also returns `deviceCallId` and `note`, and (app 1.0.148+) `doctorName` and `campaignName` of the call's lead.
 - `GET /call-log` and `/call-log/export` accept `match` (matched|unmatched), `recording` (with|without), `notes` (with); `q` also searches notes; rows carry `recordingId` and `note`.
 - `GET /call-analytics?compare=1` adds `previous: { from, to, kpi }`; every response has `hourly[]` and `bestHour`.
 

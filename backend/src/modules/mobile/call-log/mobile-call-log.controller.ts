@@ -96,6 +96,13 @@ export class MobileCallLogController {
     return this.service.leadNumbers(tenantScope(user) as string, dto.numbers);
   }
 
+  /** The lead a ringing or dialled number belongs to: its name, doctor and campaign over the call. */
+  @Get('call-log/caller')
+  @Throttle({ default: { ttl: 60000, limit: 60 } })
+  caller(@Query('number') number: string, @Tenant() user: TenantPrincipal) {
+    return this.service.caller(tenantScope(user) as string, user.id, number);
+  }
+
   @Get('call-log/recent')
   recent(@Query('limit') limit: string, @Query('cursor') cursor: string, @Tenant() user: TenantPrincipal) {
     return this.service.recent(tenantScope(user) as string, user.id, limit, cursor);

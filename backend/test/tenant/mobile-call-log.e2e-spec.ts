@@ -215,6 +215,23 @@ describe('Mobile call log (/api/mobile)', () => {
     });
   });
 
+  describe('GET /call-log/caller', () => {
+    const caller = (who: string, n: string) => h.get(who, `/mobile/call-log/caller?number=${encodeURIComponent(n)}`);
+    it('names the lead a ringing number belongs to, with its doctor and campaign, in any written form', async () => {
+      const res = await caller('repA1', '+20 10 2100 0001');
+      expect(res.status).toBe(200);
+      expect(res.body.lead).toEqual({ id: mob.L1, name: 'L1', doctorName: 'Dr A', campaignName: 'Src A', mine: true });
+      expect((await caller('repA1', P.alt)).body.lead).toMatchObject({ id: mob.WithAlt, mine: true });
+      expect((await caller('repA1', P.l2)).body.lead).toMatchObject({ id: mob.L2, mine: false });
+    });
+    it('knows nothing of an unknown number, junk, or another company\'s lead', async () => {
+      expect((await caller('repA1', '01029999999')).body).toEqual({ lead: null });
+      expect((await caller('repA1', 'abc')).body).toEqual({ lead: null });
+      expect((await caller('repA1', P.b)).body).toEqual({ lead: null });
+      expect((await caller('repB', P.l1)).body).toEqual({ lead: null });
+    });
+  });
+
   describe('GET /call-log/recent', () => {
     it('lists my own calls, newest first, in the legacy shape, with the lead\'s current name', async () => {
       const res = await recent('repA1', '?limit=500');
@@ -224,7 +241,7 @@ describe('Mobile call log (/api/mobile)', () => {
       const times = entries.map((e) => e.occurredAt);
       expect([...times].sort((a, b) => b - a)).toEqual(times);
       const linked = entries.find((e) => e.leadId === mob.L1)!;
-      expect(linked).toMatchObject({ phoneNumber: P.l1, leadName: 'L1' });
+      expect(linked).toMatchObject({ phoneNumber: P.l1, leadName: 'L1', doctorName: 'Dr A', campaignName: 'Src A' });
       expect(Number.isInteger(linked.id)).toBe(true);
       expect(typeof linked.occurredAt).toBe('number');
       for (const k of ['direction', 'durationSeconds', 'cachedName', 'phoneAccountId']) expect(linked).toHaveProperty(k);

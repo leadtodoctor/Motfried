@@ -55,7 +55,16 @@ object PhoneSetup {
             "batteryRestricted" to !pm.isIgnoringBatteryOptimizations(context.packageName),
             "autostartNeeded" to (family() != null),
             "manufacturer" to Build.MANUFACTURER,
+            // the lead's name over the call screen (CallerId)
+            "overlay" to Settings.canDrawOverlays(context),
         )
+    }
+
+    /** The system's "display over other apps" switch for this app. */
+    fun requestOverlay(activity: Activity): Boolean {
+        val direct = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}"))
+        if (tryStart(activity, direct)) return true
+        return tryStart(activity, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
     }
 
     /** The system's "let this app run in the background" prompt, or the battery settings list when a phone hides it. */

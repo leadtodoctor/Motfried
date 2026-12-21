@@ -14,13 +14,21 @@ import 'leads_screen.dart';
 
 enum _Filter { today, yesterday, outbound, inbound, missed, answered, unmatched, notes, private }
 
-/// What the server knows about one of the rep's calls: the lead it matched and the rep's note.
+/// What the server knows about one of the rep's calls: the lead it matched (with its doctor and campaign) and the rep's note.
 class _Server {
-  _Server(this.leadName, this.matched, this.note, this.leadId);
+  _Server(this.leadName, this.matched, this.note, this.leadId, {this.doctorName, this.campaignName});
   final String? leadName;
   final bool matched;
   final String? note;
   final int? leadId;
+  final String? doctorName;
+  final String? campaignName;
+
+  /// «د. أحمد · حملة الصيف», in the company's words; empty when the server sent neither (an older server).
+  String get whose => [
+        if ((doctorName ?? '').trim().isNotEmpty) '${Session.terms.unit}: ${doctorName!.trim()}',
+        if ((campaignName ?? '').trim().isNotEmpty) '${Session.terms.campaign}: ${campaignName!.trim()}',
+      ].join(' · ');
 }
 
 /// «منذ 5 دقائق», for the last day; the time of day after that.
@@ -156,9 +164,10 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
         final id = (m['deviceCallId'] as num?)?.toInt() ?? occurred;
         if (id == null) continue;
         final leadId = (m['leadId'] as num?)?.toInt();
-        server[id] = _Server(m['leadName'] as String?, leadId != null, m['note'] as String?, leadId);
+        final doctor = m['doctorName'] as String?, campaign = m['campaignName'] as String?;
+        server[id] = _Server(m['leadName'] as String?, leadId != null, m['note'] as String?, leadId, doctorName: doctor, campaignName: campaign);
         final k = _numberKey(m['phoneNumber'] as String?);
-        if (leadId != null && k != null) _byNumber.putIfAbsent(k, () => _Server(m['leadName'] as String?, true, null, leadId));
+        if (leadId != null && k != null) _byNumber.putIfAbsent(k, () => _Server(m['leadName'] as String?, true, null, leadId, doctorName: doctor, campaignName: campaign));
       }
       // The lead each number belongs to, from the calls the server already matched: the name for a call not synced yet.
       for (final r in _all) {
@@ -305,6 +314,8 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
             const Text('تفاصيل المكالمة', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
             const SizedBox(height: 8),
             row('الاسم', name.isEmpty ? 'غير مسجّل في النظام' : name),
+            if ((s?.doctorName ?? '').trim().isNotEmpty) row(Session.terms.unit, s!.doctorName!.trim()),
+            if ((s?.campaignName ?? '').trim().isNotEmpty) row(Session.terms.campaign, s!.campaignName!.trim()),
             row('الرقم', e.number ?? '—'),
             row('النوع', kind),
             row('المدة', dur <= 0 ? 'لم يرد' : (dur < 60 ? '$dur ثانية' : '${dur ~/ 60}:${(dur % 60).toString().padLeft(2, '0')} دقيقة')),
@@ -470,7 +481,8 @@ class _CallTile extends StatelessWidget {
     final s = server;
     final name = (s?.leadName ?? e.name ?? '').trim();
     final note = (s?.note ?? '').trim();
-    final lines = <String>['$kind · $time${dur > 0 ? ' · ${_dur(dur)}' : ''}', if (name.isNotEmpty) e.number ?? '', if (note.isNotEmpty) '📝 $note'];
+    final whose = s?.whose ?? '';
+    final lines = <String>['$kind · $time${dur > 0 ? ' · ${_dur(dur)}' : ''}', if (whose.isNotEmpty) whose, if (name.isNotEmpty) e.number ?? '', if (note.isNotEmpty) '📝 $note'];
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(

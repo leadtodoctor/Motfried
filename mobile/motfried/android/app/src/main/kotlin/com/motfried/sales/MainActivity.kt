@@ -231,6 +231,7 @@ class MainActivity : FlutterActivity() {
                 )
                 "requestBattery" -> result.success(PhoneSetup.requestBattery(this))
                 "openAutostart" -> result.success(PhoneSetup.openAutostart(this))
+                "requestOverlay" -> result.success(PhoneSetup.requestOverlay(this))
                 "schedule" -> {
                     try {
                         SyncWorker.schedule(applicationContext)

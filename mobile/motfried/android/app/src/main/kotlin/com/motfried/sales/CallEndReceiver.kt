@@ -24,6 +24,12 @@ class CallEndReceiver : BroadcastReceiver() {
         val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return
         val prefs = context.getSharedPreferences("motfried_native", Context.MODE_PRIVATE)
         val previous = prefs.getString("callState", TelephonyManager.EXTRA_STATE_IDLE)
+        // the lead's name over the call (CallerId.kt), also on the repeated broadcast that brings the ringing number
+        try {
+            @Suppress("DEPRECATION")
+            CallerId.onPhoneState(this, context, state, previous, intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER))
+        } catch (e: Exception) {
+        }
         if (state == previous) return
         prefs.edit().putString("callState", state).apply()
         recordPhoneState(context, state, previous)

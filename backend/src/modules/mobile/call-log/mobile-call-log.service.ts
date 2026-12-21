@@ -7,6 +7,7 @@ import { CallLogEntry } from '../../../domain/history/call-log-entry.entity';
 import { callPhoneKey, callPhoneTail, phoneMatchSets } from '../../../common/phone/call-phone';
 import { loadCallRetentionDays } from '../lifecycle/call-policy';
 import { decodeCursor, encodeCursor } from '../../../common/pagination/cursor';
+import { leadDoctor } from '../../../domain/core/lead-doctor';
 import { leadForCall } from '../../../domain/core/lead-for-call';
 
 export const CALL_DIRECTIONS = ['outbound', 'inbound', 'missed'];
@@ -49,6 +50,32 @@ export class MobileCallLogService {
   async findLead(companyId: string, userId: string, phoneKey: string): Promise<{ id: number } | null> {
     const id = await leadForCall(this.leads.manager, companyId, userId, phoneKey);
     return id == null ? null : { id };
+  }
+
+  /**
+   * Who is on the line (app 1.0.148+): the phone asks while a call rings or is placed, and shows the lead's name, its
+   * doctor and its campaign over the call. The lead is the one the call will be filed under (findLead), so the screen
+   * during the call and the call log afterwards name the same lead.
+   */
+  async caller(companyId: string, userId: string, numberParam: unknown) {
+    const key = callPhoneKey(numberParam);
+    if (key.length < 7) return { lead: null };
+    const found = await this.findLead(companyId, userId, key);
+    if (!found) return { lead: null };
+    const lead = await this.leads.findOne({
+      where: { id: found.id, company_id: companyId },
+      relations: { doctor: true, campaign: { doctor: true } },
+    });
+    if (!lead) return { lead: null };
+    return {
+      lead: {
+        id: Number(lead.id),
+        name: lead.name,
+        doctorName: leadDoctor(lead)?.name ?? null,
+        campaignName: lead.campaign?.name ?? null,
+        mine: lead.owner_user_id === userId,
+      },
+    };
   }
 
   /**
@@ -227,7 +254,7 @@ export class MobileCallLogService {
     return { ok: true, removed, kept: Number(c) };
   }
 
-  /** The rep's own persisted call log, newest first, joined to the lead's current name. */
+  /** The rep's own persisted call log, newest first, joined to the lead's current name, doctor and campaign. */
   /** [cursorParam] (app 1.0.142+): the next page after the one that returned it (keyset, newest first); null when none. */
   async recent(companyId: string, userId: string, limitParam: unknown, cursorParam?: unknown) {
     const limit = Math.min(Math.max(Number(limitParam) || 30, 1), 100);
@@ -235,6 +262,9 @@ export class MobileCallLogService {
     const qb = this.calls
       .createQueryBuilder('e')
       .leftJoinAndSelect('e.lead', 'lead')
+      .leftJoinAndSelect('lead.doctor', 'ld')
+      .leftJoinAndSelect('lead.campaign', 'lc')
+      .leftJoinAndSelect('lc.doctor', 'lcd')
       .where('e.company_id = :companyId AND e.user_id = :userId', { companyId, userId })
       // rows an older build uploaded from before the rep joined (another company's calls on the same phone) stay hidden
       .andWhere('e.occurred_at >= :floor', { floor: await callsFloor(this.calls.manager, companyId, userId) });
@@ -255,6 +285,9 @@ export class MobileCallLogService {
         phoneAccountId: e.phone_account_id,
         leadId: e.lead_id == null ? null : Number(e.lead_id),
         leadName: e.lead?.name ?? null,
+        // app 1.0.148+: which doctor and campaign the call's lead belongs to
+        doctorName: leadDoctor(e.lead)?.name ?? null,
+        campaignName: e.lead?.campaign?.name ?? null,
         deviceCallId: e.device_call_id,
         note: e.note,
       })),

@@ -17,6 +17,8 @@
          (Android 14 no longer grants SCHEDULE_EXACT_ALARM to a new install; the app is an APK, not on Play) -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- the lead's name and doctor in a small card over the call screen while it rings (CallerId.kt); the rep turns it on in «تجهيز الهاتف» -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <queries>
         <intent><action android:name="android.intent.action.DIAL" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>

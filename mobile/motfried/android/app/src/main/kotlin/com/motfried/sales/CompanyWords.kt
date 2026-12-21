@@ -11,6 +11,7 @@ object CompanyWords {
     private val defaults = mapOf(
         "lead" to "ليد", "leads" to "الليدز", "client" to "عميل", "booking" to "حجز", "bookings" to "الحجوزات",
         "case" to "حالة", "cases" to "الحالات", "plan" to "الخطة العلاجية", "followup" to "متابعة", "followups" to "المتابعات",
+        "unit" to "دكتور", "campaign" to "حملة",
     )
 
     fun of(context: Context): Map<String, String> {

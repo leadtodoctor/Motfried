@@ -9,14 +9,16 @@ import 'session.dart';
 
 /// Where this phone stands on what the app needs to keep working with the screen off.
 class SetupState {
-  SetupState({required this.calls, required this.notifications, required this.batteryRestricted, required this.autostartNeeded, required this.autostartDone});
+  SetupState({required this.calls, required this.notifications, required this.batteryRestricted, required this.autostartNeeded, required this.autostartDone, this.overlay = true});
   final bool calls;
   final bool notifications;
   final bool batteryRestricted;
   final bool autostartNeeded;
   final bool autostartDone;
+  /// «الظهور فوق التطبيقات»: the lead's name in a card over the call screen.
+  final bool overlay;
 
-  int get missing => [!calls, !notifications, batteryRestricted, autostartNeeded && !autostartDone].where((x) => x).length;
+  int get missing => [!calls, !notifications, batteryRestricted, autostartNeeded && !autostartDone, !overlay].where((x) => x).length;
 }
 
 /// The phone settings the background work needs, and the background work itself (SyncWorker.kt).
@@ -33,6 +35,8 @@ class PhoneSetup {
         batteryRestricted: m['batteryRestricted'] == true,
         autostartNeeded: m['autostartNeeded'] == true,
         autostartDone: Session.autostartDone,
+        // a build without the key: nothing to ask for
+        overlay: m['overlay'] != false,
       );
     } catch (_) {
       return null; // an older build without the channel
@@ -42,6 +46,12 @@ class PhoneSetup {
   static Future<void> requestBattery() async {
     try {
       await _ch.invokeMethod('requestBattery');
+    } catch (_) {}
+  }
+
+  static Future<void> requestOverlay() async {
+    try {
+      await _ch.invokeMethod('requestOverlay');
     } catch (_) {}
   }
 

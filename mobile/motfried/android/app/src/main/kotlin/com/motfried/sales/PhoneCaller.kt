@@ -17,6 +17,8 @@ import android.telecom.TelecomManager
 object PhoneCaller {
     /** "placed", "no_permission" or "failed". */
     fun place(context: Context, phone: String, workLine: String?): String {
+        // the call screen names the lead (CallerId), also when the phone's dialer places it instead
+        CallerId.noteDialed(context, phone)
         if (context.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return "no_permission"
         val intent = Intent(Intent.ACTION_CALL, Uri.fromParts("tel", phone, null))
         handleFor(context, workLine)?.let { intent.putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, it) }
