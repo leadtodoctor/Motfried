@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException, PayloadTooLargeExce
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { callPhoneKey } from '../../common/phone/call-phone';
+import { leadForCall } from '../../domain/core/lead-for-call';
 import { detectAudio } from './audio-type';
 import { BucketConfig, bucketConfig, deleteObject, headObject, presign, readHead } from './bucket';
 import { AUDIO_EXTS, isOwnKey, newKey } from './recordings-storage';
@@ -128,7 +129,7 @@ export class RecordingsService {
           )
         )[0]
       : null;
-    const leadId = own ? Number(own.id) : await this.leadFor(companyId, meta.phoneNumber);
+    const leadId = own ? Number(own.id) : await this.leadFor(companyId, userId, meta.phoneNumber);
     try {
       const res: any = await this.ds.query(
         `INSERT INTO call_recordings (company_id, user_id, device_call_id, phone_number, lead_id, direction, duration_seconds, occurred_at, file_key, mime, size_bytes)
@@ -146,12 +147,11 @@ export class RecordingsService {
     }
   }
 
-  /** The company's lead that carries this number (any of its numbers), or null. */
-  private async leadFor(companyId: string, phone: string): Promise<number | null> {
+  /** The company's lead this rep's call with the number was about (the rep's own version of the person first), or null. */
+  private async leadFor(companyId: string, userId: string, phone: string): Promise<number | null> {
     const key = callPhoneKey(phone);
     if (!key) return null;
-    const [row] = await this.ds.query('SELECT lead_id FROM lead_phones WHERE company_id = ? AND phone_key = ? LIMIT 1', [companyId, key]);
-    return row ? Number(row.lead_id) : null;
+    return leadForCall(this.ds, companyId, userId, key);
   }
 
   /** Newest first, with the rep's name; `companyId` is always applied (a platform admin must name one). */

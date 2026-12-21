@@ -7,6 +7,7 @@ import { CallLogEntry } from '../../../domain/history/call-log-entry.entity';
 import { callPhoneKey, callPhoneTail, phoneMatchSets } from '../../../common/phone/call-phone';
 import { loadCallRetentionDays } from '../lifecycle/call-policy';
 import { decodeCursor, encodeCursor } from '../../../common/pagination/cursor';
+import { leadForCall } from '../../../domain/core/lead-for-call';
 
 export const CALL_DIRECTIONS = ['outbound', 'inbound', 'missed'];
 export const MAX_CALL_DURATION_SECONDS = 6 * 60 * 60;
@@ -43,36 +44,11 @@ export class MobileCallLogService {
 
   /**
    * The lead a call on this rep's work line was about, or null. A call on the work line is the lead's whoever
-   * holds the lead now, so it is searched in the order of whose it most likely was: a lead with the number that
-   * this rep holds; one this rep worked before; any lead with the number (the one someone holds first, then the
-   * newest). The same call must always land on the same lead, hence the full ordering.
+   * holds the lead now; with a person in several versions, the version this rep holds or worked (leadForCall).
    */
   async findLead(companyId: string, userId: string, phoneKey: string): Promise<{ id: number } | null> {
-    const tail = callPhoneTail(phoneKey);
-    const row = await this.leads
-      .createQueryBuilder('l')
-      .select('l.id', 'id')
-      .where('l.company_id = :companyId', { companyId })
-      .andWhere(
-        `EXISTS (SELECT 1 FROM lead_phones p WHERE p.company_id = l.company_id AND p.lead_id = l.id
-           AND (p.phone_key IN (:key, :plusKey) OR (:tail IS NOT NULL AND RIGHT(p.phone_key, 10) = :tail)))`,
-        { key: phoneKey, plusKey: `+${phoneKey}`, tail },
-      )
-      .addSelect('(l.owner_user_id = :userId)', 'rank_held')
-      .addSelect(
-        `(EXISTS (SELECT 1 FROM call_results cr WHERE cr.company_id = l.company_id AND cr.lead_id = l.id AND cr.user_id = :userId)
-          OR EXISTS (SELECT 1 FROM lead_handovers h WHERE h.company_id = l.company_id AND h.lead_id = l.id AND (h.from_user_id = :userId OR h.to_user_id = :userId)))`,
-        'rank_worked',
-      )
-      .addSelect('(l.owner_user_id IS NOT NULL)', 'rank_owned')
-      .setParameter('userId', userId)
-      .orderBy('rank_held', 'DESC')
-      .addOrderBy('rank_worked', 'DESC')
-      .addOrderBy('rank_owned', 'DESC')
-      .addOrderBy('l.id', 'DESC')
-      .limit(1)
-      .getRawOne();
-    return row ? { id: Number(row.id) } : null;
+    const id = await leadForCall(this.leads.manager, companyId, userId, phoneKey);
+    return id == null ? null : { id };
   }
 
   /**
