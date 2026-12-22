@@ -1,5 +1,5 @@
 /* «الكشوفات التي تمت» in the doctor's report: a row that opens downwards to the client's details (ExaminationsTable). */
-.exam-table .exam-row { cursor: default; }
+.exam-table .exam-row { cursor: pointer; }
 .exam-table .exam-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 /* the details row takes no room of its own while closed */
 .exam-table .exam-more td { padding: 0; }
@@ -21,7 +21,7 @@
 .exam-parts li p { margin: 0; white-space: pre-wrap; }
 .exam-parts li .hint { display: block; font-size: 12px; margin: 0; }
 /* Side by side, every open row is the same height, loading or loaded: as one closes and the next below it opens, the two
-   cancel out and the row stays under the mouse. The three lists scroll inside. Stacked (narrow), the height is the content's. */
+   cancel out and the clicked row stays where it was. The three lists scroll inside. Stacked (narrow), the height is the content's. */
 @media (min-width: 1100px) {
   .exam-unfold > div:not(:empty) { height: 330px; }
   .exam-details { box-sizing: border-box; height: 100%; grid-template-rows: auto minmax(0, 1fr); }

@@ -15,15 +15,11 @@ export interface Examination { id: number; day: string | null; leadId: number; n
 
 type Details = { lead: LeadRow; events: StoryEvent[] } | { error: string };
 
-/** The mouse rests this long on a row before it opens, so crossing the table opens nothing. */
-const REST_MS = 120;
-
 /**
- * «الكشوفات التي تمت»: resting the mouse on a client widens the row downwards, pushing the ones under it, to the client's
- * details; moving away closes it. A tap (or Enter) does the same where there is no mouse.
+ * «الكشوفات التي تمت»: a click (or Enter) on a client widens the row downwards, pushing the ones under it, to the client's
+ * details; a second click closes it, and opening another row closes the open one.
  */
 export function ExaminationsTable({ rows, tintOf, noService }: { rows: Examination[]; tintOf: (service: string) => { bg: string; edge: string }; noService: string }) {
-  const body = useRef<HTMLTableSectionElement>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   /** Rows opened once keep their content, so closing animates it away and opening again is instant. */
   const [seen, setSeen] = useState<Set<number>>(new Set());
@@ -36,7 +32,7 @@ export function ExaminationsTable({ rows, tintOf, noService }: { rows: Examinati
     Promise.all([apiRequest<LeadRow>(`/leads/${leadId}`), apiRequest<StoryEvent[]>(`/leads/${leadId}/activity?full=1`)])
       .then(([lead, events]) => setDetails((d) => ({ ...d, [leadId]: { lead, events } })))
       .catch((e) => {
-        asked.current.delete(leadId); // the next visit to the row tries again
+        asked.current.delete(leadId); // opening the row again tries again
         setDetails((d) => ({ ...d, [leadId]: { error: e instanceof Error ? e.message : 'حدث خطأ' } }));
       });
   };
@@ -47,60 +43,27 @@ export function ExaminationsTable({ rows, tintOf, noService }: { rows: Examinati
     setSeen((s) => (s.has(row.id) ? s : new Set(s).add(row.id)));
     load(row.leadId);
   };
-  const latest = useRef(open);
-  latest.current = open;
-
-  // Rows move under a still mouse while others open and close, and the browser reports that as entering and leaving.
-  // Only a mouse that really moved chooses a row, so the table never opens one row after another by itself.
-  useEffect(() => {
-    let x = -1, y = -1;
-    let target: number | null = null;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const aim = (id: number | null) => {
-      if (id === target) return;
-      target = id;
-      clearTimeout(timer);
-      timer = setTimeout(() => latest.current(id), REST_MS);
-    };
-    const move = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse' || (e.clientX === x && e.clientY === y)) return;
-      x = e.clientX; y = e.clientY;
-      const tr = (e.target as Element | null)?.closest?.('tr[data-exam]');
-      aim(tr && body.current?.contains(tr) ? Number((tr as HTMLElement).dataset.exam) : null);
-    };
-    const out = () => aim(null);
-    document.addEventListener('pointermove', move);
-    document.documentElement.addEventListener('mouseleave', out);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener('pointermove', move);
-      document.documentElement.removeEventListener('mouseleave', out);
-    };
-  }, []);
-
-  const touched = useRef(false);
   const toggle = (id: number) => open(openId === id ? null : id);
   return (
     <div className="table-wrap">
       <table className="report-services exam-table">
         <thead><tr><th>اسم العميل</th><th>الخدمة</th><th>تاريخ الكشف</th><th>موظف الكول سنتر</th></tr></thead>
-        <tbody ref={body}>
+        <tbody>
           {rows.map((x) => {
             const tint = tintOf(x.service);
             const isOpen = openId === x.id;
             const edge = { boxShadow: `inset -3px 0 0 ${tint.edge}` };
             return (
               <Fragment key={x.id}>
-                <tr data-exam={x.id} className="exam-row" style={{ background: tint.bg }} tabIndex={0} aria-expanded={isOpen}
-                  onPointerDown={(e) => { touched.current = e.pointerType !== 'mouse'; }}
-                  onClick={() => { if (touched.current) toggle(x.id); }}
+                <tr className="exam-row" style={{ background: tint.bg }} tabIndex={0} aria-expanded={isOpen}
+                  onClick={() => toggle(x.id)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(x.id); } }}>
                   <td style={edge}><b>{x.name || '—'}</b></td>
                   <td>{x.service === noService ? <span className="hint">بدون خدمة</span> : x.service}</td>
                   <td><span dir="ltr">{x.day || '—'}</span></td>
                   <td>{x.rep || '—'}</td>
                 </tr>
-                <tr data-exam={x.id} className="exam-more no-print" style={{ background: tint.bg }} aria-hidden={!isOpen}>
+                <tr className="exam-more no-print" style={{ background: tint.bg }} aria-hidden={!isOpen}>
                   <td colSpan={4} style={edge}>
                     <Unfold open={isOpen}>{seen.has(x.id) && <ClientDetails exam={x} details={details[x.leadId]} />}</Unfold>
                   </td>
