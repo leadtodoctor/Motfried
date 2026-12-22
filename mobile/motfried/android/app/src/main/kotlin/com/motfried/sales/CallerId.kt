@@ -1,15 +1,8 @@
 package com.motfried.sales
 
-import android.Manifest
-import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.telephony.TelephonyManager
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -18,8 +11,9 @@ import java.net.URLEncoder
 
 /**
  * Who is on the line: while a client's number rings on the phone, or while the rep's call from the app is going out,
- * a heads-up notification, and a card over the call screen when the rep allowed it (CallerOverlay), names the lead, its doctor and its campaign (GET
- * /mobile/call-log/caller). It goes away when the call ends, where the after-call reminder (SyncWorker) takes over.
+ * a card over the call screen (CallerOverlay) names the lead, its doctor and its campaign (GET /mobile/call-log/caller).
+ * Only the card, never a notification; a rep who has not allowed «الظهور فوق التطبيقات» sees nothing. It goes away when
+ * the call ends, where the after-call reminder (SyncWorker) takes over.
  *
  * The incoming number comes with the ring (READ_CALL_LOG). Android tells an app the number of an outgoing call only
  * with another permission, so an outgoing call is named only when the app placed it (PhoneCaller writes the number).
@@ -27,8 +21,8 @@ import java.net.URLEncoder
  * client who called before.
  */
 object CallerId {
-    private const val CHANNEL_ID = "caller_id"
-    private const val NOTIFICATION_ID = 4404
+    /** The channel of the notification 1.0.148 to 1.0.154 showed here: removed from the phones that still have it. */
+    private const val OLD_CHANNEL_ID = "caller_id"
     private const val NATIVE_PREFS = "motfried_native"
     private const val FLUTTER_PREFS = "FlutterSharedPreferences"
     /** How long after the app places a call its number still names the call going off-hook. */
@@ -68,7 +62,7 @@ object CallerId {
         } ?: return
         val key = key(number)
         if (key.length < 7 || own.getString("callerFor", null) == key) return
-        if ((!canNotify(context) && !CallerOverlay.allowed(context)) || isPrivate(context, key)) return
+        if (!CallerOverlay.allowed(context) || isPrivate(context, key)) return
         val prefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
         val token = TokenStore.get(context) ?: prefs.getString("flutter.token", null) ?: return
         val base = prefs.getString("flutter.apiBase", null) ?: return
@@ -118,44 +112,16 @@ object CallerId {
         lead.optString("campaignName", "").takeIf { it.isNotBlank() && it != "null" }?.let { lines.add("${w["campaign"]}: $it") }
         if (!lead.optBoolean("mine", true)) lines.add("ليس في قائمتك")
         val text = lines.joinToString(" · ").ifBlank { "${w["lead"]} مسجّل في النظام" }
-        val leadId = lead.optLong("id", 0L)
-        CallerOverlay.show(context, name, text, leadId)
-        if (!canNotify(context)) return
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-            // high, so it drops down over the call screen
-            nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "التعرف على المتصل", NotificationManager.IMPORTANCE_HIGH).apply {
-                setSound(null, null)
-                enableVibration(false)
-            })
-        }
-        val launch = Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        if (leadId > 0) launch.putExtra(MainActivity.EXTRA_LEAD, leadId)
-        val open = PendingIntent.getActivity(context, NOTIFICATION_ID, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val n = Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(name)
-            .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
-            .setCategory(Notification.CATEGORY_CALL)
-            .setContentIntent(open)
-            .setOngoing(true)
-            .setAutoCancel(true)
-            .build()
-        nm.notify(NOTIFICATION_ID, n)
+        CallerOverlay.show(context, name, text, lead.optLong("id", 0L))
     }
 
     private fun cancel(context: Context) {
         CallerOverlay.hide(context)
         try {
-            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID)
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).deleteNotificationChannel(OLD_CHANNEL_ID)
         } catch (e: Exception) {
         }
     }
-
-    private fun canNotify(context: Context): Boolean =
-        Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /** The rep's private numbers, by their last nine digits as the app keeps them (CallPrivacy). */
     private fun isPrivate(context: Context, key: String): Boolean {

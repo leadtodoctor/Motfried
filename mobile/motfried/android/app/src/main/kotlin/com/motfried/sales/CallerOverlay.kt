@@ -51,7 +51,7 @@ object CallerOverlay {
                 wm.addView(view, params)
                 shown = view
             } catch (e: Exception) {
-                // a phone that refuses the window: the notification still names the caller
+                // a phone that refuses the window: the call goes on without the card
             }
         }
     }
