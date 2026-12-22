@@ -69,3 +69,17 @@ export const REMINDER_HORIZON_MS = 24 * 60 * 60 * 1000;
  */
 export const WORKED_SINCE_CLAIM_SQL =
   "EXISTS (SELECT 1 FROM call_results cw WHERE cw.company_id = l.company_id AND cw.lead_id = l.id AND cw.kind = 'lead' AND cw.created_at >= l.claimed_at)";
+
+/**
+ * What «متابعة لاحقة» holds (the person's rule, 2026-12-22): a client the call center postponed, or one who missed the visit
+ * («لم يحضر»), and nothing else. A reminder `r` on a lead `l` is left out while the lead stands in another of the same rep's
+ * lists: a live booking is in «الحجوزات» (a promise made before it was booked, or the call to confirm it, stays behind it), an
+ * examined client is in «تم الكشف». Both are asked of the rep's own lists, so no lead leaves one without being in the other. A
+ * lead closed since owes no call. The reminder itself is kept: a booking that is cancelled brings it back. A client examined
+ * before and postponed by hand since has the status follow_up, and is listed. Shared by the list, its count, the claim
+ * screen's todo and the phone's alarms.
+ */
+export const LATER_FOLLOWUP_SQL =
+  "l.status NOT IN ('archived', 'not_interested', 'unreachable', 'won')" +
+  " AND NOT EXISTS (SELECT 1 FROM bookings lb WHERE lb.company_id = r.company_id AND lb.lead_id = r.lead_id AND lb.status = 'scheduled' AND lb.reminder_owner_user_id = r.user_id)" +
+  " AND NOT (l.status = 'examined' AND EXISTS (SELECT 1 FROM bookings eb WHERE eb.company_id = r.company_id AND eb.lead_id = r.lead_id AND eb.status = 'examined' AND (eb.booked_by_user_id = r.user_id OR eb.reminder_owner_user_id = r.user_id)))";

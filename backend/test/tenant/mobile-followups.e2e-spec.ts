@@ -43,7 +43,7 @@ describe('Mobile follow-ups (/api/mobile/my/followups)', () => {
     const co = (await repo(Company).save(repo(Company).create({ name: 'FU A', status: 'active' } as any))) as any;
     await repo(Subscription).save({ company_id: co.id, plan_price_id: price.id, starts_at: new Date(), status: SubscriptionStatus.ACTIVE, current_period_end: ahead(30) } as any);
     ids.A = co.id;
-    for (const k of ['rep1', 'rep2']) {
+    for (const k of ['rep1', 'rep2', 'rep3']) {
       ids[k] = (await h.mkUser(k, `fu-${k}@t.test`, co.id, 'sales')).id;
       h.tokenFor(k, ids[k]);
     }
@@ -94,6 +94,40 @@ describe('Mobile follow-ups (/api/mobile/my/followups)', () => {
     await repo(Reminder).save({ company_id: ids.A, lead_id: ids.chosenDoc, user_id: ids.rep2, remind_at: ahead(3) } as any);
     const res = await list('rep2', 'kind=scheduled');
     expect(res.body.items.find((i: any) => i.leadId === ids.chosenDoc)).toMatchObject({ doctorName: 'د. مختار' });
+  });
+
+  it('scheduled: a booking or an examined visit is on its own tab only; postponed and missed clients stay', async () => {
+    const remind = (label: string, extra: any = {}) => repo(Reminder).save({ company_id: ids.A, lead_id: ids[label], user_id: ids.rep3, remind_at: ahead(1), ...extra } as any);
+    await mk('postponed', 'rep3', { status: 'follow_up' });
+    await mk('missed', 'rep3', { status: 'follow_up' });
+    await mkBooking('missed', 'rep3', hours(30), { status: 'no_show' });
+    await mk('stalePromise', 'rep3', { status: 'booked' });
+    await mkBooking('stalePromise', 'rep3', ahead(3));
+    await mk('unconfirmed', 'rep3', { status: 'booked' });
+    await mkBooking('unconfirmed', 'rep3', ahead(3));
+    await mk('examinedDone', 'rep3', { status: 'examined' });
+    await mkBooking('examinedDone', 'rep3', hours(50), { status: 'examined' });
+    await mk('examinedPostponed', 'rep3', { status: 'follow_up' });
+    await mkBooking('examinedPostponed', 'rep3', hours(50), { status: 'examined' });
+    await mk('othersBooking', 'rep3', { status: 'booked' });
+    await mkBooking('othersBooking', 'rep2', ahead(3));
+    await mk('closedSince', 'rep3', { status: 'not_interested' });
+    for (const k of ['postponed', 'stalePromise', 'examinedDone', 'examinedPostponed', 'othersBooking', 'closedSince']) await remind(k);
+    await remind('missed', { reason: 'no_show' });
+    await remind('unconfirmed', { reason: 'unconfirmed' });
+
+    const kept = ['postponed', 'missed', 'examinedPostponed', 'othersBooking'].map((k) => ids[k]).sort();
+    expect(leadIds(await list('rep3', 'kind=scheduled')).sort()).toEqual(kept);
+    expect((await h.get('rep3', '/mobile/my/followups/counts')).body.scheduled).toBe(kept.length);
+    // what left the list is on its own tab
+    expect(leadIds(await list('rep3', 'kind=bookings')).sort()).toEqual([ids.stalePromise, ids.unconfirmed].sort());
+    expect(leadIds(await list('rep3', 'kind=examined'))).toContain(ids.examinedDone);
+    // the phone still rings for the call that confirms a booking
+    expect(leadIds(await list('rep3', 'kind=scheduled&alarms=1')).sort()).toEqual([...kept, ids.unconfirmed].sort());
+    // the booking cancelled: the promise is back
+    await repo(Booking).update({ id: ids.b_stalePromise }, { status: 'cancelled' });
+    expect(leadIds(await list('rep3', 'kind=scheduled'))).toContain(ids.stalePromise);
+    await repo(Booking).delete({ id: ids.b_othersBooking });
   });
 
   it('bookings: every live booking the rep carries, with its reminder clock, and the visit that passed flagged', async () => {

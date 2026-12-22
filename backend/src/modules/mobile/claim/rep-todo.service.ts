@@ -7,7 +7,7 @@ import { Lead } from '../../../domain/core/lead.entity';
 import { Reminder } from '../../../domain/history/reminder.entity';
 import { CompanySetting } from '../../company-settings/entities/company-setting.entity';
 import { LIFECYCLE_STATUSES, parseWeeklyOffDays, previousWorkingDay, WEEKLY_OFF_KEY } from '../lifecycle/lifecycle';
-import { REMINDER_HORIZON_MS, VISIT_GRACE_MS, WORKED_SINCE_CLAIM_SQL } from './claim.constants';
+import { LATER_FOLLOWUP_SQL, REMINDER_HORIZON_MS, VISIT_GRACE_MS, WORKED_SINCE_CLAIM_SQL } from './claim.constants';
 import { loadCallPolicy } from '../lifecycle/call-policy';
 
 export interface RepTodo {
@@ -59,8 +59,9 @@ export class RepTodoService {
     const scheduled = await this.dataSource
       .getRepository(Reminder)
       .createQueryBuilder('r')
-      .innerJoin(Lead, 'l', "l.id = r.lead_id AND l.company_id = r.company_id AND l.status <> 'archived'")
+      .innerJoin(Lead, 'l', 'l.id = r.lead_id AND l.company_id = r.company_id')
       .where('r.company_id = :c AND r.user_id = :u AND l.owner_user_id = :u AND r.remind_at <= :now', { c: companyId, u: userId, now })
+      .andWhere(LATER_FOLLOWUP_SQL)
       .getCount();
 
     const untouched = await leads
@@ -96,6 +97,15 @@ export class RepTodoService {
     for (const b of due) {
       if (b.reminder_outcome !== 'reminder_no_answer' || !(await this.rangOnDayOf(companyId, userId, Number(b.lead_id), b.reminder_call_at))) bookings++;
     }
+    // The next-day call to confirm a booking further ahead than that: owed as a booking's call, since «الحجوزات» is its list.
+    bookings += await this.dataSource
+      .getRepository(Reminder)
+      .createQueryBuilder('r')
+      .innerJoin(Lead, 'l', 'l.id = r.lead_id AND l.company_id = r.company_id')
+      .innerJoin(Booking, 'b', "b.company_id = r.company_id AND b.lead_id = r.lead_id AND b.status = 'scheduled' AND b.reminder_owner_user_id = r.user_id")
+      .where("r.company_id = :c AND r.user_id = :u AND l.owner_user_id = :u AND r.reason = 'unconfirmed' AND r.remind_at <= :now", { c: companyId, u: userId, now })
+      .andWhere("l.status <> 'archived' AND b.scheduled_for > :horizon", { horizon })
+      .getCount();
 
     // Today's confirmed visits whose reminder message has not gone out (a nudge, never a gate).
     const messages = await this.dataSource

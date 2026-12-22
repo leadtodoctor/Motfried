@@ -279,7 +279,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         val now = System.currentTimeMillis()
 
         // follow-ups whose time has come (the rep set them; "at" is UTC "yyyy-MM-dd HH:mm:ss")
-        val list = JSONObject(request("GET", "$base/my/followups?kind=scheduled&from=$today&limit=200", token, null))
+        val list = JSONObject(request("GET", "$base/my/followups?kind=scheduled&alarms=1&from=$today&limit=200", token, null))
         val items = list.optJSONArray("items") ?: JSONArray()
         // an alarm at the exact minute of each one still ahead (FollowUpAlarms); this check is the fallback
         try {
@@ -386,7 +386,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
     /** Rebuilds the follow-up alarms right away (asked by the app after a follow-up is set, and when it opens). */
     private fun refreshAlarms(base: String, token: String) {
         val today = LocalDate.now(ZoneId.of("Africa/Cairo")).toString()
-        val list = JSONObject(request("GET", "$base/my/followups?kind=scheduled&from=$today&limit=200", token, null))
+        val list = JSONObject(request("GET", "$base/my/followups?kind=scheduled&alarms=1&from=$today&limit=200", token, null))
         FollowUpAlarms.replace(applicationContext, list.optJSONArray("items") ?: JSONArray())
     }
 

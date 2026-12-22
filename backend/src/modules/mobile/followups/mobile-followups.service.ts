@@ -8,7 +8,7 @@ import { Reminder } from '../../../domain/history/reminder.entity';
 import { Service } from '../../../domain/core/service.entity';
 import { PlanFollowupService } from '../../../features/plan-followup/plan-followup.service';
 import { RepTodoService } from '../claim/rep-todo.service';
-import { VISIT_GRACE_MS, WORKED_SINCE_CLAIM_SQL } from '../claim/claim.constants';
+import { LATER_FOLLOWUP_SQL, VISIT_GRACE_MS, WORKED_SINCE_CLAIM_SQL } from '../claim/claim.constants';
 import { LIFECYCLE_STATUSES, previousWorkingDay } from '../lifecycle/lifecycle';
 import { stamp, wallTime } from '../leads/mobile-lead.wire';
 import { MobileLeadsService } from '../leads/mobile-leads.service';
@@ -50,6 +50,8 @@ interface Opts {
   bookedTo: string | null;
   /** «حُجز يوم»: the bookings the rep made (or holds) on that Cairo day, whatever became of them since. */
   bookedOn: string | null;
+  /** The phone's alarms: the call to confirm a booking still rings, though its card is in «الحجوزات» only. */
+  alarms?: boolean;
   now: Date;
 }
 
@@ -106,8 +108,8 @@ export class MobileFollowupsService {
     if (kind === 'scheduled') {
       const qb = this.withLead(this.dataSource.getRepository(Reminder).createQueryBuilder('r'), 'r.lead')
         .where('r.company_id = :companyId AND r.user_id = :userId', { companyId, userId })
-        // a «deleted» (archived) lead owes nobody a call
-        .andWhere("l.status <> 'archived'");
+        // only the postponed clients and the ones who missed their visit; a booking or a visit is on its own tab
+        .andWhere(o.alarms ? `((${LATER_FOLLOWUP_SQL}) OR (r.reason = 'unconfirmed' AND l.status <> 'archived'))` : LATER_FOLLOWUP_SQL);
       if (fromDate) qb.andWhere('r.remind_at >= :fromDate', { fromDate });
       if (toDate) qb.andWhere('r.remind_at < :toDate', { toDate });
       return qb.orderBy('r.remind_at', 'ASC').addOrderBy('r.id', 'ASC');
@@ -202,7 +204,7 @@ export class MobileFollowupsService {
     if (!FOLLOWUP_KINDS.includes(kind)) throw new BadRequestException(`نوع المتابعة لازم يكون واحد من: ${FOLLOWUP_KINDS.join('، ')}`);
     const from = isoDateOrNull(q.from);
     const to = isoDateOrNull(q.to);
-    const opts: Opts = { from, to, bookedFrom: isoDateOrNull(q.bookedFrom), bookedTo: isoDateOrNull(q.bookedTo), bookedOn: kind === 'bookings' ? isoDateOrNull(q.bookedOn) : null, now: new Date() };
+    const opts: Opts = { from, to, bookedFrom: isoDateOrNull(q.bookedFrom), bookedTo: isoDateOrNull(q.bookedTo), bookedOn: kind === 'bookings' ? isoDateOrNull(q.bookedOn) : null, alarms: q.alarms === '1', now: new Date() };
     const requested = Number(q.limit);
     const cap = BOOKING_KINDS.includes(kind) ? BOOKING_LIST_LIMIT : FOLLOWUP_LIMIT_MAX;
     const limit = Number.isFinite(requested) && requested > 0 ? Math.min(Math.floor(requested), cap) : BOOKING_KINDS.includes(kind) ? BOOKING_LIST_LIMIT : FOLLOWUP_LIMIT_DEFAULT;
