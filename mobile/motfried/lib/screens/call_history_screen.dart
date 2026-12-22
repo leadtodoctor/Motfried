@@ -482,15 +482,22 @@ class _CallTile extends StatelessWidget {
     final name = (s?.leadName ?? e.name ?? '').trim();
     final note = (s?.note ?? '').trim();
     final whose = s?.whose ?? '';
-    final lines = <String>['$kind · $time${dur > 0 ? ' · ${_dur(dur)}' : ''}', if (whose.isNotEmpty) whose, if (name.isNotEmpty) e.number ?? '', if (note.isNotEmpty) '📝 $note'];
+    final number = (e.number ?? '').trim();
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         onTap: onTap,
         leading: Container(width: 42, height: 42, decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(13)), child: Icon(icon, color: color, size: 20)),
         title: Text(name.isEmpty ? (e.number ?? '—') : name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text(lines.join('\n'), maxLines: 4, overflow: TextOverflow.ellipsis),
-        isThreeLine: lines.length > 1,
+        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          // the number right under the name; a call with no name already has it as its title
+          if (name.isNotEmpty && number.isNotEmpty)
+            Text(number, textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis, style: mono.copyWith(color: Pal.text, fontSize: 13, fontWeight: FontWeight.w600)),
+          Text('$kind · $time${dur > 0 ? ' · ${_dur(dur)}' : ''}', maxLines: 2, overflow: TextOverflow.ellipsis),
+          if (whose.isNotEmpty) Text(whose, maxLines: 2, overflow: TextOverflow.ellipsis),
+          if (note.isNotEmpty) Text('📝 $note', maxLines: 2, overflow: TextOverflow.ellipsis),
+        ]),
+        isThreeLine: name.isNotEmpty || whose.isNotEmpty || note.isNotEmpty,
         trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
           if (private)
             _Badge('خاصة', Pal.muted)
