@@ -71,6 +71,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
   List<_Row> _rows = [];
   FollowUpCounts _counts = FollowUpCounts.empty();
   bool _loading = true;
+  /// The open list has come from the server at least once: a later refresh that fails leaves it as it is.
+  bool _loaded = false;
   String? _error;
   /// The passed visits / overdue follow-ups at the bottom: folded until opened, so today's work comes first.
   bool _showPast = false;
@@ -110,6 +112,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       _resetFilters();
       _showPast = false;
       _loading = kind != null && _serverKinds.contains(kind);
+      _loaded = false;
+      _error = null;
       _rows = [];
     });
     reload();
@@ -278,6 +282,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
               _bookedDay = d;
               _sub = 'all';
               _loading = true;
+              _loaded = false;
               _rows = [];
             });
             reload();
@@ -295,6 +300,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       _bookedDay = null;
       if (wasDay) {
         _loading = true;
+        _loaded = false;
         _rows = [];
       }
     });
@@ -326,7 +332,11 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     super.dispose();
   }
 
-  Future<void> reload() async {
+  /// Reads the counts and the open list again. The live line and the slow poll call it on their own, also in the middle of
+  /// a call, when the phone often has no data: once the list is on screen, such a failure changes nothing on it. (It used
+  /// to put the error in place of «تم الكشف»'s plan panel with the bare visits under it, and the panel came back later
+  /// from its top, its tab, search and filters lost.) [pulled]: the rep asked for it, so a failure is said.
+  Future<void> reload({bool pulled = false}) async {
     _checkCallLog();
     final kind = _kind;
     final withRows = kind != null && _serverKinds.contains(kind);
@@ -339,6 +349,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
           // the server sends them by time, earliest first (the visits done, the most recent first); the app shows them
           // in the rep's chosen order
           _rows = Session.inOrder('followups-$kind', kind == 'examined' ? rows.reversed : rows);
+          _loaded = true;
         }
         _counts = FollowUpCounts(r[0]);
         _loading = false;
@@ -347,10 +358,15 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       _watchNextDue();
       widget.onChanged?.call();
     } catch (e) {
-      if (mounted) setState(() {
-            _loading = false;
-            _error = errorText(e);
-          });
+      if (!mounted || kind != _kind) return;
+      if (_loaded || !withRows) {
+        if (pulled) toast(context, errorText(e));
+        return;
+      }
+      setState(() {
+        _loading = false;
+        _error = errorText(e);
+      });
     }
   }
 
@@ -995,7 +1011,9 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         ]),
       ),
       const SizedBox(height: 12),
-      if (!_callLogOk) _callLogNotice(),
+      // always one place in the list, shown or not: a place that comes and goes would move the plan panel below to another
+      // index, and the lazy list would build it again from its top
+      _callLogOk ? const SizedBox.shrink() : _callLogNotice(),
       if (kind == 'plan')
         PlanPanel(key: const ValueKey('plan-start'), startOnly: true, onChanged: reload, fallback: const [], place: _place)
       else ...[
@@ -1043,7 +1061,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
           onRefresh: () async {
             // also pick up any word the company renamed in its dashboard
             context.findAncestorStateOfType<ShellState>()?.refreshCompany();
-            await reload();
+            await reload(pulled: true);
           },
           child: AnimatedSwitcher(
             duration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 220),
