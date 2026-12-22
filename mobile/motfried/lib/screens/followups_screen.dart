@@ -650,9 +650,12 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
   }
 
   /// A postponed client's frame: the rep owes them a call. One colour while its time is still ahead, a stronger one
-  /// once it has come.
+  /// once it has come. A lead settled since (booked, examined, not interested, closed) keeps its old reminder on the
+  /// list but owes no call, unless the system itself set the reminder.
   (Color, String)? _followUpLook(_Row r) {
     if (_atOf(r) == null) return null;
+    const settled = ['booked', 'examined', 'not_interested', 'unreachable', 'won'];
+    if (settled.contains(r.f.status) && r.f.reminderReasonLabel == null) return null;
     return _due(r) ? (Pal.warn, 'حان موعد الاتصال') : (Pal.accent, 'لم يحن موعد الاتصال بعد');
   }
 
