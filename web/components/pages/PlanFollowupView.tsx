@@ -70,21 +70,45 @@ function Reminder({ c }: { c: PlanCase }) {
   return <span className="hint" title={`يُرسل التنبيه بعد ${c.staleAfterDays ?? 7} أيام دون تواصل`}>لا يحتاج بعد</span>;
 }
 
-/** «الملاحظات»: the newest notes the reps (or the dashboard) wrote, each with who and when. */
-function Notes({ c, onAdd }: { c: PlanCase; onAdd: () => void }) {
+type CaseNote = NonNullable<PlanCase['notes']>[number];
+/** «ياسمين رشدي · 17 أكتوبر · لم يقرر بعد»: who wrote a note, when, and the call's result. */
+const noteMeta = (n: CaseNote) => [n.byName, stampDay(n.at), n.outcomeLabel].filter(Boolean).join(' · ');
+
+/** «الملاحظات»: the newest notes the reps (or the dashboard) wrote, each with who and when. The cell cuts long ones; a click opens them whole. */
+function Notes({ c, onAdd, onOpen }: { c: PlanCase; onAdd: () => void; onOpen: () => void }) {
   const notes = c.notes ?? [];
   return (
     <div className="plan-notes">
       {notes.length === 0 && <span className="hint">لا توجد</span>}
       {notes.slice(0, 2).map((n, i) => (
-        <div key={i} className="plan-note" title={n.note}>
-          <div className="plan-note-text">{n.note}</div>
-          <div className="hint">{[n.byName, stampDay(n.at), n.outcomeLabel].filter(Boolean).join(' · ')}</div>
-        </div>
+        <button key={i} type="button" className="plan-note" aria-haspopup="dialog" title="اضغط لعرض الملاحظة كاملة" onClick={onOpen}>
+          <span className="plan-note-text">{n.note}</span>
+          <span className="hint">{noteMeta(n)}</span>
+        </button>
       ))}
-      {notes.length > 2 && <div className="hint" title={notes.slice(2).map((n) => n.note).join('\n')}>+{notes.length - 2} أقدم</div>}
+      {notes.length > 2 && <button type="button" className="link-btn" aria-haspopup="dialog" onClick={onOpen}>+{notes.length - 2} أقدم</button>}
       <button type="button" className="link-btn" onClick={onAdd}>+ ملاحظة</button>
     </div>
+  );
+}
+
+/** The notes of one case, whole, newest first. */
+function NotesDialog({ c, title, onClose, onAdd }: { c: PlanCase; title: string; onClose: () => void; onAdd: () => void }) {
+  return (
+    <ModalShell title={`ملاحظات ${title}`} onClose={onClose} wide>
+      <div className="plan-notes-full">
+        {(c.notes ?? []).map((n, i) => (
+          <div key={i} className="plan-note-full">
+            <p>{n.note}</p>
+            <div className="hint">{noteMeta(n)}</div>
+          </div>
+        ))}
+      </div>
+      <div className="modal-actions">
+        <button type="button" className="primary" onClick={onClose} autoFocus>إغلاق</button>
+        <button type="button" onClick={onAdd}>+ ملاحظة</button>
+      </div>
+    </ModalShell>
   );
 }
 
@@ -160,6 +184,7 @@ export function PlanFollowupView({ planWord }: { planWord: string }) {
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [editing, setEditing] = useState<{ c: PlanCase; note?: boolean } | null>(null);
+  const [reading, setReading] = useState<PlanCase | null>(null);
   const { toast, toasts } = useToasts();
 
   useEffect(() => {
@@ -259,7 +284,7 @@ export function PlanFollowupView({ planWord }: { planWord: string }) {
                     {c.lastOutcomeLabel && <div className="hint">آخرها: {c.lastOutcomeLabel}</div>}
                   </td>
                   <td className="nowrap"><Reminder c={c} /></td>
-                  <td><Notes c={c} onAdd={() => setEditing({ c, note: true })} /></td>
+                  <td><Notes c={c} onAdd={() => setEditing({ c, note: true })} onOpen={() => setReading(c)} /></td>
                   <td>{c.ownerName ?? <span className="hint">—</span>}</td>
                   <td className="nowrap">
                     <button type="button" onClick={() => setEditing({ c })}>تعديل</button>{' '}
@@ -270,6 +295,14 @@ export function PlanFollowupView({ planWord }: { planWord: string }) {
             </tbody>
           </table>
         </div>
+      )}
+      {reading && (
+        <NotesDialog
+          c={reading}
+          title={reading.caseName || reading.leadName || `${t.lead}`}
+          onClose={() => setReading(null)}
+          onAdd={() => { setEditing({ c: reading, note: true }); setReading(null); }}
+        />
       )}
       {editing && (
         <EditCase
