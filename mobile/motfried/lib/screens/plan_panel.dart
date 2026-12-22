@@ -57,7 +57,7 @@ class PlanCase {
   final String? closedReasonLabel;
 
   /// Still waiting for its first call: no outcome recorded on it yet (a note alone does not count). Its card is
-  /// marked and comes first, so the rep starts with the new ones.
+  /// marked; its place is the chosen order's, like every other.
   bool get fresh => state == 'pending' && lastOutcomeLabel == null;
 
   String get title => (caseName ?? '').trim().isEmpty ? '${Session.terms['case']} بدون اسم' : caseName!.trim();
@@ -256,7 +256,7 @@ class _PlanPanelState extends State<PlanPanel> {
       final counts = <String, int>{};
       (r['counts'] as Map?)?.forEach((k, v) => counts['$k'] = (v as num?)?.toInt() ?? 0);
       final got = ((r['cases'] as List?) ?? const []).map((e) => PlanCase(Map<String, dynamic>.from(e as Map))).toList();
-      // «pending» comes in its due order; the other tabs and the search come newest first: the app shows them oldest first
+      // «pending» comes oldest visit first; the other tabs and the search come newest first: the app shows them oldest first
       final cases = Session.inOrder(_sortPage, q.isEmpty && _tab == 'pending' ? got : got.reversed);
       final want = widget.focus?.value;
       PlanCase? hit;
@@ -775,7 +775,7 @@ class _PlanPanelState extends State<PlanPanel> {
       if (!_loading && _error == null && _shown.any((c) => c.fresh))
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: Text('${_shown.where((c) => c.fresh).length} لم يُتصل بهم بعد — في أول القائمة بإطار ملوّن', style: TextStyle(color: Pal.accent, fontWeight: FontWeight.w700, fontSize: 13)),
+          child: Text('${_shown.where((c) => c.fresh).length} لم يُتصل بهم بعد — بطاقاتهم بإطار ملوّن', style: TextStyle(color: Pal.accent, fontWeight: FontWeight.w700, fontSize: 13)),
         ),
       if (searching && !_loading) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('${_shown.length} نتيجة من كل ${Terms.al(Session.terms['cases'])}', style: TextStyle(color: Pal.muted, fontSize: 12))),
       if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
@@ -818,12 +818,9 @@ class _PlanPanelState extends State<PlanPanel> {
   /// The cases under the doctor and visit-age filters, whatever their state (the search's state pills count these).
   List<PlanCase> _byUnitAndAge(List<PlanCase> cases) => cases.where((c) => (_unit == null || c.clinicName == _unit) && _ageOk(c)).toList();
 
-  /// The cases under the doctor, state and visit-age filters; the ones nobody has called yet first, each part in
-  /// the chosen order.
-  List<PlanCase> get _shown {
-    final all = _inUnit.where((c) => _ageOk(c) && _whenOk(c)).toList();
-    return [...all.where((c) => c.fresh), ...all.where((c) => !c.fresh)];
-  }
+  /// The cases under the doctor, state and visit-age filters, all of them in the chosen order: the ones nobody has
+  /// called yet used to come first whatever the order, which hid the oldest visits behind the recent ones.
+  List<PlanCase> get _shown => _inUnit.where((c) => _ageOk(c) && _whenOk(c)).toList();
 
   /// By doctor (or the company's own word for it), once the cases belong to more than one. It stays through a search
   /// and narrows its results; each doctor counts the cases in hand (the results while searching).

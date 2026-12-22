@@ -9,8 +9,8 @@ import { toPlanWire } from './plan-followup.wire';
 
 const ZERO = { pending: 0, due: 0, started: 0, closed: 0 };
 /**
- * The whole of a rep's list, not its first 300: «لم يبدأ» runs by the next ring's day, so a client put off to a later day
- * («متابعة لاحقًا») sat at its end and fell off a long list until her day came.
+ * The whole of a rep's list, not its first 300, and the whole of a search's results: the app turns the order and counts
+ * its filters over what it is given, so a client left out would be missing from every order, the oldest visits included.
  */
 const LIST_LIMIT = 3000;
 
@@ -35,7 +35,7 @@ export class MobilePlanFollowupsService {
     const today = cairoDay();
     return {
       tab, q,
-      cases: (q ? await this.plan.searchForRep(companyId, userId, q, today) : await this.plan.listForRep(companyId, userId, tab, today, LIST_LIMIT)).map(toPlanWire),
+      cases: (q ? await this.plan.searchForRep(companyId, userId, q, today, LIST_LIMIT) : await this.plan.listForRep(companyId, userId, tab, today, LIST_LIMIT)).map(toPlanWire),
       counts: await this.plan.countsForRep(companyId, userId, today),
       maxTries: MAX_TRIES,
     };

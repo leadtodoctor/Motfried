@@ -246,6 +246,22 @@ describe('Plan follow-up: examined clients who have not started', () => {
     });
   });
 
+  describe('the order of «لم يبدأ»', () => {
+    it('runs by the visit, however old, not by the next ring: the app sorts the whole list', async () => {
+      for (const [label, visit, next] of [['s_new', -2, -2], ['s_old', -200, -1], ['s_later', -120, 20], ['s_mid', -40, -40]] as const) {
+        const id = await mkCase(label, 'rep2');
+        await h.db.query('UPDATE fin_cases SET day = ?, followup_next_on = ? WHERE id = ?', [addDays(today, visit), addDays(today, next), id]);
+      }
+      const sorted = ['s_old', 's_later', 's_mid', 's_new'].map((l) => ids[l]);
+      const own = (cases: any[]) => cases.map((c) => c.caseId).filter((id) => sorted.includes(id));
+      const list = (await mget('rep2', '/my/plan-followups?tab=pending')).body.cases;
+      expect(own(list)).toEqual(sorted);
+      // «حان موعدها» is this list without the ones put off: every one whose day has come, the oldest visit first
+      expect(own(list.filter((c: any) => c.due))).toEqual([ids.s_old, ids.s_mid, ids.s_new]);
+      expect(own((await mget('rep2', '/my/plan-followups?q=s_')).body.cases)).toEqual([...sorted].reverse());
+    });
+  });
+
   describe('industries without the chase', () => {
     it('a kitchens company has it off: empty for the app, refused for the dashboard', async () => {
       const r = await mget('rep_K', '/my/plan-followups');

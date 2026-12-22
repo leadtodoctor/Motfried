@@ -142,11 +142,12 @@ export class PlanFollowupService {
 
   // ───────────────────────────── the rep's lists ─────────────────────────────
 
+  /** «لم يبدأ» runs by the visit's day, the oldest first; the app turns the whole list for newest first. */
   async listForRep(companyId: string, userId: string, tab: string, today = cairoDay(), limit = 300) {
     const state = (REP_TABS as readonly string[]).includes(tab) ? tab : 'pending';
     const mine = state === 'started' ? '(u.id = ? OR e.user_id = ?)' : 'u.id = ?';
     const params = state === 'started' ? [userId, userId] : [userId];
-    const order = state === 'pending' ? `${NEXT_ON_SQL}, c.day, c.id` : state === 'started' ? 'c.plan_started_on DESC, c.id DESC' : 'c.followup_closed_at DESC, c.id DESC';
+    const order = state === 'pending' ? 'c.day, c.id' : state === 'started' ? 'c.plan_started_on DESC, c.id DESC' : 'c.followup_closed_at DESC, c.id DESC';
     const rows = await this.ds.query(
       `${CASE_SELECT} WHERE c.company_id = ? AND c.arrived = 1 AND ${PENDING_HERS_TO_CHASE} AND ${mine} AND ${STATE_SQL} = ? ORDER BY ${order} LIMIT ?`,
       [companyId, ...params, state, limit],
