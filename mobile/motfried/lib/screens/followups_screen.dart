@@ -689,7 +689,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       'reminder_rescheduled' => (Pal.accent, 'آجل'),
       'reminder_no_answer' => (Pal.warn, 'لم يرد'),
       'reminder_cancelled' => (Pal.error, 'لغى'),
-      _ => null,
+      // the reminder call's time has come and it was not made yet
+      _ => f.reminderLate ? (Pal.warn, 'حان موعد الاتصال') : null,
     };
   }
 
@@ -714,6 +715,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       padding: const EdgeInsets.only(bottom: 10),
       child: Wrap(spacing: 12, runSpacing: 6, children: [
         dot(Pal.muted, 'لم يتم التذكير'),
+        dot(Pal.warn, 'حان موعد الاتصال'),
         dot(Pal.teal, 'أكّد'),
         dot(Pal.accent, 'آجل'),
         dot(Pal.warn, 'لم يرد'),
@@ -726,7 +728,14 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
 
   Widget _card(_Row row) {
     final f = row.f;
-    final look = _bk ? _bookingLook(f) : _kind == 'scheduled' ? _followUpLook(row) : null;
+    final look = _bk
+        ? _bookingLook(f)
+        : switch (_kind) {
+            'scheduled' => _followUpLook(row),
+            // pulled before today and never called: the first call is owed now
+            'untouched' => (Pal.warn, 'حان موعد الاتصال'),
+            _ => null,
+          };
     final at = _atOf(row);
     final isBooking = f.bookingId != null;
     // a booking examined, missed or cancelled since (only «حُجز يوم» lists those): shown, with nothing left to record on it

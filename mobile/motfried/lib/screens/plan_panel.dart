@@ -585,9 +585,11 @@ class _PlanPanelState extends State<PlanPanel> {
     final main = c.mainPhone;
     final nums = contactNumbers([(main, 'الرقم الأساسي', Icons.phone_rounded), for (final p in c.phones) (p, 'رقم آخر', Icons.contact_phone_rounded)]);
     final fresh = !widget.startOnly && c.fresh;
+    // orange once its call is due, as everywhere in the follow-ups; blue while a new case still waits for its day
+    final frame = c.state == 'pending' && c.due ? Pal.warn : fresh ? Pal.accent : null;
     return Card(
-      color: fresh ? Color.alphaBlend(Pal.accent.withValues(alpha: 0.13), Pal.card) : null,
-      shape: fresh ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: Pal.accent.withValues(alpha: 0.7), width: 1.5)) : null,
+      color: frame == null ? null : Color.alphaBlend(frame.withValues(alpha: 0.13), Pal.card),
+      shape: frame == null ? null : RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: frame.withValues(alpha: 0.7), width: 1.5)),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
