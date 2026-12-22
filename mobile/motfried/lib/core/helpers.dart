@@ -659,6 +659,9 @@ class ListPlace {
     }
   }
 
+  /// The list is about to be taken to a place of its own (a client asked for): returning does not put it back.
+  void forget() => _at = null;
+
   void _put(double at) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final p = _pos;
@@ -676,4 +679,18 @@ class ListPlace {
   }
 
   void dispose() => scroll.dispose();
+}
+
+/// A lead whose place in «تم الكشف» is asked for: the list finds its case, scrolls to it and marks it.
+class CaseFocus {
+  CaseFocus(this.leadId, this.phone);
+  final int leadId;
+  final String phone;
+
+  /// The lead's own case; one recorded with no lead is known by the client's number.
+  bool matches(int? caseLeadId, Iterable<String?> phones) {
+    if (caseLeadId != null) return caseLeadId == leadId;
+    final key = phoneKey(phone);
+    return key.isNotEmpty && phones.any((p) => p != null && phoneKey(p) == key);
+  }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../core/api.dart';
 import '../core/live.dart';
 import '../core/app_update.dart';
+import '../core/helpers.dart';
 import '../core/phone_setup.dart';
 import '../core/models.dart';
 import '../core/session.dart';
@@ -29,6 +30,8 @@ class Shell extends StatefulWidget {
 
 class ShellState extends State<Shell> with WidgetsBindingObserver {
   static const profileTab = 0, historyTab = 1, homeTab = 2, reportTab = 3, workTab = 4, followTab = 5;
+  /// The shell on screen, for the screens opened over it.
+  static ShellState? current;
   int _tab = homeTab;
   int _badge = 0;
   int _leadCount = 0;
@@ -67,6 +70,19 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
   /// Opens a tab as a tap on the dock does (it reads again when its numbers are old).
   void openTab(int i) => _onTab(i);
 
+  /// From a lead's page: closes what is open over the tabs and shows the lead in its place in «تم الكشف».
+  void openExamined(CaseFocus focus) {
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    _onTab(followTab);
+    final follow = _followKey.currentState;
+    if (follow != null) {
+      follow.openExamined(focus);
+    } else {
+      // the tab's first opening: it is built on the next frame
+      WidgetsBinding.instance.addPostFrameCallback((_) => _followKey.currentState?.openExamined(focus));
+    }
+  }
+
   void goTo(int i) => setState(() {
         _tab = i;
         _built.add(i);
@@ -75,6 +91,7 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    current = this;
     WidgetsBinding.instance.addObserver(this);
     _refreshEntitlement();
     _loadBadge();
@@ -104,6 +121,7 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if (identical(current, this)) current = null;
     WidgetsBinding.instance.removeObserver(this);
     _live?.cancel();
     _liveMine?.cancel();

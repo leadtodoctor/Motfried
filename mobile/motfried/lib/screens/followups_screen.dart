@@ -106,7 +106,34 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     _sub = 'all';
   }
 
+  /// The lead whose place in «تم الكشف» is asked for, until the list has found it.
+  final _focus = ValueNotifier<CaseFocus?>(null);
+  /// The same, in the visits list a company without treatment plans sees there.
+  int? _foundLead;
+  final _foundKey = GlobalKey();
+
+  /// Opens «تم الكشف» at [focus]'s place (the «تم الكشف» button on a lead's page).
+  void openExamined(CaseFocus focus) {
+    _place.forget();
+    if (_kind != 'examined') _open('examined');
+    _focus.value = focus;
+  }
+
+  _Row? get _foundRow => _foundLead == null ? null : _rows.where((r) => r.f.leadId == _foundLead).firstOrNull;
+
+  void _showVisit(CaseFocus focus) {
+    final hit = _rows.where((r) => focus.matches(r.f.leadId, const [])).firstOrNull;
+    setState(() => _foundLead = hit?.f.leadId);
+    if (hit == null) {
+      toast(context, notInExamined);
+    } else {
+      scrollToKey(_foundKey);
+    }
+  }
+
   void _open(String? kind) {
+    _focus.value = null;
+    _foundLead = null;
     setState(() {
       _kind = kind;
       _resetFilters();
@@ -328,6 +355,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     WidgetsBinding.instance.removeObserver(this);
     _dueTimer?.cancel();
     _place.dispose();
+    _focus.dispose();
     _qBox.dispose();
     super.dispose();
   }
@@ -1034,12 +1062,19 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
             key: const ValueKey('plan-chase'),
             onChanged: reload,
             place: _place,
+            focus: _focus,
+            onFocusFallback: _showVisit,
             fallback: [
               if (_rows.isEmpty) const EmptyBox('لا يوجد شيء هنا'),
               // a company without treatment plans sees the visits list here, with its own sort
               if (_rows.isNotEmpty)
                 Align(alignment: AlignmentDirectional.centerStart, child: SortToggle(page: 'followups-$kind', onChanged: () => setState(() => _rows = _rows.reversed.toList()))),
-              for (final (i, r) in _rows.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))),
+              for (final (i, r) in _rows.indexed)
+                Reveal(
+                  key: r == _foundRow ? _foundKey : null,
+                  delay: staggerDelay(i),
+                  child: Padding(padding: const EdgeInsets.only(bottom: 10), child: FoundFrame(on: r == _foundRow, child: _card(r))),
+                ),
             ],
           )
         else

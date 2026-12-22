@@ -16,6 +16,7 @@ import '../widgets/common.dart';
 import '../widgets/recording_sheet.dart';
 import 'booking_screen.dart';
 import 'lead_messages_screen.dart';
+import 'shell.dart';
 
 /// Working one lead: call, message, record the outcome (with call-log evidence), notes, follow-up, close, booking.
 ///
@@ -240,9 +241,31 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   }
 
   /// Leaving after a call with nothing recorded loses that call (the old app's rule): ask first.
+  Future<bool> _leaveUnrecorded() => confirm(context, 'لم تُسجَّل نتيجة المكالمة', 'اتصلت بهذا ${Terms.al(Session.terms.client)} ولم تسجّل نتيجة المكالمة. هل تريد الخروج دون تسجيل؟', yes: 'خروج');
+
   Future<void> _confirmLeave() async {
-    final leave = await confirm(context, 'لم تُسجَّل نتيجة المكالمة', 'اتصلت بهذا ${Terms.al(Session.terms.client)} ولم تسجّل نتيجة المكالمة. هل تريد الخروج دون تسجيل؟', yes: 'خروج');
-    if (leave && mounted) Navigator.pop(context, _hasResult ? true : null);
+    if (await _leaveUnrecorded() && mounted) Navigator.pop(context, _hasResult ? true : null);
+  }
+
+  /// «تم الكشف» on the lead: straight to its place in the «تم الكشف» list.
+  Future<void> _openInExamined(Lead l) async {
+    if (_callPlaced && !_recorded && !await _leaveUnrecorded()) return;
+    if (mounted) ShellState.current?.openExamined(CaseFocus(l.id, l.phone));
+  }
+
+  /// The lead's status; an examined one is a button to its place in the list (not in an auto-dial session, which it
+  /// would end).
+  Widget _statusChip(Lead l) {
+    final chip = StatusChip(l.status, label: l.statusLabel);
+    if (l.status != 'examined' || widget.autoDial) return chip;
+    return InkWell(
+      borderRadius: BorderRadius.circular(99),
+      onTap: () => _openInExamined(l),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [chip, Icon(Icons.chevron_right_rounded, size: 20, color: statusColor(l.status))]),
+      ),
+    );
   }
 
   /// «التالي» (and back): done with this lead. A call placed since the last result asks first.
@@ -754,7 +777,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [Avatar(l.displayName), const SizedBox(width: 12), Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: CopyPhone(l.phone, style: mono.copyWith(fontSize: 17)))), StatusChip(l.status, label: l.statusLabel)]),
+                        Row(children: [Avatar(l.displayName), const SizedBox(width: 12), Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: CopyPhone(l.phone, style: mono.copyWith(fontSize: 17)))), _statusChip(l)]),
                         const SizedBox(height: 10),
                         TextField(
                           controller: _name,

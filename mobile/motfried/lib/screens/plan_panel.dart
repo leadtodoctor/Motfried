@@ -92,15 +92,40 @@ String _day(String? ymd) {
 
 String _ymd(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
+/// Said when the lead whose place is asked for is in none of the rep's lists.
+String get notInExamined => 'لا يوجد هذا ${Terms.al(Session.terms.lead)} في قائمة «${Session.terms.outcome('examined')}» لديك';
+
+/// Brings the card marked with [key] into view once it is laid out, near the top of the list.
+void scrollToKey(GlobalKey key) => WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = key.currentContext;
+      if (c != null) Scrollable.ensureVisible(c, alignment: 0.1, duration: const Duration(milliseconds: 350), curve: kEaseOut);
+    });
+
+/// The frame around the card the rep was brought to.
+class FoundFrame extends StatelessWidget {
+  const FoundFrame({super.key, required this.on, required this.child});
+  final bool on;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Container(
+        foregroundDecoration: on ? BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: Pal.primary, width: 2.5)) : null,
+        child: child,
+      );
+}
+
 /// The follow-up after the visit: examined clients who have not started their treatment plan yet, the ones who did,
 /// and the closed ones, with a search over all of them. Shown in the follow-ups' examined tab; when the company does
 /// not follow plans, [fallback] (the examined visits list) is shown instead.
 class PlanPanel extends StatefulWidget {
-  const PlanPanel({super.key, required this.fallback, this.onChanged, this.startOnly = false, this.place});
+  const PlanPanel({super.key, required this.fallback, this.onChanged, this.startOnly = false, this.place, this.focus, this.onFocusFallback});
   final List<Widget> fallback;
   final VoidCallback? onChanged;
   /// The list the panel sits in: back from a client's lead, it is where the rep left it.
   final ListPlace? place;
+  /// A lead to be brought to: the panel looks for its case in each tab, opens the one it is in and scrolls to it.
+  final ValueNotifier<CaseFocus?>? focus;
+  /// The lead is asked for while [fallback] is what shows: the screen that owns those rows finds it.
+  final void Function(CaseFocus focus)? onFocusFallback;
   /// The «الخطة العلاجية» tab: a search over every examined client and one switch on each (started / back to not
   /// started). No outcomes, no dates, no state pills: the examined tab beside it is where the chasing happens.
   final bool startOnly;
@@ -155,8 +180,36 @@ class _PlanPanelState extends State<PlanPanel> {
   @override
   void initState() {
     super.initState();
+    widget.focus?.addListener(_onFocus);
     _load();
   }
+
+  final _qBox = TextEditingController();
+  /// The case the rep was brought to, framed until the list is loaded again.
+  int? _found;
+  final _foundKey = GlobalKey();
+
+  /// A lead's place is asked for: the search and the filters go, so nothing hides it, and the tabs are looked through
+  /// from «لم يبدأ» on.
+  void _onFocus() {
+    if (widget.focus?.value == null || !mounted) return;
+    _debounce.cancel();
+    setState(() {
+      _tabFilters[_tab] = (_since, _unit, _when);
+      _q = '';
+      _qBox.clear();
+      _since = null;
+      _unit = null;
+      _when = null;
+      _inState = null;
+      _found = null;
+      _tab = _states.first;
+      _loading = true;
+    });
+    _load();
+  }
+
+  static const _states = ['pending', 'started', 'closed'];
 
   final _debounce = Debouncer();
   /// Only the answer to the last query is shown: an older, slower one is dropped.
@@ -165,12 +218,15 @@ class _PlanPanelState extends State<PlanPanel> {
   @override
   void dispose() {
     _debounce.cancel();
+    widget.focus?.removeListener(_onFocus);
+    _qBox.dispose();
     super.dispose();
   }
 
   /// A key typed in a search box: the list waits until the rep stops typing.
   void _typed(String v) {
     _q = v;
+    widget.focus?.value = null;
     final q = v.trim();
     if (q.isEmpty) _inState = null;
     if (widget.startOnly && q.length < 2) {
@@ -202,8 +258,35 @@ class _PlanPanelState extends State<PlanPanel> {
       final got = ((r['cases'] as List?) ?? const []).map((e) => PlanCase(Map<String, dynamic>.from(e as Map))).toList();
       // «pending» comes in its due order; the other tabs and the search come newest first: the app shows them oldest first
       final cases = Session.inOrder(_sortPage, q.isEmpty && _tab == 'pending' ? got : got.reversed);
+      final want = widget.focus?.value;
+      PlanCase? hit;
+      if (want != null) {
+        for (final c in cases) {
+          // a client examined more than once: the latest visit
+          if (want.matches(c.leadId, [c.phone, ...c.phones]) && (hit == null || c.visitDay.compareTo(hit.visitDay) > 0)) hit = c;
+        }
+        final any = counts.values.any((v) => v > 0);
+        if (hit == null && any) {
+          final next = _states.indexOf(_tab) + 1;
+          if (next >= _states.length) {
+            widget.focus!.value = null;
+            toast(context, notInExamined);
+          }
+          _tab = _states[next % _states.length];
+          return await _load();
+        }
+        widget.focus!.value = null;
+        if (hit != null) {
+          scrollToKey(_foundKey);
+        } else {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) widget.onFocusFallback?.call(want);
+          });
+        }
+      }
       setState(() {
         _cases = cases;
+        _found = hit?.id;
         _touched.clear();
         _counts = counts;
         final units = cases.map((c) => c.clinicName).whereType<String>().where((u) => u.trim().isNotEmpty);
@@ -482,6 +565,7 @@ class _PlanPanelState extends State<PlanPanel> {
         count: _counts[key],
         selected: _tab == key,
         onTap: () {
+          widget.focus?.value = null;
           setState(() {
             _tabFilters[_tab] = (_since, _unit, _when);
             final f = _tabFilters[key];
@@ -654,6 +738,7 @@ class _PlanPanelState extends State<PlanPanel> {
       ),
       const SizedBox(height: 10),
       TextField(
+        controller: _qBox,
         onChanged: _typed,
         decoration: InputDecoration(hintText: 'ابحث بالاسم أو الرقم أو ${Terms.al(Session.terms['place'])} — في كل ${Terms.al(Session.terms['cases'])}', prefixIcon: Icon(Icons.search_rounded)),
       ),
@@ -697,7 +782,12 @@ class _PlanPanelState extends State<PlanPanel> {
         EmptyBox(searching
             ? (_cases.isNotEmpty && _unit != null ? 'لا توجد نتائج لدى $_unit — اختر «كل ${Session.terms.units}» لرؤيتها' : 'لا توجد ${Session.terms['case']} بهذا الاسم أو الرقم')
             : switch (_tab) { 'pending' => 'لا توجد ${Session.terms['cases']} لم تبدأ بعد', 'started' => 'لا توجد ${Session.terms['cases']} بدأت ${Session.terms['plan']} بعد', _ => 'لا توجد ${Session.terms['cases']} مغلقة' }),
-      for (final (i, c) in _shown.indexed) Reveal(delay: staggerDelay(i), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(c))),
+      for (final (i, c) in _shown.indexed)
+        Reveal(
+          key: c.id == _found ? _foundKey : null,
+          delay: staggerDelay(i),
+          child: Padding(padding: const EdgeInsets.only(bottom: 10), child: FoundFrame(on: c.id == _found, child: _card(c))),
+        ),
     ]);
   }
 
