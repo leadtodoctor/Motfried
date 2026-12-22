@@ -4,10 +4,12 @@ import { useEffect, useState } from 'react';
 import { cairoToday } from '../../lib/bookings';
 import { apiRequest } from '../../lib/http';
 import type { Doctor } from '../../lib/types';
+import { useReportNote } from '../../lib/useReportNote';
 import { useTerms } from '../shell/TermsProvider';
 import { Select } from '../ui/Select';
 import { DoctorCampaigns, type DoctorCampaignRow } from './DoctorCampaigns';
 import { DateField, doctorSince, useDateFloor } from '../ui/DatePicker';
+import { useToasts } from '../ui/useToasts';
 
 interface Report {
   period: { from: string; to: string };
@@ -36,7 +38,7 @@ const SERVICE_TINTS = [210, 145, 30, 280, 340, 180, 55, 0].map((h) => ({ bg: `hs
 const pctOf = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
 
 /** تقرير الدكتور on GET /api/doctors/:id/report: leads by status, bookings, visits and plans started for a period. */
-export function DoctorReportView({ doctors, terms, clinic = false }: { doctors: Doctor[]; terms: { unit: string }; clinic?: boolean }) {
+export function DoctorReportView({ doctors, terms, clinic = false, canWrite = true }: { doctors: Doctor[]; terms: { unit: string }; clinic?: boolean; canWrite?: boolean }) {
   const t = useTerms();
   const today = cairoToday();
   const [doctorId, setDoctorId] = useState('');
@@ -44,7 +46,9 @@ export function DoctorReportView({ doctors, terms, clinic = false }: { doctors: 
   const [to, setTo] = useState(today);
   const [r, setR] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState('');
+  const { toast, toasts } = useToasts();
+  const saved = useReportNote(doctorId, (message) => toast(message, 'bad'));
+  const note = saved.note;
   const [svcFilter, setSvcFilter] = useState<string | null>(null);
   // days before the chosen doctor joined the system cannot be picked, and «من» never starts before them
   const since = doctorSince(doctors.find((d) => String(d.id) === doctorId));
@@ -246,11 +250,18 @@ export function DoctorReportView({ doctors, terms, clinic = false }: { doctors: 
           {ai && <section className="card" style={{ padding: 16 }}><h3>ملخص ذكي</h3><p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{ai}</p></section>}
           <section className="card report-note" style={{ padding: 16 }}>
             <h3>ملاحظات</h3>
-            <textarea className="no-print" value={note} onChange={(e) => setNote(e.target.value)} rows={4} placeholder="اكتب ملاحظاتك هنا لتُطبع أسفل التقرير" style={{ width: '100%' }} />
+            <textarea className="no-print" value={note} onChange={(e) => saved.change(e.target.value)} onBlur={saved.flush} rows={4} maxLength={10000} readOnly={!canWrite} aria-label="ملاحظات"
+              disabled={saved.state === 'loading' || saved.state === 'unloaded'} placeholder={saved.state === 'loading' ? 'جارٍ التحميل…' : 'اكتب ملاحظاتك هنا لتُطبع أسفل التقرير'} style={{ width: '100%' }} />
+            <p className="hint no-print" role="status" style={{ margin: '6px 0 0', color: saved.error ? 'var(--critical)' : undefined }}>
+              {saved.error
+                ? <>{saved.state === 'unloaded' ? 'لم تُحمَّل الملاحظات' : 'لم تُحفظ الملاحظات'}: {saved.error} <button type="button" className="link-btn" onClick={saved.retry}>إعادة المحاولة</button></>
+                : saved.state === 'dirty' || saved.state === 'saving' ? 'جارٍ الحفظ…' : saved.state === 'saved' ? 'تم الحفظ ✓' : canWrite ? 'تُحفظ تلقائيًا، وتبقى مع هذا التقرير في كل المدد، ويراها كل من يفتحه.' : null}
+            </p>
             {note.trim() && <p className="print-only" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{note}</p>}
           </section>
         </>
       )}
+      {toasts}
     </div>
   );
 }

@@ -32,26 +32,55 @@ const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : null);
 export class DoctorReportService {
   constructor(@InjectDataSource() private readonly ds: DataSource, private readonly ai: ReportAi) {}
 
-  async build(user: TenantPrincipal, doctorId: number, q: { from?: unknown; to?: unknown; ai?: unknown }) {
-    const companyId = tenantScope(user) as string;
+  /** The company's profile, refusing one whose industry has no doctor's report. */
+  private async profileFor(companyId: string) {
     const [c] = await this.ds.query('SELECT industry, terms, features FROM companies WHERE id = ?', [companyId]);
     const profile = effectiveProfile(c?.industry, parseJson(c?.terms), parseJson(c?.features));
-    profile.terms = await withStatusNames(this.ds, companyId, profile.terms);
-    const statusLabels = statusLabelsOf(profile.terms) as Record<string, string>;
     if (!profile.features.unit_report) {
       throw new ForbiddenException('تقرير الطبيب غير مفعّل لهذه الشركة');
     }
-    const today = cairoDay();
-    const from = isDay(q.from) ? q.from : `${today.slice(0, 7)}-01`;
-    const to = isDay(q.to) ? q.to : today;
-    if (from > to) throw new BadRequestException('من لازم تكون قبل لـ');
+    return { c, profile };
+  }
 
+  /** The doctor, when they are the company's and within the caller's reach. */
+  private async doctorFor(user: TenantPrincipal, companyId: string, doctorId: number) {
     const [d] = await this.ds.query(
       'SELECT id, name, city, team_id AS teamId, phone, whatsapp, address, hours, active FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId]);
     if (!d) throw new NotFoundException('الطبيب غير موجود');
     if (!hasPermission(user, 'scope.all_teams') && (d.teamId == null || Number(d.teamId) !== Number(user.team_id))) {
       throw new ForbiddenException('الطبيب ليس من فريقك');
     }
+    return d;
+  }
+
+  /** «ملاحظات» under the report: one per doctor, whatever the period, shared by every manager who opens it. */
+  async note(user: TenantPrincipal, doctorId: number) {
+    const companyId = tenantScope(user) as string;
+    await this.profileFor(companyId);
+    await this.doctorFor(user, companyId, doctorId);
+    const [r] = await this.ds.query('SELECT report_note AS note FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId]);
+    return { note: r?.note ?? '' };
+  }
+
+  async saveNote(user: TenantPrincipal, doctorId: number, note: string) {
+    const companyId = tenantScope(user) as string;
+    await this.profileFor(companyId);
+    await this.doctorFor(user, companyId, doctorId);
+    await this.ds.query('UPDATE doctors SET report_note = ? WHERE company_id = ? AND id = ?', [note.trim() ? note : null, companyId, doctorId]);
+    return { note: note.trim() ? note : '' };
+  }
+
+  async build(user: TenantPrincipal, doctorId: number, q: { from?: unknown; to?: unknown; ai?: unknown }) {
+    const companyId = tenantScope(user) as string;
+    const { c, profile } = await this.profileFor(companyId);
+    profile.terms = await withStatusNames(this.ds, companyId, profile.terms);
+    const statusLabels = statusLabelsOf(profile.terms) as Record<string, string>;
+    const today = cairoDay();
+    const from = isDay(q.from) ? q.from : `${today.slice(0, 7)}-01`;
+    const to = isDay(q.to) ? q.to : today;
+    if (from > to) throw new BadRequestException('من لازم تكون قبل لـ');
+
+    const d = await this.doctorFor(user, companyId, doctorId);
 
     const start = sqlStamp(cairoDayRange(from).start);
     const end = sqlStamp(cairoDayRange(to).end);

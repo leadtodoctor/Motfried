@@ -229,6 +229,23 @@ describe('Clinic portal + doctor report', () => {
       expect((await h.get('admin_A', '/doctors/999999/report')).status).toBe(404);
     });
 
+    it('the note under the report is saved per doctor, shared by the managers, and kept out of the doctor itself', async () => {
+      const at = `/doctors/${ids.d2}/report/note`;
+      expect((await h.get('admin_A', at)).body).toEqual({ note: '' });
+      const text = 'سطر أول\nسطر ثانٍ 😀';
+      expect((await put('admin_A', at, { note: text })).status).toBe(200);
+      expect((await h.get('owner_A', at)).body).toEqual({ note: text });
+      expect((await h.get('tl2', at)).body).toEqual({ note: text });
+      expect((await h.get('admin_A', `/doctors/${ids.d1}/report/note`)).body).toEqual({ note: '' });
+      expect(JSON.stringify((await h.get('rep1', '/doctors')).body)).not.toContain('سطر أول');
+      expect((await put('admin_A', at, { note: '  ' })).body).toEqual({ note: '' });
+      for (const bad of [{}, { note: 5 }, { note: 'x'.repeat(10001) }]) expect((await put('admin_A', at, bad)).status).toBe(400);
+      expect((await put('rep1', at, { note: 'x' })).status).toBe(403);
+      expect((await put('admin_K', `/doctors/${ids.dK}/report/note`, { note: 'x' })).status).toBe(403);
+      expect((await put('admin_A', `/doctors/${ids.dK}/report/note`, { note: 'x' })).status).toBe(404);
+      expect((await h.get('admin_K', at)).status).toBe(403);
+    });
+
     it('rejects a period that runs backwards, and defaults to this month', async () => {
       expect((await h.get('admin_A', `/doctors/${ids.d2}/report?from=${today}&to=${addDays(today, -1)}`)).status).toBe(400);
       const r = (await h.get('admin_A', `/doctors/${ids.d2}/report?ai=0&from=nonsense`)).body;

@@ -79,6 +79,10 @@ export class Doctor {
   @Column({ type: 'text', nullable: true })
   notes: string | null;
 
+  /** «ملاحظات» printed under the doctor's report. Not read with the doctor: only the report's own endpoint shows it. */
+  @Column({ type: 'text', nullable: true, select: false })
+  report_note?: string | null;
+
   @Column({ type: 'boolean', default: true })
   active: boolean;
 

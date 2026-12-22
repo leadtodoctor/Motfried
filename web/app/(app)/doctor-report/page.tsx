@@ -13,5 +13,5 @@ export default async function DoctorReportPage() {
   if (!can.has('dashboard.view')) return <EmptyState title={title} message={NO_ACCESS} />;
   const doctors = await serverGet<Doctor[]>('/doctors');
   if (!doctors.ok) return <EmptyState title={title} message={doctors.message} />;
-  return <DoctorReportView doctors={doctors.data} terms={can.terms} clinic={can.me.company?.industry === 'clinic'} />;
+  return <DoctorReportView doctors={doctors.data} terms={can.terms} clinic={can.me.company?.industry === 'clinic'} canWrite={can.canWrite && !can.me.view_as} />;
 }
