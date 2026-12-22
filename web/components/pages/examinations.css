@@ -1,0 +1,31 @@
+/* «الكشوفات التي تمت» in the doctor's report: a row that opens downwards to the client's details (ExaminationsTable). */
+.exam-table .exam-row { cursor: default; }
+.exam-table .exam-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+/* the details row takes no room of its own while closed */
+.exam-table .exam-more td { padding: 0; }
+.exam-table .exam-row td { border-bottom: none; } /* the line sits under the details row, so a pair keeps one */
+.exam-unfold { overflow: hidden; opacity: 0; visibility: hidden; transition: height 260ms linear, opacity 260ms linear, visibility 0s linear 260ms; }
+.exam-unfold.open { opacity: 1; visibility: visible; transition: height 260ms linear, opacity 260ms linear, visibility 0s; }
+.exam-wait { margin: 0; padding: 10px 16px 14px; }
+.exam-details { display: grid; gap: 14px; padding: 6px 16px 16px; }
+.exam-facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 0; align-items: flex-start; }
+.exam-facts dt { font-size: 12px; color: var(--text-muted); }
+.exam-facts dd { margin: 2px 0 0; min-height: 30px; display: flex; align-items: center; }
+.exam-facts .exam-open { margin-inline-start: auto; }
+.exam-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; align-items: start; }
+.exam-parts section { margin: 0; background: var(--surface-1); border-radius: var(--radius); padding: 12px 14px; min-width: 0; }
+.exam-parts h4 { margin: 0 0 8px; font-size: 13px; }
+.exam-parts section > p { margin: 0; }
+.exam-parts ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; max-height: 240px; overflow-y: auto; }
+.exam-parts li { line-height: 1.7; overflow-wrap: anywhere; }
+.exam-parts li p { margin: 0; white-space: pre-wrap; }
+.exam-parts li .hint { display: block; font-size: 12px; margin: 0; }
+/* Side by side, every open row is the same height, loading or loaded: as one closes and the next below it opens, the two
+   cancel out and the row stays under the mouse. The three lists scroll inside. Stacked (narrow), the height is the content's. */
+@media (min-width: 1100px) {
+  .exam-unfold > div:not(:empty) { height: 330px; }
+  .exam-details { box-sizing: border-box; height: 100%; grid-template-rows: auto minmax(0, 1fr); }
+  .exam-parts { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .exam-parts section { display: flex; flex-direction: column; min-height: 0; }
+  .exam-parts ol { flex: 1; min-height: 0; max-height: none; align-content: start; overscroll-behavior: contain; }
+}

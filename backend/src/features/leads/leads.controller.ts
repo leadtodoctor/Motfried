@@ -70,8 +70,8 @@ export class LeadsController {
 
   @Get(':id/activity')
   @RequirePermission('dashboard.view')
-  activity(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {
-    return this.leads.activity(user, id);
+  activity(@Param('id', ParseIntPipe) id: number, @Query('full') full: string | undefined, @Tenant() user: TenantPrincipal) {
+    return this.leads.activity(user, id, full === '1');
   }
 
   @Post()

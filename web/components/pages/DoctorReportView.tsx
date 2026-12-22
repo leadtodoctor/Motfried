@@ -8,6 +8,7 @@ import { useReportNote } from '../../lib/useReportNote';
 import { useTerms } from '../shell/TermsProvider';
 import { Select } from '../ui/Select';
 import { DoctorCampaigns, type DoctorCampaignRow } from './DoctorCampaigns';
+import { ExaminationsTable, type Examination } from './ExaminationsTable';
 import { DateField, doctorSince, useDateFloor } from '../ui/DatePicker';
 import { useToasts } from '../ui/useToasts';
 
@@ -27,9 +28,6 @@ interface Report {
 
 /** A client who started the plan in the period, with the service they came for. */
 interface StartedCase { id: number; name: string | null; phone: string | null; day: string; startedOn: string | null; employee: string | null; service: string }
-
-/** One examination (a visit marked «تم الكشف»): the service, who examined, the day, the lead and the call-centre rep responsible. */
-interface Examination { id: number; day: string | null; leadId: number; name: string | null; phone: string | null; service: string; doctor: string | null; rep: string | null }
 
 /** The name the API gives leads uploaded with no service picked. */
 const NO_SERVICE = 'غير محدد';
@@ -189,25 +187,7 @@ export function DoctorReportView({ doctors, terms, clinic = false, canWrite = tr
                   })}
                 </div>
               )}
-              <div className="table-wrap">
-                <table className="report-services">
-                  <thead><tr><th>اسم العميل</th><th>الخدمة</th><th>تاريخ الكشف</th><th>موظف الكول سنتر</th></tr></thead>
-                  <tbody>
-                    {shownExams.map((x) => {
-                      const tint = tintOf(x.service);
-                      return (
-                        <tr key={x.id} style={{ background: tint.bg }}>
-                          <td style={{ boxShadow: `inset -3px 0 0 ${tint.edge}` }}><b>{x.name || '—'}</b></td>
-                          <td>{x.service === NO_SERVICE ? <span className="hint">بدون خدمة</span> : x.service}</td>
-                          <td><span dir="ltr">{x.day || '—'}</span></td>
-                          <td>{x.rep || '—'}</td>
-                        </tr>
-                      );
-                    })}
-                    {shownExams.length === 0 && <tr><td colSpan={4} className="hint">لا توجد كشوفات في المدة</td></tr>}
-                  </tbody>
-                </table>
-              </div>
+              <ExaminationsTable rows={shownExams} tintOf={tintOf} noService={NO_SERVICE} />
             </section>
           )}
           <DoctorCampaigns rows={r.campaigns ?? []} words={{ examined: t.attended, plan: `بدأوا ${t.plan}` }} />

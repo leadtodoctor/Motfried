@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
+import { DataSource, EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { cairoDateTime, cairoDay, cairoWallStamp } from '../../common/clock/cairo-clock';
 import { repeatInfo } from './lead-returns';
 import { toCanonicalPhone } from '../../common/phone/phone';
@@ -569,8 +569,12 @@ export class LeadsService {
 
   // ---- timeline ------------------------------------------------------------------------------------------------
 
-  /** What happened to a lead, newest first: entry, hand-overs, call outcomes, reminders, bookings. */
-  async activity(user: TenantPrincipal, id: number) {
+  /**
+   * What happened to a lead, newest first: entry, hand-overs, call outcomes, reminders, bookings. `full` adds what the
+   * rep's app shows beside them: the phones' own calls linked to the lead, the WhatsApp, the client's written contact, and
+   * the calls and bookings of the person's other versions (each marked with its `version`).
+   */
+  async activity(user: TenantPrincipal, id: number, full = false) {
     const s = this.scope(user);
     const lead = await this.findInScope(user, id);
     const where = { company_id: s.companyId, lead_id: id };
@@ -594,15 +598,39 @@ export class LeadsService {
        FROM fin_case_followups f JOIN fin_cases c ON c.company_id = f.company_id AND c.id = f.case_id
        JOIN bookings b ON b.company_id = c.company_id AND b.id = c.booking_id
        WHERE f.company_id = ? AND b.lead_id = ? ORDER BY f.id DESC LIMIT 100`, [s.companyId, id]);
+    const extra = full ? await this.fullActivity(s.companyId, lead, who, labels) : [];
     const events = [
+      ...extra,
       { at: lead.created_at, kind: 'created', source: lead.source, by: null as string | null },
       ...plan.map((p) => ({ at: p.at, kind: 'plan_followup', outcome: p.outcome, label: OUTCOME_LABELS[p.outcome] || p.outcome, note: p.note ?? null, next_on: p.nextOn ?? null, by: who(p.userId) })),
       ...results.map((r) => ({ at: r.created_at, kind: 'call_result', outcome: r.outcome, label: r.status_id ? labels.get(Number(r.status_id)) ?? null : null, call_kind: r.kind, by: who(r.user_id) })),
       ...handovers.map((h) => ({ at: h.created_at, kind: 'handover', reason: h.reason, from: who(h.from_user_id), to: who(h.to_user_id), by: null })),
       ...reminders.map((r) => ({ at: r.created_at, kind: 'reminder', remind_at: r.remind_at, reason: r.reason, by: who(r.user_id) })),
-      ...bookings.map((b) => ({ at: b.contacted_at, kind: 'booking', scheduled_for: b.scheduled_for, by: who(b.booked_by_user_id) })),
+      ...bookings.map((b) => ({ at: b.contacted_at, kind: 'booking', scheduled_for: b.scheduled_for, status: b.status, note: b.notes?.trim() || null, by: who(b.booked_by_user_id) })),
       ...(lead.archived_at ? [{ at: lead.archived_at, kind: 'archived', by: who(lead.archived_by) }] : []),
     ];
     return events.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+  }
+
+  private async fullActivity(companyId: string, lead: Lead, who: (uid: string | null | undefined) => string | null, labels: Map<number, string>) {
+    const id = Number(lead.id);
+    const root = Number(lead.root_lead_id ?? id);
+    const others = new Map<number, number>(
+      (await this.dataSource.query('SELECT id, version FROM leads WHERE company_id = ? AND (id = ? OR root_lead_id = ?) AND id <> ?', [companyId, root, root, id]))
+        .map((r: any) => [Number(r.id), Number(r.version ?? 1)]),
+    );
+    const old = { company_id: companyId, lead_id: In([...others.keys()]) };
+    const [calls, oldResults, oldBookings] = await Promise.all([
+      this.dataSource.getRepository(CallLogEntry).find({ where: { company_id: companyId, lead_id: id }, order: { occurred_at: 'DESC' }, take: 100 }),
+      others.size ? this.dataSource.getRepository(CallResult).find({ where: old, order: { created_at: 'DESC' }, take: 200 }) : [],
+      others.size ? this.dataSource.getRepository(Booking).find({ where: old, order: { contacted_at: 'DESC' }, take: 50 }) : [],
+    ]);
+    return [
+      ...calls.map((c) => ({ at: new Date(Number(c.occurred_at)), kind: 'phone_call', direction: c.direction, duration: Number(c.duration_seconds), note: c.note?.trim() || null, by: who(c.user_id) })),
+      ...oldResults.map((r) => ({ at: r.created_at, kind: 'call_result', outcome: r.outcome, label: r.status_id ? labels.get(Number(r.status_id)) ?? null : null, call_kind: r.kind, version: others.get(Number(r.lead_id)), by: who(r.user_id) })),
+      ...oldBookings.map((b) => ({ at: b.contacted_at, kind: 'booking', scheduled_for: b.scheduled_for, status: b.status, note: b.notes?.trim() || null, version: others.get(Number(b.lead_id)), by: who(b.booked_by_user_id) })),
+      ...(lead.whatsapp_sent_at ? [{ at: lead.whatsapp_sent_at, kind: 'whatsapp', by: null }] : []),
+      ...(lead.client_contact_at ? [{ at: lead.client_contact_at, kind: 'written_contact', via: lead.client_contact_via, note: lead.client_contact_note?.trim() || null, by: null }] : []),
+    ];
   }
 }

@@ -273,6 +273,20 @@ describe('Clinic portal + doctor report', () => {
       expect(r.examinations).toEqual([expect.objectContaining({ name: 'r5', service: 'خدمة ب', doctor: 'د. التقرير', day: today, rep: 'rep1' })]);
     });
 
+    it('an examined client\'s whole story: the phones\' calls and the booking\'s note come only when asked in full', async () => {
+      const { leadId } = (await h.get('admin_A', `/doctors/${ids.d2}/report?ai=0`)).body.examinations[0];
+      await h.db.query('UPDATE bookings SET notes = ? WHERE company_id = ? AND lead_id = ?', ['يفضل المساء', ids.A, leadId]);
+      await h.db.query('INSERT INTO call_log_entries (company_id, user_id, phone_number, lead_id, direction, duration_seconds, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [ids.A, ids.rep1, '01000000000', leadId, 'outbound', 75, Date.now()]);
+      const plain = (await h.get('admin_A', `/leads/${leadId}/activity`)).body;
+      expect(plain.some((e: any) => e.kind === 'phone_call')).toBe(false);
+      const full = await h.get('admin_A', `/leads/${leadId}/activity?full=1`);
+      expect(full.status).toBe(200);
+      expect(full.body.find((e: any) => e.kind === 'phone_call')).toMatchObject({ direction: 'outbound', duration: 75, by: 'rep1' });
+      expect(full.body.find((e: any) => e.kind === 'booking')).toMatchObject({ status: 'examined', note: 'يفضل المساء' });
+      expect((await h.get('admin_K', `/leads/${leadId}/activity?full=1`)).status).toBe(404);
+    });
+
     it('counts the services, with a neutral name for the ones nobody wrote', async () => {
       const r = (await h.get('admin_A', `/doctors/${ids.d2}/report?ai=0`)).body;
       const svc = (n: string) => r.services.find((s: any) => s.name === n);
