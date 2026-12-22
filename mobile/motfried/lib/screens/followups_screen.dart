@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'shell.dart';
 import '../core/api.dart';
@@ -319,6 +320,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _dueTimer?.cancel();
     _place.dispose();
     _qBox.dispose();
     super.dispose();
@@ -342,6 +344,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         _loading = false;
         _error = null;
       });
+      _watchNextDue();
       widget.onChanged?.call();
     } catch (e) {
       if (mounted) setState(() {
@@ -349,6 +352,28 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
             _error = errorText(e);
           });
     }
+  }
+
+  /// Fires when the next follow-up's time comes, so its card changes colour while the list is open.
+  Timer? _dueTimer;
+
+  void _watchNextDue() {
+    _dueTimer?.cancel();
+    _dueTimer = null;
+    if (_kind != 'scheduled') return;
+    final now = DateTime.now();
+    DateTime? next;
+    for (final r in _rows) {
+      final at = _atOf(r);
+      if (at != null && at.isAfter(now) && (next == null || at.isBefore(next))) next = at;
+    }
+    // a later day is read again when the list is next opened or refreshed
+    if (next == null || next.difference(now) > const Duration(days: 1)) return;
+    _dueTimer = Timer(next.difference(now) + const Duration(seconds: 1), () {
+      if (!mounted) return;
+      setState(() {});
+      _watchNextDue();
+    });
   }
 
   static String _ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -624,6 +649,13 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     };
   }
 
+  /// A postponed client's frame: the rep owes them a call. One colour while its time is still ahead, a stronger one
+  /// once it has come.
+  (Color, String)? _followUpLook(_Row r) {
+    if (_atOf(r) == null) return null;
+    return _due(r) ? (Pal.warn, 'حان موعد الاتصال') : (Pal.accent, 'لم يحن موعد الاتصال بعد');
+  }
+
   /// What each card color means, above the bookings.
   Widget _colorLegend() {
     Widget dot(Color c, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
@@ -647,7 +679,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
 
   Widget _card(_Row row) {
     final f = row.f;
-    final look = _bk ? _bookingLook(f) : null;
+    final look = _bk ? _bookingLook(f) : _kind == 'scheduled' ? _followUpLook(row) : null;
     final at = _atOf(row);
     final isBooking = f.bookingId != null;
     // a booking examined, missed or cancelled since (only «حُجز يوم» lists those): shown, with nothing left to record on it
