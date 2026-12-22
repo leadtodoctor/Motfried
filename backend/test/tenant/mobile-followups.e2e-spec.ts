@@ -88,6 +88,14 @@ describe('Mobile follow-ups (/api/mobile/my/followups)', () => {
     expect(leadIds(await list('rep2', 'kind=scheduled'))).toEqual([ids.theirs]);
   });
 
+  it('scheduled: the doctor chosen for the lead itself is the one on its card, not the campaign\'s', async () => {
+    const chosen = await f.mkDoctor(ids.A, 'د. مختار');
+    await mk('chosenDoc', 'rep2', { doctor_id: chosen });
+    await repo(Reminder).save({ company_id: ids.A, lead_id: ids.chosenDoc, user_id: ids.rep2, remind_at: ahead(3) } as any);
+    const res = await list('rep2', 'kind=scheduled');
+    expect(res.body.items.find((i: any) => i.leadId === ids.chosenDoc)).toMatchObject({ doctorName: 'د. مختار' });
+  });
+
   it('bookings: every live booking the rep carries, with its reminder clock, and the visit that passed flagged', async () => {
     await mk('bkFuture', 'rep1', { status: 'booked' });
     await mk('bkPast', 'rep1', { status: 'booked' });

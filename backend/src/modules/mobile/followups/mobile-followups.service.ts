@@ -91,6 +91,8 @@ export class MobileFollowupsService {
       .innerJoinAndSelect(leadPath, 'l')
       .leftJoinAndSelect('l.campaign', 'camp')
       .leftJoinAndSelect('camp.doctor', 'doc')
+      // the doctor chosen for the lead itself, in a campaign of several doctors
+      .leftJoinAndSelect('l.doctor', 'ldoc')
       .leftJoinAndSelect('l.service', 'svc')
       .leftJoinAndMapOne('camp.serviceRef', Service, 'csvc', 'csvc.id = camp.service_id AND csvc.company_id = camp.company_id');
   }

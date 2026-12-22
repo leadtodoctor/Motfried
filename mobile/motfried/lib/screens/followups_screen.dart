@@ -793,8 +793,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
           ),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 4, children: [
-            if (isBooking && [f.doctorName, f.serviceName].any((x) => x != null)) Chip2([f.doctorName, f.serviceName].whereType<String>().join(' — ')),
-            if (!isBooking && f.serviceName != null) Chip2(f.serviceName!),
+            // the doctor and the service on every card, booking or not, so the lead need not be opened to know them
+            if ([f.doctorName, f.serviceName].any((x) => x != null)) Chip2([f.doctorName, f.serviceName].whereType<String>().join(' — ')),
             if (f.reminderReasonLabel != null) Chip2(f.reminderReasonLabel!, color: Pal.warn),
             if (f.bookedByName != null) Chip2('محوّل من ${f.bookedByName}', color: Pal.accent),
             if (_kind == 'untouched' && f.callsLeftToday != null) Chip2(f.callsLeftToday! > 0 ? 'بقي ${f.callsLeftToday} مكالمة اليوم' : 'انتهت مكالمات اليوم', color: Pal.muted),
