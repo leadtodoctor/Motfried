@@ -91,8 +91,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
   bool get _bk => _kind == 'bookings' || _kind == 'reminders';
   /// The time filter's label: on the bookings tab it keeps the visits whose time has gone by.
   String get _dueLabel => _kind == 'bookings' ? 'معاده فات' : 'ما حان وقته فقط';
-  /// The bookings tab's groups: all of them, the ones whose client answered the reminder («رد»), the ones who did not
-  /// («لم يرد»), the ones booked today, the visits gone past.
+  /// The bookings tab's groups: all of them, the ones with no result for the reminder call yet («لم يتم التذكير»), the
+  /// ones whose client answered it («رد»), the ones who did not («لم يرد»), the ones booked today, the visits gone past.
   String _sub = 'all';
 
   void _resetFilters() {
@@ -184,11 +184,14 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
   /// The client answered the reminder call: whatever he said (أكّد، أجّل، ألغى).
   static bool _answered(FollowUp f) => const ['reminder_confirmed', 'reminder_rescheduled', 'reminder_cancelled'].contains(f.reminderOutcome);
   static bool _noAnswer(FollowUp f) => f.unreachedPending || f.reminderOutcome == 'reminder_no_answer';
+  /// Still booked, with no result for the reminder call: in neither «رد» nor «لم يرد».
+  static bool _notReminded(FollowUp f) => (f.bookingStatus ?? 'scheduled') == 'scheduled' && !_answered(f) && !_noAnswer(f);
 
   DateTime? _bookedOn(FollowUp f) => f.bookedAt == null ? null : DateTime.tryParse('${f.bookedAt!.replaceFirst(' ', 'T').replaceAll('Z', '')}Z')?.toLocal();
 
   /// Whether a booking belongs to one of the bookings tab's groups.
   bool _inSub(String sub, FollowUp f) => switch (sub) {
+        'notReminded' => _notReminded(f),
         'answered' => _answered(f),
         'unreached' => _noAnswer(f),
         'bookedToday' => (() {
@@ -268,6 +271,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       Widget sub(String key, String label) => _fpill(label, _sub == key, () => setState(() => _sub = key), count: shown.where((r) => _inSub(key, r.f)).length);
       out.add(_row(title: 'حالة الحجز', [
         sub('all', 'الكل'),
+        sub('notReminded', 'لم يتم التذكير'),
         sub('answered', 'رد'),
         sub('unreached', 'لم يرد'),
         sub('bookedToday', 'حُجز اليوم'),
@@ -905,6 +909,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
 
   /// Bookings and follow-ups in order: upcoming ones by day (today, tomorrow, then each date), earliest first; the ones
   /// whose time has passed in their own folded section at the end (visits waiting for attendance, late follow-ups).
+  /// «لم يتم التذكير» and «فات موعدها» fold nothing: each shows all it counts.
   List<Widget> _byDay() {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -915,7 +920,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     final past = <(_Row, DateTime?)>[];
     final upcoming = <(_Row, DateTime?)>[];
     for (final x in dated) {
-      final passed = _bk ? (_sub != 'passed' && !_dueOnly) && (x.$1.f.visitPassed || (x.$2 != null && x.$2!.isBefore(now))) : (x.$2 != null && x.$2!.isBefore(today));
+      final passed = _bk ? (_sub != 'passed' && _sub != 'notReminded' && !_dueOnly) && (x.$1.f.visitPassed || (x.$2 != null && x.$2!.isBefore(now))) : (x.$2 != null && x.$2!.isBefore(today));
       (passed ? past : upcoming).add(x);
     }
     int byTime((_Row, DateTime?) a, (_Row, DateTime?) b) => (a.$2 ?? DateTime(9999)).compareTo(b.$2 ?? DateTime(9999));
@@ -935,7 +940,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       out.add(Reveal(delay: staggerDelay(i++), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))));
     }
     if (dated.isEmpty && _rows.isNotEmpty) {
-      out.add(EmptyBox(_sub == 'unreached' ? 'لا توجد ${Session.terms.bookings} لم يرد أصحابها' : _sub == 'answered' ? 'لا توجد ${Session.terms.bookings} رد أصحابها' : _sub == 'bookedToday' ? 'لم يُحجز اليوم شيء' : _sub == 'passed' ? 'لا توجد ${Session.terms.bookings} فات موعدها دون تسجيل ✓' : 'لا توجد نتائج مطابقة'));
+      out.add(EmptyBox(_sub == 'notReminded' ? 'كل ${Session.terms.bookings} هنا سُجّلت نتيجة تذكيرها ✓' : _sub == 'unreached' ? 'لا توجد ${Session.terms.bookings} لم يرد أصحابها' : _sub == 'answered' ? 'لا توجد ${Session.terms.bookings} رد أصحابها' : _sub == 'bookedToday' ? 'لم يُحجز اليوم شيء' : _sub == 'passed' ? 'لا توجد ${Session.terms.bookings} فات موعدها دون تسجيل ✓' : 'لا توجد نتائج مطابقة'));
       return out;
     }
     if (upcoming.isEmpty && past.isNotEmpty) out.add(EmptyBox(_bk ? 'لا توجد ${Session.terms.bookings} قادمة' : 'لا توجد مهام قادمة'));
