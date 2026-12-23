@@ -9,6 +9,7 @@ import '../core/session.dart';
 import '../core/terms.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import 'add_caller_screen.dart';
 import 'lead_work_screen.dart';
 import 'leads_screen.dart';
 
@@ -301,6 +302,7 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
     final t = DateTime.fromMillisecondsSinceEpoch(e.timestamp ?? 0);
     final kind = d == 'outbound' ? (dur > 0 ? 'صادرة' : 'صادرة دون رد') : d == 'inbound' ? 'واردة' : 'فائتة';
     final name = (s?.leadName ?? '').trim();
+    final canAdd = s?.leadId == null && !_isPrivate(e) && digits(e.number ?? '').replaceAll('+', '').length >= 10;
     Widget row(String k, String v) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(children: [SizedBox(width: 70, child: Text(k, style: TextStyle(color: Pal.muted))), Expanded(child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600)))]),
@@ -324,6 +326,12 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
             const SizedBox(height: 10),
             if (s?.leadId != null)
               FilledButton.icon(onPressed: () => Navigator.pop(ctx, 'lead'), icon: const Icon(Icons.open_in_new_rounded), label: Text('افتح ${Terms.al(Session.terms.lead)} — الملاحظات والواتساب والنتيجة')),
+            // a number the company does not have: add it with its name and status, or open its chat (the form waits behind it)
+            if (canAdd) ...[
+              FilledButton.icon(onPressed: () => Navigator.pop(ctx, 'add'), icon: const Icon(Icons.person_add_alt_1_rounded), label: const Text('إضافة إلى النظام')),
+              const SizedBox(height: 6),
+              OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'chat'), icon: const Icon(Icons.chat_rounded, color: Pal.whatsapp), label: const Text('واتساب')),
+            ],
             const SizedBox(height: 6),
             OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'call'), icon: const Icon(Icons.call_made_rounded), label: const Text('اتصل مرة أخرى')),
             TextButton(onPressed: () => Navigator.pop(ctx, 'more'), child: const Text('ملاحظة أو خصوصية المكالمة')),
@@ -335,6 +343,8 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
     switch (choice) {
       case 'lead':
         await _place.open(context, LeadWorkScreen(leadId: s!.leadId!), reload: _load);
+      case 'add' || 'chat':
+        await _place.open(context, AddCallerScreen(phone: e.number!, openChat: choice == 'chat'), reload: _load);
       case 'call':
         if (Session.callOpen || s?.leadId == null) {
           await dial(context, e.number ?? '');

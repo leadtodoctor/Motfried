@@ -14,6 +14,7 @@ import { Booking } from '../../src/domain/history/booking.entity';
 import { CallResult } from '../../src/domain/history/call-result.entity';
 import { MessageTemplate } from '../../src/modules/message-templates/entities/message-template.entity';
 import { User, UserStatus } from '../../src/modules/users/entities/user.entity';
+import { CompanySetting } from '../../src/modules/company-settings/entities/company-setting.entity';
 import { Subscription, SubscriptionStatus } from '../../src/modules/subscriptions/entities/subscription.entity';
 import { Plan } from '../../src/modules/plans/entities/plan.entity';
 import { PlanPrice, PriceInterval } from '../../src/modules/plan-prices/entities/plan-price.entity';
@@ -146,6 +147,21 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       const res = await api.post('repA1', '/leads', { campaignId: ids.srcA1, name: 'نص', phone: 'ده رقمي 010 3555 6677', whatsappPhone: '+20 112 345 6789' });
       expect(res.status).toBe(201);
       expect(res.body.lead).toMatchObject({ phone: '01035556677', whatsappPhone: '01123456789' });
+    });
+
+    it('a client added while on the line is given a result at once: the call is the contact before the log has it', async () => {
+      // results are held to the working hours; this one runs whatever the hour
+      for (const [key, value] of [['claim_open_hour', '0'], ['claim_close_hour', '24']]) await repo(CompanySetting).save({ company_id: ids.A, key, value } as any);
+      const add = (extra: object) => api.post('repA1', '/leads', { campaignId: ids.srcA1, name: 'متصل', phone: newPhone(), ...extra });
+      const res = await add({ fromCall: true });
+      expect(res.status).toBe(201);
+      const saved = await repo(Lead).findOneByOrFail({ id: res.body.lead.id });
+      expect(saved).toMatchObject({ owner_user_id: ids.repA1, status: 'new', client_contact_via: 'called_in' });
+      expect((await api.post('repA1', '/call-results', { leadId: saved.id, outcome: 'interested' })).status).toBe(201);
+      expect((await repo(Lead).findOneByOrFail({ id: saved.id })).status).toBe('interested');
+      // a lead added without the call still needs its proof
+      const plain = await add({});
+      expect((await api.post('repA1', '/call-results', { leadId: plain.body.lead.id, outcome: 'interested' })).body.code).toBe('NEEDS_REAL_CALL');
     });
 
     it.each([

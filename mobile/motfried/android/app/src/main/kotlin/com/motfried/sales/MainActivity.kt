@@ -30,6 +30,8 @@ class MainActivity : FlutterActivity() {
     private var dictateResult: MethodChannel.Result? = null
     /** The lead a tapped notification asked to open, until the app takes it. */
     private var pendingLead: Long? = null
+    /** The unregistered number whose card asked to add it (CallerOverlay), until the app takes it. */
+    private var pendingAdd: Map<String, Any>? = null
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -41,6 +43,12 @@ class MainActivity : FlutterActivity() {
         if (id > 0) {
             pendingLead = id
             intent?.removeExtra(EXTRA_LEAD)
+        }
+        val number = intent?.getStringExtra(EXTRA_ADD_NUMBER)
+        if (!number.isNullOrBlank()) {
+            pendingAdd = mapOf("number" to number, "chat" to intent.getBooleanExtra(EXTRA_ADD_CHAT, false))
+            intent.removeExtra(EXTRA_ADD_NUMBER)
+            intent.removeExtra(EXTRA_ADD_CHAT)
         }
     }
 
@@ -268,6 +276,10 @@ class MainActivity : FlutterActivity() {
                     result.success(pendingLead)
                     pendingLead = null
                 }
+                "takeLaunchNumber" -> {
+                    result.success(pendingAdd)
+                    pendingAdd = null
+                }
                 "dictate" -> {
                     if (dictateResult != null) {
                         result.error("BUSY", "already listening", null)
@@ -333,5 +345,7 @@ class MainActivity : FlutterActivity() {
         private const val PICK_REQUEST = 7311
         private const val DICTATE_REQUEST = 7312
         const val EXTRA_LEAD = "motfried.leadId"
+        const val EXTRA_ADD_NUMBER = "motfried.addNumber"
+        const val EXTRA_ADD_CHAT = "motfried.addChat"
     }
 }

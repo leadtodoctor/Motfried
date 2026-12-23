@@ -20,7 +20,7 @@ export interface StoryEvent extends Omit<LeadEvent, 'kind'> {
 
 export interface StoryNote { at: string | null; by: string | null; text: string; about: string | null }
 
-const VIA: Record<string, string> = { whatsapp: 'رد العميل على واتساب', callback: 'اتصل بنا العميل', second_number: 'أعطانا العميل رقمًا آخر' };
+const VIA: Record<string, string> = { whatsapp: 'رد العميل على واتساب', callback: 'اتصل بنا العميل', called_in: 'اتصل بنا العميل وأُضيف من مكالمته', second_number: 'أعطانا العميل رقمًا آخر' };
 
 /** 75 → «1 د 15 ث». */
 export function callLength(seconds: number): string {

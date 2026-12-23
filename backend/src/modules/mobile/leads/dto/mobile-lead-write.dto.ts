@@ -21,6 +21,11 @@ export class CreateMobileLeadDto {
    * number the company already has is taken over by this employee instead of refused.
    */
   @IsOptional() @IsBoolean() forBooking?: boolean;
+  /**
+   * Added from the card over the client's own incoming call (app 1.0.160+): the call itself is the contact, though the
+   * phone's log only has it once it ends, so its result is accepted at once.
+   */
+  @IsOptional() @IsBoolean() fromCall?: boolean;
 }
 
 export class UpdateMobileLeadDto {

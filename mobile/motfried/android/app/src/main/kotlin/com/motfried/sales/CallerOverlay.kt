@@ -21,7 +21,8 @@ import kotlin.math.abs
  * The small card over the call screen (CallerId): the lead's name and whose it is, while the call rings and goes on.
  * Needs the rep's "display over other apps" switch («تجهيز الهاتف»). It takes no keys and no touches outside itself,
  * so the call screen works as usual; a tap opens the lead, × or a drag up hides it, and the end of the call removes it.
- * Plain views and no service: nothing runs between calls.
+ * Plain views and no service: nothing runs between calls. For a number that is no lead ([showUnknown]) the card has two
+ * buttons in place of the tap: add it to the system, or open its WhatsApp chat (the app then waits on the same form).
  */
 object CallerOverlay {
     private val main = Handler(Looper.getMainLooper())
@@ -29,14 +30,34 @@ object CallerOverlay {
 
     fun allowed(context: Context): Boolean = Settings.canDrawOverlays(context)
 
-    fun show(context: Context, title: String, detail: String, leadId: Long) {
+    fun show(context: Context, title: String, detail: String, leadId: Long) =
+        put(context) { card(it, title, detail, onTap = { open(it) { putExtra(MainActivity.EXTRA_LEAD, leadId) } }) }
+
+    /** A number the company does not have is ringing. */
+    fun showUnknown(context: Context, number: String) = put(context) { app ->
+        fun add(chat: Boolean) {
+            remove(app)
+            open(app) { putExtra(MainActivity.EXTRA_ADD_NUMBER, number).putExtra(MainActivity.EXTRA_ADD_CHAT, chat) }
+        }
+        val buttons = LinearLayout(app).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(0, dp(app, 10), 0, 0)
+        }
+        buttons.addView(button(app, "إضافة إلى النظام", 0xFF2DD4BF.toInt()) { add(false) }, LinearLayout.LayoutParams(0, dp(app, 44), 1f))
+        buttons.addView(button(app, "واتساب", 0xFF25D366.toInt()) { add(true) }, LinearLayout.LayoutParams(0, dp(app, 44), 1f).apply { marginStart = dp(app, 8) })
+        // the number reads left to right inside the Arabic card
+        card(app, "\u200E$number", "رقم غير مسجّل في النظام", onTap = null, buttons = buttons)
+    }
+
+    private fun put(context: Context, build: (Context) -> View) {
         val app = context.applicationContext
         if (!allowed(app)) return
         main.post {
             try {
                 remove(app)
                 val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-                val view = card(app, title, detail, leadId)
+                val view = build(app)
                 val params = WindowManager.LayoutParams(
                     WindowManager.LayoutParams.MATCH_PARENT,
                     WindowManager.LayoutParams.WRAP_CONTENT,
@@ -71,7 +92,7 @@ object CallerOverlay {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun card(app: Context, title: String, detail: String, leadId: Long): View {
+    private fun card(app: Context, title: String, detail: String, onTap: (() -> Unit)?, buttons: View? = null): View {
         val box = LinearLayout(app).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -99,6 +120,7 @@ object CallerOverlay {
             maxLines = 3
             textDirection = View.TEXT_DIRECTION_RTL
         })
+        buttons?.let { texts.addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
         box.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         box.addView(TextView(app).apply {
             text = "×"
@@ -108,7 +130,7 @@ object CallerOverlay {
             contentDescription = "إخفاء"
             setOnClickListener { remove(app) }
         })
-        // a tap opens the lead; a drag up hides the card
+        // a tap opens the lead ([onTap]); a drag up hides the card
         var downY = 0f
         box.setOnTouchListener { _, ev ->
             when (ev.action) {
@@ -116,9 +138,9 @@ object CallerOverlay {
                 MotionEvent.ACTION_UP -> {
                     val moved = ev.rawY - downY
                     if (moved < -dp(app, 30)) remove(app)
-                    else if (abs(moved) < dp(app, 10)) {
+                    else if (onTap != null && abs(moved) < dp(app, 10)) {
                         remove(app)
-                        open(app, leadId)
+                        onTap()
                     }
                 }
             }
@@ -127,11 +149,25 @@ object CallerOverlay {
         return FrameWrap(app, box)
     }
 
-    private fun open(app: Context, leadId: Long) {
+    private fun button(app: Context, label: String, color: Int, onClick: () -> Unit): View = TextView(app).apply {
+        text = label
+        textSize = 14f
+        setTypeface(typeface, Typeface.BOLD)
+        setTextColor(0xFF06202B.toInt())
+        gravity = Gravity.CENTER
+        maxLines = 1
+        background = GradientDrawable().apply {
+            cornerRadius = dp(app, 12).toFloat()
+            setColor(color)
+        }
+        setOnClickListener { onClick() }
+    }
+
+    private fun open(app: Context, extras: Intent.() -> Unit) {
         try {
             val launch = Intent(app, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            if (leadId > 0) launch.putExtra(MainActivity.EXTRA_LEAD, leadId)
+            launch.extras()
             app.startActivity(launch)
         } catch (e: Exception) {
         }

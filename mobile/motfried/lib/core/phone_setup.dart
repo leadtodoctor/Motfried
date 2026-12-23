@@ -100,6 +100,18 @@ class PhoneSetup {
     return lead;
   }
 
+  /// The unregistered number whose card over the call asked to be added (once), and whether its WhatsApp chat was the
+  /// button pressed; null when none.
+  static Future<(String, bool)?> takeLaunchNumber() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      final m = await _ch.invokeMethod<Map>('takeLaunchNumber');
+      return m == null ? null : ('${m['number']}', m['chat'] == true);
+    } catch (_) {
+      return null;
+    }
+  }
+
   static bool _launchChecked = false;
   static const _callLeadKey = 'callOpenLead', _callAtKey = 'callOpenAt';
 

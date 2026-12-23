@@ -5,6 +5,7 @@ import { In, IsNull, Repository } from 'typeorm';
 import { Lead } from '../../../domain/core/lead.entity';
 import { CallLogEntry } from '../../../domain/history/call-log-entry.entity';
 import { callPhoneKey, callPhoneTail, phoneMatchSets } from '../../../common/phone/call-phone';
+import { extractPhone } from '../../../common/phone/phone';
 import { loadCallRetentionDays } from '../lifecycle/call-policy';
 import { decodeCursor, encodeCursor } from '../../../common/pagination/cursor';
 import { leadDoctor } from '../../../domain/core/lead-doctor';
@@ -55,13 +56,14 @@ export class MobileCallLogService {
   /**
    * Who is on the line (app 1.0.148+): the phone asks while a call rings or is placed, and shows the lead's name, its
    * doctor and its campaign over the call. The lead is the one the call will be filed under (findLead), so the screen
-   * during the call and the call log afterwards name the same lead.
+   * during the call and the call log afterwards name the same lead. A number that is no lead of the company comes with
+   * `addable` (app 1.0.160+): whether it can be added as one, so a hotline or a landline is never offered.
    */
   async caller(companyId: string, userId: string, numberParam: unknown) {
     const key = callPhoneKey(numberParam);
     if (key.length < 7) return { lead: null };
     const found = await this.findLead(companyId, userId, key);
-    if (!found) return { lead: null };
+    if (!found) return { lead: null, addable: extractPhone(String(numberParam ?? '')) !== null };
     const lead = await this.leads.findOne({
       where: { id: found.id, company_id: companyId },
       relations: { doctor: true, campaign: { doctor: true } },

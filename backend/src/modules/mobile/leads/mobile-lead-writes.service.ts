@@ -151,7 +151,12 @@ export class MobileLeadWritesService {
             status: 'new',
             source: 'manual_rep',
             // added to be booked: the client is in front of the clinic or on the line with it, which is the contact
-            ...(dto.forBooking ? { client_contact_at: now, client_contact_via: 'added_for_booking' } : {}),
+            ...(dto.forBooking
+              ? { client_contact_at: now, client_contact_via: 'added_for_booking' }
+              : // the client is on the line: their call is the contact
+                dto.fromCall
+                ? { client_contact_at: now, client_contact_via: 'called_in' }
+                : {}),
             ...(serviceId != null ? { service_id: serviceId } : campaign.service_id != null ? { service_id: Number(campaign.service_id) } : {}),
           }),
         );

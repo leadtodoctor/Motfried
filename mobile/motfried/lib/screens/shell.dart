@@ -11,6 +11,7 @@ import '../core/session.dart';
 import '../widgets/nav_bar.dart';
 import '../widgets/subscription_banner.dart';
 import '../widgets/motion.dart';
+import 'add_caller_screen.dart';
 import 'call_history_screen.dart';
 import 'daily_report_screen.dart';
 import 'followups_screen.dart';
@@ -202,8 +203,15 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     }
   }
 
-  /// A tapped "مكالمة مع ‹ليد›" or follow-up notification opens that lead's screen.
+  /// A tapped "مكالمة مع ‹ليد›" or follow-up notification opens that lead's screen; «إضافة إلى النظام» or «واتساب» on the
+  /// card of an unregistered caller opens the form that adds the number.
   Future<void> _openNotifiedLead() async {
+    final caller = await PhoneSetup.takeLaunchNumber();
+    if (caller != null && mounted) {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => AddCallerScreen(phone: caller.$1, openChat: caller.$2, onCall: true)));
+      _refreshLists();
+      return;
+    }
     final id = await PhoneSetup.takeLaunchLead();
     if (id == null || !mounted) return;
     await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: id)));

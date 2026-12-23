@@ -41,7 +41,7 @@ const HANDOVER_BACK_LABELS: Record<string, string> = {
 };
 const BOOKING_STATUS_SUFFIX: Record<string, string> = { examined: ' (اتكشف)', no_show: ' (محضرش)', cancelled: ' (اتلغى)' };
 const WRITTEN_CONTACT_LABELS: Record<string, string> = {
-  whatsapp: 'العميل رد على واتساب', callback: 'اتصل بنا العميل', second_number: 'أعطانا العميل رقمًا آخر',
+  whatsapp: 'العميل رد على واتساب', callback: 'اتصل بنا العميل', called_in: 'اتصل بنا العميل وأُضيف من مكالمته', second_number: 'أعطانا العميل رقمًا آخر',
 };
 
 /**

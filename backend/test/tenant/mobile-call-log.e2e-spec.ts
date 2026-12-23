@@ -225,10 +225,14 @@ describe('Mobile call log (/api/mobile)', () => {
       expect((await caller('repA1', P.l2)).body.lead).toMatchObject({ id: mob.L2, mine: false });
     });
     it('knows nothing of an unknown number, junk, or another company\'s lead', async () => {
-      expect((await caller('repA1', '01029999999')).body).toEqual({ lead: null });
+      expect((await caller('repA1', '01029999999')).body).toEqual({ lead: null, addable: true });
       expect((await caller('repA1', 'abc')).body).toEqual({ lead: null });
-      expect((await caller('repA1', P.b)).body).toEqual({ lead: null });
-      expect((await caller('repB', P.l1)).body).toEqual({ lead: null });
+      expect((await caller('repA1', P.b)).body).toEqual({ lead: null, addable: true });
+      expect((await caller('repB', P.l1)).body).toEqual({ lead: null, addable: true });
+    });
+    it('a number that cannot be a lead is not offered to be added', async () => {
+      expect((await caller('repA1', '0223456789')).body).toEqual({ lead: null, addable: false });
+      expect((await caller('repA1', '19123')).body).toEqual({ lead: null });
     });
   });
 
