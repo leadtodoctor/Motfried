@@ -125,7 +125,9 @@ describe('Clinics: teams, doctors, campaigns, services', () => {
       expect(r.body).toMatchObject({ city: 'الجيزة', active: false });
       expect((await h.get('owner_A', '/doctors?active=true')).body.map((d: any) => d.id)).not.toContain(ids.docA3);
       expect((await h.get('owner_A', '/doctors?active=false')).body.map((d: any) => d.id)).toEqual([ids.docA3]);
-      expect((await h.del('owner_A', `/doctors/${ids.docA3}`)).status).toBe(404); // there is no delete route
+      // deleting for good asks for the doctor's name; without it nothing is deleted
+      expect((await h.del('owner_A', `/doctors/${ids.docA3}`)).status).toBe(400);
+      expect((await h.get('owner_A', `/doctors/${ids.docA3}`)).status).toBe(200);
     });
 
     it.each([

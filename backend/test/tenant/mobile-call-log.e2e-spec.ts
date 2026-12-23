@@ -270,8 +270,8 @@ describe('Mobile call log (/api/mobile)', () => {
         entry(P.alt, { occurredAt: now - 2 * MIN, direction: 'missed', durationSeconds: 0 }),
       ]);
       const lead = (await h.get('repA1', `/mobile/leads/${mob.WithAlt}`)).body.lead;
-      // its calls today are used up: off the work list until the next day's pull
-      expect((await h.get('repA1', '/mobile/leads')).body.leads.some((l: any) => l.id === mob.WithAlt)).toBe(false);
+      // its calls today are used up, but it stays on the work list until the working hours end
+      expect((await h.get('repA1', '/mobile/leads')).body.leads.some((l: any) => l.id === mob.WithAlt)).toBe(true);
       expect(lead).toMatchObject({ attemptsToday: 3 /* the earlier 63-minute-old dial + these two */, attemptDays: 1 });
       expect(lead.nextAction.action).toBe('wait_tomorrow');
       expect(lead.callCount).toBeGreaterThanOrEqual(3); // the card shows the larger of outcomes and dials

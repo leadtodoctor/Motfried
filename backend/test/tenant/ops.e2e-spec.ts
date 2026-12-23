@@ -69,8 +69,9 @@ describe('Ops: call log, no-work feed, pool return', () => {
       const res = await h.get('admin_A', `/call-log?from=${today}`);
       expect(res.status).toBe(200);
       expect(res.body.total).toBe(5);
-      expect(res.body.totals).toMatchObject({ listed: 5, calls: 4, rings: 1, answered: 2, inbound: 1, missed: 1, talkSeconds: 195, unmatched: 2 });
-      expect(res.body.byRep.map((r: any) => [r.repName, r.calls, r.answered])).toEqual([['s1', 4, 2], ['s4', 0, 0]]);
+      // the two calls with numbers that are no lead are listed and counted apart, out of every work figure
+      expect(res.body.totals).toMatchObject({ listed: 5, calls: 3, rings: 1, answered: 1, inbound: 1, missed: 0, talkSeconds: 165, unmatched: 2, unmatchedSeconds: 30 });
+      expect(res.body.byRep.map((r: any) => [r.repName, r.calls, r.answered])).toEqual([['s1', 3, 1]]);
       expect(res.body.rows[0]).toMatchObject({ repName: 's1', kind: 'inbound', kindLabel: 'واردة', leadName: 'سامي علي', doctorName: 'د. واحد' });
       expect(res.body.rows.map((r: any) => r.kind)).toEqual(['inbound', 'answered', 'answered', 'ring', 'missed']);
     });
@@ -168,6 +169,14 @@ describe('Ops: call log, no-work feed, pool return', () => {
       await result(ids.held2, at(addDays(today, -3), '11:00')); await result(ids.held2, at(addDays(today, -2), '11:00'));
       await mk('today', old);
       await result(ids.today, new Date());
+      // silent before, pulled again today: today's rep has not had their day with it yet
+      await mk('pulledToday', new Date(), { status: 'no_answer', first_claimed_at: old });
+      await result(ids.pulledToday, at(addDays(today, -2), '11:00'));
+      // closed by its last «لم يرد» today: waits for the rep's WhatsApp message until today's hours end
+      await mk('lockedToday', old, { status: 'unreachable' });
+      await h.db.query('UPDATE leads SET locked_at = ? WHERE id = ?', [new Date(), ids.lockedToday]);
+      await mk('lockedBefore', old, { status: 'unreachable' });
+      await h.db.query('UPDATE leads SET locked_at = ? WHERE id = ?', [at(yesterday, '15:00'), ids.lockedBefore]);
       await mk('promise', old);
       await h.db.getRepository(Reminder).save({ company_id: ids.A, lead_id: ids.promise, user_id: ids.s1, remind_at: new Date(Date.now() + 86400e3), reason: 'follow_up' } as any);
       await mk('free', old, {}, 's2');
@@ -178,17 +187,18 @@ describe('Ops: call log, no-work feed, pool return', () => {
       expect((await run('s1')).status).toBe(403);
       expect((await run('tl1')).status).toBe(403);
     });
-    it('sends back the chased, the two-call and the idle-day leads; keeps the rest', async () => {
+    it('sends back the leads chased before today and the idle-day one; keeps the rest, today\'s work included', async () => {
       const res = await run('admin_A');
       expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({ ok: true, day: yesterday, returned: 3, idle: 1 });
-      for (const k of ['idle', 'twice', 'held2']) expect(await owner(k)).toBeNull();
-      for (const k of ['once', 'today', 'promise', 'free', 'open']) expect(await owner(k)).not.toBeNull();
+      expect(res.body).toMatchObject({ ok: true, day: yesterday, returned: 5, idle: 1 });
+      const kept: string[] = [];
+      for (const k of ['idle', 'twice', 'once', 'held2', 'lockedBefore', 'today', 'pulledToday', 'lockedToday', 'promise', 'free', 'open']) if (await owner(k)) kept.push(k);
+      expect(kept).toEqual(['today', 'pulledToday', 'lockedToday', 'promise', 'free', 'open']);
       const lead = await h.db.getRepository(Lead).findOneByOrFail({ id: ids.twice });
       expect(lead.claimed_at).toBeNull();
       expect(lead.first_claimed_at).not.toBeNull();
       const why = async (k: string) => (await h.db.getRepository(LeadHandover).findOneByOrFail({ lead_id: ids[k], to_user_id: IsNull() })).reason;
-      expect([await why('idle'), await why('twice'), await why('held2')]).toEqual(['idle_day', 'day_done', 'two_calls']);
+      expect([await why('idle'), await why('twice'), await why('once'), await why('held2')]).toEqual(['idle_day', 'work_end', 'work_end', 'work_end']);
     });
     it('is idempotent, remembers its day, and a scheduled sweep skips a day already done', async () => {
       expect((await run('admin_A')).body.returned).toBe(0);
@@ -198,7 +208,7 @@ describe('Ops: call log, no-work feed, pool return', () => {
     });
     it('never touches another company', async () => {
       expect((await run('owner_B')).body).toMatchObject({ ok: true, returned: 0 });
-      expect(await owner('once')).not.toBeNull();
+      expect(await owner('today')).not.toBeNull();
     });
   });
 });

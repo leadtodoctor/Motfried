@@ -129,8 +129,9 @@ describe('Leads (dashboard)', () => {
 
   it('the timeline lists what happened, newest first', async () => {
     const a = (await h.get('admin_A', `/leads/${ids.l2}/activity`)).body;
-    expect(a.map((e: any) => e.kind)).toEqual(['handover', 'created']);
-    expect(a[0]).toMatchObject({ to: 'sales', from: null });
+    expect(a.map((e: any) => e.kind)).toEqual(['call_result', 'handover', 'created']);
+    expect(a[0]).toMatchObject({ outcome: 'interested', call_kind: 'manual', by: 'sales' }); // set by the manager, credited to the lead's holder
+    expect(a[1]).toMatchObject({ to: 'sales', from: null });
   });
 
   it('«حذف» never removes a lead: it is archived with its history, hidden from the list, and can be restored', async () => {

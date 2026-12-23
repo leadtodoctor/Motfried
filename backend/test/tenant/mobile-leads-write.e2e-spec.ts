@@ -135,8 +135,15 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       expect(src).toMatchObject({ company_id: ids.A, name: 'إدخال يدوي' });
     });
 
+    it('a rep in more than one campaign must pick the campaign the client goes into', async () => {
+      // the test before gave repA1 a second campaign (the manual one of the other doctor)
+      const res = await api.post('repA1', '/leads', { name: 'x', phone: newPhone() });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('اختر الحملة التي يتبعها العميل');
+    });
+
     it('canonicalises numbers typed into free text and the WhatsApp line', async () => {
-      const res = await api.post('repA1', '/leads', { name: 'نص', phone: 'ده رقمي 010 3555 6677', whatsappPhone: '+20 112 345 6789' });
+      const res = await api.post('repA1', '/leads', { campaignId: ids.srcA1, name: 'نص', phone: 'ده رقمي 010 3555 6677', whatsappPhone: '+20 112 345 6789' });
       expect(res.status).toBe(201);
       expect(res.body.lead).toMatchObject({ phone: '01035556677', whatsappPhone: '01123456789' });
     });
@@ -165,21 +172,21 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
 
     it('a duplicate number is a 409 that says whose it is, whichever number column or spelling matched', async () => {
       const own = await row('own');
-      const mineDup = await api.post('repA1', '/leads', { name: 'dup', phone: own.phone.replace(/^0/, '+20') });
+      const mineDup = await api.post('repA1', '/leads', { campaignId: ids.srcA1, name: 'dup', phone: own.phone.replace(/^0/, '+20') });
       expect(mineDup.status).toBe(409);
       expect(mineDup.body).toMatchObject({ error: 'الرقم موجود لديك باسم "own"', leadId: mob.own, leadName: 'own', mine: true, ownerName: 'repA1' });
 
       const colleague = await row('colleague');
-      const theirs = await api.post('repA1', '/leads', { name: 'dup', phone: colleague.phone });
+      const theirs = await api.post('repA1', '/leads', { campaignId: ids.srcA1, name: 'dup', phone: colleague.phone });
       expect(theirs.status).toBe(409);
       expect(theirs.body).toMatchObject({ error: 'الرقم موجود كليد باسم "colleague" مع repA2', mine: false, ownerName: 'repA2', leadId: mob.colleague });
 
-      const byWhatsapp = await api.post('repA1', '/leads', { name: 'dup', phone: '01512345678' }); // own lead's WhatsApp line
+      const byWhatsapp = await api.post('repA1', '/leads', { campaignId: ids.srcA1, name: 'dup', phone: '01512345678' }); // own lead's WhatsApp line
       expect(byWhatsapp.status).toBe(409);
       expect(byWhatsapp.body.leadId).toBe(mob.own);
 
       const free = await row('orphan');
-      const pool = await api.post('repA1', '/leads', { name: 'dup', phone: free.phone });
+      const pool = await api.post('repA1', '/leads', { campaignId: ids.srcA1, name: 'dup', phone: free.phone });
       // nobody holds it: the rep who reached the person gets it (that lead in the same campaign, else the person's next version)
       expect(pool.status).toBe(201);
       expect(pool.body).toMatchObject({ ok: true, existed: true });
@@ -188,14 +195,14 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
 
     it('the same number in another company is not a duplicate', async () => {
       const other = await row('otherCo');
-      const res = await api.post('repA1', '/leads', { name: 'same number elsewhere', phone: other.phone });
+      const res = await api.post('repA1', '/leads', { campaignId: ids.srcA1, name: 'same number elsewhere', phone: other.phone });
       expect(res.status).toBe(201);
       expect(JSON.stringify(res.body)).not.toContain('B Secret Lead');
     });
 
     it('concurrent creation of one number makes exactly one lead', async () => {
       const phone = newPhone();
-      const rs = await Promise.all([1, 2, 3, 4].map(() => api.post('repA1', '/leads', { name: 'race', phone })));
+      const rs = await Promise.all([1, 2, 3, 4].map(() => api.post('repA1', '/leads', { campaignId: ids.srcA1, name: 'race', phone })));
       expect(rs.filter((r) => r.status === 201)).toHaveLength(1);
       expect(rs.filter((r) => r.status === 409)).toHaveLength(3);
       expect(await repo(LeadPhone).countBy({ company_id: ids.A, phone_key: phone })).toBe(1);
@@ -203,7 +210,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
     });
 
     it('clamps notes to 2000 characters', async () => {
-      const res = await api.post('repA1', '/leads', { name: 'long', phone: newPhone(), notes: 'ن'.repeat(2500) });
+      const res = await api.post('repA1', '/leads', { campaignId: ids.srcA1, name: 'long', phone: newPhone(), notes: 'ن'.repeat(2500) });
       expect(res.body.lead.notes).toHaveLength(2000);
     });
 
@@ -252,7 +259,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
     it('the contact number changes only on leads the rep added themselves, and never onto a taken number', async () => {
       const notMine = await api.patch('repA1', `/leads/${mob.imported}`, { phone: newPhone() });
       expect(notMine.status).toBe(400);
-      expect(notMine.body.error).toBe('يمكن تعديل الرقم في الليدز التي أضفتها بنفسك فقط');
+      expect(notMine.body.error).toBe('يمكن تعديل رقم الاتصال في الليدز التي أضفتها بنفسك فقط');
 
       const free = newPhone();
       const ok = await api.patch('repA1', `/leads/${mob.own}`, { phone: free });
@@ -333,7 +340,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       expect(res.body.lead.whatsapp_sent_at).toBeNull();
       const after = await row('terminal');
       expect(after.first_claimed_at!.getTime()).toBe(before.first_claimed_at!.getTime()); // COALESCE: the chase started earlier
-      expect(after.claimed_at!.getTime()).toBeGreaterThan(before.claimed_at!.getTime());
+      expect(after.claimed_at!.getTime()).toBe(before.claimed_at!.getTime()); // already in the rep's hands: not a new pull
       const manual = await repo(CallResult).findBy({ lead_id: ids.terminal, kind: 'manual', outcome: 'reopened' });
       expect(manual).toHaveLength(1);
     });

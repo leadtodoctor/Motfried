@@ -135,8 +135,8 @@ export class MobileLeadsService {
    * The rep's work list, as the old app had it: every lead they hold and have not finished, each with its status and
    * its next step under the call policy. There is no separate drafts list: a lead that answered stays in the list with
    * its status, and the ones owed a call now come first. A silent lead whose calls today are used up (wait_tomorrow)
-   * leaves the app at once (the person's rule): the end-of-day sweep (PoolReturnService) puts it back in the pool, and it
-   * is pulled again the next day with the new leads, its history kept. Once its last day's calls are used up it stays,
+   * stays below them until the working hours end (the person's rule, 2026-12-12): PoolReturnService.workEnd then puts it
+   * back in the pool, and it is pulled again the next day with the new leads, its history kept. Once its last day's calls are used up it stays,
    * locked, for the WhatsApp step and the close.
    */
   async list(companyId: string, userId: string, newestFirst = false) {

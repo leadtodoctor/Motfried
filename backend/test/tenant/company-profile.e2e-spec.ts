@@ -66,7 +66,7 @@ describe('Company profile: industry words, features, name and logo', () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ industry: 'kitchens', industry_label: PRESETS.kitchens.label });
     expect(res.body.terms).toEqual(PRESETS.kitchens.terms);
-    expect(Object.values(res.body.features).some(Boolean)).toBe(false);
+    expect(res.body.features).toEqual(PRESETS.kitchens.features);
     expect((await me('sales_A')).terms.unit).toBe('فرع');
   });
 

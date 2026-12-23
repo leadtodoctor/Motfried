@@ -71,7 +71,7 @@ describe('Clinic portal + doctor report', () => {
       expect(r.status).toBe(200);
       expect(r.body.created).toBe(true);
       slug = r.body.portal.slug;
-      expect(slug).toMatch(/^[0-9a-f]{16}$/);
+      expect(slug).toBe('dr-elbwaba'); // the doctor's name, readable
       expect(JSON.stringify(r.body)).not.toContain('secret1');
       expect(JSON.stringify(r.body)).not.toContain('password_hash');
     });

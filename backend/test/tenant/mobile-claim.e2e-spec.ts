@@ -262,6 +262,7 @@ describe('Mobile claim engine', () => {
     // day it gets every call it has left (3 of 4)
     await h.db.query("UPDATE lead_handovers SET created_at = DATE_SUB(created_at, INTERVAL 1 DAY) WHERE company_id = ? AND lead_id = ? AND reason = 'work_end'", [ids.A, lead]);
     await h.db.query('UPDATE call_results SET created_at = DATE_SUB(created_at, INTERVAL 1 DAY) WHERE company_id = ? AND lead_id = ?', [ids.A, lead]);
+    await h.db.query('UPDATE leads SET first_claimed_at = DATE_SUB(first_claimed_at, INTERVAL 1 DAY) WHERE company_id = ? AND id = ?', [ids.A, lead]);
     expect((await claim('ret', 5)).body.claimed).toBe(1);
     const row = await repo(Lead).findOneByOrFail({ id: lead });
     expect(row.owner_user_id).toBe(ids.ret);

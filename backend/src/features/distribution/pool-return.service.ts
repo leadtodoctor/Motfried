@@ -59,7 +59,7 @@ export class PoolReturnService {
     const marker = await settings.findOne({ where: { company_id: companyId, key: POOL_RETURN_WORK_END_KEY } });
     if (!force && marker?.value === today) return { day: null, returned: 0, skipped: true };
 
-    const returned = await this.returnChased(companyId, now, cairoDayRange(today).start, now);
+    const returned = await this.returnChased(companyId, now, cairoDayRange(today), now);
     await settings.save(marker ? Object.assign(marker, { value: today }) : settings.create({ company_id: companyId, key: POOL_RETURN_WORK_END_KEY, value: today }));
     if (returned) {
       this.log.log(`${companyId} ${today}: ${returned} lead(s) back in the pool at the end of the working hours`);
@@ -73,26 +73,28 @@ export class PoolReturnService {
    * chased, status «لم يرد» (or still «جديد» but already rung). One with calls of its chase left goes back to the pool, to be
    * pulled again from the next day with the calls it has left. One whose calls are all made is never pulled again: it is
    * closed as unreachable (as the last «لم يرد» closes it) and leaves the rep, as does one already closed that way and
-   * still waiting on the rep's «إغلاق». Left alone: a live booking, a follow-up promise of its holder from `dayStart` on,
-   * an unrestricted account, and (policy `release`) a finished lead, which the release sweep recycles. `stamp` is the
-   * hand-over's time: the day it belongs to.
+   * still waiting on the rep's «إغلاق». Left alone: a live booking, a follow-up promise of its holder from the start of
+   * `day` on, an unrestricted account, and (policy `release`) a finished lead, which the release sweep recycles. When the
+   * run is late (the night sweep, for a `day` already over), so is a lead pulled, rung or locked since that day ended: it
+   * is in its rep's hands until today's hours end. `stamp` is the hand-over's time: the day it belongs to.
    */
-  private async returnChased(companyId: string, now: Date, dayStart: Date, stamp: Date): Promise<number> {
+  private async returnChased(companyId: string, now: Date, day: { start: Date; end: Date }, stamp: Date): Promise<number> {
     const policy: CallPolicy = await loadCallPolicy(this.ds, companyId);
-    const held = (where: string) =>
+    const late = now.getTime() >= day.end.getTime();
+    const held = (where: string, ...params: unknown[]) =>
       this.ds.query(
         `SELECT l.id, l.owner_user_id AS rep, l.status, l.claimed_at AS claimedAt, l.first_claimed_at AS firstClaimedAt, l.whatsapp_sent_at AS whatsappSentAt
          FROM leads l
          JOIN company_memberships cm ON cm.company_id = l.company_id AND cm.user_id = l.owner_user_id
-         WHERE l.company_id = ? AND l.owner_user_id IS NOT NULL AND l.claimed_at IS NOT NULL AND cm.unrestricted = 0 AND ${where}
+         WHERE l.company_id = ? AND l.owner_user_id IS NOT NULL AND l.claimed_at < ? AND cm.unrestricted = 0 AND ${where}
            AND NOT EXISTS (SELECT 1 FROM reminders hp WHERE hp.company_id = l.company_id AND hp.lead_id = l.id AND hp.user_id = l.owner_user_id AND hp.remind_at >= ?)
            AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id AND b.status = 'scheduled')`,
-        [companyId, dayStart],
+        [companyId, day.end, ...params, day.start],
       ) as Promise<any[]>;
     const candidates = await held("l.status IN ('new','no_answer')");
     let lockedWaiting: any[] = [];
     try {
-      lockedWaiting = await held(LOCKED_WAITING_SQL);
+      lockedWaiting = await held(`${LOCKED_WAITING_SQL} AND l.locked_at < ?`, day.end);
     } catch (e: any) {
       if (!(e?.code === 'ER_BAD_FIELD_ERROR' || e?.errno === 1054)) throw e; // before the locked_at migration
     }
@@ -107,6 +109,7 @@ export class PoolReturnService {
       const a = summarizeAttempts(history.get(Number(c.id))!, now);
       // a lead pulled and never rung is not this rule's: the night sweep hands it back after a whole idle day
       if (c.status === 'new' && a.total === 0) continue;
+      if (late && a.today > 0) continue;
       const next = nextAction({ createdAt: c.claimedAt, status: c.status, whatsappSentAt: c.whatsappSentAt, attemptsToday: a.today, attemptDays: a.days, attemptsTotal: a.total, now, policy });
       if (!next) continue;
       if (next.action === 'call' || next.action === 'wait_tomorrow') back.push({ id: Number(c.id), rep: c.rep, attempts: a.total, close: false });
@@ -190,7 +193,7 @@ export class PoolReturnService {
     });
     // the end-of-hours return missed (the server was down, or the hours run to midnight): done now for yesterday, the
     // hand-over dated in yesterday so the leads can be pulled today
-    const missed = await this.returnChased(companyId, now, y.start, new Date(y.end.getTime() - 1000));
+    const missed = await this.returnChased(companyId, now, y, new Date(y.end.getTime() - 1000));
     if (missed) {
       result.returned += missed;
       this.log.log(`${companyId} ${day}: ${missed} lead(s) back in the pool (end of hours, caught up at night)`);

@@ -44,7 +44,7 @@ describe('Campaigns page: search, doctor filter, tabs and pages', () => {
     expect(all.counts).toEqual({ all: 7, active: 6, inactive: 1, noSheet: 7, noForm: 7 });
     const p2 = await get('?limit=3&page=2');
     expect(p2).toMatchObject({ total: 7, page: 2, pages: 3, limit: 3 });
-    expect(p2.items.map((c: any) => c.name)).toEqual(['حملة للجميع', 'حملة التقويم', 'حملة الزراعة']);
+    expect(p2.items.map((c: any) => c.name)).toEqual(['حملة متوقفة', 'حملة للجميع', 'حملة التقويم']);
     expect((await get('?limit=3&page=9')).page).toBe(3); // past the end: the last page
     expect((await get('?tab=inactive')).items.map((c: any) => c.id)).toEqual([ids.off]);
   });

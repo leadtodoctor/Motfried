@@ -101,8 +101,8 @@ describe('Mobile lead reads (/api/mobile)', () => {
       const res = await get('repA1', '/leads');
       expect(res.status).toBe(200);
       const leads: any[] = res.body.leads;
-      // c2's calls today are used up: it is off the app until the next day's pull brings it back
-      expect(leads.map((l) => l.id)).toEqual([mob.c1]);
+      // c2's calls today are used up: it stays with its rep, below the ones owed a call, until the working hours end
+      expect(leads.map((l) => l.id)).toEqual([mob.c1, mob.c2]);
       const c1 = leads.find((l) => l.id === mob.c1);
       expect(c1).toMatchObject({
         id: mob.c1, name: 'c1', status: 'new', whatsappPhone: '01098765432', whatsappCount: 1, notes: 'ملاحظة',
@@ -133,10 +133,12 @@ describe('Mobile lead reads (/api/mobile)', () => {
       expect(list.some((l: any) => l.id === mob.c5)).toBe(false); // assigned but never claimed
     });
 
-    it('lists yesterday\'s silent numbers first', async () => {
-      // c2 already has its two calls today, so it is not in the list at all (back in the pool tonight)
-      const order = (await get('repA1', '/leads')).body.leads.map((l: any) => l.id);
-      expect(order).toEqual([mob.c1]);
+    it('lists the leads owed a call first, whichever way the rep sorts', async () => {
+      // c2 is the older one, but it already has its two calls today
+      for (const url of ['/leads', '/leads?order=newest']) {
+        const order = (await get('repA1', url)).body.leads.map((l: any) => l.id);
+        expect(order).toEqual([mob.c1, mob.c2]);
+      }
     });
 
     it('a lead of another company is never listed or reachable, whatever id the app sends', async () => {

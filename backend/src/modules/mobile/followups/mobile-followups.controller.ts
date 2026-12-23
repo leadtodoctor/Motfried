@@ -29,8 +29,9 @@ export class MobileFollowupsController {
     @Query('bookedTo') bookedTo: string,
     @Query('bookedOn') bookedOn: string,
     @Query('limit') limit: string,
+    @Query('alarms') alarms: string,
     @Tenant() user: TenantPrincipal,
   ) {
-    return this.service.list(tenantScope(user) as string, user.id, { kind, from, to, bookedFrom, bookedTo, bookedOn, limit });
+    return this.service.list(tenantScope(user) as string, user.id, { kind, from, to, bookedFrom, bookedTo, bookedOn, limit, alarms });
   }
 }
