@@ -676,7 +676,8 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
 
   static const _noShowColor = Color(0xFFB794F6);
 
-  /// A booking's state as a color and a word: the whole card wears it, so the list reads at a glance.
+  /// A booking's state as a color and a word: the whole card wears it, so the list reads at a glance. One with no result
+  /// for the reminder call wears none, its call due or its visit gone past alike: it looked like «لم يرد».
   (Color, String)? _bookingLook(FollowUp f) {
     if (f.bookingId == null) return null;
     switch (f.bookingStatus ?? f.status) {
@@ -687,14 +688,14 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       case 'examined':
         return (Pal.teal, '${Session.terms['attended']}');
     }
+    if (_notReminded(f)) return null;
     if (f.visitPassed) return (Pal.primary, 'فات الموعد — سجّل الحضور');
     return switch (f.reminderOutcome) {
       'reminder_confirmed' => (Pal.teal, 'أكّد'),
       'reminder_rescheduled' => (Pal.accent, 'آجل'),
       'reminder_no_answer' => (Pal.warn, 'لم يرد'),
       'reminder_cancelled' => (Pal.error, 'لغى'),
-      // the reminder call's time has come and it was not made yet
-      _ => f.reminderLate ? (Pal.warn, 'حان موعد الاتصال') : null,
+      _ => null,
     };
   }
 
@@ -718,8 +719,6 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Wrap(spacing: 12, runSpacing: 6, children: [
-        dot(Pal.muted, 'لم يتم التذكير'),
-        dot(Pal.warn, 'حان موعد الاتصال'),
         dot(Pal.teal, 'أكّد'),
         dot(Pal.accent, 'آجل'),
         dot(Pal.warn, 'لم يرد'),
