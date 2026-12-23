@@ -7,6 +7,11 @@ import { cairoWallStamp } from '../../common/clock/cairo-clock';
  * registered for, «new» in that campaign's pool. The earlier versions stay where they are, with their reps, calls and
  * bookings, so the call center sees both and which campaign each came from (the person's rule 2026-12-13).
  *
+ * A new version is a new lead in everything: nobody's, pulled from the pool in its turn, with its own attempts. It is
+ * never handed to a rep who held an earlier version, booked or not (the person's rule 2026-12-23, in place of the ones of
+ * 2026-12-20); its note and the warning on it say the client is booked or registered elsewhere. Only a version a rep adds
+ * by hand is that rep's from the start (repAddExisting).
+ *
  *  - version:  registered in another campaign; or in the same campaign when the latest version has a booking, a visit or
  *              a closed outcome, or was registered REOPEN_AFTER_DAYS ago or more. A new lead is made: version + 1.
  *  - repeat:   the same campaign while its latest version is still open and recent (a double submit, a second ad):
@@ -113,28 +118,16 @@ export async function makeVersion(
 const wallStamp = (d: Date) => cairoWallStamp(d).slice(0, 16);
 const marks = (xs: unknown[]) => xs.map(() => '?').join(',');
 
-/** The user's id while they are still active (or pending), else null. */
-async function activeUser(em: Pick<EntityManager, 'query'>, userId: string): Promise<string | null> {
-  const [u] = await em.query("SELECT id FROM users WHERE id = ? AND status IN ('active','pending')", [userId]);
-  return u ? String(u.id) : null;
-}
-
-/**
- * The person's live (scheduled) booking on any of their versions, and the rep to hand a new registration to: the one who
- * booked it, else the rep of that lead, while still active. Null when nothing is booked.
- */
-export async function liveBookingOf(em: Pick<EntityManager, 'query'>, companyId: string, root: number): Promise<{ at: Date; repId: string | null } | null> {
+/** When the person's live (scheduled) booking is, on any of their versions. Null when nothing is booked. */
+async function liveBookingAt(em: Pick<EntityManager, 'query'>, companyId: string, root: number): Promise<Date | null> {
   const [b] = await em.query(
-    `SELECT b.scheduled_for AS at,
-            COALESCE(IF(ub.status IN ('active','pending'), b.booked_by_user_id, NULL), IF(uo.status IN ('active','pending'), l.owner_user_id, NULL)) AS repId
+    `SELECT b.scheduled_for AS at
        FROM bookings b JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id
-       LEFT JOIN users ub ON ub.id = b.booked_by_user_id
-       LEFT JOIN users uo ON uo.id = l.owner_user_id
       WHERE b.company_id = ? AND b.status = 'scheduled' AND (l.id = ? OR l.root_lead_id = ?)
       ORDER BY b.scheduled_for DESC LIMIT 1`,
     [companyId, root, root],
   );
-  return b ? { at: toDate(b.at), repId: b.repId ?? null } : null;
+  return b ? toDate(b.at) : null;
 }
 
 /** Fallback words for a status in the «also registered» line (lead-returns is below the reports that hold the company's words). */
@@ -219,7 +212,7 @@ export async function recordReturn(em: Pick<EntityManager, 'query'>, r: ReturnIn
     `SELECT l.id, l.status, l.campaign_id AS campaignId, l.doctor_id AS leadDoctor, c.doctor_id AS campaignDoctor, l.created_at AS createdAt, COALESCE(l.root_lead_id, l.id) AS root,
             (SELECT MAX(x.registered_at) FROM lead_returns x WHERE x.company_id = l.company_id AND x.lead_id = l.id) AS lastReturn,
             EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id) AS hasBooking,
-            c.name AS campaignName, l.owner_user_id AS owner
+            c.name AS campaignName
        FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
       WHERE l.company_id = ? AND l.id = ? FOR UPDATE`,
     [r.companyId, r.leadId],
@@ -239,26 +232,18 @@ export async function recordReturn(em: Pick<EntityManager, 'query'>, r: ReturnIn
 
   let newLead: number | null = null;
   if (action === 'version') {
-    // still booked on an earlier version: the new version goes straight to the rep of that booking, never to the pool,
-    // so no colleague calls a client who already has an appointment (the person's rule 2026-12-20)
-    const booked = await liveBookingOf(em, r.companyId, Number(l.root));
-    // another doctor's ad while the earlier version is still being worked: the same rep takes the new one too, so two
-    // reps never chase one client (the person's rule 2026-12-20, «1»)
-    const sameRep = !booked?.repId && otherCampaign && !closed && l.owner ? await activeUser(em, String(l.owner)) : null;
-    const owner = booked?.repId ?? sameRep;
-    const warn = booked
-      ? `تنبيه: سجّل العميل مرة أخرى وهو محجوز بالفعل (${wallStamp(booked.at)})؛ التكرار من العميل لا من النظام`
+    // whoever pulls it learns from the note that the client is booked already, or registered in another campaign too
+    const bookedAt = await liveBookingAt(em, r.companyId, Number(l.root));
+    const warn = bookedAt
+      ? `تنبيه: سجّل العميل مرة أخرى وهو محجوز بالفعل (${wallStamp(bookedAt)})؛ التكرار من العميل لا من النظام`
       : otherCampaign
         ? `تنبيه: العميل مسجّل أيضًا في «${l.campaignName}»؛ التكرار من العميل لا من النظام`
         : null;
     newLead = await makeVersion(em, {
       companyId: r.companyId, fromLeadId: r.leadId, campaignId: r.campaignId, doctorId: r.doctorId, serviceId: r.serviceId, source: r.source,
       sheetId: r.sheetId, sheetRow: r.sheetRow, registeredAt: r.registeredAt, name: r.name, note: [warn, r.note].filter(Boolean).join('\n') || null,
-      campaignName: r.campaignName, ownerUserId: owner ?? null,
+      campaignName: r.campaignName,
     });
-    if (owner) {
-      await em.query('INSERT INTO lead_handovers (company_id, lead_id, from_user_id, to_user_id, reason, attempts) VALUES (?,?,NULL,?,?,0)', [r.companyId, newLead, owner, booked?.repId ? 'booked_before' : 'same_client']);
-    }
   }
   try {
     await em.query(
