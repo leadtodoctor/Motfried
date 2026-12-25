@@ -195,7 +195,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       const colleague = await row('colleague');
       const theirs = await api.post('repA1', '/leads', { campaignId: ids.srcA1, name: 'dup', phone: colleague.phone });
       expect(theirs.status).toBe(409);
-      expect(theirs.body).toMatchObject({ error: 'الرقم موجود كليد باسم "colleague" مع repA2', mine: false, ownerName: 'repA2', leadId: mob.colleague });
+      expect(theirs.body).toMatchObject({ error: 'الرقم موجود كليد باسم "colleague" مع repA2 في الحملة نفسها', mine: false, ownerName: 'repA2', leadId: mob.colleague });
 
       const byWhatsapp = await api.post('repA1', '/leads', { campaignId: ids.srcA1, name: 'dup', phone: '01512345678' }); // own lead's WhatsApp line
       expect(byWhatsapp.status).toBe(409);
@@ -207,6 +207,26 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       expect(pool.status).toBe(201);
       expect(pool.body).toMatchObject({ ok: true, existed: true });
       expect(pool.body.lead.phone).toBe(free.phone);
+    });
+
+    it('a colleague\'s number for another service is the rep\'s new version, booked at once; the first stays with the colleague', async () => {
+      const [ortho, implants] = [await f.mkService(ids.A, 'تقويم'), await f.mkService(ids.A, 'زراعة')];
+      const phone = newPhone();
+      const first = await f.mkLead(ids.A, ids.srcA1, 'v1', { phone, service_id: ortho, owner_user_id: ids.repA2, claimed_at: hours(2), first_claimed_at: hours(2), status: 'interested' });
+      const add = (serviceId: number, forBooking = true) => api.post('repA1', '/leads', { campaignId: ids.srcA1, serviceId, name: 'عميل واتساب', phone, forBooking });
+
+      expect((await add(ortho)).status).toBe(409); // the same campaign and service, with a colleague
+
+      const res = await add(implants);
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({ ok: true, existed: true, version: true });
+      const v2 = await repo(Lead).findOneByOrFail({ id: res.body.lead.id });
+      expect(v2).toMatchObject({ version: 2, root_lead_id: Number(first.id), campaign_id: ids.srcA1, service_id: implants, owner_user_id: ids.repA1, client_contact_via: 'added_for_booking' });
+      expect(await repo(Lead).findOneByOrFail({ id: first.id })).toMatchObject({ owner_user_id: ids.repA2, status: 'interested', service_id: ortho });
+
+      // sent again: the version already made, not a third
+      expect((await add(implants)).body.lead.id).toBe(Number(v2.id));
+      expect(await repo(Lead).countBy({ company_id: ids.A, phone })).toBe(2);
     });
 
     it('the same number in another company is not a duplicate', async () => {

@@ -17,8 +17,7 @@ export class CreateMobileLeadDto {
   /** The service the client asked about (one of the company's). */
   @IsOptional() @IsInt() serviceId?: number;
   /**
-   * Added to be booked right away (a walk-in, a client who called the clinic): no call is needed before the booking, and a
-   * number the company already has is taken over by this employee instead of refused.
+   * Added to be booked right away (a walk-in, a client who called the clinic): no call is needed before the booking.
    */
   @IsOptional() @IsBoolean() forBooking?: boolean;
   /**

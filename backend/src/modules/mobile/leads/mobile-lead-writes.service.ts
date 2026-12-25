@@ -73,14 +73,14 @@ export class MobileLeadWritesService {
       .getOne();
   }
 
-  private duplicateError(existing: Lead, userId: string) {
+  private duplicateError(existing: Lead, userId: string, where = '') {
     const owner = existing.owner?.user;
     const mine = existing.owner_user_id === userId;
     const ownerActive = !!owner && [UserStatus.ACTIVE, UserStatus.PENDING].includes(owner.status);
     const message = mine
       ? `الرقم موجود لديك باسم "${existing.name}"`
       : owner && ownerActive
-        ? `الرقم موجود كليد باسم "${existing.name}" مع ${owner.name}`
+        ? `الرقم موجود كليد باسم "${existing.name}" مع ${owner.name}${where}`
         : `الرقم موجود كليد باسم "${existing.name}" دون مسؤول حاليًا؛ يمكنك استعادته من سجل الليدز`;
     return new ConflictException({ message, leadId: Number(existing.id), leadName: existing.name, mine, ownerName: owner ? owner.name : null });
   }
@@ -178,7 +178,7 @@ export class MobileLeadWritesService {
 
   /**
    * A number the company already has, added by the rep into one of their campaigns (repAddExisting: the version rules,
-   * with the rep first in line). Another active rep's open lead in the same campaign is refused as before; one the rep
+   * with the rep first in line). Another active rep's open lead in the same campaign and service is refused; one the rep
    * holds already is refused with `mine` for a plain add (the app offers to open it) and taken as it is for a booking.
    */
   private async addExisting(
@@ -191,18 +191,18 @@ export class MobileLeadWritesService {
     const ownerActive = !!owner && [UserStatus.ACTIVE, UserStatus.PENDING].includes(owner.status);
     const r = await this.dataSource.transaction((em) =>
       repAddExisting(em, {
-        companyId, userId, leadId: Number(existing.id), campaignId: o.campaign.campaignId, serviceId: o.serviceId ?? o.campaign.serviceId,
+        companyId, userId, leadId: Number(existing.id), campaignId: o.campaign.campaignId, serviceId: o.serviceId,
         name: o.name, note: o.notes, ownerActive,
       }),
     );
-    if (r.action === 'taken' || (r.action === 'mine' && !o.forBooking)) throw this.duplicateError(existing, userId);
+    if (r.action === 'taken' || (r.action === 'mine' && !o.forBooking)) throw this.duplicateError(existing, userId, ' في الحملة نفسها');
     if (o.forBooking) {
       const now = new Date();
       await this.dataSource.getRepository(Lead).update({ company_id: companyId, id: r.leadId }, { client_contact_at: now, client_contact_via: 'added_for_booking', client_contact_note: null });
     }
     const message =
       r.action === 'version'
-        ? `${o.name} مسجّل من قبل في حملة أخرى أو انتهى ليده؛ أُضيف لك كتسجيل جديد له`
+        ? `${o.name} مسجّل من قبل في حملة أو خدمة أخرى، أو انتهى ليده؛ أُضيف لك كتسجيل جديد له`
         : `${o.name} موجود في الحملة نفسها، وصار معك الآن`;
     return { ok: true, existed: true, version: r.action === 'version', message, lead: await this.leadView(companyId, userId, r.leadId) };
   }

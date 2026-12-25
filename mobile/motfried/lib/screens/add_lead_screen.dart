@@ -10,15 +10,16 @@ import 'booking_screen.dart';
 import 'lead_work_screen.dart';
 
 /// «إضافة عميل»: the Call Center employee adds a client and picks, with a radio choice, what it is:
-/// - حجز: a walk-in, a client who called the clinic. It goes straight to the booking form, with no call needed first. A
-///   number the company already has is not refused: that lead comes to this employee and is booked, so nobody else calls
-///   it again (POST /mobile/leads with forBooking).
+/// - حجز: a walk-in, a client who called the clinic. It goes straight to the booking form, with no call needed first
+///   (POST /mobile/leads with forBooking).
 /// - كشف قديم: a client who was ALREADY examined (before the CRM, or a day nobody entered it): added like a booking
-///   (an existing number comes to this employee), then the visit is recorded on its own past day as examined
+///   first, then the visit is recorded on its own past day as examined
 ///   (POST /mobile/bookings/past-visit), so reports and finance count it on that day.
 /// - ليد عادي: it lands in the employee's list to call and follow up (POST /mobile/leads without forBooking), and its
-///   page opens at once (the screen pops with the new lead's id); a number the company already has is refused with who
-///   holds it.
+///   page opens at once (the screen pops with the new lead's id).
+/// A number the company already has, for any of the three: in another campaign or for another service it is added as the
+/// client's new version, this employee's; in the same ones it comes to this employee when no colleague holds it, else it is
+/// refused with who does.
 class AddLeadScreen extends StatefulWidget {
   const AddLeadScreen({super.key});
   @override
@@ -43,6 +44,13 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
   String? _error;
   /// The number is already a lead in the rep's own list: offered to open it instead.
   int? _existingId;
+
+  /// The toast before the booking form: a new client, a known one's new version, or a lead that was free.
+  String _added(Map r, String name, String next) => r['version'] == true
+      ? '$name مسجّل من قبل، وأُضيف لك كتسجيل جديد. سجّل $next'
+      : r['existed'] == true
+          ? '$name موجود في النظام، وهو معك الآن. سجّل $next'
+          : 'أُضيف $name، سجّل $next';
 
   @override
   void initState() {
@@ -113,11 +121,11 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       }
       final lead = Lead(Map<String, dynamic>.from(r['lead'] as Map));
       if (_kind == 'past') {
-        toast(context, r['existed'] == true ? '${lead.displayName} موجود في النظام، وصار معك الآن لتسجيل ${Terms.al(t.visit)}' : 'أُضيف ${lead.displayName}، سجّل تاريخ ${Terms.al(t.visit)}');
+        toast(context, _added(r, lead.displayName, 'تاريخ ${Terms.al(t.visit)}'));
         await Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => BookingScreen(lead: lead, serviceId: _service, pastVisit: true)));
         return;
       }
-      toast(context, r['existed'] == true ? '${lead.displayName} موجود في النظام، وصار معك الآن لتسجيل ${Terms.al(t.booking)}' : 'أُضيف ${lead.displayName}، سجّل ${Terms.al(t.booking)}');
+      toast(context, _added(r, lead.displayName, Terms.al(t.booking)));
       // straight to the booking: a client added here is one to book, not one to call
       await Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => BookingScreen(lead: lead, serviceId: _service)));
     } catch (e) {
@@ -152,10 +160,15 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
         const SizedBox(height: 4),
         Text(
           _kind == 'past'
-              ? 'لعميل اتكشف عليه قبل كده: أضف بياناته، وبعدها اختار تاريخ ${Terms.al(t.visit)} اللي فات. يتسجّل ${Terms.al(t.visit)} في يومه ويتحسب في التقارير والحسابات بتاريخه. لو رقمه موجود في النظام يصير معك.'
+              ? 'لعميل اتكشف عليه قبل كده: أضف بياناته، وبعدها اختار تاريخ ${Terms.al(t.visit)} اللي فات. يتسجّل ${Terms.al(t.visit)} في يومه ويتحسب في التقارير والحسابات بتاريخه.'
               : _forBooking
-              ? 'أضف ${Terms.al(t.client)} لتسجيل ${Terms.al(t.booking)} مباشرة، دون مكالمة. إن كان رقمه موجودًا في النظام يصير معك ويُسجَّل ${Terms.al(t.booking)} عليه، فلا يتصل به أحد غيرك.'
-              : 'يُضاف ${Terms.al(t.lead)} إلى قائمتك مباشرة لتتصل به وتتابعه. لا يمكن إضافة رقم موجود من قبل في الشركة.',
+              ? 'أضف ${Terms.al(t.client)} لتسجيل ${Terms.al(t.booking)} مباشرة، دون مكالمة.'
+              : 'يُضاف ${Terms.al(t.lead)} إلى قائمتك مباشرة لتتصل به وتتابعه.',
+          style: TextStyle(color: Pal.muted, height: 1.6),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'إن كان الرقم مسجّلًا من قبل في ${t.campaign} أخرى أو لـ${t.service} أخرى، يُضاف لك كتسجيل جديد ويبقى التسجيل السابق مع صاحبه.',
           style: TextStyle(color: Pal.muted, height: 1.6),
         ),
         const SizedBox(height: 16),

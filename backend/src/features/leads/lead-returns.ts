@@ -281,9 +281,10 @@ export function rowKey(spreadsheet: string, row: Record<string, string>, phone: 
 /**
  * A rep adds by hand a number the company already has (the person reached them on WhatsApp, say), into one of their
  * campaigns. The same rules as a registration, with the rep first in line because they reached the person:
- *  - the same campaign, latest version still open and recent: that lead. Unowned (in the pool, or its rep left) it becomes
+ *  - the same campaign and service, latest version still open and recent: that lead. Unowned (in the pool, or its rep left) it becomes
  *    the rep's at once; already theirs it is simply opened; with another active rep it stays there (`taken`).
- *  - another campaign, or the latest version closed, booked or REOPEN_AFTER_DAYS old: the person's next version, the rep's.
+ *  - another campaign, another service (the person's rule 2026-12-25), or the latest version closed, booked or REOPEN_AFTER_DAYS old: the person's next version, the rep's.
+ * `serviceId` is the one the rep picked, null when none was: only a service picked against a known one is another service.
  * Kept in lead_returns (source `rep`), so it counts as «مسترجع» like any return.
  */
 export async function repAddExisting(
@@ -292,6 +293,7 @@ export async function repAddExisting(
 ): Promise<{ action: 'version' | 'claimed' | 'mine' | 'taken'; leadId: number }> {
   const [l] = await em.query(
     `SELECT l.id, l.status, l.campaign_id AS campaignId, l.owner_user_id AS owner, l.doctor_id AS leadDoctor, c.doctor_id AS campaignDoctor, l.created_at AS createdAt,
+            COALESCE(l.service_id, c.service_id) AS serviceId,
             (SELECT MAX(x.registered_at) FROM lead_returns x WHERE x.company_id = l.company_id AND x.lead_id = l.id) AS lastReturn,
             EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id) AS hasBooking
        FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
@@ -302,7 +304,8 @@ export async function repAddExisting(
   const last = Math.max(toDate(l.createdAt).getTime(), l.lastReturn ? toDate(l.lastReturn).getTime() : 0);
   const stale = now.getTime() - last >= REOPEN_AFTER_DAYS * DAY_MS;
   const closed = Number(l.hasBooking) > 0 || CLOSED.includes(l.status) || l.status === 'archived';
-  if (Number(l.campaignId) === a.campaignId && !closed && !stale) {
+  const otherService = a.serviceId != null && l.serviceId != null && Number(l.serviceId) !== a.serviceId;
+  if (Number(l.campaignId) === a.campaignId && !otherService && !closed && !stale) {
     if (l.owner === a.userId) return { action: 'mine', leadId: a.leadId };
     if (l.owner && a.ownerActive) return { action: 'taken', leadId: a.leadId };
     await em.query(
