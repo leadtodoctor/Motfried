@@ -1,5 +1,6 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import * as compression from 'compression';
 import * as cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { csrfProtection } from './common/security/csrf';
@@ -21,6 +22,9 @@ export function configureApp(app: NestExpressApplication) {
   const hops = trustedProxyHops(process.env.TRUST_PROXY);
   if (hops) app.set('trust proxy', hops);
   app.use(helmet());
+  // A rep's list of leads is up to a few megabytes of JSON, a small part of that compressed: the phone waits for the
+  // download longer than for the server. A live stream is left alone: compressed, its events would wait in a buffer.
+  app.use(compression({ filter: (req, res) => !String(res.getHeader('Content-Type') ?? '').includes('event-stream') && compression.filter(req, res) }));
   app.use(cookieParser());
   // requests that change something must come from the site's own pages (common/security/csrf.ts)
   app.use(csrfProtection());

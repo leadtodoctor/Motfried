@@ -9,6 +9,7 @@ import { ReportAi } from './report-ai';
 import { summariseNotes } from './report-notes';
 import { doctorCampaignBreakdown } from '../campaigns/doctor-campaigns';
 import { COUNTED_RETURNS } from '../leads/lead-returns';
+import { LEADS_PERIOD_HINT } from '../../domain/core/lead-doctor';
 
 export const REPORT_STATUS_LABELS: Record<string, string> = {
   new: 'جديد', no_answer: 'لم يرد', very_interested: 'مهتم جداً', interested: 'مهتم', not_interested: 'غير مهتم',
@@ -87,7 +88,7 @@ export class DoctorReportService {
     const scope = 'JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id AND COALESCE(l.doctor_id, c.doctor_id) = ?';
 
     const statusRows = await this.ds.query(
-      `SELECT l.status, COUNT(*) AS n FROM leads l ${scope} WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY l.status`,
+      `SELECT ${LEADS_PERIOD_HINT} l.status, COUNT(*) AS n FROM leads l ${scope} WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY l.status`,
       [doctorId, companyId, start, end]);
     const byStatus: Record<string, number> = Object.fromEntries(REPORT_STATUS_ORDER.map((s) => [s, 0]));
     let total = 0;
@@ -102,8 +103,8 @@ export class DoctorReportService {
     // a version is already a lead of the period (in total); a repeat made none
     const repeats = returned - Number(back?.versions ?? 0);
     const bySource = (await this.ds.query(
-      `SELECT COALESCE(l.source, 'unknown') AS kind, COUNT(*) AS n FROM leads l ${scope}
-       WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY 1`, [doctorId, companyId, start, end]))
+      `SELECT ${LEADS_PERIOD_HINT} COALESCE(l.source, 'unknown') AS kind, COUNT(*) AS n FROM leads l ${scope}
+       WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY 1 ORDER BY MIN(l.id)`, [doctorId, companyId, start, end]))
       .map((r: any) => ({ kind: r.kind, n: Number(r.n) }));
 
     const [made] = await this.ds.query(
@@ -177,7 +178,7 @@ export class DoctorReportService {
     };
     // Each service's leads split by the status they are in now (the same statuses as the report's own breakdown).
     for (const r of await this.ds.query(
-      `SELECT s.name, l.status, COUNT(*) AS n FROM leads l ${scope} LEFT JOIN services s ON s.company_id = l.company_id AND s.id = l.service_id
+      `SELECT ${LEADS_PERIOD_HINT} s.name, l.status, COUNT(*) AS n FROM leads l ${scope} LEFT JOIN services s ON s.company_id = l.company_id AND s.id = l.service_id
        WHERE l.company_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY s.name, l.status`, [doctorId, companyId, start, end])) {
       const s = service(r.name);
       const n = Number(r.n);
@@ -204,7 +205,7 @@ export class DoctorReportService {
                     WHERE b.company_id = s.company_id AND b.service_id = s.id))
        ORDER BY s.name`, [companyId, doctorId, doctorId])).map((r: any) => r.name);
 
-    const [all] = await this.ds.query(`SELECT COUNT(*) AS n FROM leads l ${scope} WHERE l.company_id = ?`, [doctorId, companyId]);
+    const [all] = await this.ds.query(`SELECT ${LEADS_PERIOD_HINT} COUNT(*) AS n FROM leads l ${scope} WHERE l.company_id = ?`, [doctorId, companyId]);
 
     // Only the after-visit follow-up notes: a lead's own notes are about getting the client in, these are about what they said after.
     const notes: string[] = (await this.ds.query(

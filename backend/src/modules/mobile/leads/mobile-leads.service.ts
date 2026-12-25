@@ -5,6 +5,8 @@ import { companyTerms, outcomeLabelsOf } from '../../../common/terms/company-wor
 import { cairoDay, cairoDayRange } from '../../../common/clock/cairo-clock';
 import { escapeLike, foldSql, foldText } from '../../../common/text/arabic-fold';
 import { Lead } from '../../../domain/core/lead.entity';
+import { Campaign } from '../../../domain/core/campaign.entity';
+import { Doctor } from '../../../domain/core/doctor.entity';
 import { Service } from '../../../domain/core/service.entity';
 import { UserDoctor } from '../../../domain/core/user-doctor.entity';
 import { Booking } from '../../../domain/history/booking.entity';
@@ -66,6 +68,28 @@ export class MobileLeadsService {
       .leftJoinAndMapOne('c.serviceRef', Service, 'cs', 'cs.id = c.service_id AND cs.company_id = c.company_id');
   }
 
+  /**
+   * Gives leads read without their joins what baseQuery would have joined. A rep holds up to a few thousand leads of a few
+   * dozen campaigns, doctors and services: those are read once each, instead of once more on every lead's row.
+   */
+  private async withNames(companyId: string, rows: Lead[]): Promise<Lead[]> {
+    if (!rows.length) return rows;
+    const of = <T extends { id: number }>(list: T[]) => new Map(list.map((x) => [Number(x.id), x]));
+    const ids = (xs: (number | null | undefined)[]) => [...new Set(xs.filter((x) => x != null).map(Number))];
+    const find = async <T extends { id: number }>(entity: new () => T, wanted: number[]) =>
+      of(wanted.length ? await this.dataSource.getRepository<T>(entity).find({ where: { company_id: companyId, id: In(wanted) } as any }) : []);
+    const campaigns = await find(Campaign, ids(rows.map((l) => l.campaign_id)));
+    const inUse = [...campaigns.values()];
+    const [doctors, services] = await Promise.all([
+      find(Doctor, ids([...inUse.map((c) => c.doctor_id), ...rows.map((l) => l.doctor_id)])),
+      find(Service, ids([...inUse.map((c) => c.service_id), ...rows.map((l) => l.service_id)])),
+    ]);
+    const get = <T>(m: Map<number, T>, id: number | null | undefined) => (id == null ? null : m.get(Number(id)) ?? null);
+    for (const c of inUse) Object.assign(c, { doctor: get(doctors, c.doctor_id), serviceRef: get(services, c.service_id) });
+    for (const l of rows) Object.assign(l, { campaign: get(campaigns, l.campaign_id), doctor: get(doctors, l.doctor_id), service: get(services, l.service_id) });
+    return rows;
+  }
+
   /** The live booking of each lead, in one query. */
   async liveBookings(companyId: string, leadIds: number[]) {
     const map = new Map<number, LiveBooking>();
@@ -84,12 +108,13 @@ export class MobileLeadsService {
   }
 
   async decorate(companyId: string, rows: Lead[], em: DataSource | EntityManager = this.dataSource) {
-    const history = await this.historyFor(companyId, rows, em);
-    // none of these needs another's answer, so they are asked for together
-    const [bookings, names, lastContact, repeats, locked, policy] = await Promise.all([
+    // none of these needs another's answer (but the last contact, which reads the history), so they are asked for together
+    const historyRead = this.historyFor(companyId, rows, em);
+    const [history, bookings, names, lastContact, repeats, locked, policy] = await Promise.all([
+      historyRead,
       this.liveBookings(companyId, rows.map((l) => Number(l.id))),
       this.statusNames(companyId),
-      loadLastContact(em, companyId, rows, history),
+      historyRead.then((h) => loadLastContact(em, companyId, rows, h)),
       repeatInfo(em, companyId, rows.map((l) => ({ id: Number(l.id), version: Number(l.version ?? 1), root_lead_id: l.root_lead_id == null ? null : Number(l.root_lead_id), campaign_id: l.campaign_id == null ? null : Number(l.campaign_id) }))),
       lockedAmong(em, companyId, rows.map((l) => Number(l.id))),
       loadCallPolicy(this.dataSource, companyId),
@@ -199,14 +224,16 @@ export class MobileLeadsService {
     // and the ones locked by their last «لم يرد», until the rep closes them (lead-lock.ts)
     // and the ones brought back from the history: they keep their status (examined, closed…), so they are let in by id
     const locked = [...new Set([...(await lockedHeldIds(this.dataSource, companyId, userId)), ...back])];
-    const rows = await this.baseQuery()
+    const rows = await this.dataSource
+      .getRepository(Lead)
+      .createQueryBuilder('l')
       .where('l.company_id = :companyId AND l.owner_user_id = :userId AND l.claimed_at IS NOT NULL', { companyId, userId })
       .andWhere(locked.length ? '(l.status NOT IN (:...done) OR l.id IN (:...locked))' : 'l.status NOT IN (:...done)', { done: [...TERMINAL_LEAD_STATUSES, 'booked'], locked })
       // oldest first by default (the person's rule, 2026-12-14); the rep may turn it to newest first in the app
       .orderBy('l.created_at', newestFirst ? 'DESC' : 'ASC')
       .addOrderBy('l.id', newestFirst ? 'DESC' : 'ASC')
       .getMany();
-    return this.decorate(companyId, rows);
+    return this.decorate(companyId, await this.withNames(companyId, rows));
   }
 
   async ownLead(companyId: string, userId: string, leadId: number, withOwner = false, em?: EntityManager) {

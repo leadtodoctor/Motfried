@@ -39,20 +39,19 @@ export async function loadLastContact(
   }
   const ids = [...new Set(rows.map((l) => Number(l.id)))];
   for (const part of chunks(ids, 500)) {
-    const calls: any[] = await db.query(
+    const [calls, bookings]: any[][] = await Promise.all([db.query(
       `SELECT lead_id, MAX(occurred_at) AS at, MAX(note_at) AS note_at FROM call_log_entries
         WHERE company_id = ? AND lead_id IN (${marks(part)}) GROUP BY lead_id`,
       [companyId, ...part],
-    );
+    ), db.query(
+      `SELECT lead_id, MAX(COALESCE(contacted_at, created_at)) AS at FROM bookings
+        WHERE company_id = ? AND lead_id IN (${marks(part)}) GROUP BY lead_id`,
+      [companyId, ...part],
+    )]);
     for (const c of calls) {
       see(Number(c.lead_id), c.at == null ? null : Number(c.at)); // epoch milliseconds, as the phone sent it
       see(Number(c.lead_id), c.note_at);
     }
-    const bookings: any[] = await db.query(
-      `SELECT lead_id, MAX(COALESCE(contacted_at, created_at)) AS at FROM bookings
-        WHERE company_id = ? AND lead_id IN (${marks(part)}) GROUP BY lead_id`,
-      [companyId, ...part],
-    );
     for (const b of bookings) see(Number(b.lead_id), b.at);
   }
   return new Map(ids.map((id) => [id, latest.has(id) ? new Date(latest.get(id)!) : null]));

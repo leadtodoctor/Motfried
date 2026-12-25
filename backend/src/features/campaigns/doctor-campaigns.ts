@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { LEADS_PERIOD_HINT } from '../../domain/core/lead-doctor';
 
 export interface DoctorCampaignRow {
   campaignId: number;
@@ -22,7 +23,7 @@ export interface DoctorCampaignRow {
  */
 export async function doctorCampaignBreakdown(ds: DataSource, companyId: string, doctorId: number, start: string, end: string): Promise<DoctorCampaignRow[]> {
   const rows: any[] = await ds.query(
-    `SELECT c.id, c.name, COUNT(*) AS leads,
+    `SELECT ${LEADS_PERIOD_HINT} c.id, c.name, COUNT(*) AS leads,
             SUM(EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id AND b.status <> 'cancelled')) AS booked,
             SUM(EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id AND b.status = 'examined')) AS examined,
             SUM(EXISTS (SELECT 1 FROM bookings b WHERE b.company_id = l.company_id AND b.lead_id = l.id AND b.status = 'no_show')) AS noShow,

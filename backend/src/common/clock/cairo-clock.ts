@@ -34,8 +34,8 @@ export interface CairoParts {
   second: number;
 }
 
-/** The Cairo wall-clock fields for an instant. */
-export function cairoParts(date: Date = new Date()): CairoParts {
+/** The Cairo wall-clock fields for an instant, as Intl knows them. Slow (a list of leads asks thousands of times). */
+function intlParts(date: Date): CairoParts {
   const out: Record<string, number> = {};
   for (const { type, value } of partsFormatter.formatToParts(date)) {
     if (type !== 'literal') out[type] = Number(value);
@@ -43,6 +43,16 @@ export function cairoParts(date: Date = new Date()): CairoParts {
   // Some ICU builds print midnight as "24" under hour12:false; the day part is already right.
   out.hour = out.hour % 24;
   return out as unknown as CairoParts;
+}
+
+const HOUR_MS = 3600_000;
+/** Cairo's offset in each UTC hour asked about: clocks change on the hour, so one answer holds for the whole of it. */
+const offsets = new Map<number, number>();
+
+/** The Cairo wall-clock fields for an instant. */
+export function cairoParts(date: Date = new Date()): CairoParts {
+  const at = new Date(date.getTime() + cairoOffsetMs(date));
+  return { year: at.getUTCFullYear(), month: at.getUTCMonth() + 1, day: at.getUTCDate(), hour: at.getUTCHours(), minute: at.getUTCMinutes(), second: at.getUTCSeconds() };
 }
 
 const p = (n: number) => String(n).padStart(2, '0');
@@ -65,9 +75,16 @@ export function cairoMonth(date: Date = new Date()): string {
 
 /** Cairo's offset from UTC, in ms, at a given instant. Positive east of Greenwich. */
 export function cairoOffsetMs(date: Date): number {
-  const { year, month, day, hour, minute, second } = cairoParts(date);
-  const asIfUtc = Date.UTC(year, month - 1, day, hour, minute, second);
-  return asIfUtc - Math.floor(date.getTime() / 1000) * 1000; // the parts carry no sub-second precision
+  const hour = Math.floor(date.getTime() / HOUR_MS);
+  const known = offsets.get(hour);
+  if (known !== undefined) return known;
+  const start = hour * HOUR_MS;
+  const w = intlParts(new Date(start));
+  const offset = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second) - start;
+  // a year is under nine thousand hours: a few years of history fit, and a stray date cannot grow it for ever
+  if (offsets.size >= 50_000) offsets.clear();
+  offsets.set(hour, offset);
+  return offset;
 }
 
 /**

@@ -132,6 +132,7 @@ describe('Ops: call log, no-work feed, pool return', () => {
       const res: http.IncomingMessage = await new Promise((ok, bad) => { req.on('response', ok); req.on('error', bad); });
       expect(res.statusCode).toBe(200);
       expect(res.headers['content-type']).toContain('text/event-stream');
+      expect(res.headers['content-encoding']).toBeUndefined(); // compressed, the events would wait in a buffer
       res.setEncoding('utf8');
       res.on('data', (c) => chunks.push(c));
       const wait = async (pred: () => boolean) => { for (let i = 0; i < 60 && !pred(); i++) await new Promise((r) => setTimeout(r, 50)); };
