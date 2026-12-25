@@ -1,14 +1,8 @@
 package com.motfried.sales
 
-import android.Manifest
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import android.telecom.TelecomManager
-import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -22,7 +16,10 @@ import java.net.URLEncoder
  * the call ends, where the after-call reminder (SyncWorker) takes over.
  *
  * A number ringing in that is no lead of the company gets a card too, with «إضافة إلى النظام» and «واتساب» (the server
- * says whether the number can be added). Not on the rep's personal SIM, when the phone says which SIM is ringing.
+ * says whether the number can be added).
+ *
+ * A call on a line the rep did not allow (WorkLines), or on one the phone does not name, is left alone: no card,
+ * and the server is never asked about its number.
  *
  * The incoming number comes with the ring (READ_CALL_LOG). Android tells an app the number of an outgoing call only
  * with another permission, so an outgoing call is named only when the app placed it (PhoneCaller writes the number).
@@ -51,68 +48,51 @@ object CallerId {
      * Every phone-state broadcast, before CallEndReceiver drops the repeated ones: some phones send the ring first
      * without the number and again with it, so a ring is looked up once its number arrives.
      */
-    fun onPhoneState(receiver: BroadcastReceiver, context: Context, state: String, previous: String?, incoming: String?, intent: Intent) {
+    fun onPhoneState(receiver: BroadcastReceiver, context: Context, state: String, previous: String?, incoming: String?) {
         val own = context.getSharedPreferences(NATIVE_PREFS, Context.MODE_PRIVATE)
         if (state == TelephonyManager.EXTRA_STATE_IDLE) {
             own.edit().remove("callerFor").apply()
             cancel(context)
             return
         }
-        val number = when {
-            !incoming.isNullOrBlank() -> incoming
-            // going off-hook straight from idle is a call going out
-            state == TelephonyManager.EXTRA_STATE_OFFHOOK && (previous == null || previous == TelephonyManager.EXTRA_STATE_IDLE) -> {
-                val at = own.getLong("dialedAt", 0L)
-                val dialed = own.getString("dialedNumber", null)
-                own.edit().remove("dialedNumber").remove("dialedAt").apply()
-                if (dialed != null && System.currentTimeMillis() - at < DIALED_WINDOW_MS) dialed else null
-            }
-            else -> null
-        } ?: return
+        // going off-hook straight from idle is a call going out
+        val dialed = if (state == TelephonyManager.EXTRA_STATE_OFFHOOK && (previous == null || previous == TelephonyManager.EXTRA_STATE_IDLE)) {
+            val at = own.getLong("dialedAt", 0L)
+            val kept = own.getString("dialedNumber", null)
+            own.edit().remove("dialedNumber").remove("dialedAt").apply()
+            if (kept != null && System.currentTimeMillis() - at < DIALED_WINDOW_MS) kept else null
+        } else {
+            null
+        }
+        val number = (if (incoming.isNullOrBlank()) dialed else incoming) ?: return
         val key = key(number)
         if (key.length < 7 || own.getString("callerFor", null) == key) return
         if (!CallerOverlay.allowed(context) || isPrivate(context, key)) return
         val prefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
         val token = TokenStore.get(context) ?: prefs.getString("flutter.token", null) ?: return
         val base = prefs.getString("flutter.apiBase", null) ?: return
+        // a call the app placed itself is a lead's; any other (some phones also tell a number dialled outside the app) must
+        // be on an allowed line
+        val placedHere = dialed != null && key(dialed) == key
         // only a call coming in is offered to be added: a number the rep dials themselves is their own business
         val ringing = state == TelephonyManager.EXTRA_STATE_RINGING || previous == TelephonyManager.EXTRA_STATE_RINGING
-        val offerAdd = ringing && !onOtherSim(context, intent, prefs.getString("flutter.workLine", null))
         own.edit().putString("callerFor", key).apply()
         val pending = receiver.goAsync()
         Thread {
             try {
+                if (!placedHere && !WorkLines.carryCall(context, WorkLines.chosen(prefs), state == TelephonyManager.EXTRA_STATE_RINGING)) return@Thread
                 val answer = lookup(context, base, token, number, key)
                 val lead = answer?.optJSONObject("lead")
                 // still the same call: the phone may have gone idle while the server was asked
                 if (own.getString("callerFor", null) == key) {
                     if (lead != null) show(context, lead)
-                    else if (offerAdd && answer?.optBoolean("addable", false) == true) CallerOverlay.showUnknown(context, number)
+                    else if (ringing && answer?.optBoolean("addable", false) == true) CallerOverlay.showUnknown(context, number)
                 }
             } catch (e: Exception) {
             } finally {
                 pending.finish()
             }
         }.start()
-    }
-
-    /**
-     * Whether this call is on a SIM other than the work line. False when the phone does not tell (before Android 11, or
-     * no SIM in the broadcast), so a client's call is never missed for it.
-     */
-    private fun onOtherSim(context: Context, intent: Intent, workLine: String?): Boolean {
-        if (workLine.isNullOrBlank() || Build.VERSION.SDK_INT < 30) return false
-        if (context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return false
-        return try {
-            val none = SubscriptionManager.INVALID_SUBSCRIPTION_ID
-            val sub = intent.getIntExtra(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX, intent.getIntExtra("subscription", none))
-            val telecom = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
-            val work = telecom.callCapablePhoneAccounts.firstOrNull { it.id == workLine } ?: return false
-            val workSub = (context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager).getSubscriptionId(work)
-            sub >= 0 && workSub >= 0 && sub != workSub
-        } catch (e: Exception) {
-            false
-        }
     }
 
     /** The server's answer, or the one kept from an earlier call when the server cannot be reached; null for neither. */

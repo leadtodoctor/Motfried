@@ -49,28 +49,29 @@ class DeviceCalls {
 
   /// The phone's calls from [from] on, never from before the rep joined this company (Session.callsFloor): what the
   /// phone dialled for another account or company stays out of every screen, count and upload.
-  static Future<List<CallLogEntry>> since(DateTime from, {bool onlyWorkLine = true}) async {
+  /// Only the lines the rep allowed are read (Session.workLines): a call on any other never reaches a screen, a count, a
+  /// report or the company.
+  static Future<List<CallLogEntry>> since(DateTime from) async {
     if (!await hasPermission()) return [];
     final floor = Session.callsFloor;
     final start = floor != null && from.isBefore(floor) ? floor : from;
-    final line = Session.workLine;
-    // Only the work SIM counts: the Call Center's personal line never reaches a count, a report or the company.
-    if (onlyWorkLine && line == null) return [];
-    final rows = await _query(start.millisecondsSinceEpoch, line: onlyWorkLine ? line : null);
-    return rows.where((e) => !onlyWorkLine || e.phoneAccountId == line).toList();
+    final lines = Session.workLines;
+    if (lines.isEmpty) return [];
+    final rows = await _query(start.millisecondsSinceEpoch, lines);
+    return rows.where((e) => lines.contains(e.phoneAccountId)).toList();
   }
 
   static const _native = MethodChannel('motfried/calls');
 
   /// The log read by the app's own Android code, off the main thread (CallLogReader.kt). The call_log plugin reads it on
   /// Android's main thread: a few of those at once, back from a call, froze the app until Android closed it.
-  static Future<List<CallLogEntry>> _query(int from, {String? line}) async {
+  static Future<List<CallLogEntry>> _query(int from, List<String> lines) async {
     try {
-      final rows = await _native.invokeListMethod<dynamic>('callLog', {'from': from, if (line != null) 'line': line}) ?? const [];
+      final rows = await _native.invokeListMethod<dynamic>('callLog', {'from': from, 'lines': lines}) ?? const [];
       return [for (final m in rows) CallLogEntry.fromMap(m as Map)];
     } on MissingPluginException {
       // an older Android side without the method
-      return (await CallLog.query(dateFrom: from)).where((e) => line == null || e.phoneAccountId == line).toList();
+      return (await CallLog.query(dateFrom: from)).where((e) => lines.contains(e.phoneAccountId)).toList();
     }
   }
 
@@ -84,17 +85,15 @@ class DeviceCalls {
     }
   }
 
-  /// The SIM lines seen in the log, with how many calls each placed in the last 30 days.
+  /// The SIM lines seen in the log, with how many calls each has in the last 30 days: the counts only, for choosing the
+  /// line. No number or name of a line not chosen is read.
   static Future<Map<String, int>> lines() async {
     if (!await hasPermission()) return {};
-    final rows = await _query(DateTime.now().subtract(const Duration(days: 30)).millisecondsSinceEpoch);
-    final out = <String, int>{};
-    for (final e in rows) {
-      final id = e.phoneAccountId;
-      if (id == null || id.isEmpty) continue;
-      out[id] = (out[id] ?? 0) + 1;
+    try {
+      return await _native.invokeMapMethod<String, int>('callLines', {'from': DateTime.now().subtract(const Duration(days: 30)).millisecondsSinceEpoch}) ?? {};
+    } catch (_) {
+      return {};
     }
-    return out;
   }
 
   /// A pause between the end of one call and the start of the next longer than this ends a work stretch.
@@ -244,8 +243,7 @@ class DeviceCalls {
     const waits = [0, 800, 1500, 2500];
     for (final w in waits) {
       if (w > 0) await Future.delayed(Duration(milliseconds: w));
-      // every SIM: the call just placed is looked for whatever line it went out on
-      // the work SIM only: a call to the lead from the personal line is not counted
+      // the allowed lines only: a call to the lead from another one is not counted
       final rows = await DeviceCalls.since(since.subtract(const Duration(minutes: 1)));
       final mine = rows.where((e) => callKey(e.number) == key).toList()
         ..sort((a, b) => (b.timestamp ?? 0).compareTo(a.timestamp ?? 0));
@@ -290,7 +288,7 @@ class DeviceCalls {
   /// so a call that ended during the first one is still sent).
   static Future<int>? _syncing, _syncNext;
 
-  /// Uploads the work line's calls since the last successful upload (the first time: the last two days). The server
+  /// Uploads the calls of the allowed lines since the last successful upload (the first time: the last two days). The server
   /// keeps one row per call and drops duplicates, so the overlap is harmless. Calls on any other SIM never leave the
   /// phone, and neither do the names saved in the phone's contacts.
   /// Returns how many rows the server stored, or -1 when there was nothing to send / no permission.
@@ -341,7 +339,8 @@ class DeviceCalls {
     for (var i = 0; i < rows.length; i += 100) {
       final chunk = rows.skip(i).take(100).toList();
       final res = await Api.post('/call-log/sync', {
-        if (Session.workLine != null) 'workLine': Session.workLine,
+        // one line: the server also drops what an older build sent of the other one; both: every call sent is allowed
+        if (Session.workLines.length == 1) 'workLine': Session.workLines.first,
         'entries': [
           for (final e in chunk)
             {

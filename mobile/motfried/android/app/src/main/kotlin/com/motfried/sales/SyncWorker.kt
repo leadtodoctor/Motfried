@@ -36,7 +36,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Runs about every 15 minutes while the phone has internet, even with the app closed:
- *  1. uploads the work line's calls since the last upload (the same rules as the app: no other SIM, no private
+ *  1. uploads the calls of the lines the rep allowed since the last upload (the same rules as the app: no other SIM, no private
  *     number or call, no phonebook names), so the company's call log is current without the rep opening the app;
  *  2. notifies the rep of a follow-up whose time has come, and once each morning of how many are due today.
  * Reads what the app saved in its own preferences (session token, server address, work line). Signed out means it
@@ -200,8 +200,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         if (prefs.contains("flutter.private_numbers_v1") && !prefs.contains("flutter.private_numbers_csv")) return
         val privateNumbers = csv(prefs.getString("flutter.private_numbers_csv", null)).toSet()
         val privateCalls = csv(prefs.getString("flutter.private_calls_csv", null)).mapNotNull { it.toLongOrNull() }.toSet()
-        // the Call Center's personal SIM never counts: with no work line chosen, nothing is uploaded
-        val workLine = prefs.getString("flutter.workLine", null) ?: return
+        // a line the rep did not allow is never read: with none chosen, nothing is uploaded
+        val lines = WorkLines.chosen(prefs)
+        if (lines.isEmpty()) return
 
         val startedAt = System.currentTimeMillis()
         val saved = if (prefs.contains("flutter.callSyncFrom")) prefs.getLong("flutter.callSyncFrom", 0L) else 0L
@@ -218,12 +219,11 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
 
         val rows = JSONArray()
         val projection = arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DURATION, CallLog.Calls.DATE, CallLog.Calls.PHONE_ACCOUNT_ID)
-        ctx.contentResolver.query(CallLog.Calls.CONTENT_URI, projection, "${CallLog.Calls.DATE} >= ?", arrayOf(from.toString()), "${CallLog.Calls.DATE} ASC")?.use { c ->
+        ctx.contentResolver.query(CallLog.Calls.CONTENT_URI, projection, "${CallLog.Calls.DATE} >= ? AND ${WorkLines.where(lines)}", arrayOf(from.toString()) + lines, "${CallLog.Calls.DATE} ASC")?.use { c ->
             while (c.moveToNext()) {
                 val number = c.getString(0) ?: ""
                 val date = c.getLong(3)
                 val account = c.getString(4)
-                if (account != workLine) continue
                 if (date in privateCalls || privateKey(number) in privateNumbers) continue
                 val direction = when (c.getInt(1)) {
                     CallLog.Calls.OUTGOING_TYPE -> "outbound"
@@ -245,7 +245,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             val chunk = JSONArray()
             for (j in i until minOf(i + CHUNK, rows.length())) chunk.put(rows.get(j))
             val body = JSONObject().put("entries", chunk)
-            body.put("workLine", workLine)
+            // one line: the server also drops what an older build sent of the other one; both: every call sent is allowed
+            if (lines.size == 1) body.put("workLine", lines[0])
             request("POST", "$base/call-log/sync", token, body.toString())
             i += CHUNK
         }

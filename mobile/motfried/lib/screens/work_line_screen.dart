@@ -5,7 +5,8 @@ import '../core/theme.dart';
 import '../widgets/common.dart';
 import 'shell.dart';
 
-/// Shown once after the first login: which SIM the daily report and call log are counted from.
+/// Which SIM lines the app may read: one of them, or both. Asked after a rep's first login on the phone, and open from
+/// «حسابي» any time after.
 class WorkLineScreen extends StatefulWidget {
   const WorkLineScreen({super.key, this.pop = false});
   final bool pop;
@@ -18,13 +19,13 @@ class _WorkLineScreenState extends State<WorkLineScreen> {
   Map<String, int> _lines = {};
   /// The SIMs the phone reports (id, name), so a line can be chosen before any call was made on it.
   List<(String, String)> _sims = [];
-  String? _selected;
+  Set<String> _selected = {};
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    _selected = Session.workLine;
+    _selected = Session.workLines.toSet();
     _load();
   }
 
@@ -37,12 +38,22 @@ class _WorkLineScreenState extends State<WorkLineScreen> {
         _granted = ok;
         _lines = lines;
         _sims = sims;
-        // one SIM only: it is the work line
         final ids = {...sims.map((s) => s.$1), ...lines.keys};
-        if (_selected == null && ids.length == 1) _selected = ids.first;
+        if (ids.isNotEmpty) {
+          // a SIM no longer in the phone is not a choice any more; both means the ones there now
+          _selected = _selected.length > 1 && _both.length > 1 ? _both : _selected.intersection(ids);
+        }
+        // one SIM only: it is the work line
+        if (_selected.isEmpty && ids.length == 1) _selected = ids;
         _loading = false;
       });
     }
+  }
+
+  /// Every line of the phone: its SIMs, with the log's own names for them only when the log knows none of the SIMs' ids.
+  Set<String> get _both {
+    final sims = _sims.map((s) => s.$1).toSet();
+    return _lines.isEmpty || sims.any(_lines.containsKey) ? sims : {...sims, ..._lines.keys};
   }
 
   Future<void> _grant() async {
@@ -51,8 +62,8 @@ class _WorkLineScreenState extends State<WorkLineScreen> {
   }
 
   Future<void> _confirm() async {
-    if (_selected == null) return;
-    await Session.setWorkLine(_selected);
+    if (_selected.isEmpty) return;
+    await Session.setWorkLines(_selected);
     if (!mounted) return;
     if (widget.pop) {
       Navigator.pop(context, true);
@@ -70,7 +81,7 @@ class _WorkLineScreenState extends State<WorkLineScreen> {
         children: [
           const Text('اختر خط العمل', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
-          Text('سيُحتسب عليه تقريرك اليومي وسجل مكالماتك. إذا أخطأت أو غيّرت الشريحة فيمكنك تغييره من صفحة «حسابي».', style: TextStyle(color: Pal.muted)),
+          Text('اختر الخط الذي تعمل عليه، أو الخطين معًا. يقرأ التطبيق مكالمات ما تختاره فقط، ومنها تقريرك اليومي وسجل مكالماتك. يمكنك تغيير الاختيار في أي وقت من صفحة «حسابي».', style: TextStyle(color: Pal.muted)),
           const SizedBox(height: 16),
           if (!_granted && !_loading)
             Container(
@@ -87,23 +98,30 @@ class _WorkLineScreenState extends State<WorkLineScreen> {
             _Option(
               title: s.$2,
               sub: '${_lines[s.$1] ?? 0} مكالمة في آخر 30 يومًا',
-              selected: _selected == s.$1,
-              onTap: () => setState(() => _selected = s.$1),
+              selected: _selected.length == 1 && _selected.contains(s.$1),
+              onTap: () => setState(() => _selected = {s.$1}),
             ),
           // lines in the call log the phone names differently (some phones use another id there)
           for (final e in _lines.entries.where((e) => !_sims.any((s) => s.$1 == e.key)))
             _Option(
               title: 'خط ${e.key}',
               sub: '${e.value} مكالمة في آخر 30 يومًا',
-              selected: _selected == e.key,
-              onTap: () => setState(() => _selected = e.key),
+              selected: _selected.length == 1 && _selected.contains(e.key),
+              onTap: () => setState(() => _selected = {e.key}),
+            ),
+          if (_both.length > 1)
+            _Option(
+              title: _both.length == 2 ? 'الخطان معًا' : 'كل الخطوط',
+              sub: 'تُقرأ مكالمات كل خطوطك وتُرسل إلى الشركة',
+              selected: _selected.length > 1,
+              onTap: () => setState(() => _selected = _both),
             ),
           if (_granted && !_loading && _sims.isEmpty && _lines.isEmpty)
             Text('لم نجد شرائح على الهاتف بعد. اتصل مكالمة واحدة من شريحة العمل ثم ارجع إلى هذه الصفحة.', style: TextStyle(color: Pal.warn, height: 1.5)),
           const SizedBox(height: 8),
-          Text('تُحتسب مكالمات شريحة العمل فقط. مكالمات خطك الشخصي لا تُحتسب ولا تُرسل إلى الشركة.', style: TextStyle(color: Pal.muted, fontSize: 12.5, height: 1.5)),
+          Text('الخط الذي لا تختاره يبقى خاصًا: لا تُقرأ أرقام مكالماته ولا تُحتسب ولا تُرسل إلى الشركة، ولا تظهر فوقها بطاقة التطبيق.', style: TextStyle(color: Pal.muted, fontSize: 12.5, height: 1.5)),
           const SizedBox(height: 20),
-          FilledButton(onPressed: _selected == null ? null : _confirm, child: const Text('تأكيد الاختيار')),
+          FilledButton(onPressed: _selected.isEmpty ? null : _confirm, child: const Text('تأكيد الاختيار')),
         ],
       ),
     );

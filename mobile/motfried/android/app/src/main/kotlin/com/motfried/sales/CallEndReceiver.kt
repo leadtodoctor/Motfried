@@ -27,7 +27,7 @@ class CallEndReceiver : BroadcastReceiver() {
         // the lead's name over the call (CallerId.kt), also on the repeated broadcast that brings the ringing number
         try {
             @Suppress("DEPRECATION")
-            CallerId.onPhoneState(this, context, state, previous, intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER), intent)
+            CallerId.onPhoneState(this, context, state, previous, intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER))
         } catch (e: Exception) {
         }
         if (state == previous) return

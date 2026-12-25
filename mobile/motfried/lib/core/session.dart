@@ -95,10 +95,12 @@ class Session {
   static String get name => _p.getString('name') ?? '';
   static String get companyName => _p.getString('company') ?? '';
   static bool get signedIn => token != null;
-  /// A work SIM is chosen. «All lines» no longer exists (the personal line must never count), so an account that chose it
-  /// before is asked again.
-  static bool get workLineChosen => (_p.getBool('workLineChosen') ?? false) && _p.getString('workLine') != null;
-  static String? get workLine => _p.getString('workLine');
+  /// The rep chose which SIM lines the app may read: one of them, or both. Until then no call is read.
+  static bool get workLineChosen => (_p.getBool('workLineChosen') ?? false) && workLines.isNotEmpty;
+  /// The allowed lines, kept as comma-separated text, which the Android side reads too (WorkLines.kt).
+  static List<String> get workLines => (_p.getString('workLine') ?? '').split(',').where((s) => s.isNotEmpty).toList();
+  /// The line the app calls from; null when both are allowed (the phone then uses its own default, or asks).
+  static String? get dialLine => workLines.length == 1 ? workLines.first : null;
 
   // Entitlement ---------------
   static Entitlement? _entitlement;
@@ -154,15 +156,12 @@ class Session {
   /// A list given oldest first, in the order the rep chose on that page.
   static List<T> inOrder<T>(String page, Iterable<T> oldestFirst) => newestFirstIn(page) ? oldestFirst.toList().reversed.toList() : oldestFirst.toList();
 
-  static Future<void> setWorkLine(String? accountId) async {
+  static Future<void> setWorkLines(Iterable<String> ids) async {
+    final added = ids.any((id) => !workLines.contains(id));
     await _p.setBool('workLineChosen', true);
-    if (accountId == null) {
-      await _p.remove('workLine');
-    } else {
-      await _p.setString('workLine', accountId);
-      // calls already on the newly chosen line go up with the next upload
-      await rewindCallSync(DateTime.now().subtract(const Duration(days: 2)).millisecondsSinceEpoch);
-    }
+    await _p.setString('workLine', ids.join(','));
+    // calls already on a newly chosen line go up with the next upload
+    if (added) await rewindCallSync(DateTime.now().subtract(const Duration(days: 2)).millisecondsSinceEpoch);
   }
 
   /// Work recorded on this phone that has not reached the server yet, and the rep's own privacy choices. They belong to
@@ -182,11 +181,11 @@ class Session {
   static final List<void Function()> onAccountChange = [];
 
   /// Signing in as [owner] ("userId:companyId"): what another account left waiting on this phone is dropped, so it is
-  /// never sent under this account's name.
+  /// never sent under this account's name. The lines the other rep allowed go too: this one is asked for their own.
   static Future<void> claimFor(String owner) async {
     final had = _p.getString(_ownerKey);
     if (had != null && had != owner) {
-      for (final k in accountData) {
+      for (final k in [...accountData, 'workLine', 'workLineChosen']) {
         await _p.remove(k);
       }
       for (final f in onAccountChange) {

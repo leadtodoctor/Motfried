@@ -4,6 +4,7 @@ import '../core/session.dart';
 import '../core/theme.dart';
 import '../core/helpers.dart';
 import 'shell.dart';
+import 'work_line_screen.dart';
 import '../core/sign_out.dart';
 import 'login_screen.dart';
 
@@ -105,7 +106,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 if (!canWork && widget.allowReadOnlyAccess)
                   OutlinedButton.icon(
                     onPressed: () => Navigator.of(context).pushAndRemoveUntil(
-                      MaterialPageRoute(builder: (_) => Shell()),
+                      MaterialPageRoute(builder: (_) => Session.workLineChosen ? const Shell() : const WorkLineScreen()),
                       (_) => false,
                     ),
                     icon: const Icon(Icons.visibility_outlined),
@@ -217,7 +218,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       await Session.updateEntitlement(ent);
       if (!mounted) return;
       if (ent.canWork) {
-        Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const Shell()), (_) => false);
+        Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => Session.workLineChosen ? const Shell() : const WorkLineScreen()), (_) => false);
         return;
       }
       toast(context, 'الاشتراك غير مفعّل بعد — ادخل الموقع بحساب المدير وأكمل الدفع');

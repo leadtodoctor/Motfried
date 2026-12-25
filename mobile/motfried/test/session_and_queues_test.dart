@@ -64,8 +64,11 @@ void main() {
       await ResultOutbox.add(_result('a1'), leadName: 'Lead');
       final p = await SharedPreferences.getInstance();
       await p.setStringList('private_numbers_v1', ['123456789']);
+      await Session.setWorkLines(['sim-1']);
       await Session.clear();
       await _signIn('2:c');
+      // the lines are the other rep's choice: this one is asked for their own
+      expect(Session.workLineChosen, isFalse);
       expect(await ResultOutbox.pendingCount(), 0);
       expect(p.getStringList('private_numbers_v1'), isNull);
       expect(await CallPrivacy.numbers(), isEmpty);

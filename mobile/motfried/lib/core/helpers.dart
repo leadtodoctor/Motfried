@@ -84,7 +84,7 @@ Future<void> dial(BuildContext context, String phone) async {
   if (Platform.isAndroid) {
     try {
       if (await DeviceCalls.hasPermission() || await DeviceCalls.request()) {
-        final r = await _calls.invokeMethod<String>('place', {'phone': number, 'workLine': Session.workLine});
+        final r = await _calls.invokeMethod<String>('place', {'phone': number, 'workLine': Session.dialLine});
         if (r == 'placed') return;
       }
     } catch (_) {

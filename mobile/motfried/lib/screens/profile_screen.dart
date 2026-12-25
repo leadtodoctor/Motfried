@@ -165,9 +165,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ActionRow(
               icon: Icons.sim_card_outlined,
               title: 'خط العمل',
-              subtitle: 'الشريحة التي تُحتسب منها مكالماتك',
+              subtitle: Session.workLines.length > 1 ? 'التطبيق يقرأ مكالمات الخطين معًا. اضغط لتغيير الاختيار' : 'التطبيق يقرأ مكالمات الخط الذي اخترته فقط. اضغط لتغييره',
               onTap: () async {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => const WorkLineScreen(pop: true)));
+                if (mounted) setState(() {});
                 widget.onChanged?.call();
               },
             ),

@@ -13,15 +13,11 @@ import android.provider.CallLog
  * back to a freshly started app on the home tab. The rows keep the plugin's keys, so CallLogEntry.fromMap reads them.
  */
 object CallLogReader {
-    /** Calls since [from] (ms), newest first; only those on [line] (the work SIM's PHONE_ACCOUNT_ID) when given. */
-    fun since(context: Context, from: Long, line: String?): List<Map<String, Any?>> {
-        if (context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return emptyList()
-        val where = StringBuilder("${CallLog.Calls.DATE} > ?")
-        val args = mutableListOf(from.toString())
-        if (!line.isNullOrEmpty()) {
-            where.append(" AND ${CallLog.Calls.PHONE_ACCOUNT_ID} = ?")
-            args.add(line)
-        }
+    /** Calls since [from] (ms), newest first; only those on [lines] (the PHONE_ACCOUNT_ID of each line the rep allowed). */
+    fun since(context: Context, from: Long, lines: List<String>): List<Map<String, Any?>> {
+        if (context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED || lines.isEmpty()) return emptyList()
+        val where = "${CallLog.Calls.DATE} > ? AND ${WorkLines.where(lines)}"
+        val args = arrayOf(from.toString()) + lines
         val projection = arrayOf(
             CallLog.Calls.NUMBER,
             CallLog.Calls.TYPE,
@@ -32,7 +28,7 @@ object CallLogReader {
             CallLog.Calls._ID,
         )
         val out = ArrayList<Map<String, Any?>>()
-        context.contentResolver.query(CallLog.Calls.CONTENT_URI, projection, where.toString(), args.toTypedArray(), "${CallLog.Calls.DATE} DESC")?.use { c ->
+        context.contentResolver.query(CallLog.Calls.CONTENT_URI, projection, where, args, "${CallLog.Calls.DATE} DESC")?.use { c ->
             while (c.moveToNext()) {
                 out.add(
                     mapOf(
@@ -45,6 +41,19 @@ object CallLogReader {
                         "_id" to c.getString(6),
                     ),
                 )
+            }
+        }
+        return out
+    }
+
+    /** How many calls each line has since [from], for choosing the line: no number, name or time is read. */
+    fun lines(context: Context, from: Long): Map<String, Int> {
+        if (context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return emptyMap()
+        val out = HashMap<String, Int>()
+        context.contentResolver.query(CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls.PHONE_ACCOUNT_ID), "${CallLog.Calls.DATE} > ?", arrayOf(from.toString()), null)?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0)
+                if (!id.isNullOrEmpty()) out[id] = (out[id] ?: 0) + 1
             }
         }
         return out

@@ -92,7 +92,7 @@ class CallPrivacy {
     await _load();
     final k = key(phone);
     if (k.length < 6) throw PrivacyRefused('الرقم غير صالح');
-    final rows = await DeviceCalls.since(DateTime.now().subtract(const Duration(days: 14)), onlyWorkLine: false);
+    final rows = await DeviceCalls.since(DateTime.now().subtract(const Duration(days: 14)));
     final ids = [for (final e in rows) if (key(e.number) == k && e.timestamp != null) e.timestamp!];
     var kept = 0;
     for (var i = 0; i < ids.length; i += 200) {

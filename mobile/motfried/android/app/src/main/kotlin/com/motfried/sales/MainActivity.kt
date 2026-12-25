@@ -144,16 +144,28 @@ class MainActivity : FlutterActivity() {
                 // the phone's call log, read off the main thread (CallLogReader.kt)
                 "callLog" -> {
                     val from = call.argument<Number>("from")?.toLong() ?: 0L
-                    val line = call.argument<String>("line")
+                    val lines = call.argument<List<String>>("lines") ?: emptyList()
                     callLogIo.execute {
                         val rows = try {
-                            CallLogReader.since(applicationContext, from, line)
+                            CallLogReader.since(applicationContext, from, lines)
                         } catch (e: Exception) {
                             null
                         }
                         main.post {
                             if (rows == null) result.error("CALL_LOG_FAILED", "could not read the call log", null) else result.success(rows)
                         }
+                    }
+                }
+                // how many calls each line has, for choosing the work line
+                "callLines" -> {
+                    val from = call.argument<Number>("from")?.toLong() ?: 0L
+                    callLogIo.execute {
+                        val counts = try {
+                            CallLogReader.lines(applicationContext, from)
+                        } catch (e: Exception) {
+                            emptyMap()
+                        }
+                        main.post { result.success(counts) }
                     }
                 }
                 // which of WhatsApp / WhatsApp Business the phone has (the rep picks one when both are there)
