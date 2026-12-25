@@ -5,6 +5,7 @@ import { RequirePermission } from '../../../common/decorators/require-permission
 import { Tenant } from '../../../common/decorators/current-user.decorator';
 import { MobileExceptionFilter } from '../../../common/filters/mobile-exception.filter';
 import { tenantScope, TenantPrincipal } from '../../../common/tenant/tenant-scope';
+import { CachedRead } from '../../../common/cache/cached-read';
 
 /**
  * Lead reads for the Android app, on the legacy paths and shapes. Company-scoped (@TenantApi gives
@@ -18,6 +19,7 @@ export class MobileLeadsController {
   constructor(private readonly service: MobileLeadsService) {}
 
   @Get('leads')
+  @CachedRead(30)
   list(@Tenant() user: TenantPrincipal, @Query('order') order?: string) {
     // ?order=newest: the rep chose newest first in the app; oldest first otherwise
     return this.service.list(tenantScope(user) as string, user.id, order === 'newest');
@@ -31,6 +33,7 @@ export class MobileLeadsController {
 
   // Declared before `leads/:id`, so "history" is never read as an id.
   @Get('leads/history')
+  @CachedRead(30)
   history(
     @Query('q') q: string,
     @Query('page') page: string,
@@ -54,12 +57,14 @@ export class MobileLeadsController {
   }
 
   @Get('my/doctors')
+  @CachedRead(30)
   doctors(@Tenant() user: TenantPrincipal) {
     return this.service.doctors(tenantScope(user) as string, user.id);
   }
 
   /** The campaigns this employee works on: a lead added from the app goes into one of them. */
   @Get('my/campaigns')
+  @CachedRead(30)
   campaigns(@Tenant() user: TenantPrincipal) {
     return this.service.campaigns(tenantScope(user) as string, user.id);
   }

@@ -1,5 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { LiveService } from '../live/live.service';
+import { CompanyCache } from '../../common/cache/company-cache.service';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { addDays, cairoDay, cairoDayRange, cairoHour, toInstant } from '../../common/clock/cairo-clock';
@@ -31,6 +32,7 @@ export class PoolReturnService {
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
     @Optional() private readonly live?: LiveService,
+    @Optional() private readonly cache?: CompanyCache,
   ) {}
 
   async sweepAll(now = new Date()) {
@@ -63,6 +65,7 @@ export class PoolReturnService {
     await settings.save(marker ? Object.assign(marker, { value: today }) : settings.create({ company_id: companyId, key: POOL_RETURN_WORK_END_KEY, value: today }));
     if (returned) {
       this.log.log(`${companyId} ${today}: ${returned} lead(s) back in the pool at the end of the working hours`);
+      await this.cache?.changed(companyId);
       this.live?.leadsChanged(companyId, 'pool-return');
     }
     return { day: today, returned };
@@ -200,7 +203,10 @@ export class PoolReturnService {
     }
     const released = await this.release(companyId, now);
     // the leads are back in the pool: the call center's counts go up without a refresh
-    if (result.returned || released) this.live?.leadsChanged(companyId, 'pool-return');
+    if (result.returned || released) {
+      await this.cache?.changed(companyId);
+      this.live?.leadsChanged(companyId, 'pool-return');
+    }
     return { ...result, released };
   }
 

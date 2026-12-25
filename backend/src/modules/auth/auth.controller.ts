@@ -68,7 +68,7 @@ export class AuthController {
   @Throttle({ default: { ttl: 60000, limit: 10 } })
   async register(@Body() dto: RegisterDto, @Res({ passthrough: true }) res: Response) {
     const result = await this.authService.register(dto);
-    void this.codes.sendVerification(result.user.id);
+    await this.codes.verifyLater(result.user.id);
     this.setAuthCookie(res, result.access_token);
     return result;
   }
@@ -85,7 +85,7 @@ export class AuthController {
   async registerCompany(@Body() dto: RegisterCompanyDto, @Res({ passthrough: true }) res: Response) {
     const owner = await this.registration.register(dto);
     // the confirmation link goes out in the background; signing up does not wait for the mail server
-    void this.codes.sendVerification(owner.id);
+    await this.codes.verifyLater(owner.id);
     const result = await this.authService.generateTokens(owner);
     this.setAuthCookie(res, result.access_token);
     return result;

@@ -4,6 +4,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { Tenant } from '../../common/decorators/current-user.decorator';
 import { tenantScope, listScope, writeCompany, isPlatformAdmin, hasPermission, TenantPrincipal } from '../../common/tenant/tenant-scope';
 import { TenantApi } from '../../common/decorators/tenant-api.decorator';
+import { CachedRead } from '../../common/cache/cached-read';
 
 @Controller('dashboard')
 @TenantApi()
@@ -11,6 +12,7 @@ export class DashboardController {
   constructor(private readonly service: DashboardService) {}
 
   @Get('stats')
+  @CachedRead(60)
   async getStats(@Tenant() user: TenantPrincipal) {
     if (isPlatformAdmin(user)) {
       return this.service.getAdminStats();

@@ -1,8 +1,9 @@
-import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { cairoDay } from '../../common/clock/cairo-clock';
 import { parseLeadSheet } from '../../common/sheet/lead-sheet';
+import { JobsService } from '../../common/queue/jobs.service';
 import { companyTerms } from '../../common/terms/company-wording';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
 import type { Terms } from '../../modules/companies/industry/industries';
@@ -34,6 +35,7 @@ const MAX_TOOL_RESULT = 7000;
 /** How long a prepared action waits for «تأكيد» (under the upload page's 30-minute hold on a previewed file). */
 const ACTION_TTL_MIN = 25;
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const TASK_JOB = 'assistant.task';
 /** Tools that prepare a change: only a strong model may call them. */
 export const isTaskTool = (name: string) => name.startsWith('propose_');
 /**
@@ -64,6 +66,9 @@ const iso = (v: unknown) => new Date(v as any).toISOString();
 const parse = (v: unknown) => { try { return typeof v === 'string' ? JSON.parse(v) : null; } catch { return null; } };
 /** Reasoning some free models print before the answer. */
 const stripThinking = (s: string) => s.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*<\/think>/i, '').trim();
+
+/** A task handed to the background: who asked, and the conversation up to the message that asked for it. */
+interface TaskJob { user: TenantPrincipal; companyId: string; terms: Terms; threadId: number; uptoId: number; request: string }
 
 export interface AssistantAction { id: number; kind: string; status: string; summary: ActionSummary; result: string | null; expiresAt: string }
 export interface AssistantThread { id: number; title: string; updatedAt: string; busy: boolean; working: boolean }
@@ -98,7 +103,10 @@ export class AssistantService {
     private readonly files: AssistantFiles,
     private readonly credits: AssistantCredits,
     private readonly exports: AssistantExports,
-  ) {}
+    @Optional() private readonly queue?: JobsService,
+  ) {
+    this.queue?.handle(TASK_JOB, (t: TaskJob) => this.runTask(t), (t: TaskJob) => this.taskLost(t));
+  }
 
   private member(user: TenantPrincipal): string {
     if (!user.company_id) throw new ForbiddenException('المساعد متاح لأعضاء الشركات فقط');
@@ -253,7 +261,7 @@ export class AssistantService {
         if (running) answer = `لسه شغال على «${running.slice(0, 80)}» في الخلفية. أول ما أخلّصه ابعتلي الطلب ده تاني، أو افتح محادثة جديدة وأنا أشتغل عليه هناك في نفس الوقت.`;
         else if ((mineWork?.size ?? 0) >= PARALLEL()) answer = `عندي ${mineWork!.size} مهام شغالة لك في الخلفية دلوقتي؛ أول ما تخلص واحدة ابعتلي الطلب ده تاني.`;
         else {
-          this.startTask(user, companyId, terms, threadId, userMsgId, body);
+          await this.startTask({ user, companyId, terms, threadId, uptoId: userMsgId, request: body });
           started = true;
           answer = HANDED_OFF;
         }
@@ -345,12 +353,36 @@ export class AssistantService {
 
   /**
    * The task in the background: a strong model works on the conversation as it stood when the task was asked, and
-   * posts its answer (with the card to confirm, or the question for what is missing) into the same conversation.
+   * posts its answer (with the card to confirm, or the question for what is missing) into the same conversation. It is a
+   * job of the queue, so a deploy in the middle of it runs it again rather than leaving the member waiting for nothing.
    */
-  private startTask(user: TenantPrincipal, companyId: string, terms: Terms, threadId: number, uptoId: number, request: string) {
-    const mine = this.working.get(user.id) ?? new Map<number, string>();
-    mine.set(threadId, request);
-    this.working.set(user.id, mine);
+  private async startTask(t: TaskJob) {
+    this.markWorking(t);
+    if (this.queue) await this.queue.add(TASK_JOB, t);
+    else void this.runTask(t);
+  }
+
+  private markWorking(t: TaskJob) {
+    const mine = this.working.get(t.user.id) ?? new Map<number, string>();
+    mine.set(t.threadId, t.request);
+    this.working.set(t.user.id, mine);
+    return mine;
+  }
+
+  /** The queue gave the task up (the server stopped in the middle of it more than once). */
+  private async taskLost({ user, companyId, threadId }: TaskJob) {
+    await this.credits.refund(companyId, user.id);
+    await this.postFailure(companyId, user.id, threadId);
+  }
+
+  private async postFailure(companyId: string, userId: string, threadId: number) {
+    await this.ds.query('INSERT INTO assistant_messages (company_id, user_id, thread_id, role, body, meta) VALUES (?, ?, ?, ?, ?, ?)',
+      [companyId, userId, threadId, 'assistant', 'تعذّر إكمال المهمة، حاول مرة أخرى.', JSON.stringify({ tier: 'strong', background: true })]).catch(() => undefined);
+  }
+
+  private runTask(t: TaskJob): Promise<void> {
+    const { user, companyId, terms, threadId, uptoId } = t;
+    const mine = this.markWorking(t);
     const job = (async () => {
       const actionIds: number[] = [];
       const downloads: DownloadSpec[] = [];
@@ -365,8 +397,7 @@ export class AssistantService {
         await this.ds.query('UPDATE assistant_threads SET updated_at = NOW(3) WHERE id = ? AND company_id = ?', [threadId, companyId]);
       } catch (e: any) {
         this.log.error(e?.stack ?? e);
-        await this.ds.query('INSERT INTO assistant_messages (company_id, user_id, thread_id, role, body, meta) VALUES (?, ?, ?, ?, ?, ?)',
-          [companyId, user.id, threadId, 'assistant', 'تعذّر إكمال المهمة، حاول مرة أخرى.', JSON.stringify({ tier: 'strong', background: true })]).catch(() => undefined);
+        await this.postFailure(companyId, user.id, threadId);
       } finally {
         mine.delete(threadId);
         if (!mine.size && this.working.get(user.id) === mine) this.working.delete(user.id);
@@ -374,6 +405,7 @@ export class AssistantService {
     })();
     this.jobs.add(job);
     void job.finally(() => this.jobs.delete(job));
+    return job;
   }
 
   /** Resolves once no task is running in the background (tests). */

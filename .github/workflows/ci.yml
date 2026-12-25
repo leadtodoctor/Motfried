@@ -75,6 +75,11 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=5
+      # the kept answers and the jobs queue (test/tenant/cache.e2e-spec.ts); the other specs run without it
+      redis:
+        image: redis:8.2-alpine
+        ports:
+          - 6380:6379
 
     steps:
       - name: Checkout repository
@@ -109,6 +114,7 @@ jobs:
         env:
           TEST_DB_HOST: 127.0.0.1
           TEST_DB_PORT: 3307
+          TEST_REDIS_URL: redis://127.0.0.1:6380
 
   # ===========================================
   # FRONTEND TESTS

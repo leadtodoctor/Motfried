@@ -6,6 +6,7 @@ import { tenantScope, TenantPrincipal } from '../../common/tenant/tenant-scope';
 import { CampaignNameDto, CreateDoctorDto, DeleteDoctorDto, UpdateDoctorDto } from './dto/clinics.dto';
 import { DoctorDeleteService } from './doctor-delete.service';
 import { DoctorsService } from './doctors.service';
+import { CachedRead } from '../../common/cache/cached-read';
 
 /** Doctors (clinics) and their campaigns. Company members only; reads need the dashboard, writes their own permission. */
 @Controller()
@@ -19,6 +20,7 @@ export class ClinicsController {
   // ---- doctors ---------------------------------------------------------------------------------------------------
 
   @Get('doctors')
+  @CachedRead(60)
   @RequirePermission('dashboard.view')
   listDoctors(@Query('active') active: string | undefined, @Tenant() user: TenantPrincipal) {
     return this.doctors.list(user, { active: active === 'true' ? true : active === 'false' ? false : undefined });
@@ -26,6 +28,7 @@ export class ClinicsController {
 
   /** The first day each doctor, campaign and person has anything: date fields filtered by them start there. */
   @Get('date-floors')
+  @CachedRead(60)
   @RequirePermission('dashboard.view')
   dateFloors(@Tenant() user: TenantPrincipal) {
     return this.doctors.dateFloors(user);

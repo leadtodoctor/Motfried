@@ -7,6 +7,7 @@ import { TenantPrincipal } from '../../common/tenant/tenant-scope';
 import { BulkAssignDto, BulkLeadsDto, CreateLeadDto, LeadListQuery, PastVisitDto, UpdateLeadDto } from './dto/leads.dto';
 import { LeadsBulkService } from './leads-bulk.service';
 import { LeadsService } from './leads.service';
+import { CachedRead } from '../../common/cache/cached-read';
 
 /** The dashboard's leads (the original's /admin/leads). Reads need the dashboard; changes need leads.manage. */
 @Controller('leads')
@@ -18,12 +19,14 @@ export class LeadsController {
   ) {}
 
   @Get()
+  @CachedRead(30)
   @RequirePermission('dashboard.view')
   list(@Query() q: LeadListQuery, @Tenant() user: TenantPrincipal) {
     return this.leads.list(user, q);
   }
 
   @Get('counts')
+  @CachedRead(30)
   @RequirePermission('dashboard.view')
   counts(@Query() q: LeadListQuery, @Tenant() user: TenantPrincipal) {
     return this.leads.counts(user, q);

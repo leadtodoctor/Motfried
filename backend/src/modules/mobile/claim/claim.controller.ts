@@ -7,6 +7,7 @@ import { TenantApi } from '../../../common/decorators/tenant-api.decorator';
 import { MobileExceptionFilter } from '../../../common/filters/mobile-exception.filter';
 import { TenantPrincipal, tenantScope } from '../../../common/tenant/tenant-scope';
 import { ClaimService } from './claim.service';
+import { CachedRead } from '../../../common/cache/cached-read';
 
 /** `count` is judged by the service (one of the offered batch sizes, with the legacy message), so any value gets that message rather than a generic 400. */
 export class ClaimDto {
@@ -22,6 +23,7 @@ export class ClaimController {
   constructor(private readonly claims: ClaimService) {}
 
   @Get('my/claim-status')
+  @CachedRead(15)
   status(@Tenant() user: TenantPrincipal) {
     return this.claims.status(tenantScope(user) as string, user.id);
   }

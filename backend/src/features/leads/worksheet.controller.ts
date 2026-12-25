@@ -8,6 +8,7 @@ import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
 import { LeadListQuery, WorksheetQuery } from './dto/leads.dto';
 import { WorksheetService } from './worksheet.service';
+import { CachedRead } from '../../common/cache/cached-read';
 
 /** The lead worksheet (the original's /admin/worksheet): one derived row per lead, under the leads list's filters. */
 @Controller('worksheet')
@@ -16,6 +17,7 @@ export class WorksheetController {
   constructor(private readonly worksheet: WorksheetService) {}
 
   @Get()
+  @CachedRead(30)
   @RequirePermission('dashboard.view')
   async list(@Query() q: WorksheetQuery, @Tenant() user: TenantPrincipal) {
     return this.worksheet.page(user, q);

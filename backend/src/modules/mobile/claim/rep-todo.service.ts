@@ -47,6 +47,22 @@ export class RepTodoService {
     return n > 0;
   }
 
+  /** Today's confirmed visits whose reminder message has not gone out (a nudge, never a gate). */
+  messagesPending(companyId: string, userId: string, now: Date = new Date()): Promise<number> {
+    const today = cairoDay(now);
+    const dayStart = cairoDateTime(today);
+    const dayEnd = cairoDateTime(addDays(today, 1));
+    const passedBefore = new Date(now.getTime() - VISIT_GRACE_MS);
+    return this.dataSource
+      .getRepository(Booking)
+      .createQueryBuilder('b')
+      .innerJoin(Lead, 'l', 'l.id = b.lead_id AND l.company_id = b.company_id')
+      .where("b.company_id = :c AND b.reminder_owner_user_id = :u AND b.status = 'scheduled' AND b.reminder_outcome = 'reminder_confirmed' AND b.reminder_message_at IS NULL", { c: companyId, u: userId })
+      .andWhere('b.scheduled_for >= :dayStart AND b.scheduled_for < :dayEnd AND b.scheduled_for >= :passedBefore', { dayStart, dayEnd, passedBefore })
+      .andWhere('(l.whatsapp_sent_at IS NULL OR l.whatsapp_sent_at < :dayStart)', { dayStart })
+      .getCount();
+  }
+
   async counts(companyId: string, userId: string, now: Date = new Date()): Promise<RepTodo> {
     const today = cairoDay(now);
     const dayStart = cairoDateTime(today);
@@ -107,15 +123,7 @@ export class RepTodoService {
       .andWhere("l.status <> 'archived' AND b.scheduled_for > :horizon", { horizon })
       .getCount();
 
-    // Today's confirmed visits whose reminder message has not gone out (a nudge, never a gate).
-    const messages = await this.dataSource
-      .getRepository(Booking)
-      .createQueryBuilder('b')
-      .innerJoin(Lead, 'l', 'l.id = b.lead_id AND l.company_id = b.company_id')
-      .where("b.company_id = :c AND b.reminder_owner_user_id = :u AND b.status = 'scheduled' AND b.reminder_outcome = 'reminder_confirmed' AND b.reminder_message_at IS NULL", { c: companyId, u: userId })
-      .andWhere('b.scheduled_for >= :dayStart AND b.scheduled_for < :dayEnd AND b.scheduled_for >= :passedBefore', { dayStart, dayEnd, passedBefore })
-      .andWhere('(l.whatsapp_sent_at IS NULL OR l.whatsapp_sent_at < :dayStart)', { dayStart })
-      .getCount();
+    const messages = await this.messagesPending(companyId, userId, now);
 
     // Visits from yesterday and before still owed a result (today's stay recordable, without holding "no work").
     const attendance = await this.dataSource

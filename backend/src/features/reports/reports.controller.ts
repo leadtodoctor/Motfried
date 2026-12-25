@@ -7,6 +7,7 @@ import { OverdueQuery, OverdueService } from './overdue.service';
 import { OverviewQuery, OverviewService } from './overview.service';
 import { RepsReportService } from './reps-report.service';
 import { TeamWatchQuery, TeamWatchService } from './team-watch.service';
+import { CachedRead } from '../../common/cache/cached-read';
 
 /** The management dashboard and the per-rep reports; a team lead sees their own team only. */
 @Controller()
@@ -14,10 +15,10 @@ import { TeamWatchQuery, TeamWatchService } from './team-watch.service';
 export class ReportsController {
   constructor(private readonly overview: OverviewService, private readonly reps: RepsReportService, private readonly overdue: OverdueService, private readonly teamWatch: TeamWatchService) {}
 
-  @Get('overview') @RequirePermission('dashboard.view')
+  @Get('overview') @CachedRead(60) @RequirePermission('dashboard.view')
   summary(@Query() q: OverviewQuery, @Tenant() u: TenantPrincipal) { return this.overview.overview(u, q); }
 
-  @Get('overview/day') @RequirePermission('dashboard.view')
+  @Get('overview/day') @CachedRead(60) @RequirePermission('dashboard.view')
   day(@Query() q: OverviewQuery, @Tenant() u: TenantPrincipal) { return this.overview.day(u, q); }
 
   @Get('reps') @RequirePermission('reports.view')
@@ -30,9 +31,9 @@ export class ReportsController {
   daily(@Param('id', ParseUUIDPipe) id: string, @Query('from') from: string, @Query('to') to: string, @Tenant() u: TenantPrincipal) { return this.reps.daily(u, id, from, to); }
 
   /** رقابة الفريق: the house rules checked day by day, and who broke each (team-watch.service.ts). */
-  @Get('team-watch') @RequirePermission('leads.manage')
+  @Get('team-watch') @CachedRead(60) @RequirePermission('leads.manage')
   watch(@Query() q: TeamWatchQuery, @Tenant() u: TenantPrincipal) { return this.teamWatch.watch(u, q); }
 
-  @Get('overdue-leads') @RequirePermission('dashboard.view')
+  @Get('overdue-leads') @CachedRead(60) @RequirePermission('dashboard.view')
   overdueLeads(@Query() q: OverdueQuery, @Tenant() u: TenantPrincipal) { return this.overdue.list(u, q); }
 }

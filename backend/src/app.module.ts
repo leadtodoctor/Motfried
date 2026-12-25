@@ -53,6 +53,9 @@ import { CallResult } from './modules/call-results/entities/call-result.entity';
 import { CompanySetting } from './modules/company-settings/entities/company-setting.entity';
 import { EntitlementModule } from './modules/subscriptions/entitlement.module';
 import { TenantModule } from './common/tenant/tenant.module';
+import { CacheModule } from './common/cache/cache.module';
+import { CacheChangesInterceptor } from './common/cache/cached-read';
+import { QueueModule } from './common/queue/queue.module';
 
 // Entities
 import { Company } from './modules/companies/entities/company.entity';
@@ -157,6 +160,8 @@ import { LiveChangesInterceptor } from './features/live/live-changes.interceptor
     }),
     HealthModule,
     TenantModule,
+    CacheModule,
+    QueueModule,
     EntitlementModule,
     RbacModule,
     ClinicsModule,
@@ -211,6 +216,7 @@ import { LiveChangesInterceptor } from './features/live/live-changes.interceptor
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
     { provide: APP_INTERCEPTOR, useClass: SensitiveDataInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: CacheChangesInterceptor },
     { provide: APP_INTERCEPTOR, useClass: LiveChangesInterceptor },
   ],
 })

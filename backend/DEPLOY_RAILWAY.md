@@ -20,6 +20,7 @@
 |---|---|
 | `NODE_ENV` | `production` |
 | `DATABASE_URL` | `${{MySQL.MYSQL_URL}}` (اسم خدمة الداتابيز عندك) |
+| `REDIS_URL` | `${{Redis.REDIS_URL}}` (اسم خدمة Redis عندك). اختياري: من غيره السيستم شغال عادي بس من غير كاش ولا Queue |
 | `DB_MIGRATIONS_RUN` | `true` |
 | `DB_SYNCHRONIZE` | `false` |
 | `SEED_DEMO_DATA` | `false` |

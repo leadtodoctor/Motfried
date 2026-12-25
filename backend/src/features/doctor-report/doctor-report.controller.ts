@@ -5,6 +5,7 @@ import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
 import { ReportNoteDto } from './doctor-report.dto';
 import { DoctorReportService } from './doctor-report.service';
+import { CachedRead } from '../../common/cache/cached-read';
 
 @Controller('doctors/:id/report')
 @TenantApi()
@@ -13,6 +14,7 @@ export class DoctorReportController {
   constructor(private readonly service: DoctorReportService) {}
 
   @Get()
+  @CachedRead(60)
   get(@Param('id', ParseIntPipe) id: number, @Query() q: Record<string, any>, @Tenant() u: TenantPrincipal) {
     return this.service.build(u, id, q);
   }

@@ -306,31 +306,25 @@ export class MobileFollowupsService {
     const now = new Date();
     const opts: Opts = { from: null, to: null, bookedFrom: null, bookedTo: null, bookedOn: null, now };
     const countOf = async (kind: FollowupKind) => (await this.build(companyId, userId, kind, opts)).getCount();
-    const [scheduled, bookings, untouched, secondDay, examined] = await Promise.all([
-      countOf('scheduled'), countOf('bookings'), countOf('untouched'), countOf('second_day'), countOf('examined'),
-    ]);
     const today = cairoDay(now);
-    // For the phone's morning notification: the calls for today's and tomorrow's visits still without an answer.
-    const reminderCallsDue = await this.dataSource
-      .getRepository(Booking)
-      .createQueryBuilder('b')
-      .where("b.company_id = :companyId AND b.reminder_owner_user_id = :userId AND b.status = 'scheduled'", { companyId, userId })
-      .andWhere("(b.reminder_call_at IS NULL OR b.reminder_outcome = 'reminder_no_answer')")
-      .andWhere('b.scheduled_for >= :from AND b.scheduled_for < :to', { from: cairoDayRange(today).start, to: cairoDayRange(addDays(today, 1)).end })
-      .getCount();
-    const attendanceOwed = await this.dataSource
-      .getRepository(Booking)
-      .createQueryBuilder('b')
-      .where("b.company_id = :companyId AND b.reminder_owner_user_id = :userId AND b.status = 'scheduled' AND b.scheduled_for < :dayStart", { companyId, userId, dayStart: cairoDayRange(today).start })
-      .getCount();
-    // «التذكيرات» on the app: the bookings whose visit is still ahead.
-    const reminders = await this.dataSource
-      .getRepository(Booking)
-      .createQueryBuilder('b')
-      .where("b.company_id = :companyId AND b.reminder_owner_user_id = :userId AND b.status = 'scheduled' AND b.scheduled_for >= :now", { companyId, userId, now })
-      .getCount();
-    const messagesPending = (await this.todo.counts(companyId, userId, now)).messages;
-    const plan = (await this.plans.enabled(companyId)) ? await this.plans.countsForRep(companyId, userId, today) : { due: 0, pending: 0 };
+    const mine = () =>
+      this.dataSource
+        .getRepository(Booking)
+        .createQueryBuilder('b')
+        .where("b.company_id = :companyId AND b.reminder_owner_user_id = :userId AND b.status = 'scheduled'", { companyId, userId });
+    const [scheduled, bookings, untouched, secondDay, examined, reminderCallsDue, attendanceOwed, reminders, messagesPending, plan] = await Promise.all([
+      countOf('scheduled'), countOf('bookings'), countOf('untouched'), countOf('second_day'), countOf('examined'),
+      // For the phone's morning notification: the calls for today's and tomorrow's visits still without an answer.
+      mine()
+        .andWhere("(b.reminder_call_at IS NULL OR b.reminder_outcome = 'reminder_no_answer')")
+        .andWhere('b.scheduled_for >= :from AND b.scheduled_for < :to', { from: cairoDayRange(today).start, to: cairoDayRange(addDays(today, 1)).end })
+        .getCount(),
+      mine().andWhere('b.scheduled_for < :dayStart', { dayStart: cairoDayRange(today).start }).getCount(),
+      // «التذكيرات» on the app: the bookings whose visit is still ahead.
+      mine().andWhere('b.scheduled_for >= :now', { now }).getCount(),
+      this.todo.messagesPending(companyId, userId, now),
+      this.plans.enabled(companyId).then((on) => (on ? this.plans.countsForRep(companyId, userId, today) : { due: 0, pending: 0 })),
+    ]);
     return {
       date: today,
       scheduled, bookings, untouched, secondDay, reminders,

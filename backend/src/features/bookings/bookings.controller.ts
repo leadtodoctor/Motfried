@@ -5,6 +5,7 @@ import { TenantApi } from '../../common/decorators/tenant-api.decorator';
 import { TenantPrincipal } from '../../common/tenant/tenant-scope';
 import { AttendanceDto, BookingListQuery, ReminderOwnerDto, UpdateBookingDto } from './dto/bookings.dto';
 import { BookingsService } from './bookings.service';
+import { CachedRead } from '../../common/cache/cached-read';
 
 /** The dashboard's bookings (the original's /admin/bookings). Reads need the dashboard; changes need leads.manage. */
 @Controller('bookings')
@@ -13,6 +14,7 @@ export class BookingsController {
   constructor(private readonly bookings: BookingsService) {}
 
   @Get()
+  @CachedRead(30)
   @RequirePermission('dashboard.view')
   list(@Query() q: BookingListQuery, @Tenant() user: TenantPrincipal) {
     return this.bookings.list(user, q);

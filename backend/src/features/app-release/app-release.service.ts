@@ -1,6 +1,7 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { CompanyCache } from '../../common/cache/company-cache.service';
 import { BucketConfig, bucketConfig, headObject, presign } from '../recordings/bucket';
 import { readApkVersion } from './apk-version';
 
@@ -40,6 +41,8 @@ const DOWNLOAD_LINK_SECONDS = 60 * 60;
  */
 @Injectable()
 export class AppReleaseService {
+  constructor(@Optional() private readonly cache?: CompanyCache) {}
+
   private bucket(): BucketConfig | null { return bucketConfig(); }
   private dir() { return resolve(process.env.RELEASE_DIR || join(process.cwd(), 'releases')); }
   apkPath() { return join(this.dir(), 'app-latest.apk'); }
@@ -65,7 +68,8 @@ export class AppReleaseService {
 
   /** The manifest the phones read, with the url answering on the host it was asked on (the app installs only from its own host). */
   async manifest(baseUrl: string): Promise<ReleaseManifest> {
-    const m = await this.stored();
+    // every phone asks for the same file, and each asking was two trips to the bucket; publishing a build outdates it at once
+    const m = this.cache ? await this.cache.read('platform', 'AppRelease', 'version', 60, () => this.stored()) : await this.stored();
     if (!m) throw new NotFoundException('لا توجد نسخة منشورة');
     return { versionCode: Number(m.versionCode), versionName: String(m.versionName), url: `${baseUrl}/api/mobile/downloads/app-latest.apk`, notes: m.notes ?? null, mandatory: m.mandatory === true };
   }

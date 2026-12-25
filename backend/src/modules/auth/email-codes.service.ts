@@ -6,6 +6,7 @@ import { createHash, randomInt, randomUUID, timingSafeEqual } from 'crypto';
 import { DataSource } from 'typeorm';
 import { resolveJwtSecret } from '../../common/config/jwt-secret';
 import { MailService } from '../../common/mail/mail.service';
+import { JobsService } from '../../common/queue/jobs.service';
 import { escapeHtml, letter } from '../../common/mail/mail-template';
 import { isTemporarilyMuted } from '../../common/mail/temporary-no-mail';
 
@@ -22,6 +23,8 @@ export const maskEmail = (email: string) => {
   return domain ? `${local.slice(0, Math.min(2, local.length))}${'•'.repeat(Math.max(2, local.length - 2))}@${domain}` : email;
 };
 
+const VERIFY_MAIL_JOB = 'mail.verify-email';
+
 /**
  * The codes and links sent by email: a one-time code to finish signing in on the dashboard (after the right password), and
  * the link that confirms a new account's email. Codes are stored hashed, expire in ten minutes and allow five tries.
@@ -35,7 +38,12 @@ export class EmailCodesService {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly mail: MailService,
-  ) {}
+    private readonly jobs: JobsService,
+  ) {
+    this.jobs.handle(VERIFY_MAIL_JOB, async ({ userId }) => {
+      if (!(await this.sendVerification(userId)) && !(await this.isVerified(userId))) throw new Error('the verification mail was not accepted');
+    });
+  }
 
   private secret(purpose: string) { return `${resolveJwtSecret(this.config.get<string>('JWT_SECRET'))}:${purpose}`; }
   private hash(code: string) { return createHash('sha256').update(`${this.secret(LOGIN_PURPOSE)}:${code}`).digest('hex'); }
@@ -135,6 +143,11 @@ export class EmailCodesService {
   }
 
   // ───────────────────────────── confirming the email ─────────────────────────────
+
+  /** The confirmation link after a sign-up, sent in the background and tried again when the mail server refuses it. */
+  verifyLater(userId: string) {
+    return this.jobs.add(VERIFY_MAIL_JOB, { userId }, { attempts: 4 });
+  }
 
   /** Sends the link that confirms the account's email (after sign-up, or when asked again). Never throws. */
   async sendVerification(userId: string): Promise<boolean> {

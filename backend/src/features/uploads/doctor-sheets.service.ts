@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
 import { LiveService } from '../live/live.service';
+import { CompanyCache } from '../../common/cache/company-cache.service';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { GOOGLE_CSV_DELIMITER } from '../../common/sheet/google-sheet';
@@ -43,6 +44,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     private readonly source: SheetSource,
     private readonly limits: PlanLimitsService,
     @Optional() private readonly live?: LiveService,
+    @Optional() private readonly cache?: CompanyCache,
   ) {}
 
   onApplicationBootstrap() {
@@ -306,6 +308,7 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
         next_poll_at: new Date(now.getTime() + sheet.interval_minutes * 60000),
       },
     );
+    if (added > 0) await this.cache?.changed(sheet.company_id);
     // new rows wait in the pool: only the pools' counts move, nobody's list
     if (added > 0) this.live?.poolMayHaveChanged(sheet.company_id, 'sheet');
     return { status, added, message };
@@ -404,7 +407,10 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
       if (action && action !== 'seen') kept++;
     }
     if (firstRead) await this.ds.getRepository(DoctorSheet).update({ id: sheet.id }, { returns_since: now } as any);
-    if (kept) this.live?.leadsChanged(sheet.company_id, 'sheet');
+    if (kept) {
+      await this.cache?.changed(sheet.company_id);
+      this.live?.leadsChanged(sheet.company_id, 'sheet');
+    }
     return kept;
   }
 

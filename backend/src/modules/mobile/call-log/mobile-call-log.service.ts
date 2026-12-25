@@ -86,10 +86,11 @@ export class MobileCallLogService {
    * calls stamped in the same second stay two rows, and a resync of the same window is still idempotent because
    * `consumed` makes the second entry match the second row.
    */
-  private async findStored(companyId: string, userId: string, number: string, occurredAt: number, direction: string, deviceCallId: number | null, consumed: Set<number>) {
+  private async findStored(companyId: string, userId: string, number: string, occurredAt: number, direction: string, deviceCallId: number | null, consumed: Set<number>, byDevice: Map<number, CallLogEntry>) {
     if (deviceCallId != null) {
-      const byDevice = await this.calls.findOne({ where: { company_id: companyId, user_id: userId, device_call_id: deviceCallId } });
-      if (byDevice) return byDevice;
+      // one the batch did not find may have been stored since, by the phone's other upload (the app's and the background's)
+      const known = byDevice.get(deviceCallId) ?? (await this.calls.findOne({ where: { company_id: companyId, user_id: userId, device_call_id: deviceCallId } }));
+      if (known) return known;
     }
     // A row already carrying a different device id is a different call; an entry that names its id only adopts
     // a row that has none. A build sending no id at all matches whatever is there.
@@ -117,6 +118,12 @@ export class MobileCallLogService {
     // Why each refused entry was refused, so "the server threw your calls away" can be diagnosed, not only counted.
     const skippedDetail: { reason: string; occurredAt: number | null }[] = [];
     const consumed = new Set<number>();
+    // the phone sends the same window again and again: the calls it already sent are read in one query, not one each,
+    // and a number called ten times is looked up once
+    const byDevice = new Map<number, CallLogEntry>();
+    const sentIds = [...new Set(entries.map((e: any) => Math.floor(Number(e?.deviceCallId))).filter((n) => Number.isSafeInteger(n) && n > 0))];
+    if (sentIds.length) for (const c of await this.calls.find({ where: { company_id: companyId, user_id: userId, device_call_id: In(sentIds) } })) byDevice.set(Number(c.device_call_id), c);
+    const leadOf = new Map<string, { id: number } | null>();
     const refuse = (reason: string, row: any) => {
       skipped++;
       if (skippedDetail.length < MAX_CALL_LOG_SYNC_ENTRIES) skippedDetail.push({ reason, occurredAt: Number(row?.occurredAt) || null });
@@ -140,11 +147,12 @@ export class MobileCallLogService {
         const phoneAccountId = cleanText(row.phoneAccountId, 100);
         const deviceCallId = isInt(row.deviceCallId) && Number(row.deviceCallId) > 0 ? Math.floor(Number(row.deviceCallId)) : null;
 
-        const lead = await this.findLead(companyId, userId, phoneNumber);
+        if (!leadOf.has(phoneNumber)) leadOf.set(phoneNumber, await this.findLead(companyId, userId, phoneNumber));
+        const lead = leadOf.get(phoneNumber)!;
         // a call on another SIM is kept only when it was to a lead (a CRM interaction, not the rep's private life)
         if (workLine && phoneAccountId && phoneAccountId !== workLine && !lead) { refuse('other_line', row); continue; }
         if (!lead && keepAfter && occurredAt < keepAfter) { refuse('retention', row); continue; }
-        const stored = await this.findStored(companyId, userId, phoneNumber, occurredAt, direction, deviceCallId, consumed);
+        const stored = await this.findStored(companyId, userId, phoneNumber, occurredAt, direction, deviceCallId, consumed, byDevice);
         if (stored) {
           consumed.add(stored.id);
           // Last write wins: the device is the source of truth and its later report is its better one. A lead link
@@ -153,7 +161,7 @@ export class MobileCallLogService {
             stored.direction !== direction || stored.duration_seconds !== duration ||
             (!stored.lead_id && !!lead) || (stored.device_call_id == null && deviceCallId != null);
           if (changed) {
-            await this.calls.update(stored.id, {
+            const change = {
               direction,
               duration_seconds: duration,
               // the name the rep's own phonebook gives a number is kept only for a lead's number, never for private contacts
@@ -161,7 +169,11 @@ export class MobileCallLogService {
               phone_account_id: phoneAccountId ?? stored.phone_account_id,
               lead_id: stored.lead_id ?? lead?.id ?? null,
               device_call_id: stored.device_call_id ?? deviceCallId,
-            });
+            };
+            await this.calls.update(stored.id, change);
+            // the same call later in the batch is compared with what is stored now
+            Object.assign(stored, change);
+            if (stored.device_call_id != null) byDevice.set(Number(stored.device_call_id), stored);
             updated++;
           }
           continue;
@@ -173,6 +185,7 @@ export class MobileCallLogService {
           }),
         );
         consumed.add(saved.id);
+        if (deviceCallId != null) byDevice.set(deviceCallId, saved);
         synced++;
       } catch (e: any) {
         // the first failure of a batch is written down: a whole batch refused is otherwise invisible

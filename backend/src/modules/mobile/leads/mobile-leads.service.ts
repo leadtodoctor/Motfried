@@ -85,10 +85,15 @@ export class MobileLeadsService {
 
   async decorate(companyId: string, rows: Lead[], em: DataSource | EntityManager = this.dataSource) {
     const history = await this.historyFor(companyId, rows, em);
-    const bookings = await this.liveBookings(companyId, rows.map((l) => Number(l.id)));
-    const names = await this.statusNames(companyId);
-    const lastContact = await loadLastContact(em, companyId, rows, history);
-    const repeats = await repeatInfo(em, companyId, rows.map((l) => ({ id: Number(l.id), version: Number(l.version ?? 1), root_lead_id: l.root_lead_id == null ? null : Number(l.root_lead_id), campaign_id: l.campaign_id == null ? null : Number(l.campaign_id) })));
+    // none of these needs another's answer, so they are asked for together
+    const [bookings, names, lastContact, repeats, locked, policy] = await Promise.all([
+      this.liveBookings(companyId, rows.map((l) => Number(l.id))),
+      this.statusNames(companyId),
+      loadLastContact(em, companyId, rows, history),
+      repeatInfo(em, companyId, rows.map((l) => ({ id: Number(l.id), version: Number(l.version ?? 1), root_lead_id: l.root_lead_id == null ? null : Number(l.root_lead_id), campaign_id: l.campaign_id == null ? null : Number(l.campaign_id) }))),
+      lockedAmong(em, companyId, rows.map((l) => Number(l.id))),
+      loadCallPolicy(this.dataSource, companyId),
+    ]);
     const wire = rows.map((l) => ({
       ...toWireLead(l, history.get(Number(l.id))!.outcomes, bookings.get(Number(l.id)) ?? null),
       // a later version: how many times the client registered in this campaign, and their live booking on an earlier one
@@ -100,9 +105,8 @@ export class MobileLeadsService {
       lastContactAt: stamp(lastContact.get(Number(l.id))),
       ...names(l),
     }));
-    const locked = await lockedAmong(em, companyId, rows.map((l) => Number(l.id)));
     // `locked`: closed by its last «لم يرد», kept in the list for the WhatsApp message until the rep closes it
-    return decorateLeads(wire, history, new Date(), await loadCallPolicy(this.dataSource, companyId)).map((l) => ({ ...l, locked: locked.has(Number(l.id)) }));
+    return decorateLeads(wire, history, new Date(), policy).map((l) => ({ ...l, locked: locked.has(Number(l.id)) }));
   }
 
   /**
@@ -140,11 +144,10 @@ export class MobileLeadsService {
    * locked, for the WhatsApp step and the close.
    */
   async list(companyId: string, userId: string, newestFirst = false) {
-    const all = await this.held(companyId, userId, newestFirst);
     const back = await this.reopenedUntouched(companyId, userId);
     // A lead pulled and not yet called is always in the work list, whatever the call policy says of it now (its dials
     // used today's calls, the hours closed…): it is what holds the next pull back («لم تتصل بهم»), so it must be reachable.
-    const uncalled = await this.uncalledHeld(companyId, userId);
+    const [all, uncalled, callWindow] = await Promise.all([this.held(companyId, userId, back, newestFirst), this.uncalledHeld(companyId, userId), this.callWindow(companyId, userId)]);
     // a lead brought back from the history («إعادة») waits at the top of the work list until the rep records something on it
     const reopened = all.filter((l) => back.has(Number(l.id)));
     // A silent lead stays with its rep for the rest of the working day (callable, the auto-dial included) and goes back to
@@ -154,7 +157,7 @@ export class MobileLeadsService {
     const owed = (l: (typeof rest)[number]) => isWorkNow(l) || uncalled.has(Number(l.id)) || l.locked;
     const now = rest.filter(owed);
     const later = rest.filter((l) => !owed(l));
-    return { leads: [...reopened, ...orderForCalling(now), ...later], draftCount: 0, callWindow: await this.callWindow(companyId, userId) };
+    return { leads: [...reopened, ...orderForCalling(now), ...later], draftCount: 0, callWindow };
   }
 
   /** Kept for app versions before 1.0.55: the drafts list is gone (everything is in the work list), so it is empty. */
@@ -192,10 +195,10 @@ export class MobileLeadsService {
   }
 
   /** Every lead the rep holds that is still open (not closed, not booked), decorated with its attempts and next action. */
-  private async held(companyId: string, userId: string, newestFirst = false) {
+  private async held(companyId: string, userId: string, back: Set<number>, newestFirst = false) {
     // and the ones locked by their last «لم يرد», until the rep closes them (lead-lock.ts)
     // and the ones brought back from the history: they keep their status (examined, closed…), so they are let in by id
-    const locked = [...new Set([...(await lockedHeldIds(this.dataSource, companyId, userId)), ...(await this.reopenedUntouched(companyId, userId))])];
+    const locked = [...new Set([...(await lockedHeldIds(this.dataSource, companyId, userId)), ...back])];
     const rows = await this.baseQuery()
       .where('l.company_id = :companyId AND l.owner_user_id = :userId AND l.claimed_at IS NOT NULL', { companyId, userId })
       .andWhere(locked.length ? '(l.status NOT IN (:...done) OR l.id IN (:...locked))' : 'l.status NOT IN (:...done)', { done: [...TERMINAL_LEAD_STATUSES, 'booked'], locked })

@@ -16,6 +16,8 @@ process.env.JWT_SECRET = 'tenant-test-secret-0123456789abcdef0123456789';
 // synchronize's occasional failure to find its own metadata table on a just-wiped database.
 process.env.DB_SYNCHRONIZE = 'false';
 process.env.DB_MIGRATIONS_RUN = 'true';
+// no cache and no queue unless a spec asks for them (TEST_REDIS_URL): most specs write to the database behind the API's back
+delete process.env.REDIS_URL;
 export const STRIPE_SECRET = 'whsec_test_0123456789abcdef0123456789abcdef';
 export const PAYMOB_SECRET = 'paymob_test_hmac_0123456789abcdef0123456789abcdef';
 process.env.STRIPE_WEBHOOK_SECRET = STRIPE_SECRET;
