@@ -1,4 +1,4 @@
-import { callPhoneKey, callPhoneTail, phoneMatchSets } from './call-phone';
+import { callPhoneKey, callPhoneTail, phoneMatchSets, phoneMatchSql } from './call-phone';
 
 /**
  * The one shape a phone number is compared in, whichever side it came from (ported from the legacy
@@ -37,5 +37,13 @@ describe('call phone keys', () => {
     expect(keys).toEqual(['01012345678', '01112345679']);
     expect(tails).toEqual(['1012345678', '1112345679']);
     expect(phoneMatchSets(null)).toEqual({ keys: [], tails: [] });
+  });
+
+  it('compares a full number by its last ten digits alone, and only a short one whole', () => {
+    expect(phoneMatchSql('p.phone_key', '+20 10 1234 5678')).toEqual({ sql: 'RIGHT(p.phone_key, 10) IN (?)', params: ['1012345678'] });
+    expect(phoneMatchSql('k', ['01012345678', '01012345678', '01112345679'])).toEqual({ sql: 'RIGHT(k, 10) IN (?, ?)', params: ['1012345678', '1112345679'] });
+    expect(phoneMatchSql('k', '19555')).toEqual({ sql: 'k IN (?, ?)', params: ['19555', '+19555'] });
+    expect(phoneMatchSql('k', ['01012345678', '19555'])).toEqual({ sql: '(RIGHT(k, 10) IN (?) OR k IN (?, ?))', params: ['1012345678', '19555', '+19555'] });
+    expect(phoneMatchSql('k', ['', null])).toBeNull();
   });
 });

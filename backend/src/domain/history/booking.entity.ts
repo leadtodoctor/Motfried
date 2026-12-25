@@ -14,7 +14,9 @@ import { BOOKING_STATUSES } from '../vocabulary';
 @Entity('bookings')
 @Unique('UQ_bookings_company_id_id', ['company_id', 'id'])
 @Index('UQ_bookings_one_live_per_lead', ['company_id', 'live_lead_id'], { unique: true })
-@Index('IDX_bookings_reminder_owner', ['company_id', 'reminder_owner_user_id', 'scheduled_for'])
+@Index('IDX_bookings_owner_status_visit', ['company_id', 'reminder_owner_user_id', 'status', 'scheduled_for'])
+@Index('IDX_bookings_visit', ['company_id', 'scheduled_for'])
+@Index('IDX_bookings_created', ['company_id', 'created_at'])
 @Index('IDX_bookings_lead', ['company_id', 'lead_id'])
 export class Booking {
   @IdPk()

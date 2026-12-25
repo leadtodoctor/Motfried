@@ -159,7 +159,10 @@ export async function repeatInfo(
   const out = new Map<number, RepeatInfo>();
   if (!leads.length) return out;
   const rootOf = (l: { id: number; root_lead_id: number | null }) => Number(l.root_lead_id ?? l.id);
-  const roots = [...new Set(leads.map(rootOf))];
+  // most clients registered once: the ones with a later version are found first, and only their versions are read
+  const all = [...new Set(leads.map(rootOf))];
+  const roots = (await em.query(`SELECT DISTINCT root_lead_id AS root FROM leads WHERE company_id = ? AND root_lead_id IN (${marks(all)})`, [companyId, ...all])).map((x: any) => Number(x.root));
+  if (!roots.length) return out;
   const chain: { id: number; version: number; campaignId: number; root: number; status: string; campaign: string; doctor: string | null; rep: string | null }[] = (
     await em.query(
       `SELECT l.id, l.version, l.campaign_id AS campaignId, COALESCE(l.root_lead_id, l.id) AS root, l.status, c.name AS campaign, COALESCE(ld.name, cd.name) AS doctor, u.name AS rep

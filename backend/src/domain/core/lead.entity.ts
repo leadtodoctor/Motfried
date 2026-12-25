@@ -27,7 +27,9 @@ export type LeadSource = (typeof LEAD_SOURCES)[number];
  */
 @Entity('leads')
 @Unique('UQ_leads_company_id_id', ['company_id', 'id'])
-@Index('IDX_leads_owner_status', ['company_id', 'owner_user_id', 'status'])
+@Index('IDX_leads_owner_status_claimed', ['company_id', 'owner_user_id', 'status', 'claimed_at'])
+@Index('IDX_leads_created', ['company_id', 'created_at'])
+@Index('IDX_leads_root_lead', ['root_lead_id', 'company_id'])
 @Index('IDX_leads_campaign_status_created', ['company_id', 'campaign_id', 'status', 'created_at'])
 @Index('IDX_leads_pool', ['company_id', 'campaign_id', 'owner_user_id', 'status', 'first_claimed_at', 'created_at'])
 export class Lead {

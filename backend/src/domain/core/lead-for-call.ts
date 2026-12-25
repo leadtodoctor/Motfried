@@ -1,5 +1,5 @@
 import { EntityManager } from 'typeorm';
-import { callPhoneTail } from '../../common/phone/call-phone';
+import { phoneMatchSql } from '../../common/phone/call-phone';
 
 /**
  * The lead a rep's call with this number was about, or null. Each version of a person (v1, v2…) is a lead of its own,
@@ -10,13 +10,14 @@ import { callPhoneTail } from '../../common/phone/call-phone';
  * always land on the same lead, hence the full ordering.
  */
 export async function leadForCall(em: Pick<EntityManager, 'query'>, companyId: string, userId: string, phoneKey: string): Promise<number | null> {
-  const tail = callPhoneTail(phoneKey);
+  const number = phoneMatchSql('p.phone_key', phoneKey);
+  if (!number) return null;
   // the person (the root of the versions) whose numbers include this one
   const roots: { root: number; direct: number }[] = await em.query(
     `SELECT COALESCE(l.root_lead_id, l.id) AS root, l.id AS direct
        FROM lead_phones p JOIN leads l ON l.company_id = p.company_id AND l.id = p.lead_id
-      WHERE p.company_id = ? AND (p.phone_key IN (?, ?) OR (? IS NOT NULL AND RIGHT(p.phone_key, 10) = ?))`,
-    [companyId, phoneKey, `+${phoneKey}`, tail, tail],
+      WHERE p.company_id = ? AND ${number.sql}`,
+    [companyId, ...number.params],
   );
   if (!roots.length) return null;
   const rootIds = [...new Set(roots.map((r) => Number(r.root)))];

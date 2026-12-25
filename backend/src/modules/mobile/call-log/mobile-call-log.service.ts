@@ -4,7 +4,7 @@ import { callsFloor } from '../../../common/tenant/joined-at';
 import { In, IsNull, Repository } from 'typeorm';
 import { Lead } from '../../../domain/core/lead.entity';
 import { CallLogEntry } from '../../../domain/history/call-log-entry.entity';
-import { callPhoneKey, callPhoneTail, phoneMatchSets } from '../../../common/phone/call-phone';
+import { callPhoneKey, callPhoneTail, phoneMatchSql } from '../../../common/phone/call-phone';
 import { extractPhone } from '../../../common/phone/phone';
 import { loadCallRetentionDays } from '../lifecycle/call-policy';
 import { decodeCursor, encodeCursor } from '../../../common/pagination/cursor';
@@ -220,13 +220,9 @@ export class MobileCallLogService {
   async leadNumbers(companyId: string, numbersParam: unknown): Promise<{ leads: string[] }> {
     if (!Array.isArray(numbersParam) || numbersParam.length > MAX_LEAD_NUMBER_LOOKUP) throw new BadRequestException(`أرسل قائمة من ${MAX_LEAD_NUMBER_LOOKUP} رقم على الأكثر`);
     const sent = [...new Set(numbersParam.map((n) => String(n ?? '').trim()).filter(Boolean))];
-    const { keys, tails } = phoneMatchSets(sent);
-    if (!keys.length && !tails.length) return { leads: [] };
-    const clauses: string[] = [];
-    const args: unknown[] = [companyId];
-    if (keys.length) { clauses.push(`phone_key IN (${[...keys, ...keys].map(() => '?').join(',')})`); args.push(...keys, ...keys.map((k) => `+${k}`)); }
-    if (tails.length) { clauses.push(`RIGHT(phone_key, 10) IN (${tails.map(() => '?').join(',')})`); args.push(...tails); }
-    const rows: { k: string }[] = await this.calls.query(`SELECT DISTINCT phone_key AS k FROM lead_phones WHERE company_id = ? AND (${clauses.join(' OR ')})`, args);
+    const match = phoneMatchSql('phone_key', sent);
+    if (!match) return { leads: [] };
+    const rows: { k: string }[] = await this.calls.query(`SELECT DISTINCT phone_key AS k FROM lead_phones WHERE company_id = ? AND ${match.sql}`, [companyId, ...match.params]);
     const foundKeys = new Set(rows.map((r) => String(r.k).replace(/^\+/, '')));
     const foundTails = new Set(rows.map((r) => callPhoneTail(r.k)).filter(Boolean));
     return { leads: sent.filter((n) => foundKeys.has(callPhoneKey(n)) || (callPhoneTail(n) != null && foundTails.has(callPhoneTail(n)))) };
@@ -317,14 +313,10 @@ export class MobileCallLogService {
   async attachCallsToLead(companyId: string, leadId: number): Promise<number> {
     const lead = await this.leads.findOne({ where: { id: leadId, company_id: companyId } });
     if (!lead) return 0;
-    const { keys, tails } = phoneMatchSets([lead.phone, lead.whatsapp_phone, lead.alt_phone]);
-    if (!keys.length && !tails.length) return 0;
-    const qb = this.calls.createQueryBuilder().update(CallLogEntry).set({ lead_id: lead.id }).where('company_id = :companyId AND lead_id IS NULL', { companyId });
-    const clauses: string[] = [];
-    if (keys.length) clauses.push('phone_number IN (:...keys)');
-    if (tails.length) clauses.push('RIGHT(phone_number, 10) IN (:...tails)');
-    qb.andWhere(`(${clauses.join(' OR ')})`, { keys, tails });
-    return (await qb.execute()).affected ?? 0;
+    const match = phoneMatchSql('phone_number', [lead.phone, lead.whatsapp_phone, lead.alt_phone]);
+    if (!match) return 0;
+    const res: any = await this.calls.query(`UPDATE call_log_entries SET lead_id = ? WHERE company_id = ? AND lead_id IS NULL AND ${match.sql}`, [lead.id, companyId, ...match.params]);
+    return Number(res?.affectedRows ?? 0);
   }
 
   /** Outbound dials of each lead (epoch ms), in one query: they raise the attempt counts the cadence reads. */
@@ -341,16 +333,16 @@ export class MobileCallLogService {
 
   /** Calls on a lead's story: linked to it, or not linked yet but to one of its numbers (up to 100, newest first). */
   async phoneCallsFor(companyId: string, lead: Lead) {
-    const { keys, tails } = phoneMatchSets([lead.phone, lead.whatsapp_phone, lead.alt_phone]);
+    const match = phoneMatchSql('phone_number', [lead.phone, lead.whatsapp_phone, lead.alt_phone]);
+    const unlinked: { id: number }[] = match
+      ? await this.calls.query(`SELECT id FROM call_log_entries WHERE company_id = ? AND lead_id IS NULL AND ${match.sql} ORDER BY occurred_at DESC, id DESC LIMIT 100`, [companyId, ...match.params])
+      : [];
     const qb = this.calls
       .createQueryBuilder('e')
       .leftJoinAndSelect('e.user', 'm')
       .leftJoinAndSelect('m.user', 'u')
       .where('e.company_id = :companyId', { companyId });
-    const unlinked: string[] = [];
-    if (keys.length) unlinked.push('e.phone_number IN (:...keys)');
-    if (tails.length) unlinked.push('RIGHT(e.phone_number, 10) IN (:...tails)');
-    qb.andWhere(unlinked.length ? `(e.lead_id = :leadId OR (e.lead_id IS NULL AND (${unlinked.join(' OR ')})))` : 'e.lead_id = :leadId', { leadId: lead.id, keys, tails });
+    qb.andWhere(unlinked.length ? '(e.lead_id = :leadId OR e.id IN (:...unlinked))' : 'e.lead_id = :leadId', { leadId: lead.id, unlinked: unlinked.map((r) => r.id) });
     return qb.orderBy('e.occurred_at', 'DESC').addOrderBy('e.id', 'DESC').limit(100).getMany();
   }
 }

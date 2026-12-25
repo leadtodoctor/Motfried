@@ -12,6 +12,7 @@ import { Booking } from './booking.entity';
  */
 @Entity('call_results')
 @Index('IDX_call_results_user', ['company_id', 'user_id', 'created_at'])
+@Index('IDX_call_results_created', ['company_id', 'created_at'])
 @Index('IDX_call_results_lead', ['company_id', 'lead_id', 'created_at'])
 @Index('UQ_call_results_client_request', ['company_id', 'user_id', 'client_request_id'], { unique: true })
 export class CallResult {

@@ -13,6 +13,7 @@ export const LEAD_PHONE_KINDS = ['phone', 'whatsapp', 'alt'] as const;
 @Entity('lead_phones')
 @Unique('UQ_lead_phones_company_key', ['company_id', 'phone_key'])
 @Unique('UQ_lead_phones_lead_kind', ['lead_id', 'kind'])
+// and IDX_lead_phones_tail (company_id, RIGHT(phone_key, 10)), which a decorator cannot say (migration BusyReadIndexes; phoneMatchSql reads it)
 export class LeadPhone {
   @IdPk()
   id: number;

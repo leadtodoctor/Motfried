@@ -13,6 +13,7 @@ import { Lead } from '../core/lead.entity';
 @Index('IDX_call_log_lookup', ['company_id', 'user_id', 'phone_number', 'occurred_at'])
 @Index('IDX_call_log_user_time', ['company_id', 'user_id', 'occurred_at'])
 @Index('IDX_call_log_lead', ['company_id', 'lead_id', 'occurred_at'])
+// and IDX_call_log_tail (company_id, RIGHT(phone_number, 10)), which a decorator cannot say (migration BusyReadIndexes; phoneMatchSql reads it)
 export class CallLogEntry {
   @IdPk()
   id: number;

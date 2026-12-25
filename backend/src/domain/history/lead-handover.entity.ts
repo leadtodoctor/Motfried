@@ -6,6 +6,7 @@ import { Lead } from '../core/lead.entity';
 
 /** Every hand-over of a lead (claimed from the pool, returned, redistributed…) with the attempts behind it. */
 @Entity('lead_handovers')
+@Index('IDX_lead_handovers_to_reason', ['company_id', 'to_user_id', 'reason', 'created_at'])
 @Index('IDX_lead_handovers_lead', ['company_id', 'lead_id', 'created_at'])
 export class LeadHandover {
   @IdPk()

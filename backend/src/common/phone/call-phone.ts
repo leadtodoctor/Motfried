@@ -23,6 +23,22 @@ export function callPhoneTail(value: unknown): string | null {
   return digits.length >= 10 ? digits.slice(-10) : null;
 }
 
+/**
+ * `column` is one of these numbers, as SQL with its parameters. A number of ten digits or more is compared by its last ten
+ * alone (whole or not, a match has the same ones), because MySQL reads the index on RIGHT(column, 10) for that and for
+ * nothing joined to it by an OR; only shorter numbers, which have no such tail, are compared whole. Null: no number given.
+ */
+export function phoneMatchSql(column: string, phones: unknown): { sql: string; params: string[] } | null {
+  const { keys, tails } = phoneMatchSets(phones);
+  const short = keys.filter((k) => !callPhoneTail(k));
+  const list = (n: number) => Array(n).fill('?').join(', ');
+  const parts: string[] = [];
+  if (tails.length) parts.push(`RIGHT(${column}, 10) IN (${list(tails.length)})`);
+  if (short.length) parts.push(`${column} IN (${list(short.length * 2)})`);
+  if (!parts.length) return null;
+  return { sql: parts.length > 1 ? `(${parts.join(' OR ')})` : parts[0], params: [...tails, ...short, ...short.map((k) => `+${k}`)] };
+}
+
 /** Both comparison forms for a set of numbers, deduplicated and ready for an `IN (…)`. */
 export function phoneMatchSets(phones: unknown): { keys: string[]; tails: string[] } {
   const list = (Array.isArray(phones) ? phones : [phones]).filter((p) => String(p ?? '').trim());

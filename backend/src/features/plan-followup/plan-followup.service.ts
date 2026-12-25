@@ -184,8 +184,10 @@ export class PlanFollowupService {
        LEFT JOIN company_memberships om ON om.company_id = c.company_id AND om.user_id = COALESCE(c.followup_user_id, e.user_id, b.booked_by_user_id)
             AND om.role = 'sales' AND om.status = 'active' AND ${liveUserId('om.user_id')}
        LEFT JOIN users u ON u.id = om.user_id
-       WHERE c.company_id = ? AND c.arrived = 1 AND ${PENDING_HERS_TO_CHASE} AND (u.id = ? OR e.user_id = ?)`,
-      [companyId, userId, userId],
+       WHERE c.company_id = ? AND c.arrived = 1 AND ${PENDING_HERS_TO_CHASE} AND (u.id = ? OR e.user_id = ?)
+         /* the same rep, asked before the accounts are looked up case by case */
+         AND (COALESCE(c.followup_user_id, e.user_id, b.booked_by_user_id) = ? OR e.user_id = ?)`,
+      [companyId, userId, userId, userId, userId],
     );
     const out = { pending: 0, due: 0, started: 0, closed: 0 };
     for (const r of rows) {
