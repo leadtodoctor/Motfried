@@ -25,6 +25,7 @@ export interface CampaignRange { from?: string; to?: string }
 const iso = (v: unknown) => (v ? new Date(v as any).toISOString() : null);
 /** How far back the clinic page lists leads (by the day they arrived). */
 const LEAD_DAYS = 180;
+const EVENTS_CHUNK = 400;
 /** A number the clinic does not need yet (no booking): the start and the last three digits only. */
 const masked = (p: unknown) => {
   const d = String(p ?? '').replace(/\D/g, '');
@@ -236,15 +237,17 @@ export class ClinicPortalService {
        ORDER BY b.scheduled_for DESC, b.id DESC`,
       [companyId, doctorId],
     );
-    const events: any[] = await this.ds.query(
-      `SELECT e.booking_id AS bookingId, e.kind, e.detail, e.at, u.name AS byName
-       FROM booking_events e LEFT JOIN users u ON u.id = e.by_user_id
-       WHERE e.company_id = ? AND e.booking_id IN (
-         SELECT b.id FROM bookings b JOIN leads l ON l.company_id = b.company_id AND l.id = b.lead_id JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
-         WHERE b.company_id = ? AND COALESCE(l.doctor_id, c.doctor_id) = ?)
-       ORDER BY e.id`,
-      [companyId, companyId, doctorId],
-    );
+    // the bookings are in hand: their events are asked for by id, a few hundred at a time, which MySQL reads off the index
+    const events: any[] = [];
+    for (let i = 0; i < rows.length; i += EVENTS_CHUNK) {
+      events.push(...(await this.ds.query(
+        `SELECT e.booking_id AS bookingId, e.kind, e.detail, e.at, u.name AS byName
+         FROM booking_events e LEFT JOIN users u ON u.id = e.by_user_id
+         WHERE e.company_id = ? AND e.booking_id IN (?)
+         ORDER BY e.id`,
+        [companyId, rows.slice(i, i + EVENTS_CHUNK).map((b) => Number(b.id))],
+      )));
+    }
     const byBooking = new Map<number, any[]>();
     for (const e of events) {
       let detail: unknown = null;
