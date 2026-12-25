@@ -115,6 +115,13 @@ describe('repAddExisting', () => {
       expect(f.writes.some((w) => /UPDATE leads/.test(w.sql))).toBe(false); // the first stays as it is
     }
   });
+  it('same campaign and service with another active rep, to be booked: a new version; the rep\'s own is booked as it is', async () => {
+    const f = fakeEm(lead({ campaignId: 20, serviceId: 5, owner: 'other' }));
+    const book = { ...add, serviceId: 5, ownerActive: true, forBooking: true };
+    expect(await repAddExisting(f.em as any, book)).toEqual({ action: 'version', leadId: 99 });
+    expect(f.writes.some((w) => /UPDATE leads/.test(w.sql))).toBe(false);
+    expect((await repAddExisting(fakeEm(lead({ campaignId: 20, serviceId: 5, owner: 'me' })).em as any, book)).action).toBe('mine');
+  });
   it('same campaign and service, or a service not known on either side: not another service', async () => {
     for (const [held, picked] of [[5, 5], [5, null], [null, 6]]) {
       const f = fakeEm(lead({ campaignId: 20, serviceId: held, owner: 'other' }));

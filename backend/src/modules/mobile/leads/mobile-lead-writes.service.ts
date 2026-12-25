@@ -178,7 +178,7 @@ export class MobileLeadWritesService {
 
   /**
    * A number the company already has, added by the rep into one of their campaigns (repAddExisting: the version rules,
-   * with the rep first in line). Another active rep's open lead in the same campaign and service is refused; one the rep
+   * with the rep first in line). Another active rep's open lead in the same campaign and service is refused for a plain add, and stays with them beside the rep's new version for a booking; one the rep
    * holds already is refused with `mine` for a plain add (the app offers to open it) and taken as it is for a booking.
    */
   private async addExisting(
@@ -192,7 +192,7 @@ export class MobileLeadWritesService {
     const r = await this.dataSource.transaction((em) =>
       repAddExisting(em, {
         companyId, userId, leadId: Number(existing.id), campaignId: o.campaign.campaignId, serviceId: o.serviceId,
-        name: o.name, note: o.notes, ownerActive,
+        name: o.name, note: o.notes, ownerActive, forBooking: o.forBooking,
       }),
     );
     if (r.action === 'taken' || (r.action === 'mine' && !o.forBooking)) throw this.duplicateError(existing, userId, ' في الحملة نفسها');
@@ -202,7 +202,7 @@ export class MobileLeadWritesService {
     }
     const message =
       r.action === 'version'
-        ? `${o.name} مسجّل من قبل في حملة أو خدمة أخرى، أو انتهى ليده؛ أُضيف لك كتسجيل جديد له`
+        ? `${o.name} مسجّل من قبل؛ أُضيف لك كتسجيل جديد له`
         : `${o.name} موجود في الحملة نفسها، وصار معك الآن`;
     return { ok: true, existed: true, version: r.action === 'version', message, lead: await this.leadView(companyId, userId, r.leadId) };
   }

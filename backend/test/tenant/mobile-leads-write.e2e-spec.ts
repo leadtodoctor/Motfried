@@ -215,7 +215,7 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       const first = await f.mkLead(ids.A, ids.srcA1, 'v1', { phone, service_id: ortho, owner_user_id: ids.repA2, claimed_at: hours(2), first_claimed_at: hours(2), status: 'interested' });
       const add = (serviceId: number, forBooking = true) => api.post('repA1', '/leads', { campaignId: ids.srcA1, serviceId, name: 'عميل واتساب', phone, forBooking });
 
-      expect((await add(ortho)).status).toBe(409); // the same campaign and service, with a colleague
+      expect((await add(ortho, false)).status).toBe(409); // the same campaign and service, with a colleague
 
       const res = await add(implants);
       expect(res.status).toBe(201);
@@ -227,6 +227,18 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       // sent again: the version already made, not a third
       expect((await add(implants)).body.lead.id).toBe(Number(v2.id));
       expect(await repo(Lead).countBy({ company_id: ids.A, phone })).toBe(2);
+    });
+
+    it('a colleague\'s number in the same campaign and service, added to be booked: a new version, the first untouched', async () => {
+      const phone = newPhone();
+      const first = await f.mkLead(ids.A, ids.srcA1, 'held', { phone, owner_user_id: ids.repA2, claimed_at: hours(2), first_claimed_at: hours(2) });
+      const add = (forBooking: boolean) => api.post('repA1', '/leads', { campaignId: ids.srcA1, name: 'للحجز', phone, forBooking });
+      expect((await add(false)).status).toBe(409);
+      const res = await add(true);
+      expect(res.status).toBe(201);
+      expect(res.body.version).toBe(true);
+      expect(await repo(Lead).findOneByOrFail({ id: res.body.lead.id })).toMatchObject({ version: 2, owner_user_id: ids.repA1, campaign_id: ids.srcA1 });
+      expect((await repo(Lead).findOneByOrFail({ id: first.id })).owner_user_id).toBe(ids.repA2);
     });
 
     it('the same number in another company is not a duplicate', async () => {

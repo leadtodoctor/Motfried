@@ -18,8 +18,8 @@ import 'lead_work_screen.dart';
 /// - ليد عادي: it lands in the employee's list to call and follow up (POST /mobile/leads without forBooking), and its
 ///   page opens at once (the screen pops with the new lead's id).
 /// A number the company already has, for any of the three: in another campaign or for another service it is added as the
-/// client's new version, this employee's; in the same ones it comes to this employee when no colleague holds it, else it is
-/// refused with who does.
+/// client's new version, this employee's; in the same ones it comes to this employee when no colleague holds it. Held by a
+/// colleague, a booking or a past visit still makes a new version, and a normal lead is refused with who holds it.
 class AddLeadScreen extends StatefulWidget {
   const AddLeadScreen({super.key});
   @override
@@ -168,7 +168,9 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          'إن كان الرقم مسجّلًا من قبل في ${t.campaign} أخرى أو لـ${t.service} أخرى، يُضاف لك كتسجيل جديد ويبقى التسجيل السابق مع صاحبه.',
+          _forBooking
+              ? 'إن كان الرقم مسجّلًا من قبل مع زميل، يُضاف لك كتسجيل جديد ويبقى التسجيل السابق مع صاحبه.'
+              : 'إن كان الرقم مسجّلًا من قبل في ${t.campaign} أخرى أو لـ${t.service} أخرى، يُضاف لك كتسجيل جديد ويبقى التسجيل السابق مع صاحبه.',
           style: TextStyle(color: Pal.muted, height: 1.6),
         ),
         const SizedBox(height: 16),
