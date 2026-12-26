@@ -222,7 +222,10 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
     if (!to) throw new NotFoundException('الحملة غير موجودة');
     if (to.doctor_id != null) await this.doctorFor(user, Number(to.doctor_id));
     if (sheet.enabled) await this.assertSheetFree(sheet.company_id, sheet.sheet_url, to.doctor_id == null ? null : Number(to.doctor_id), Number(sheet.id));
-    await this.ds.getRepository(DoctorSheet).update({ company_id: sheet.company_id, id }, { campaign_id: toId, doctor_id: to.doctor_id == null ? null : Number(to.doctor_id) } as any);
+    // a service that is the old campaign's gives way to the new campaign's; one of the sheet's own goes along
+    const from = await this.ds.getRepository(Campaign).findOne({ where: { id: Number(sheet.campaign_id), company_id: sheet.company_id } });
+    const follows = sheet.service_id != null && from?.service_id != null && Number(sheet.service_id) === Number(from.service_id);
+    await this.ds.getRepository(DoctorSheet).update({ company_id: sheet.company_id, id }, { campaign_id: toId, doctor_id: to.doctor_id == null ? null : Number(to.doctor_id), ...(follows ? { service_id: to.service_id ?? null } : {}) } as any);
     return { ...view(await this.ds.getRepository(DoctorSheet).findOneByOrFail({ id })), campaignName: to.name };
   }
 
@@ -261,9 +264,12 @@ export class DoctorSheetsService implements OnApplicationBootstrap, OnModuleDest
       const cleaned = cleanLeadRows(rows, map, (k) => known.has(k), rowNumbers);
       if (cleaned.valid.length) {
         const res = await this.ds.transaction(async (em) => {
+          // the sheet's own service (an implants sheet in an orthodontics campaign), else its campaign's as it is now
+          const [c] = sheet.service_id === null ? await em.query('SELECT service_id AS serviceId FROM campaigns WHERE company_id = ? AND id = ?', [sheet.company_id, sheet.campaign_id]) : [];
+          const serviceId = sheet.service_id ?? c?.serviceId ?? null;
           const r = await commitLeadBatch(em, {
             companyId: sheet.company_id, campaignId: Number(sheet.campaign_id), userId: null, filename: sheet.label, totalRows: parsed.rows.length,
-            duplicateCount: cleaned.duplicateCount, invalidCount: cleaned.invalidCount, serviceId: sheet.service_id === null ? null : Number(sheet.service_id),
+            duplicateCount: cleaned.duplicateCount, invalidCount: cleaned.invalidCount, serviceId: serviceId === null ? null : Number(serviceId),
             source: 'sheet', leads: cleaned.valid.map((l) => ({ name: l.name, phone: l.phone, whatsapp: l.whatsapp })),
           });
           // every lead remembers the sheet and the row it was read from

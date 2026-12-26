@@ -5,6 +5,7 @@ import { withAl, type Terms } from './terms';
 export interface CampaignRow {
   id: number;
   name: string;
+  serviceId: number | null;
   serviceName: string | null;
   createdAt: string | null;
   doctorId: number | null;
@@ -51,6 +52,14 @@ export function campaignsQuery(f: { q?: string; doctor?: string; tab?: CampaignT
   return s ? `?${s}` : '';
 }
 
+/** What the upload page says when the service picked is not the campaign's own; null when they agree or the campaign has none. */
+export function uploadServiceWarning(campaign: Pick<CampaignRow, 'serviceId' | 'serviceName'> | undefined, picked: { id: number; name: string } | undefined): string | null {
+  if (!campaign?.serviceId || Number(picked?.id) === campaign.serviceId) return null;
+  const own = `«${campaign.serviceName ?? ''}»`;
+  if (!picked) return `خدمة هذه الحملة هي ${own}، وسيُسجَّل العملاء بها ما لم تختر خدمة أخرى.`;
+  return `تنبيه: خدمة هذه الحملة هي ${own}، وقد اخترت «${picked.name}». سيُسجَّل عملاء هذا الشيت بخدمة «${picked.name}» لا بخدمة الحملة.`;
+}
+
 export interface CampaignMessageDraft { id?: number; title: string; body: string }
 
 export interface CampaignPortalInfo { slug: string; url: string; enabled: boolean; lastSeenAt: string | null; updatedAt: string | null }
@@ -80,6 +89,8 @@ export interface CampaignDetail {
 export interface CampaignSetter { id: string; name: string; phone: string | null; linked: boolean; full: boolean }
 
 export interface CampaignSheet {
+  /** The service its new leads take; null = the campaign's. */
+  serviceId: number | null;
   id: number; label: string; sheetUrl: string; intervalMinutes: number; enabled: boolean; lastPolledAt: string | null; lastStatus: 'ok' | 'error' | null;
   lastMessage: string | null; lastAdded: number; totalAdded: number;
 }

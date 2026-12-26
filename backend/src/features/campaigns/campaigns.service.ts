@@ -131,7 +131,7 @@ export class CampaignsService {
   /** The campaign rows the list and the page show, newest first. `where` may use `c` (campaigns) and `s` (services). */
   private async rowsOf(companyId: string, where: string, args: unknown[], cut?: { limit: number; offset: number }) {
     const rows: any[] = await this.ds.query(
-      `SELECT c.id, c.name, c.doctor_id AS doctorId, c.all_doctors AS allDoctors, c.created_at AS createdAt, c.form_slug AS formSlug, c.form_enabled AS formEnabled, c.active, s.name AS serviceName, d.name AS doctorName,
+      `SELECT c.id, c.name, c.doctor_id AS doctorId, c.all_doctors AS allDoctors, c.created_at AS createdAt, c.form_slug AS formSlug, c.form_enabled AS formEnabled, c.active, c.service_id AS serviceId, s.name AS serviceName, d.name AS doctorName,
               (SELECT COUNT(*) FROM campaign_doctors cd WHERE cd.company_id = c.company_id AND cd.campaign_id = c.id) AS doctorCount,
               (SELECT COUNT(*) FROM leads l WHERE l.company_id = c.company_id AND l.campaign_id = c.id) AS leads,
               (SELECT COUNT(*) FROM doctor_sheets ds WHERE ds.company_id = c.company_id AND ds.campaign_id = c.id) AS sheets,
@@ -146,7 +146,7 @@ export class CampaignsService {
     const links = new Map<number, string>();
     for (const r of rows) if (r.formSlug) links.set(Number(r.id), await this.formUrl(companyId, Number(r.id)));
     return rows.map((r) => ({
-      id: Number(r.id), name: r.name, serviceName: r.serviceName ?? null, createdAt: iso(r.createdAt),
+      id: Number(r.id), name: r.name, serviceId: r.serviceId == null ? null : Number(r.serviceId), serviceName: r.serviceName ?? null, createdAt: iso(r.createdAt),
       isGeneral: r.doctorId == null && GENERAL_NAMES.includes(r.name),
       doctorId: r.doctorId == null ? null : Number(r.doctorId), doctorName: r.doctorName ?? null, allDoctors: !!Number(r.allDoctors),
       doctorCount: r.doctorId != null ? 1 : n(r.doctorCount), leads: n(r.leads), sheets: n(r.sheets), active: r.active == null ? true : !!Number(r.active), portal: r.portalEnabled == null ? 'none' : Number(r.portalEnabled) ? 'on' : 'off',
@@ -236,6 +236,11 @@ export class CampaignsService {
       if (dto.workEnd !== undefined) patch.work_end = dto.workEnd;
       assertWorkHours(patch.work_start !== undefined ? patch.work_start : c.work_start, patch.work_end !== undefined ? patch.work_end : c.work_end);
       if (Object.keys(patch).length) await em.getRepository(Campaign).update({ company_id: companyId, id: c.id }, patch);
+      // the sheets on its old service follow it to the new one; a sheet of another service, or of none (it reads the
+      // campaign's), stays as it is, and so do the leads already in
+      if (serviceId !== undefined && c.service_id != null) {
+        await em.query('UPDATE doctor_sheets SET service_id = ? WHERE company_id = ? AND campaign_id = ? AND service_id = ?', [serviceId, companyId, id, c.service_id]);
+      }
     });
     return this.detail(user, id);
   }
@@ -838,7 +843,11 @@ export class CampaignsService {
         await em.query('UPDATE uploads SET campaign_id = ? WHERE company_id = ? AND campaign_id = ?', [toId, companyId, id]);
       }
       if (moveSheets) {
-        const r: any = await em.query('UPDATE doctor_sheets SET campaign_id = ?, doctor_id = ? WHERE company_id = ? AND campaign_id = ?', [toId, to.doctor_id ?? null, companyId, id]);
+        // a sheet on the old campaign's service takes the new campaign's; a service of its own goes along
+        const r: any = await em.query(
+          'UPDATE doctor_sheets SET campaign_id = ?, doctor_id = ?, service_id = CASE WHEN service_id = ? THEN ? ELSE service_id END WHERE company_id = ? AND campaign_id = ?',
+          [toId, to.doctor_id ?? null, from.service_id ?? null, to.service_id ?? null, companyId, id],
+        );
         sheets = Number(r?.affectedRows ?? 0);
       }
       return { ok: true, from: { id, name: from.name }, to: { id: toId, name: to.name }, leads, sheets };

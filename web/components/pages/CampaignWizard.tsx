@@ -105,7 +105,7 @@ export function CampaignWizard({ terms: t, doctors, services: initialServices, i
             {step === 1 && campaign && <DoctorsStep t={t} campaign={campaign} doctors={doctors} onSaved={(c) => { saved(c); next(); }} onBack={back} />}
             {step === 2 && campaign && <MessagesStep t={t} campaign={campaign} doctors={doctors} onSaved={(c) => { saved(c); next(); }} onUpdate={saved} onBack={back} />}
             {step === 3 && campaign && <SettersStep t={t} campaign={campaign} onDone={next} onBack={back} />}
-            {step === 4 && campaign && <LeadsStep t={t} campaign={campaign} onDone={next} onBack={back} />}
+            {step === 4 && campaign && <LeadsStep t={t} campaign={campaign} services={services} onDone={next} onBack={back} />}
             {step === 5 && campaign && (
               <LinkStep
                 t={t}
@@ -704,7 +704,7 @@ function SettersStep({ t, campaign, onDone, onBack }: { t: Terms; campaign: Camp
 
 type Mode = 'sheet' | 'file';
 
-function LeadsStep({ t, campaign, onDone, onBack }: { t: Terms; campaign: CampaignDetail; onDone: () => void; onBack: () => void }) {
+function LeadsStep({ t, campaign, services, onDone, onBack }: { t: Terms; campaign: CampaignDetail; services: Service[]; onDone: () => void; onBack: () => void }) {
   const [mode, setMode] = useState<Mode>('sheet');
   const [sheets, setSheets] = useState<CampaignSheet[] | null>(null);
   const reload = () => apiRequest<CampaignSheet[]>(`/campaigns/${campaign.id}/sheets`).then(setSheets).catch(() => setSheets([]));
@@ -747,7 +747,7 @@ function LeadsStep({ t, campaign, onDone, onBack }: { t: Terms; campaign: Campai
         <div className="cw-sheets">
           <h4>الشيتات المرتبطة</h4>
           {sheets.map((s) => (
-            <SheetRow key={s.id} sheet={s} onChange={reload} campaignId={campaign.id} />
+            <SheetRow key={s.id} sheet={s} onChange={reload} campaignId={campaign.id} t={t} campaignService={campaign.service} services={services} />
           ))}
         </div>
       )}
@@ -930,7 +930,10 @@ const ExternalIcon = () => (
   </svg>
 );
 
-function SheetRow({ sheet, onChange, campaignId }: { sheet: CampaignSheet; onChange: () => void; campaignId?: number }) {
+function SheetRow({ sheet, onChange, campaignId, t, campaignService, services }: { sheet: CampaignSheet; onChange: () => void; campaignId?: number; t: Terms; campaignService: CampaignDetail['service']; services: Service[] }) {
+  const serviceId = sheet.serviceId ?? campaignService?.id;
+  const serviceName = serviceId == null ? null : serviceId === campaignService?.id ? campaignService.name : services.find((s) => Number(s.id) === serviceId)?.name ?? '—';
+  const otherService = !!campaignService && serviceId !== campaignService.id;
   const [busy, setBusy] = useState(false);
   const [targets, setTargets] = useState<{ id: number; name: string }[] | null>(null);
   const [moveTo, setMoveTo] = useState('');
@@ -1025,6 +1028,10 @@ function SheetRow({ sheet, onChange, campaignId }: { sheet: CampaignSheet; onCha
             <b>{sheet.label}</b>
           )}
           {!sheet.enabled && <small className="cw-sheet-err">السحب التلقائي متوقف: الليدز مش هتتسحب لوحدها لحد ما تشغّله</small>}
+          <small className={otherService ? 'cw-sheet-err' : undefined}>
+            {serviceName ? `${t.service}: ${serviceName}` : `بدون ${t.service}`}
+            {otherService ? ` (تختلف عن ${t.service} ${withAl(t.campaign)}: ${campaignService.name})` : ''}
+          </small>
           <small>
             {sheet.enabled ? `يُسحب ${syncLabel(sheet.intervalMinutes)} · ` : ''}إجمالي ما سُحب: {sheet.totalAdded}
             {sheet.lastPolledAt ? ` · آخر سحب: ${formatDateTime(sheet.lastPolledAt)}` : ''}

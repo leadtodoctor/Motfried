@@ -2,6 +2,7 @@
 import { bootstrap } from './harness';
 import { mobileFixtures } from './mobile-fixtures';
 import { Lead } from '../../src/domain/core/lead.entity';
+import { Service } from '../../src/domain/core/service.entity';
 import { LeadPhone } from '../../src/domain/core/lead-phone.entity';
 import { DoctorSheet } from '../../src/domain/core/doctor-sheet.entity';
 import { SheetSource } from '../../src/features/uploads/sheet-source';
@@ -136,6 +137,118 @@ describe('Sheets and public form', () => {
       expect(upd.body.intervalMinutes).toBe(60);
       expect(Math.abs(gap - 60 * 60000)).toBeLessThan(2000);
       expect((await h.del('admin_A', `/sheets/${res.body.id}`)).status).toBe(200);
+    });
+  });
+
+  describe('the service of a sheet\'s leads is its own, else its campaign\'s', () => {
+    let ortho: number;
+    let implants: number;
+    const mkService = async (name: string) => Number((await h.db.getRepository(Service).save(h.db.getRepository(Service).create({ company_id: ids.A, name, active: true }))).id);
+    const sheetOf = (id: number) => h.db.getRepository(DoctorSheet).findOneByOrFail({ id });
+    const sheetService = async (id: number) => { const v = (await sheetOf(id)).service_id; return v === null ? null : Number(v); };
+    const setSheetService = (id: number, service_id: number | null) => h.db.getRepository(DoctorSheet).update({ id }, { service_id });
+    const serviceOfLead = async (phone: string) => {
+      const l = await h.db.getRepository(Lead).findOneOrFail({ where: { company_id: ids.A, phone }, order: { id: 'DESC' } });
+      return l.service_id === null ? null : Number(l.service_id);
+    };
+    const mkCampaign = async (name: string, serviceId?: number) => {
+      const res = await h.post('admin_A', '/campaigns', { name, ...(serviceId ? { serviceId } : {}) });
+      expect(res.status).toBe(201);
+      return Number(res.body.id);
+    };
+    const link = async (campaignId: number, serviceId?: number) => {
+      const res = await h.post('admin_A', `/campaigns/${campaignId}/sheets`, { label: 'شيت', sheetUrl: URL1, columns: { phone: 'الرقم', name: 'الاسم' }, ...(serviceId ? { serviceId } : {}) });
+      expect(res.status).toBe(201);
+      return res.body as { id: number; serviceId: number | null };
+    };
+    const poll = async (sheetId: number, rows: string, header = 'الاسم,الرقم') => {
+      content = `${header}\n${rows}\n`;
+      const res = await h.post('admin_A', `/sheets/${sheetId}/poll`);
+      expect(res.body.status).toBe('ok');
+      return res.body;
+    };
+
+    beforeAll(async () => {
+      ortho = await mkService('تقويم');
+      implants = await mkService('زراعة');
+    });
+
+    it('an implants sheet in an orthodontics campaign keeps its service, beside a sheet that follows the campaign', async () => {
+      content = 'الاسم,الرقم\nأ,01022220001\n';
+      const camp = await mkCampaign('تقويم 1', ortho);
+      const own = await link(camp, implants);
+      expect(own.serviceId).toBe(implants);
+      expect(await serviceOfLead('01022220001')).toBe(implants);
+      await poll(own.id, 'ب,01022220002');
+      expect(await serviceOfLead('01022220002')).toBe(implants);
+      const s = await link(camp);
+      await poll(s.id, 'ج,01022220003');
+      expect(await serviceOfLead('01022220003')).toBe(ortho);
+    });
+    it('a sheet with no service of its own takes the campaign\'s as it is now; with neither, none', async () => {
+      content = 'الاسم,الرقم\n';
+      const camp = await mkCampaign('تقويم بلا نسخة', ortho);
+      const s = await link(camp);
+      await setSheetService(s.id, null);
+      await poll(s.id, 'أ,01022220011');
+      expect(await serviceOfLead('01022220011')).toBe(ortho);
+      await h.patch('admin_A', `/campaigns/${camp}/info`, { serviceId: implants });
+      expect((await sheetOf(s.id)).service_id).toBeNull();
+      await poll(s.id, 'ب,01022220012');
+      expect(await serviceOfLead('01022220012')).toBe(implants);
+      const none = await link(await mkCampaign('بلا خدمة'));
+      await poll(none.id, 'ج,01022220013');
+      expect(await serviceOfLead('01022220013')).toBeNull();
+    });
+    it('a repeat registration follows the same rule', async () => {
+      const header = 'الاسم,الرقم,created_time';
+      const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+      const first = await mkCampaign('أولى', ortho);
+      content = `${header}\nأ,01022220021,${at(-60000)}\nب,01022220022,${at(-60000)}\n`;
+      await link(first);
+      for (const [phone, own, expected] of [['01022220021', null, ortho], ['01022220022', implants, implants]] as const) {
+        const camp = await mkCampaign(`ثانية ${phone}`, ortho);
+        content = `${header}\n`;
+        const s = await link(camp);
+        await setSheetService(s.id, own);
+        // further down the sheet than the rows the first leads came from: the same row would be their own registration
+        await poll(s.id, `-,x,\n-,x,\n-,x,\nأ,${phone},${at(60000)}`, header);
+        const v2 = await h.db.getRepository(Lead).findOneByOrFail({ company_id: ids.A, campaign_id: camp, phone });
+        expect([Number(v2.version), Number(v2.service_id)]).toEqual([2, expected]);
+      }
+    });
+    it('editing the campaign\'s service moves only the sheets on its old one, and no lead already in', async () => {
+      content = 'الاسم,الرقم\nأ,01022220031\n';
+      const whitening = await mkService('تبييض');
+      const camp = await mkCampaign('تتغير', ortho);
+      const same = await link(camp);
+      const other = await link(camp, implants);
+      expect((await h.patch('admin_A', `/campaigns/${camp}/info`, { serviceId: whitening })).status).toBe(200);
+      expect(await sheetService(same.id)).toBe(whitening);
+      expect(await sheetService(other.id)).toBe(implants);
+      expect(await serviceOfLead('01022220031')).toBe(ortho);
+      await h.patch('admin_A', `/campaigns/${camp}/info`, { name: 'اسم آخر' });
+      expect(await sheetService(same.id)).toBe(whitening);
+    });
+    it('a moved sheet, alone or with all of its campaign\'s, leaves the old campaign\'s service but keeps its own; moved leads keep theirs', async () => {
+      content = 'الاسم,الرقم\nأ,01022220041\n';
+      const whitening = await mkService('تبييض 2');
+      const a = await mkCampaign('من', ortho);
+      const b = await mkCampaign('إلى', whitening);
+      const none = await mkCampaign('بلا خدمة 2');
+      const same = await link(a);
+      const own = await link(a, implants);
+      const services = async () => [await sheetService(same.id), await sheetService(own.id)];
+      for (const s of [same, own]) expect((await h.post('admin_A', `/sheets/${s.id}/move`, { campaignId: b })).status).toBe(200);
+      expect(await services()).toEqual([whitening, implants]);
+      const moveAll = async (from: number, toCampaignId: number) => expect((await h.post('admin_A', `/campaigns/${from}/move`, { toCampaignId })).body).toMatchObject({ ok: true, sheets: 2 });
+      await moveAll(b, a);
+      expect(await services()).toEqual([ortho, implants]);
+      await moveAll(a, none);
+      expect(await services()).toEqual([null, implants]);
+      await moveAll(none, b); // from a campaign with no service nothing is replaced: an empty one reads the new campaign's
+      expect(await services()).toEqual([null, implants]);
+      expect(await serviceOfLead('01022220041')).toBe(ortho);
     });
   });
 

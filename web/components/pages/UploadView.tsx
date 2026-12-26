@@ -5,6 +5,7 @@ import { withAl } from '../../lib/terms';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { formatDate } from '../../lib/billing';
+import { uploadServiceWarning, type CampaignRow } from '../../lib/campaigns';
 import { ApiError, apiRequest, errorMessage } from '../../lib/http';
 import { DEFAULT_SYNC, syncLabel, validSync } from '../../lib/sheet-sync';
 import type { Campaign, Doctor, Service } from '../../lib/types';
@@ -47,18 +48,14 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
 
   useEffect(() => {
     apiRequest<Service[]>('/services')
-      .then((all) => {
-        const live = all.filter((x) => x.active);
-        setServices(live);
-        if (live.length === 1) setServiceId(String(live[0].id)); // one service: it is the one
-      })
+      .then((all) => setServices(all.filter((x) => x.active)))
       .catch(() => setServices([]));
   }, []);
 
   /** Every campaign of the company (made on the campaigns page); the general leads are offered once, on their own. */
-  const [all, setAll] = useState<{ id: number; name: string }[]>([]);
+  const [all, setAll] = useState<CampaignRow[]>([]);
   useEffect(() => {
-    apiRequest<{ id: number; name: string; isGeneral?: boolean }[]>('/campaigns')
+    apiRequest<CampaignRow[]>('/campaigns')
       .then((rows) => setAll(rows.filter((c) => !c.isGeneral)))
       .catch(() => setAll([]));
   }, []);
@@ -81,6 +78,15 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doctorId]);
+
+  /** The service follows the campaign: the campaign's own, else the company's only one. */
+  const campaign = all.find((c) => String(c.id) === campaignId);
+  const campaignService = campaign?.serviceId ?? null;
+  useEffect(() => {
+    const id = campaignService ?? (services.length === 1 ? Number(services[0].id) : null);
+    setServiceId(services.some((x) => Number(x.id) === id) ? String(id) : ''); // a stopped service cannot be picked
+  }, [campaignId, campaignService, services]);
+  const serviceWarning = uploadServiceWarning(campaign, services.find((x) => String(x.id) === serviceId));
 
   const loadHistory = useCallback(async () => {
     if (!campaignId) { setHistory([]); return; }
@@ -201,6 +207,7 @@ export function UploadView({ doctors, canWrite }: { doctors: Doctor[]; canWrite:
             </Select>
           </label>
         </div>
+        {serviceWarning && <p className="up-msg warn" role="status" style={{ marginTop: 10 }}>{serviceWarning}</p>}
       </section>
 
       {msg && <p className={`up-msg${msg.bad ? ' bad' : ''}`} role="status">{msg.text}</p>}
