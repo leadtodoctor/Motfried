@@ -16,11 +16,12 @@ import { LeadHandover } from '../../../domain/history/lead-handover.entity';
 import { Reminder } from '../../../domain/history/reminder.entity';
 import { MessageTemplate } from '../../message-templates/entities/message-template.entity';
 import { UserStatus } from '../../users/entities/user.entity';
+import { liveUser } from '../../../common/users/live-user';
 import { repAddExisting } from '../../../features/leads/lead-returns';
 import { MobileCallLogService } from '../call-log/mobile-call-log.service';
 import { ContextBooking, NO_BOOKING_BLANKS, buildContext, fill, renderTemplate, toInternational } from '../messages/templates';
 import { companyTemplate } from '../messages/company-templates';
-import { CreateMobileLeadDto, StartCallDto, UpdateMobileLeadDto, WrittenContactDto } from './dto/mobile-lead-write.dto';
+import { CreateMobileLeadDto, StartCallDto, TransferLeadDto, UpdateMobileLeadDto, WrittenContactDto } from './dto/mobile-lead-write.dto';
 import { MobileLeadsService } from './mobile-leads.service';
 import { LEAD_GONE_MESSAGE, TERMINAL_LEAD_STATUSES, stamp, wallTime } from './mobile-lead.wire';
 import { leadDoctor } from '../../../domain/core/lead-doctor';
@@ -439,6 +440,48 @@ export class MobileLeadWritesService {
    */
   async returnToPool(_companyId: string, _userId: string, _leadId: number): Promise<never> {
     throw new ConflictException({ message: 'الليد بيرجع للنظام لوحده بعد انتهاء موعد العمل؛ حدّث التطبيق', code: 'CANNOT_RETURN' });
+  }
+
+  // ───────────────────────────── transfer («نقل») ─────────────────────────────
+  /** The call center colleagues (active, same company, not the rep) a lead can be handed to, by name. */
+  private async colleagues(em: Pick<EntityManager, 'query'>, companyId: string, userId: string): Promise<{ id: string; name: string }[]> {
+    const rows: any[] = await em.query(
+      `SELECT u.id, u.name FROM company_memberships cm JOIN users u ON u.id = cm.user_id
+        WHERE cm.company_id = ? AND cm.role = 'sales' AND cm.status = 'active' AND ${liveUser('u')} AND u.id <> ?
+        ORDER BY u.name`,
+      [companyId, userId],
+    );
+    return rows.map((r) => ({ id: String(r.id), name: r.name }));
+  }
+
+  async transferTargets(companyId: string, userId: string, leadId: number) {
+    await this.reads.ownLead(companyId, userId, leadId);
+    return { reps: await this.colleagues(this.dataSource, companyId, userId) };
+  }
+
+  /**
+   * «نقل» (the person's rule 2026-12-28): the rep holding a lead hands it to a call center colleague of the same
+   * company. As when the admin moves a rep's work (DistributionService.redistribute): the receiver's clock starts now
+   * while first_claimed_at keeps the first pull, and a scheduled booking's reminder call and the promised calls go with it.
+   */
+  async transfer(companyId: string, userId: string, leadId: number, dto: TransferLeadDto) {
+    const toId = String(dto.toUserId ?? '').trim();
+    if (!toId) throw new BadRequestException('اختر الزميل الذي تنقل إليه الليد');
+    if (toId === userId) throw new BadRequestException('الليد معك بالفعل');
+    return this.dataSource.transaction(async (em) => {
+      const held: any[] = await em.query('SELECT id FROM leads WHERE company_id = ? AND id = ? AND owner_user_id = ? FOR UPDATE', [companyId, leadId, userId]);
+      if (!held.length) throw new NotFoundException(LEAD_GONE_MESSAGE);
+      const to = (await this.colleagues(em, companyId, userId)).find((c) => c.id === toId);
+      if (!to) throw new BadRequestException('هذا الزميل ليس من الكول سنتر في شركتك أو أُوقف حسابه');
+      const now = new Date();
+      await em.query('UPDATE leads SET first_claimed_at = COALESCE(first_claimed_at, claimed_at, ?), claimed_at = ?, owner_user_id = ? WHERE company_id = ? AND id = ?', [now, now, to.id, companyId, leadId]);
+      await em.query('INSERT INTO lead_handovers (company_id, lead_id, from_user_id, to_user_id, reason, attempts) VALUES (?,?,?,?,?,0)', [companyId, leadId, userId, to.id, 'rep_transfer']);
+      await em.query("UPDATE bookings SET reminder_owner_user_id = ? WHERE company_id = ? AND lead_id = ? AND status = 'scheduled' AND reminder_call_at IS NULL", [to.id, companyId, leadId]);
+      // the promised call goes with it; one the receiver already had on this lead is kept as theirs
+      await em.query('UPDATE IGNORE reminders SET user_id = ? WHERE company_id = ? AND lead_id = ? AND user_id = ?', [to.id, companyId, leadId, userId]);
+      await em.query('DELETE FROM reminders WHERE company_id = ? AND lead_id = ? AND user_id = ?', [companyId, leadId, userId]);
+      return { ok: true, toUserId: to.id, toName: to.name };
+    });
   }
 
   async whatsappSent(companyId: string, userId: string, leadId: number) {

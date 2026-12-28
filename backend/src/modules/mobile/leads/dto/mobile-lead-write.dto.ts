@@ -45,3 +45,8 @@ export class WrittenContactDto {
 export class StartCallDto {
   @IsOptional() @IsString() phone?: string;
 }
+
+/** «نقل»: the colleague (a call center member of the same company) the rep hands the lead to. */
+export class TransferLeadDto {
+  @IsString() toUserId!: string;
+}

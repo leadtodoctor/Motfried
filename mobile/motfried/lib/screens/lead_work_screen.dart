@@ -388,6 +388,45 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     }
   }
 
+  /// «نقل»: the rep hands this lead to a call center colleague of the same company, with its booking's reminder call and
+  /// its promised calls; it leaves the rep's list at once.
+  Future<void> _transfer() async {
+    final l = _lead;
+    if (l == null || !requireWork(context)) return;
+    List<({String id, String name})> reps;
+    try {
+      final r = await Api.get('/leads/${l.id}/transfer-targets');
+      reps = ((r['reps'] as List?) ?? const []).map((e) => (id: '${(e as Map)['id']}', name: '${e['name'] ?? ''}')).toList();
+    } catch (e) {
+      if (mounted) toast(context, errorText(e, 'تعذّر جلب الزملاء'));
+      return;
+    }
+    if (!mounted) return;
+    if (reps.isEmpty) {
+      toast(context, 'لا يوجد زملاء في الكول سنتر لتنقل إليهم');
+      return;
+    }
+    final to = await showModalBottomSheet<({String id, String name})>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => _TransferPicker(reps),
+    );
+    if (to == null || !mounted) return;
+    if (!await confirm(context, 'نقل ${Terms.al(Session.terms.lead)} إلى ${to.name}؟',
+        'سيصبح ${l.displayName} مع ${to.name} ويخرج من قائمتك، ومعه مكالمة التذكير بالحجز والمواعيد المحددة للاتصال.', yes: 'نقل')) {
+      return;
+    }
+    try {
+      await Api.post('/leads/${l.id}/transfer', {'toUserId': to.id});
+      if (!mounted) return;
+      toast(context, 'نُقل إلى ${to.name} ✓');
+      setState(() => _recorded = true);
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) toast(context, errorText(e, 'تعذّر نقل ${Terms.al(Session.terms.lead)}'));
+    }
+  }
+
   /// The day and hour the client asked to be called back («كلموني بكرة»): the phone rings with a notification then.
   Future<void> _pickRemind() async {
     final at = await pickCallbackTime(context, initial: _remindAt);
@@ -740,7 +779,10 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       child: Scaffold(
       appBar: AppBar(
         title: Text(widget.position == null ? (l?.displayName ?? '${Terms.al(Session.terms.lead)}') : '${l?.displayName ?? '${Terms.al(Session.terms.lead)}'} · ${widget.position}'),
-        actions: [if (l != null) IconButton(onPressed: _edit, icon: const Icon(Icons.edit_outlined))],
+        actions: [
+          if (l != null) IconButton(onPressed: _transfer, tooltip: 'نقل إلى زميل', icon: const Icon(Icons.swap_horiz_rounded)),
+          if (l != null) IconButton(onPressed: _edit, icon: const Icon(Icons.edit_outlined)),
+        ],
       ),
       bottomNavigationBar: _actionBar && l != null ? _bottomBar() : null,
       body: _error != null
@@ -1091,4 +1133,47 @@ class _Info extends StatelessWidget {
         const SizedBox(width: 5),
         Flexible(child: Text(text, style: TextStyle(color: Pal.muted, fontSize: 13))),
       ]);
+}
+
+/// The colleagues a lead can be handed to, with a search by name for a large call center.
+class _TransferPicker extends StatefulWidget {
+  const _TransferPicker(this.reps);
+  final List<({String id, String name})> reps;
+  @override
+  State<_TransferPicker> createState() => _TransferPickerState();
+}
+
+class _TransferPickerState extends State<_TransferPicker> {
+  String _q = '';
+  @override
+  Widget build(BuildContext context) {
+    final q = _q.trim();
+    final list = q.isEmpty ? widget.reps : widget.reps.where((r) => r.name.contains(q)).toList();
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 8 + MediaQuery.of(context).viewInsets.bottom),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.7),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('نقل ${Terms.al(Session.terms.lead)} إلى', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            const SizedBox(height: 4),
+            Text('اختر زميلًا من الكول سنتر في شركتك', style: TextStyle(color: Pal.muted, fontSize: 12.5)),
+            if (widget.reps.length > 6) ...[
+              const SizedBox(height: 10),
+              TextField(onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(hintText: 'ابحث بالاسم', prefixIcon: Icon(Icons.search_rounded))),
+            ],
+            const SizedBox(height: 8),
+            Flexible(
+              child: list.isEmpty
+                  ? Padding(padding: const EdgeInsets.all(16), child: Text('لا يوجد زميل بهذا الاسم', style: TextStyle(color: Pal.muted)))
+                  : ListView(shrinkWrap: true, children: [
+                      for (final r in list)
+                        ListTile(leading: Avatar(r.name), title: Text(r.name), onTap: () => Navigator.pop(context, r)),
+                    ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 }

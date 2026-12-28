@@ -276,6 +276,8 @@ export class MobileCallLogService {
       .leftJoinAndSelect('lead.doctor', 'ld')
       .leftJoinAndSelect('lead.campaign', 'lc')
       .leftJoinAndSelect('lc.doctor', 'lcd')
+      .leftJoinAndSelect('lead.owner', 'lo')
+      .leftJoinAndSelect('lo.user', 'lou')
       .where('e.company_id = :companyId AND e.user_id = :userId', { companyId, userId })
       // rows an older build uploaded from before the rep joined (another company's calls on the same phone) stay hidden
       .andWhere('e.occurred_at >= :floor', { floor: await callsFloor(this.calls.manager, companyId, userId) });
@@ -299,6 +301,10 @@ export class MobileCallLogService {
         // app 1.0.148+: which doctor and campaign the call's lead belongs to
         doctorName: leadDoctor(e.lead)?.name ?? null,
         campaignName: e.lead?.campaign?.name ?? null,
+        // app 1.0.163+: whether the rep holds the call's lead, else the colleague who does (null in the pool), so the
+        // call log says «مع فلان» instead of offering a lead that will not open
+        leadMine: e.lead ? e.lead.owner_user_id === userId : null,
+        leadOwnerName: e.lead && e.lead.owner_user_id && e.lead.owner_user_id !== userId ? e.lead.owner?.user?.name ?? null : null,
         deviceCallId: e.device_call_id,
         note: e.note,
       })),

@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, UseFilters } from '@nestjs/common';
 import { MobileLeadWritesService } from './mobile-lead-writes.service';
-import { CreateMobileLeadDto, StartCallDto, UpdateMobileLeadDto, WrittenContactDto } from './dto/mobile-lead-write.dto';
+import { CreateMobileLeadDto, StartCallDto, TransferLeadDto, UpdateMobileLeadDto, WrittenContactDto } from './dto/mobile-lead-write.dto';
 import { TenantApi } from '../../../common/decorators/tenant-api.decorator';
 import { RequirePermission } from '../../../common/decorators/require-permission.decorator';
 import { Tenant } from '../../../common/decorators/current-user.decorator';
@@ -61,6 +61,19 @@ export class MobileLeadWritesController {
   @HttpCode(200)
   returnToPool(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {
     return this.service.returnToPool(tenantScope(user) as string, user.id, id);
+  }
+
+  /** «نقل» (app 1.0.163+): the call center colleagues of the company the rep may hand this lead to. */
+  @Get('leads/:id/transfer-targets')
+  transferTargets(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {
+    return this.service.transferTargets(tenantScope(user) as string, user.id, id);
+  }
+
+  /** «نقل»: the rep hands one of their own leads to a colleague, with its booking's reminder call and its promised calls. */
+  @Post('leads/:id/transfer')
+  @HttpCode(200)
+  transfer(@Param('id', ParseIntPipe) id: number, @Body() dto: TransferLeadDto, @Tenant() user: TenantPrincipal) {
+    return this.service.transfer(tenantScope(user) as string, user.id, id, dto);
   }
 
   @Post('leads/:id/whatsapp-sent')

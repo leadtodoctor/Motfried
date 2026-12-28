@@ -17,8 +17,10 @@ enum _Filter { today, yesterday, outbound, inbound, missed, answered, unmatched,
 
 /// What the server knows about one of the rep's calls: the lead it matched (with its doctor and campaign) and the rep's note.
 class _Server {
-  _Server(this.leadName, this.matched, this.note, this.leadId, {this.doctorName, this.campaignName});
+  _Server(this.leadName, this.matched, this.note, this.leadId, {this.doctorName, this.campaignName, this.ownerName});
   final String? leadName;
+  /// The colleague who holds the call's lead (null when the rep holds it or it is in the pool): it opens only for them.
+  final String? ownerName;
   final bool matched;
   final String? note;
   final int? leadId;
@@ -166,9 +168,11 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
         if (id == null) continue;
         final leadId = (m['leadId'] as num?)?.toInt();
         final doctor = m['doctorName'] as String?, campaign = m['campaignName'] as String?;
-        server[id] = _Server(m['leadName'] as String?, leadId != null, m['note'] as String?, leadId, doctorName: doctor, campaignName: campaign);
+        final owner = (m['leadOwnerName'] as String?)?.trim();
+        final holder = owner == null || owner.isEmpty ? null : owner;
+        server[id] = _Server(m['leadName'] as String?, leadId != null, m['note'] as String?, leadId, doctorName: doctor, campaignName: campaign, ownerName: holder);
         final k = _numberKey(m['phoneNumber'] as String?);
-        if (leadId != null && k != null) _byNumber.putIfAbsent(k, () => _Server(m['leadName'] as String?, true, null, leadId, doctorName: doctor, campaignName: campaign));
+        if (leadId != null && k != null) _byNumber.putIfAbsent(k, () => _Server(m['leadName'] as String?, true, null, leadId, doctorName: doctor, campaignName: campaign, ownerName: holder));
       }
       // The lead each number belongs to, from the calls the server already matched: the name for a call not synced yet.
       for (final r in _all) {
@@ -324,7 +328,15 @@ class CallHistoryScreenState extends State<CallHistoryScreen> {
             row('الموعد', '${prettyDate(t)} (${_ago(t)})'),
             if (s?.leadId == null) Padding(padding: const EdgeInsets.only(top: 4), child: Text('هذا الرقم غير مسجّل كـ${Session.terms.lead} في النظام', style: TextStyle(color: Pal.muted, fontSize: 12))),
             const SizedBox(height: 10),
-            if (s?.leadId != null)
+            // a colleague's lead does not open for this rep: who has it, and how it can come to them
+            if (s?.ownerName != null)
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: Pal.warn.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+                child: Text('هذا ${Session.terms.client} مع ${s!.ownerName}. ليصل إليك اطلب منه نقله إليك من زر «نقل» داخل ${Terms.al(Session.terms.lead)}، أو اطلب ذلك من المسؤول.',
+                    style: TextStyle(color: Pal.text, fontSize: 12.5, height: 1.5)),
+              )
+            else if (s?.leadId != null)
               FilledButton.icon(onPressed: () => Navigator.pop(ctx, 'lead'), icon: const Icon(Icons.open_in_new_rounded), label: Text('افتح ${Terms.al(Session.terms.lead)} — الملاحظات والواتساب والنتيجة')),
             // a number the company does not have: add it with its name and status, or open its chat (the form waits behind it)
             if (canAdd) ...[
@@ -512,7 +524,9 @@ class _CallTile extends StatelessWidget {
           if (private)
             _Badge('خاصة', Pal.muted)
           else if (s != null)
-            s.matched ? _Badge(Session.terms.lead, Pal.teal) : _Badge('غير مرتبطة', Pal.warn),
+            s.ownerName != null
+                ? _Badge('مع ${s.ownerName}', Pal.muted)
+                : s.matched ? _Badge(Session.terms.lead, Pal.teal) : _Badge('غير مرتبطة', Pal.warn),
           if (rec != null) ...[const SizedBox(height: 4), _recBadge(rec!)],
         ]),
       ),
@@ -538,6 +552,10 @@ class _Badge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(color: color.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(99)),
-        child: Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+        // «مع ‹اسم الزميل›» can be long: one line, cut, so the card keeps its shape
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 110),
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+        ),
       );
 }

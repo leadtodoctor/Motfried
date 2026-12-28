@@ -165,7 +165,14 @@ describe('Mobile lead reads (/api/mobile)', () => {
       expect(res.body.lead).toMatchObject({ id: mob.c1, name: 'c1', nextAction: { action: 'call' } });
     });
 
-    it.each([['a colleague\'s lead', 'c6'], ["another company's lead", 'c7'], ['an unknown id', null]])('404 with the legacy message for %s', async (_n, label) => {
+    it("404 naming the colleague who holds it, for a colleague's lead (2026-12-28)", async () => {
+      const res = await get('repA1', `/leads/${mob.c6}`);
+      expect(res.status).toBe(404);
+      expect(res.body).toMatchObject({ code: 'HELD_BY_COLLEAGUE', ownerName: 'Rep A2' });
+      expect(res.body.error).toContain('مع Rep A2');
+    });
+
+    it.each([["another company's lead", 'c7'], ['an unknown id', null]])('404 with the legacy message for %s', async (_n, label) => {
       const res = await get('repA1', `/leads/${label ? mob[label] : 999999}`);
       expect(res.status).toBe(404);
       expect(res.body.error).toBe('لم يعد هذا الليد في قائمتك');

@@ -244,9 +244,26 @@ export class MobileLeadsService {
     return row;
   }
 
+  /**
+   * A lead of the company that a colleague holds (the rep opened it from a call the client made to them, say): said with
+   * the colleague's name, not «لم يعد في قائمتك», since it may never have been the rep's (the person's rule 2026-12-28).
+   * Still a 404, so older apps treat it as before.
+   */
+  private async heldByColleague(companyId: string, userId: string, leadId: number): Promise<NotFoundException | null> {
+    const [l]: { name: string }[] = await this.dataSource.query(
+      `SELECT u.name FROM leads l JOIN users u ON u.id = l.owner_user_id
+        WHERE l.company_id = ? AND l.id = ? AND l.owner_user_id <> ? AND u.status IN ('active','pending')`,
+      [companyId, leadId, userId],
+    );
+    if (!l) return null;
+    return new NotFoundException({ message: `هذا العميل مع ${l.name}؛ اطلب منه نقله إليك من زر «نقل» داخل الليد، أو اطلب ذلك من المسؤول`, ownerName: l.name, code: 'HELD_BY_COLLEAGUE' });
+  }
+
   /** One of the rep's own leads, fresh, in the same shape the list sends. */
   async get(companyId: string, userId: string, leadId: number) {
-    const row = await this.ownLead(companyId, userId, leadId);
+    const row = await this.ownLead(companyId, userId, leadId).catch(async (e) => {
+      throw (await this.heldByColleague(companyId, userId, leadId)) ?? e;
+    });
     return { lead: (await this.decorate(companyId, [row]))[0], callWindow: await this.callWindow(companyId, userId) };
   }
 
@@ -387,6 +404,7 @@ export class MobileLeadsService {
       const to = h.to?.user?.name ?? null;
       const label = h.reason === 'booked_before' ? 'وصل تلقائيًا لصاحب الحجز السابق'
         : h.reason === 'same_client' ? 'وصل تلقائيًا للمسؤول عن نفس العميل في حملة أخرى'
+        : h.reason === 'rep_transfer' ? `نُقل${from ? ` من ${from}` : ''}${to ? ` إلى ${to}` : ''}`
         : h.to_user_id && !h.from_user_id ? 'استلمه من المخزون'
         : h.to_user_id && h.from_user_id ? `اتحوّل${from ? ` من ${from}` : ''}${to ? ` لـ ${to}` : ''}`
         : HANDOVER_BACK_LABELS[h.reason] || 'رجع للمخزون';
