@@ -9,6 +9,22 @@ import '../widgets/common.dart';
 import '../widgets/motion.dart';
 import 'lead_work_screen.dart';
 
+/// One note written on a case, with a call's result or on its own.
+class PlanNote {
+  PlanNote(Map<String, dynamic> j)
+      : text = '${j['note'] ?? ''}',
+        byName = j['byName'] as String?,
+        day = j['day'] as String?,
+        outcomeLabel = j['outcomeLabel'] as String?;
+  final String text;
+  final String? byName;
+  final String? day;
+  final String? outcomeLabel;
+
+  /// «أمس · سيبدأ», and who wrote it when it was not this rep.
+  String get meta => [if (day != null) _day(day), if (outcomeLabel != null) outcomeLabel!, if (byName != null && byName != Session.name) byName!].join(' · ');
+}
+
 /// One examined client the Call Center follows up until the treatment plan starts (or will not).
 class PlanCase {
   PlanCase(Map<String, dynamic> j)
@@ -27,6 +43,7 @@ class PlanCase {
         maxTries = (j['maxTries'] as num?)?.toInt() ?? 0,
         lastOutcomeLabel = j['lastOutcomeLabel'] as String?,
         lastNote = j['lastNote'] as String?,
+        notes = ((j['notes'] as List?) ?? const []).map((e) => PlanNote(Map<String, dynamic>.from(e as Map))).toList().reversed.toList(),
         daysSinceContact = (j['daysSinceContact'] as num?)?.toInt(),
         stale = j['stale'] == true,
         leadId = (j['leadId'] as num?)?.toInt(),
@@ -49,6 +66,8 @@ class PlanCase {
   final int maxTries;
   final String? lastOutcomeLabel;
   final String? lastNote;
+  /// Every note on the case, the oldest first: a new one goes under those before it.
+  final List<PlanNote> notes;
   /// Days since the last call, note or the visit; [stale] from a week on (the dashboard sees it too).
   final int? daysSinceContact;
   final bool stale;
@@ -654,7 +673,20 @@ class _PlanPanelState extends State<PlanPanel> {
               padding: const EdgeInsets.only(top: 6),
               child: Text('آخر نتيجة: ${c.lastOutcomeLabel}', style: TextStyle(color: Pal.muted, fontSize: 13)),
             ),
-          if (c.lastNote != null)
+          if (c.notes.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('الملاحظات:', style: TextStyle(color: Pal.muted, fontSize: 13, fontWeight: FontWeight.w700)),
+            ),
+            for (final n in c.notes)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (n.meta.isNotEmpty) Text(n.meta, style: TextStyle(color: Pal.muted, fontSize: 11)),
+                  Text(n.text, style: const TextStyle(fontSize: 13)),
+                ]),
+              ),
+          ] else if (c.lastNote != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text('آخر ملاحظة: ${c.lastNote}', style: TextStyle(color: Pal.muted, fontSize: 13)),

@@ -264,6 +264,27 @@ describe('Plan follow-up: examined clients who have not started', () => {
       expect(n.body.case.notes.map((x: any) => x.note)).toEqual(['كلموه الصبح', 'قال يكلمنا بعد المرتب']);
       expect((await h.patch('admin_A', '/plan-followups/99999', { nextOn: today })).status).toBe(404);
     });
+
+    it('what was written with a replaced try stays on the case, and the app reads every note', async () => {
+      await mkCase('keep', 'free');
+      const ring = (body: any) => m('free', `/my/plan-followups/${ids.keep}/outcome`, body);
+      await ring({ outcome: 'undecided', note: 'سيعمل الأشعة' });
+      await m('free', `/my/plan-followups/${ids.keep}/note`, { note: 'مسافر شهرًا' });
+      const r = await ring({ outcome: 'will_start', note: 'رجع من السفر' });
+      expect(r.status).toBe(200);
+      expect(r.body.case).toMatchObject({ tries: 1, lastOutcomeLabel: 'سيبدأ', lastNote: 'رجع من السفر' });
+      expect(r.body.case.notes).toEqual([
+        { note: 'رجع من السفر', byName: 'free', day: today, outcomeLabel: 'سيبدأ' },
+        { note: 'مسافر شهرًا', byName: 'free', day: today, outcomeLabel: null },
+        { note: 'سيعمل الأشعة', byName: 'free', day: today, outcomeLabel: null },
+      ]);
+      // a correction with nothing written keeps them all; the same words sent again are not doubled
+      expect((await ring({ outcome: 'no_answer' })).body.case.notes).toHaveLength(3);
+      await ring({ outcome: 'undecided', note: 'سيتصل بنا' });
+      const same = (await ring({ outcome: 'will_start', note: 'سيتصل بنا' })).body.case;
+      expect(same.notes).toHaveLength(4);
+      expect(same.tries).toBe(1);
+    });
   });
 
   describe('the order of «لم يبدأ»', () => {

@@ -77,7 +77,7 @@ export class PlanFollowupService {
     const rows: any[] = await this.ds.query(
       `SELECT f.id, f.case_id AS caseId, f.outcome, f.note, f.next_on AS nextOn, f.evidence, f.created_at AS at, u.name AS byName
        FROM fin_case_followups f LEFT JOIN users u ON u.id = f.user_id
-       WHERE f.company_id = ? AND f.case_id IN (${caseIds.map(() => '?').join(',')}) ORDER BY f.id DESC`,
+       WHERE f.company_id = ? AND f.case_id IN (${caseIds.map(() => '?').join(',')}) ORDER BY f.created_at DESC, f.id DESC`,
       [companyId, ...caseIds],
     );
     for (const r of rows) {
@@ -131,7 +131,7 @@ export class PlanFollowupService {
         // the reminder still stands while nobody has talked to the client since it reached the phone
         reminded: r.state === 'pending' && !!r.remindedAt && !!lastContactDay && (cairoDayOfStamp(r.remindedAt) ?? '') >= lastContactDay,
         staleAfterDays: STALE_AFTER_DAYS,
-        notes: noted.slice(0, 5).map((x) => ({ note: x.note, byName: x.byName ?? null, at: x.at, outcomeLabel: x.outcome === NOTE_OUTCOME ? null : x.outcomeLabel })),
+        notes: noted.map((x) => ({ note: x.note, byName: x.byName ?? null, at: x.at, day: x.day, outcomeLabel: x.outcome === NOTE_OUTCOME ? null : x.outcomeLabel })),
         history: h,
       };
     });
@@ -338,7 +338,8 @@ export class PlanFollowupService {
 
   /**
    * Writes a ring that `checkOutcome` passed. One try a day: a second try-outcome on the same Cairo day replaces the
-   * first (the correction, and what keeps four taps in a minute from spending the four tries).
+   * first (the correction, and what keeps four taps in a minute from spending the four tries). What was written with the
+   * first is not lost with it: it stays on the case as a note, under its writer and time.
    */
   async recordOutcome(companyId: string, checked: Awaited<ReturnType<PlanFollowupService['checkOutcome']>>, userId: string, evidence: string, now = new Date()) {
     const { case: c, outcome, nextOn, reason } = checked;
@@ -351,12 +352,15 @@ export class PlanFollowupService {
       const { start, end } = cairoDayRange(today);
       const sameDay = TRY_OUTCOMES.includes(outcome)
         ? (await em.query(
-            `SELECT id FROM fin_case_followups WHERE company_id = ? AND case_id = ? AND outcome IN ('will_start', 'undecided', 'no_answer')
+            `SELECT id, note FROM fin_case_followups WHERE company_id = ? AND case_id = ? AND outcome IN ('will_start', 'undecided', 'no_answer')
                AND created_at >= ? AND created_at < ? AND (? IS NULL OR created_at > ?) ORDER BY id DESC LIMIT 1`,
             [companyId, c.caseId, start, end, fresh?.r ?? null, fresh?.r ?? null],
           ))[0]
         : null;
-      if (sameDay) {
+      const written = String(sameDay?.note ?? '').trim();
+      const keepNote = written !== '' && written !== note;
+      if (keepNote) await em.query('UPDATE fin_case_followups SET outcome = ?, next_on = NULL WHERE company_id = ? AND id = ?', [NOTE_OUTCOME, companyId, sameDay.id]);
+      if (sameDay && !keepNote) {
         await em.query('UPDATE fin_case_followups SET user_id = ?, outcome = ?, note = ?, next_on = ?, evidence = ?, created_at = ? WHERE company_id = ? AND id = ?', [userId, outcome, note, nextOn, evidence, now, companyId, sameDay.id]);
       } else {
         await em.query('INSERT INTO fin_case_followups (company_id, case_id, user_id, outcome, note, next_on, evidence, created_at) VALUES (?,?,?,?,?,?,?,?)', [companyId, c.caseId, userId, outcome, note, nextOn, evidence, now]);
