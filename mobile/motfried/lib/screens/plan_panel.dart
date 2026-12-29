@@ -93,7 +93,9 @@ String _day(String? ymd) {
 String _ymd(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 /// Said when the lead whose place is asked for is in none of the rep's lists.
-String get notInExamined => 'لا يوجد هذا ${Terms.al(Session.terms.lead)} في قائمة «${Session.terms.outcome('examined')}» لديك';
+String get notInExamined => _notInList('examined');
+String get notInScheduled => _notInList('follow_up');
+String _notInList(String outcome) => 'لا يوجد هذا ${Terms.al(Session.terms.lead)} في قائمة «${Session.terms.outcome(outcome)}» لديك';
 
 /// Brings the card marked with [key] into view once it is laid out, near the top of the list.
 void scrollToKey(GlobalKey key) => WidgetsBinding.instance.addPostFrameCallback((_) {

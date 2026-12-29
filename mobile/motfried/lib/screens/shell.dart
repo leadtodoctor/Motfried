@@ -72,15 +72,23 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
   void openTab(int i) => _onTab(i);
 
   /// From a lead's page: closes what is open over the tabs and shows the lead in its place in «تم الكشف».
-  void openExamined(CaseFocus focus) {
+  void openExamined(CaseFocus focus) => _openInFollowUps((follow) => follow.openExamined(focus));
+
+  /// The same for a postponed lead, in «متابعة لاحقة».
+  void openScheduled(CaseFocus focus) => _openInFollowUps((follow) => follow.openScheduled(focus));
+
+  void _openInFollowUps(void Function(FollowUpsScreenState follow) show) {
     Navigator.of(context).popUntil((r) => r.isFirst);
     _onTab(followTab);
     final follow = _followKey.currentState;
     if (follow != null) {
-      follow.openExamined(focus);
+      show(follow);
     } else {
       // the tab's first opening: it is built on the next frame
-      WidgetsBinding.instance.addPostFrameCallback((_) => _followKey.currentState?.openExamined(focus));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final follow = _followKey.currentState;
+        if (follow != null) show(follow);
+      });
     }
   }
 

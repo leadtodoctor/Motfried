@@ -108,7 +108,9 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
 
   /// The lead whose place in «تم الكشف» is asked for, until the list has found it.
   final _focus = ValueNotifier<CaseFocus?>(null);
-  /// The same, in the visits list a company without treatment plans sees there.
+  /// The lead whose place in «متابعة لاحقة» is asked for, until the list has come from the server.
+  CaseFocus? _wanted;
+  /// The lead found: in «متابعة لاحقة», or in the visits list a company without treatment plans sees in «تم الكشف».
   int? _foundLead;
   final _foundKey = GlobalKey();
 
@@ -118,6 +120,35 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     if (_kind != 'examined') _open('examined');
     _focus.value = focus;
   }
+
+  /// Opens «متابعة لاحقة» at [focus]'s place (the «متابعة لاحقة» button on a lead's page). The list is read afresh with
+  /// no search or filter on, so nothing hides the lead.
+  void openScheduled(CaseFocus focus) {
+    _place.forget();
+    _open('scheduled', want: focus);
+  }
+
+  /// The list has come: marks the wanted lead's card and scrolls to it, unfolding the late ones when it is among them.
+  void _showScheduled(CaseFocus focus) {
+    _wanted = null;
+    final hit = _rows.where((r) => focus.matches(r.f.leadId, const [])).firstOrNull;
+    if (hit == null) {
+      toast(context, notInScheduled);
+      return;
+    }
+    setState(() {
+      _foundLead = hit.f.leadId;
+      if (_atOf(hit)?.isBefore(_dayOf(DateTime.now())) ?? false) _showPast = true;
+    });
+    scrollToKey(_foundKey);
+  }
+
+  /// A card of «متابعة لاحقة», framed when it is the one the rep was brought to.
+  Widget _framed(_Row r) => Padding(
+        key: r == _foundRow ? _foundKey : null,
+        padding: const EdgeInsets.only(bottom: 10),
+        child: FoundFrame(on: r == _foundRow, child: _card(r)),
+      );
 
   _Row? get _foundRow => _foundLead == null ? null : _rows.where((r) => r.f.leadId == _foundLead).firstOrNull;
 
@@ -131,8 +162,9 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     }
   }
 
-  void _open(String? kind) {
+  void _open(String? kind, {CaseFocus? want}) {
     _focus.value = null;
+    _wanted = want;
     _foundLead = null;
     setState(() {
       _kind = kind;
@@ -372,8 +404,10 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
     _checkCallLog();
     final kind = _kind;
     final withRows = kind != null && _serverKinds.contains(kind);
+    // an answer asked for before the lead was wanted may be from before it was postponed
+    final want = _wanted;
     try {
-      final r = await Future.wait([Api.get('/my/followups/counts'), if (withRows) Api.get('/my/followups?kind=${kind == 'reminders' ? 'bookings' : kind}${kind == 'bookings' && _booked == 'day' && _bookedDay != null ? '&bookedOn=${_ymd(_bookedDay!)}' : ''}')]);
+      final r = await Future.wait([Api.get('/my/followups/counts'), if (withRows) Api.get('/my/followups?kind=${kind == 'reminders' ? 'bookings' : kind}${kind == 'bookings' && _booked == 'day' && _bookedDay != null ? '&bookedOn=${_ymd(_bookedDay!)}' : ''}${kind == 'scheduled' ? '&limit=500' : ''}')]);
       if (!mounted || kind != _kind) return;
       setState(() {
         if (withRows) {
@@ -387,6 +421,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         _loading = false;
         _error = null;
       });
+      if (want != null && identical(want, _wanted)) _showScheduled(want);
       _watchNextDue();
       widget.onChanged?.call();
     } catch (e) {
@@ -936,7 +971,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
         day = label;
         out.add(SectionTitle(label));
       }
-      out.add(Reveal(delay: staggerDelay(i++), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r))));
+      out.add(Reveal(delay: staggerDelay(i++), child: _framed(r)));
     }
     if (dated.isEmpty && _rows.isNotEmpty) {
       out.add(EmptyBox(_sub == 'notReminded' ? 'كل ${Session.terms.bookings} هنا سُجّلت نتيجة تذكيرها ✓' : _sub == 'unreached' ? 'لا توجد ${Session.terms.bookings} لم يرد أصحابها' : _sub == 'answered' ? 'لا توجد ${Session.terms.bookings} رد أصحابها' : _sub == 'bookedToday' ? 'لم يُحجز اليوم شيء' : _sub == 'passed' ? 'لا توجد ${Session.terms.bookings} فات موعدها دون تسجيل ✓' : 'لا توجد نتائج مطابقة'));
@@ -972,7 +1007,7 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
       // nothing ahead: the past ones are the whole list, so they show without a tap
       if (_showPast || upcoming.isEmpty) {
         out.add(const SizedBox(height: 10));
-        for (final (r, _) in past) out.add(Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(r)));
+        for (final (r, _) in past) out.add(_framed(r));
       }
     }
     return out;
@@ -1066,7 +1101,10 @@ class FollowUpsScreenState extends State<FollowUpsScreen> with WidgetsBindingObs
           Align(alignment: AlignmentDirectional.centerStart, child: SortToggle(page: 'followups-$kind', onChanged: () => setState(() => _rows = _rows.reversed.toList()))),
         if (!_loading && _error == null && _rows.isNotEmpty && _bk) _colorLegend(),
         if (!_loading && _error == null && _rows.isEmpty && kind != 'examined') EmptyBox(_emptyText(kind)),
-        if (dated)
+        // the lazy list builds only the cards near the screen: a card to scroll to needs all of them laid out
+        if (dated && _foundLead != null)
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _byDay())
+        else if (dated)
           ..._byDay()
         else if (kind == 'examined' && !_loading && _error == null)
           // the follow-up after the visit: has the client started the treatment plan? (the visits list when the

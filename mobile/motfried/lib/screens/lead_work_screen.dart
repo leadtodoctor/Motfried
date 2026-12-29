@@ -240,20 +240,26 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     if (await _leaveUnrecorded() && mounted) Navigator.pop(context, _hasResult ? true : null);
   }
 
-  /// «تم الكشف» on the lead: straight to its place in the «تم الكشف» list.
-  Future<void> _openInExamined(Lead l) async {
+  /// «تم الكشف» or «متابعة لاحقة» on the lead: straight to its place in the list of that name.
+  Future<void> _openInList(Lead l) async {
     if (_callPlaced && !_recorded && !await _leaveUnrecorded()) return;
-    if (mounted) ShellState.current?.openExamined(CaseFocus(l.id, l.phone));
+    if (!mounted) return;
+    final focus = CaseFocus(l.id, l.phone);
+    if (l.status == 'follow_up') {
+      ShellState.current?.openScheduled(focus);
+    } else {
+      ShellState.current?.openExamined(focus);
+    }
   }
 
-  /// The lead's status; an examined one is a button to its place in the list (not in an auto-dial session, which it
-  /// would end).
+  /// The lead's status; an examined or a postponed one is a button to its place in the list (not in an auto-dial
+  /// session, which it would end).
   Widget _statusChip(Lead l) {
     final chip = StatusChip(l.status, label: l.statusLabel);
-    if (l.status != 'examined' || widget.autoDial) return chip;
+    if (!const ['examined', 'follow_up'].contains(l.status) || widget.autoDial) return chip;
     return InkWell(
       borderRadius: BorderRadius.circular(99),
-      onTap: () => _openInExamined(l),
+      onTap: () => _openInList(l),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(mainAxisSize: MainAxisSize.min, children: [chip, Icon(Icons.chevron_right_rounded, size: 20, color: statusColor(l.status))]),
