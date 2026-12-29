@@ -21,6 +21,7 @@ interface PlanCase {
 interface Resp {
   cases: PlanCase[];
   summary: { examined: number; started: number; startedAfterFollowup: number; pending: number; due: number; unowned: number; closed: number };
+  reps?: { id: string; name: string }[];
   rules?: { maxTries: number; staleAfterDays?: number };
 }
 interface Opt { id: number; name: string; doctorId?: number | null }
@@ -176,6 +177,7 @@ export function PlanFollowupView({ planWord }: { planWord: string }) {
   const [state, setState] = useState('pending');
   const [doctorId, setDoctorId] = useState('');
   const [campaignId, setCampaignId] = useState('');
+  const [userId, setUserId] = useState('');
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [doctors, setDoctors] = useState<Opt[]>([]);
@@ -200,12 +202,13 @@ export function PlanFollowupView({ planWord }: { planWord: string }) {
     const p = new URLSearchParams({ state });
     if (doctorId) p.set('doctorId', doctorId);
     if (campaignId) p.set('campaignId', campaignId);
+    if (userId) p.set('userId', userId);
     if (q) p.set('q', q);
     apiRequest<Resp>(`/plan-followups?${p}`).then(setData).catch((e) => { setData(null); setError(e instanceof Error ? e.message : 'حدث خطأ'); });
-  }, [state, doctorId, campaignId, q, reload]);
+  }, [state, doctorId, campaignId, userId, q, reload]);
 
   const campaignOpts = useMemo(() => (doctorId ? campaigns.filter((c) => String(c.doctorId) === doctorId) : campaigns), [campaigns, doctorId]);
-  const filtered = !!(doctorId || campaignId || text.trim());
+  const filtered = !!(doctorId || campaignId || userId || text.trim());
   const s = data?.summary;
   return (
     <div style={{ display: 'grid', gap: 16 }}>
@@ -235,10 +238,17 @@ export function PlanFollowupView({ planWord }: { planWord: string }) {
             {campaignOpts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
         </label>
+        <label><span>الموظف</span>
+          <Select value={userId} onChange={(e) => setUserId(e.target.value)}>
+            <option value="">كل الموظفين</option>
+            {(data?.reps ?? []).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            <option value="none">دون مسؤول</option>
+          </Select>
+        </label>
         <label className="fin-search"><span>بحث</span>
           <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={`اسم ${t.lead} أو أي رقم له، أو اسم ${t.campaign} أو ${t.unit}`} />
         </label>
-        {filtered && <button type="button" onClick={() => { setDoctorId(''); setCampaignId(''); setText(''); }}>مسح التصفية</button>}
+        {filtered && <button type="button" onClick={() => { setDoctorId(''); setCampaignId(''); setUserId(''); setText(''); }}>مسح التصفية</button>}
       </div>
       {error && <p className="hint" role="alert" style={{ color: 'var(--critical)' }}>{error}</p>}
       {data && (

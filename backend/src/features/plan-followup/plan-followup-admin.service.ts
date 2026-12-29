@@ -6,7 +6,7 @@ import { hasPermission, TenantPrincipal, tenantScope } from '../../common/tenant
 import { DAY_RE, str } from '../finance/finance.logic';
 import { FinanceService } from '../finance/finance.service';
 import { ADMIN_STATES, CLOSE_REASON_LABELS, EVERY_DAYS, FIRST_AFTER_DAYS, MAX_TRIES, NO_ANSWER_AFTER_DAYS, OUTCOME_LABELS, searchDigits, STALE_AFTER_DAYS } from './plan-followup.logic';
-import { CASE_SELECT, NEXT_ON_SQL, PlanFollowupService, STATE_SQL } from './plan-followup.service';
+import { CASE_FROM, CASE_SELECT, NEXT_ON_SQL, PlanFollowupService, STATE_SQL } from './plan-followup.service';
 
 const idList = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
 
@@ -71,8 +71,11 @@ export class PlanFollowupAdminService {
       else if (r.state === 'closed') summary.closed++;
       else { summary.pending++; if (r.nextOn <= today) summary.due++; if (!r.ownerUserId) summary.unowned++; }
     }
+    const t = this.teamSql(s);
+    // everyone who holds a case, whatever the filters, so the page can switch from one rep to another
+    const reps = await this.ds.query(`SELECT DISTINCT u.id, u.name ${CASE_FROM} WHERE c.company_id = ? AND c.arrived = 1 AND u.id IS NOT NULL${t.sql} ORDER BY u.name, u.id`, [s.companyId, ...t.args]);
     return {
-      cases: await this.core.shape(s.companyId, rows, today), summary, outcomeLabels: OUTCOME_LABELS, closeReasonLabels: CLOSE_REASON_LABELS,
+      cases: await this.core.shape(s.companyId, rows, today), summary, reps, outcomeLabels: OUTCOME_LABELS, closeReasonLabels: CLOSE_REASON_LABELS,
       rules: { firstAfterDays: FIRST_AFTER_DAYS, everyDays: EVERY_DAYS, noAnswerAfterDays: NO_ANSWER_AFTER_DAYS, maxTries: MAX_TRIES, staleAfterDays: STALE_AFTER_DAYS },
     };
   }

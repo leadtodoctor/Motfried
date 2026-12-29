@@ -62,7 +62,7 @@ const COMPANY_PAGES: Record<string, Copy> = {
     icon: 'healing',
     title: t.plan,
     body: `متابعة من حضر: هل بدأ ${t.plan} أم يحتاج إلى اتصال؟`,
-    tip: `صفِّ بـ${withAl(t.unit)} أو ${withAl(t.campaign)}، أو ابحث باسم العميل أو أي رقم له.`,
+    tip: `صفِّ بـ${withAl(t.unit)} أو ${withAl(t.campaign)} أو الموظف، أو ابحث باسم العميل أو أي رقم له.`,
   }),
   overdue: (t) => ({
     icon: 'alarm',

@@ -22,17 +22,7 @@ export const STATE_SQL = `CASE WHEN c.plan_started = 1 THEN 'started' WHEN c.fol
  * `u` is whoever rings: the hand-over, else the credited employee's account, else the rep who made the booking - and
  * only while that account is a working rep of the company. Anything else leaves it NULL, which is "unowned".
  */
-export const CASE_SELECT = `
-  SELECT c.id AS caseId, c.day AS visitDay, c.case_name AS caseName, c.phone, c.notes AS caseNotes,
-         c.doctor_id AS doctorId, COALESCE(d.name, c.clinic_name) AS clinicName, d.team_id AS doctorTeamId,
-         c.employee_id AS employeeId, COALESCE(e.name, c.employee_name) AS employeeName, e.user_id AS creditedUserId,
-         u.id AS ownerUserId, u.name AS ownerName, om.team_id AS ownerTeamId,
-         c.plan_started AS planStarted, c.plan_started_on AS planStartedOn, pr.name AS planReportedByName,
-         prm.role AS planReportedByRole, ld.name AS leadName, ld.campaign_id AS campaignId, cg.name AS campaignName,
-         c.followup_closed_at AS closedAt, c.followup_closed_reason AS closedReason, c.followup_reminded_at AS remindedAt,
-         c.booking_id AS bookingId, b.lead_id AS leadId, COALESCE(bsv.name, lsv.name) AS serviceName, c.source, c.followup_user_id AS assignedUserId,
-         ${STATE_SQL} AS state, ${NEXT_ON_SQL} AS nextOn, ${TRIES_SQL} AS tries,
-         (SELECT COUNT(*) FROM fin_case_followups f WHERE f.company_id = c.company_id AND f.case_id = c.id AND f.outcome <> '${NOTE_OUTCOME}') AS followups
+export const CASE_FROM = `
   FROM fin_cases c
   LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
   LEFT JOIN fin_employees e ON e.company_id = c.company_id AND e.id = c.employee_id
@@ -46,6 +36,18 @@ export const CASE_SELECT = `
   LEFT JOIN users u ON u.id = om.user_id
   LEFT JOIN users pr ON pr.id = c.plan_reported_by
   LEFT JOIN company_memberships prm ON prm.company_id = c.company_id AND prm.user_id = c.plan_reported_by`;
+
+export const CASE_SELECT = `
+  SELECT c.id AS caseId, c.day AS visitDay, c.case_name AS caseName, c.phone, c.notes AS caseNotes,
+         c.doctor_id AS doctorId, COALESCE(d.name, c.clinic_name) AS clinicName, d.team_id AS doctorTeamId,
+         c.employee_id AS employeeId, COALESCE(e.name, c.employee_name) AS employeeName, e.user_id AS creditedUserId,
+         u.id AS ownerUserId, u.name AS ownerName, om.team_id AS ownerTeamId,
+         c.plan_started AS planStarted, c.plan_started_on AS planStartedOn, pr.name AS planReportedByName,
+         prm.role AS planReportedByRole, ld.name AS leadName, ld.campaign_id AS campaignId, cg.name AS campaignName,
+         c.followup_closed_at AS closedAt, c.followup_closed_reason AS closedReason, c.followup_reminded_at AS remindedAt,
+         c.booking_id AS bookingId, b.lead_id AS leadId, COALESCE(bsv.name, lsv.name) AS serviceName, c.source, c.followup_user_id AS assignedUserId,
+         ${STATE_SQL} AS state, ${NEXT_ON_SQL} AS nextOn, ${TRIES_SQL} AS tries,
+         (SELECT COUNT(*) FROM fin_case_followups f WHERE f.company_id = c.company_id AND f.case_id = c.id AND f.outcome <> '${NOTE_OUTCOME}') AS followups${CASE_FROM}`;
 
 /** A case the rep is meant to chase: one with a booking behind it, or one handed to her; started or closed ones always show. */
 export const PENDING_HERS_TO_CHASE = `(${STATE_SQL} <> 'pending' OR c.booking_id IS NOT NULL OR c.followup_user_id IS NOT NULL)`;

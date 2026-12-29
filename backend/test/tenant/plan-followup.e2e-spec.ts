@@ -176,6 +176,26 @@ describe('Plan follow-up: examined clients who have not started', () => {
       expect((await h.get('admin_A', `/plan-followups?state=pending&userId=${ids.rep2}`)).body.cases.map((c: any) => c.caseId)).toEqual([ids.p5]);
     });
 
+    it('filters by the rep who chases; the picker lists every working rep with a case, and a stopped one\'s cases are unowned', async () => {
+      const list = async (qs: string) => (await h.get('admin_A', `/plan-followups?state=all${qs}`)).body;
+      const caseIds = (r: any) => r.cases.map((c: any) => c.caseId).sort();
+      const names = (r: any) => r.reps.map((x: any) => x.name);
+      const one = await list(`&userId=${ids.rep1}`);
+      expect(caseIds(one)).toEqual([ids.p1, ids.p2, ids.p3].sort());
+      expect(one.summary).toMatchObject({ examined: 3, started: 1, closed: 2 });
+      expect(names(one)).toEqual(['free', 'rep1', 'rep2']); // the others stay to switch to; rep3 has no case
+      expect(caseIds(await list('&userId=none'))).toEqual([]);
+      const status = (s: string) => h.db.query('UPDATE users SET status = ? WHERE id = ?', [s, ids.rep2]);
+      await status('inactive');
+      try {
+        const none = await list('&userId=none&x=1'); // another address, so a cached answer is not read
+        expect(caseIds(none)).toEqual([ids.p5]);
+        expect(names(none)).toEqual(['free', 'rep1']);
+      } finally {
+        await status('active');
+      }
+    });
+
     it('hands a chase over without moving the credit; refuses an account that is not a sales rep', async () => {
       expect((await h.post('tl1', '/plan-followups/transfer', { caseIds: [ids.p5], toUserId: ids.tl1 })).status).toBe(400); // not a sales rep
       const r = await h.post('tl1', '/plan-followups/transfer', { caseIds: [ids.p5, 99999], toUserId: ids.rep1 });
