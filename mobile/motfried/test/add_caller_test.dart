@@ -51,6 +51,9 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  /// The notice at the top goes by itself; a test may not end while its timer runs.
+  Future<void> noticeGone(WidgetTester t) => t.pump(const Duration(seconds: 5));
+
   testWidgets('a name is all it needs: the lead is added and its page opens', (t) async {
     await open(t);
     await t.tap(find.byIcon(Icons.person_add_alt_1_rounded));
@@ -60,6 +63,7 @@ void main() {
     expect(sent.single.$1, 'leads');
     expect(sent.single.$2, {'name': 'سارة', 'phone': '01011112222', 'campaignId': 3, 'fromCall': true});
     expect(find.byType(LeadWorkScreen), findsOneWidget);
+    await noticeGone(t);
   });
 
   testWidgets('a status is recorded as the result of the call', (t) async {
@@ -69,6 +73,7 @@ void main() {
     expect(sent.map((s) => s.$1), ['leads', 'call-results']);
     expect(sent.last.$2, containsPair('outcome', 'interested'));
     expect(sent.last.$2, containsPair('leadId', 7));
+    await noticeGone(t);
   });
 
   testWidgets('a follow-up is not saved before its day and hour', (t) async {
@@ -79,6 +84,7 @@ void main() {
     await t.pumpAndSettle();
     await save(t);
     expect(sent, isEmpty);
+    await noticeGone(t);
   });
 
   testWidgets('a booking opens the booking form', (t) async {
@@ -87,6 +93,7 @@ void main() {
     await save(t);
     expect(sent.single.$2, containsPair('forBooking', true));
     expect(find.byType(BookingScreen), findsOneWidget);
+    await noticeGone(t);
   });
 
   testWidgets('a refused status leaves the lead added, says why, and opens its page', (t) async {

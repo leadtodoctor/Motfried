@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
+import 'helpers.dart';
 import 'theme.dart';
 
 /// Tells the rep when the platform has published a newer build than the one on the phone, and installs it in place.
@@ -56,16 +57,13 @@ class AppUpdate {
     if (!context.mounted) return;
     final code = (m?['versionCode'] as num?)?.toInt() ?? 0;
     if (m == null) {
-      _say(context, 'تعذّر التحقق الآن، حاول مرة أخرى');
+      toast(context, 'تعذّر التحقق الآن، حاول مرة أخرى');
     } else if (code <= appVersionCode || '${m['url'] ?? ''}'.isEmpty) {
-      _say(context, 'لديك أحدث نسخة ($appVersionName)');
+      toast(context, 'لديك أحدث نسخة ($appVersionName)');
     } else {
       await _show(context, m);
     }
   }
-
-  static void _say(BuildContext context, String text) =>
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating, backgroundColor: Pal.high));
 
   static Future<void> _show(BuildContext context, Map<String, dynamic> m) async {
     _open = true;
@@ -95,7 +93,7 @@ class AppUpdate {
         ok = false;
       }
     }
-    if (!ok && c.mounted) _say(c, 'تعذّر فتح رابط التنزيل. تأكد من وجود متصفح على الجهاز ثم أعد المحاولة.');
+    if (!ok && c.mounted) toast(c, 'تعذّر فتح رابط التنزيل. تأكد من وجود متصفح على الجهاز ثم أعد المحاولة.');
   }
 }
 

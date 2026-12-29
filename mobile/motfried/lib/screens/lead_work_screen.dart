@@ -512,7 +512,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       if (outcome == 'follow_up') PhoneSetup.refreshAlarms();
       if (!mounted) return;
       setState(() => _recorded = true);
-      topToast(context, 'تم التسجيل ✓');
+      toast(context, 'تم التسجيل ✓');
       // the result is recorded; attaching the call's recording is offered after it and can always be skipped
       await RecordingSheet.maybeShow(context, leadId: l.id, phone: _lastDialed ?? l.phone, openedAt: _openedAt);
       if (!mounted) return;
@@ -525,7 +525,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
             await Api.post('/call-results', {...body, 'contactedVia': w.$1, 'contactNote': w.$2});
             if (!mounted) return;
             setState(() => _recorded = true);
-            topToast(context, 'تم التسجيل ✓');
+            toast(context, 'تم التسجيل ✓');
             await _finish(outcome, picked.label);
             return;
           } catch (e2) {
@@ -537,7 +537,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
         return;
       } else if (mounted) {
         // the server's reason the result was refused (e.g. «اتصل به مرة أخرى قبل تسجيل نتيجة جديدة») is read at the top, closed by hand
-        topToast(context, e.message, duration: const Duration(seconds: 12));
+        toast(context, e.message, duration: const Duration(seconds: 12));
       }
     } catch (e) {
       if (mounted) toast(context, errorText(e));

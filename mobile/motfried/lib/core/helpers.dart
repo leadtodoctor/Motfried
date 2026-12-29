@@ -328,31 +328,26 @@ Future<void> messageOnWhatsapp(BuildContext context, Lead l, {String? text, Stri
   Api.post('/leads/${l.id}/whatsapp-sent').catchError((_) => <String, dynamic>{});
 }
 
-void toast(BuildContext context, String msg) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating, backgroundColor: Pal.high));
-}
+OverlayEntry? _toastEntry;
+Timer? _toastTimer;
 
-OverlayEntry? _topToastEntry;
-Timer? _topToastTimer;
-
-/// Same look as [toast], but shown at the very top of the screen (under the status bar), so it never covers
-/// the bottom of the page. It sits on the root overlay, so it outlives the screen that showed it. The rep can close it
-/// at once with its ✕, a tap, or a swipe sideways or up; otherwise it goes by itself after [duration].
-void topToast(BuildContext context, String msg, {Duration duration = const Duration(seconds: 4)}) {
+/// The app's one passing notice, shown at the very top of the screen (under the status bar), so it never covers
+/// the bottom of the page. A new one takes the place of the one before it. It sits on the root overlay, so it outlives
+/// the screen that showed it. The rep can close it at once with its ✕, a tap, or a swipe sideways or up; otherwise it
+/// goes by itself after [duration].
+void toast(BuildContext context, String msg, {Duration duration = const Duration(seconds: 4)}) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
-  if (overlay == null) return toast(context, msg);
+  if (overlay == null) return;
   final theme = Theme.of(context).snackBarTheme;
   final dir = Directionality.maybeOf(context) ?? TextDirection.rtl;
-  _topToastTimer?.cancel();
-  _topToastEntry?.remove();
+  _toastTimer?.cancel();
+  _toastEntry?.remove();
   late final OverlayEntry entry;
   void close() {
-    if (_topToastEntry == entry) {
-      _topToastTimer?.cancel();
+    if (_toastEntry == entry) {
+      _toastTimer?.cancel();
       entry.remove();
-      _topToastEntry = null;
+      _toastEntry = null;
     }
   }
   entry = OverlayEntry(
@@ -383,7 +378,7 @@ void topToast(BuildContext context, String msg, {Duration duration = const Durat
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(msg, style: theme.contentTextStyle),
+                        child: Semantics(liveRegion: true, child: Text(msg, style: theme.contentTextStyle)),
                       ),
                     ),
                     IconButton(
@@ -401,9 +396,9 @@ void topToast(BuildContext context, String msg, {Duration duration = const Durat
       ),
     ),
   );
-  _topToastEntry = entry;
+  _toastEntry = entry;
   overlay.insert(entry);
-  _topToastTimer = Timer(duration, close);
+  _toastTimer = Timer(duration, close);
 }
 
 Future<void> copy(BuildContext context, String text) async {

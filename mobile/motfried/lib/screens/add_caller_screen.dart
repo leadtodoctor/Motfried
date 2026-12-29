@@ -144,7 +144,7 @@ class _AddCallerScreenState extends State<AddCallerScreen> {
     final failed = picked == null ? null : await _record(lead, picked);
     if (!mounted) return;
     if (failed != null) {
-      topToast(context, 'أُضيف ${lead.displayName} دون حالة: $failed', duration: const Duration(seconds: 12));
+      toast(context, 'أُضيف ${lead.displayName} دون حالة: $failed', duration: const Duration(seconds: 12));
     } else {
       toast(context, picked == null ? 'تمت إضافة ${Terms.al(t.lead)} إلى قائمتك' : 'أُضيف ${lead.displayName}: ${picked.label}');
     }
