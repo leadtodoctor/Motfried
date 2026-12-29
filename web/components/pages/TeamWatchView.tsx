@@ -8,6 +8,7 @@ import { Select } from '../ui/Select';
 import { DateField, doctorSince, useDateFloor } from '../ui/DatePicker';
 import { useTerms } from '../shell/TermsProvider';
 import { withAl } from '../../lib/terms';
+import { TeamWatchCalls } from './TeamWatchCalls';
 import { PendingBooking, TeamWatchConfirm } from './TeamWatchConfirm';
 
 /** GET /team-watch (backend features/reports/team-watch.service.ts). */
@@ -78,11 +79,13 @@ function leadLine(w: Warning, l: WLead): string {
 
 /**
  * رقابة الفريق: the original dashboard's team watch. The speed of the first call per unit, the tally of shortcomings per
- * person, and every warning as one sentence that names who, what and how many, with the leads behind it.
+ * person, and every warning as one sentence that names who, what and how many, with the leads behind it. A second tab
+ * shows the leads each rep rang, how many times, and whether each one's calls are used up (TeamWatchCalls).
  */
 export function TeamWatchView() {
   const t = useTerms();
   const today = cairoToday();
+  const [tab, setTab] = useState<'rules' | 'calls'>('rules');
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
   const [doctorId, setDoctorId] = useState('');
@@ -104,7 +107,7 @@ export function TeamWatchView() {
     if (doctorId) qs.set('doctorId', doctorId);
     try { setData(await apiRequest<Data>(`/team-watch?${qs}`)); } catch (e) { setError(e instanceof Error ? e.message : 'تعذّر التحميل'); } finally { setLoading(false); }
   }, [from, to, doctorId]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (tab === 'rules') void load(); }, [load, tab]);
 
   const typeKeys = data ? Object.keys(data.types) : [];
   const rows = useMemo(() => (data ? data.warnings.filter((w) => (!type || w.type === type) && (!person || personKeys(w).includes(person))) : []), [data, type, person]);
@@ -127,6 +130,15 @@ export function TeamWatchView() {
         </div>
       </div>
 
+      <div className="ca-tabs" role="tablist">
+        {([['rules', 'قواعد المتابعة'], ['calls', `الرنّات على ${t.leads}`]] as const).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'on' : ''} onClick={() => setTab(key)}>
+            {tab === key && <span className="ca-tab-pill" />}
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
+
       <div className="card ov-filters" role="search">
         <div className="ov-field"><span>من</span><DateField value={from} min={since} max={to} onChange={(v) => setFrom(v || today)} aria-label="من" /></div>
         <div className="ov-field"><span>إلى</span><DateField value={to} min={from} max={today} onChange={(v) => setTo(v || today)} aria-label="إلى" /></div>
@@ -138,8 +150,9 @@ export function TeamWatchView() {
         </label>
         <button type="button" onClick={() => { setFrom(today); setTo(today); }}>اليوم</button>
         <button type="button" onClick={() => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 6); setFrom(d.toISOString().slice(0, 10)); setTo(today); }}>آخر 7 أيام</button>
-        {loading && <span className="hint">جارٍ التحميل…</span>}
+        {tab === 'rules' && loading && <span className="hint">جارٍ التحميل…</span>}
       </div>
+      {tab === 'calls' ? <TeamWatchCalls from={from} to={to} doctorId={doctorId} /> : (<>
       {error && <p className="hint" role="alert">{error}</p>}
       {notes.length > 0 && <p className="hint tw-note">{notes.join(' ')}</p>}
 
@@ -242,6 +255,7 @@ export function TeamWatchView() {
           )}
         </section>
       )}
+      </>)}
     </div>
   );
 }

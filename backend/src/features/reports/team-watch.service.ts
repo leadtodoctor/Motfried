@@ -29,6 +29,17 @@ const NO_ANSWER = ['no_answer', 'unreachable'];
 
 export interface TeamWatchQuery { from?: string; to?: string; doctorId?: string }
 
+/** The Cairo days asked for: today when none are, never past today, and the latest TEAM_WATCH_MAX_DAYS of a longer period. */
+export function watchPeriod(q: TeamWatchQuery, now: Date): { from: string; to: string } {
+  const today = cairoDay(now);
+  let to = isoDateOrNull(q.to) ?? today;
+  if (to > today) to = today;
+  let from = isoDateOrNull(q.from) ?? to;
+  if (from > to) from = to;
+  if (addDays(from, TEAM_WATCH_MAX_DAYS - 1) < to) from = addDays(to, -(TEAM_WATCH_MAX_DAYS - 1));
+  return { from, to };
+}
+
 export type Blame =
   | { kind: 'rep'; ids: string[]; name: string; rank?: string | null; reason?: 'owner' | 'pool'; backups?: string[] }
   | { kind: 'account_manager'; ids: []; name: string | null; reason: 'no_link' | 'all_absent'; absent?: string[] };
@@ -69,11 +80,7 @@ export class TeamWatchService {
     const companyId = s.companyId;
     const now = new Date();
     const today = cairoDay(now);
-    let to = isoDateOrNull(q.to) ?? today;
-    if (to > today) to = today;
-    let from = isoDateOrNull(q.from) ?? to;
-    if (from > to) from = to;
-    if (addDays(from, TEAM_WATCH_MAX_DAYS - 1) < to) from = addDays(to, -(TEAM_WATCH_MAX_DAYS - 1));
+    const { from, to } = watchPeriod(q, now);
     const doctorId = idOrNull(q.doctorId);
     const hours = await this.hours(companyId);
     const offDays = parseWeeklyOffDays(await this.setting(companyId, WEEKLY_OFF_KEY));

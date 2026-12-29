@@ -1,5 +1,6 @@
 import { TeamWatchView } from '../../../components/pages/TeamWatchView';
 import '../../../components/pages/overview.css';
+import '../../../components/pages/call-analytics.css';
 import { EmptyState, NO_ACCESS } from '../../../components/ui/EmptyState';
 import { abilities } from '../../../lib/server-api';
 

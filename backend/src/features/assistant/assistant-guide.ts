@@ -37,7 +37,7 @@ const PAGES: Page[] = [
   { id: 'distribution', path: '/distribution', permission: 'leads.manage', title: () => 'التوزيع والربط', words: 'ربط موظف سحب اساسي احتياطي',
     body: (t) => `اربط كل موظف Call Center بـ${t.unit} أساسي، ثم باحتياطي أول وثانٍ. يسحب من الأساسي حتى تنفد ${t.leads}، ثم ينتقل إلى الاحتياطي. لكل موظف ثلاثة أماكن فقط.` },
   { id: 'workload', path: '/workload', permission: 'leads.manage', title: () => 'حمل العمل والتوزيع اليدوي', body: (t) => `عدد ${t.leads} المفتوحة لدى كل موظف، وما ينتظر في ${t.pool}، ونقل ${t.leads} يدويًا.` },
-  { id: 'team-watch', path: '/team-watch', permission: 'leads.manage', title: () => 'رقابة الفريق', body: (t) => `سرعة أول مكالمة لكل ${t.unit}، وكل تقصير في قواعد المتابعة يومًا بيوم، ومن المسؤول عنه.` },
+  { id: 'team-watch', path: '/team-watch', permission: 'leads.manage', title: () => 'رقابة الفريق', words: 'رنات رنة محاولات حد مكالمات الموظف', body: (t) => `سرعة أول مكالمة لكل ${t.unit}، وكل تقصير في قواعد المتابعة يومًا بيوم، ومن المسؤول عنه. وفي «الرنّات على ${t.leads}»: بمن اتصل كل موظف، وكم مرة، وهل اكتمل الحد المتاح.` },
   { id: 'attendance', path: '/attendance', permission: 'accounts.view', title: () => 'الحضور والغياب', body: () => 'سجّل غياب الموظف أو إذنه، فلا يُحتسب عليه اليوم ولا تصله ليدز.' },
   { id: 'upload', path: '/upload', permission: 'uploads.manage', title: () => 'رفع الشيتات', words: 'اكسل ملف شيت جوجل رفع اضافة ليدز',
     body: (t) => `أضف ${t.leads} من ملف Excel أو CSV أو رابط Google Sheet إلى حملة، وحدّد الأعمدة، وراجع البيانات قبل الحفظ. لا يُضاف الرقم المكرر.`,
