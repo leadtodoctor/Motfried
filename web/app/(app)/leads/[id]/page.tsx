@@ -8,7 +8,7 @@ import { LeadStatusEditor } from '../../../../components/pages/LeadStatusEditor'
 import { PlanLeadButton, type PlanLead } from '../../../../components/pages/PlanLeadStarter';
 import { formatDate } from '../../../../lib/billing';
 import { SOURCE_LABEL, STATUS_COLOR, repeatWarning, statusLabel, type LeadRow } from '../../../../lib/leads';
-import type { Terms } from '../../../../lib/terms';
+import { withAl, type Terms } from '../../../../lib/terms';
 import { abilities, serverGet } from '../../../../lib/server-api';
 import type { LeadStatus as CompanyStatus } from '../../../../lib/campaigns';
 import type { Service } from '../../../../lib/types';
@@ -39,6 +39,7 @@ function describe(e: ActivityEvent, bookingWord: string, terms: Terms): string {
       if (e.call_kind === 'manual') return `تغيّرت الحالة إلى «${e.label || statusLabel(e.outcome ?? '', terms)}»`;
       return `نتيجة مكالمة: ${e.label || statusLabel(e.outcome ?? '', terms)}`;
     case 'handover': return `حُوِّل${e.from ? ` من ${e.from}` : ''}${e.to ? ` إلى ${e.to}` : ''}${e.reason ? ` — ${e.reason}` : ''}`;
+    case 'doctor_change': return `تغيّر ${withAl(terms.unit)}${e.from ? ` من ${e.from}` : ''} إلى ${e.to}`;
     case 'reminder': return `متابعة لاحقة${e.remind_at ? ` ${formatDate(e.remind_at)}` : ''}${e.reason ? ` — ${e.reason}` : ''}`;
     case 'booking': return `${bookingWord}${e.scheduled_for ? ` ${formatDate(e.scheduled_for)}` : ''}`;
     case 'plan_followup': return `متابعة الخطة: ${e.label ?? e.outcome ?? ''}${e.note ? ` — ${e.note}` : ''}`;

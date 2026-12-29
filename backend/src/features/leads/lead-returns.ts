@@ -163,9 +163,10 @@ export async function repeatInfo(
   const all = [...new Set(leads.map(rootOf))];
   const roots = (await em.query(`SELECT DISTINCT root_lead_id AS root FROM leads WHERE company_id = ? AND root_lead_id IN (${marks(all)})`, [companyId, ...all])).map((x: any) => Number(x.root));
   if (!roots.length) return out;
-  const chain: { id: number; version: number; campaignId: number; root: number; status: string; campaign: string; doctor: string | null; rep: string | null }[] = (
+  const chain: { id: number; version: number; campaignId: number; root: number; status: string; campaign: string; doctor: string | null; rep: string | null; moved: boolean }[] = (
     await em.query(
-      `SELECT l.id, l.version, l.campaign_id AS campaignId, COALESCE(l.root_lead_id, l.id) AS root, l.status, c.name AS campaign, COALESCE(ld.name, cd.name) AS doctor, u.name AS rep
+      `SELECT l.id, l.version, l.campaign_id AS campaignId, COALESCE(l.root_lead_id, l.id) AS root, l.status, c.name AS campaign, COALESCE(ld.name, cd.name) AS doctor, u.name AS rep,
+              EXISTS (SELECT 1 FROM lead_doctor_changes dc WHERE dc.company_id = l.company_id AND dc.new_lead_id = l.id) AS moved
          FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
          LEFT JOIN doctors ld ON ld.company_id = l.company_id AND ld.id = l.doctor_id
          LEFT JOIN doctors cd ON cd.company_id = c.company_id AND cd.id = c.doctor_id
@@ -173,7 +174,7 @@ export async function repeatInfo(
         WHERE l.company_id = ? AND (l.id IN (${marks(roots)}) OR l.root_lead_id IN (${marks(roots)}))`,
       [companyId, ...roots, ...roots],
     )
-  ).map((x: any) => ({ id: Number(x.id), version: Number(x.version ?? 1), campaignId: Number(x.campaignId), root: Number(x.root), status: x.status, campaign: x.campaign, doctor: x.doctor ?? null, rep: x.rep ?? null }));
+  ).map((x: any) => ({ id: Number(x.id), version: Number(x.version ?? 1), campaignId: Number(x.campaignId), root: Number(x.root), status: x.status, campaign: x.campaign, doctor: x.doctor ?? null, rep: x.rep ?? null, moved: !!Number(x.moved ?? 0) }));
   const byRoot = new Map<number, typeof chain>();
   for (const x of chain) byRoot.set(x.root, [...(byRoot.get(x.root) ?? []), x]);
   const ids = chain.filter((x) => (byRoot.get(x.root)?.length ?? 0) > 1).map((x) => x.id);
@@ -190,7 +191,8 @@ export async function repeatInfo(
     const mine = byRoot.get(rootOf(l)) ?? [];
     if (mine.length < 2) continue;
     const before = mine.filter((x) => x.campaignId === Number(l.campaign_id) && x.version <= Number(l.version ?? 1));
-    const registrations = before.length + before.reduce((n, x) => n + (repeats.get(x.id) ?? 0), 0);
+    // a version made by «تغيير الطبيب» is the rep's move, not the client registering again
+    const registrations = before.filter((x) => !x.moved).length + before.reduce((n, x) => n + (repeats.get(x.id) ?? 0), 0);
     const other = mine.filter((x) => x.id !== Number(l.id) && booked.has(x.id)).map((x) => booked.get(x.id)!);
     const bookedAt = other.length ? new Date(Math.max(...other.map((d) => d.getTime()))) : null;
     const alsoIn = mine

@@ -3,7 +3,7 @@
  * for each status.
  */
 import { formatDate } from './billing';
-import { outcomeLabel, type Terms } from './terms';
+import { outcomeLabel, withAl, type Terms } from './terms';
 
 export const LEAD_STATUSES = ['new', 'no_answer', 'interested', 'very_interested', 'follow_up', 'booked', 'examined', 'no_show', 'not_interested', 'unreachable'] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
@@ -123,7 +123,7 @@ export function leadQuery(f: LeadFilters, opts: { withStatus?: boolean; paged?: 
 /** GET /api/leads/:id/activity item. */
 export interface LeadEvent {
   at: string;
-  kind: 'created' | 'call_result' | 'handover' | 'reminder' | 'booking' | 'archived';
+  kind: 'created' | 'call_result' | 'handover' | 'doctor_change' | 'reminder' | 'booking' | 'archived';
   by?: string | null;
   source?: string | null;
   outcome?: string;
@@ -149,6 +149,8 @@ export function eventText(e: LeadEvent, t: Terms): string {
       return `نتيجة مكالمة: ${e.label || statusLabel(e.outcome ?? '', t)}${e.by ? ` — ${e.by}` : ''}`;
     case 'handover':
       return e.to ? `نُقل ${e.from ? `من ${e.from} ` : ''}لـ${e.to}` : `رجع للمخزون${e.from ? ` من ${e.from}` : ''}`;
+    case 'doctor_change':
+      return `تغيّر ${withAl(t.unit)}${e.from ? ` من ${e.from}` : ''} إلى ${e.to}${e.by ? ` — ${e.by}` : ''}`;
     case 'reminder':
       return `متابعة يوم ${formatDate(e.remind_at)}${e.reason ? `: ${e.reason}` : ''}${e.by ? ` — ${e.by}` : ''}`;
     case 'booking':

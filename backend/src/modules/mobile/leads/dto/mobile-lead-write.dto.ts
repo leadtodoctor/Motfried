@@ -46,6 +46,11 @@ export class StartCallDto {
   @IsOptional() @IsString() phone?: string;
 }
 
+/** «تغيير الطبيب»: the doctor (an active one of the same company) the client goes to instead. */
+export class ChangeDoctorDto {
+  @IsInt() doctorId!: number;
+}
+
 /** «نقل»: the colleague (a call center member of the same company) the rep hands the lead to. */
 export class TransferLeadDto {
   @IsString() toUserId!: string;

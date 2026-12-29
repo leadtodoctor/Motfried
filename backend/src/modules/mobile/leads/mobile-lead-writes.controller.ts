@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, UseFilters } from '@nestjs/common';
 import { MobileLeadWritesService } from './mobile-lead-writes.service';
-import { CreateMobileLeadDto, StartCallDto, TransferLeadDto, UpdateMobileLeadDto, WrittenContactDto } from './dto/mobile-lead-write.dto';
+import { ChangeDoctorDto, CreateMobileLeadDto, StartCallDto, TransferLeadDto, UpdateMobileLeadDto, WrittenContactDto } from './dto/mobile-lead-write.dto';
 import { TenantApi } from '../../../common/decorators/tenant-api.decorator';
 import { RequirePermission } from '../../../common/decorators/require-permission.decorator';
 import { Tenant } from '../../../common/decorators/current-user.decorator';
@@ -74,6 +74,19 @@ export class MobileLeadWritesController {
   @HttpCode(200)
   transfer(@Param('id', ParseIntPipe) id: number, @Body() dto: TransferLeadDto, @Tenant() user: TenantPrincipal) {
     return this.service.transfer(tenantScope(user) as string, user.id, id, dto);
+  }
+
+  /** «تغيير الطبيب» (app 1.0.165+): the company's other active doctors, and what moving the client will do. */
+  @Get('leads/:id/doctor-targets')
+  doctorTargets(@Param('id', ParseIntPipe) id: number, @Tenant() user: TenantPrincipal) {
+    return this.service.doctorTargets(tenantScope(user) as string, user.id, id);
+  }
+
+  /** «تغيير الطبيب»: the client goes to another doctor; the answer's lead is the one to go on with. */
+  @Post('leads/:id/doctor')
+  @HttpCode(200)
+  changeDoctor(@Param('id', ParseIntPipe) id: number, @Body() dto: ChangeDoctorDto, @Tenant() user: TenantPrincipal) {
+    return this.service.changeDoctor(tenantScope(user) as string, user.id, id, dto);
   }
 
   @Post('leads/:id/whatsapp-sent')

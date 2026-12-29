@@ -80,7 +80,7 @@ export class Lead {
   @IdRef('campaign_id')
   campaign_id: number;
 
-  /** The doctor chosen at booking, for a lead of a several-doctor campaign; NULL = the campaign's own doctor. */
+  /** The doctor chosen at booking, for a lead of a several-doctor campaign, or the one the client was moved to («تغيير الطبيب»); NULL = the campaign's own doctor. */
   @IdRef('doctor_id', true)
   doctor_id: number | null;
 

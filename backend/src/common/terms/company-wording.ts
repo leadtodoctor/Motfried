@@ -2,7 +2,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import { effectiveProfile, statusLabelsOf, type Terms } from '../../modules/companies/industry/industries';
 
 const parseJson = (v: unknown) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return null; } };
-const withAl = (w: string) => (w.startsWith('ال') || /\s/.test(w) ? w : `ال${w}`);
+export const withAl = (w: string) => (w.startsWith('ال') || /\s/.test(w) ? w : `ال${w}`);
 
 /** A company's effective words (its industry template plus its own overrides). */
 export async function companyTerms(ds: DataSource, companyId: string): Promise<Terms> {

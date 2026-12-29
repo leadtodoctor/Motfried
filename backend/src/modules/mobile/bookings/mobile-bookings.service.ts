@@ -19,7 +19,7 @@ import { str } from '../leads/mobile-lead-writes.service';
 import { NO_BOOKING_BLANKS, buildContext, renderTemplate } from '../messages/templates';
 import { companyTemplate } from '../messages/company-templates';
 import { AttendanceDto, BookingDto, CaseNameDto, PastVisitDto, ReminderCallDto } from './dto/mobile-booking.dto';
-import { leadDoctor } from '../../../domain/core/lead-doctor';
+import { isCampaignDoctor, leadDoctor } from '../../../domain/core/lead-doctor';
 import { Campaign } from '../../../domain/core/campaign.entity';
 import { PlanFollowupService } from '../../../features/plan-followup/plan-followup.service';
 import { effectiveWorkHours } from '../../../domain/work-hours';
@@ -250,6 +250,9 @@ export class MobileBookingsService {
             'SELECT d.id, d.name, d.city FROM campaign_doctors cd JOIN doctors d ON d.company_id = cd.company_id AND d.id = cd.doctor_id WHERE cd.company_id = ? AND cd.campaign_id = ? AND d.active = 1 ORDER BY d.name',
             [companyId, lead.campaign_id],
           );
+    const moved = lead.doctor_id != null && !rows.some((d) => Number(d.id) === lead.doctor_id);
+    // moved to a doctor outside the campaign («تغيير الطبيب»): booked with that doctor
+    if (moved) rows.unshift(...(await this.dataSource.query('SELECT id, name, city FROM doctors WHERE company_id = ? AND id = ? AND active = 1', [companyId, lead.doctor_id])));
     return { needsDoctor: campaign?.doctor_id == null && lead.doctor_id == null, currentDoctorId: lead.doctor_id ?? campaign?.doctor_id ?? null, doctors: rows.map((d) => ({ id: Number(d.id), name: d.name, city: d.city ?? null })) };
   }
 
@@ -283,7 +286,8 @@ export class MobileBookingsService {
     }
     const [doctor] = doctorId == null ? [] : await this.dataSource.query('SELECT id, work_start, work_end FROM doctors WHERE company_id = ? AND id = ?', [companyId, doctorId]);
     if (doctorId != null && !doctor) throw new NotFoundException('Doctor not found');
-    const [campaign] = Number.isInteger(campaignId) && campaignId > 0
+    // the campaign's hours are its own doctors': a client moved to another doctor gets that doctor's
+    const [campaign] = Number.isInteger(campaignId) && campaignId > 0 && (!doctor || (await isCampaignDoctor(this.dataSource, companyId, campaignId, Number(doctor.id))))
       ? await this.dataSource.query('SELECT work_start, work_end FROM campaigns WHERE company_id = ? AND id = ?', [companyId, campaignId])
       : [];
     const hours = effectiveWorkHours(doctor, campaign);
@@ -324,7 +328,8 @@ export class MobileBookingsService {
     if (!campaign || campaign.doctor_id != null) return null;
     const id = raw === undefined || raw === null || raw === '' ? Number(lead.doctor_id ?? NaN) : Number(raw);
     if (!Number.isInteger(id) || id <= 0) throw new BadRequestException({ message: 'اختر الطبيب الذي سيتم الحجز عنده', code: 'DOCTOR_REQUIRED' });
-    const [ok] = campaign.all_doctors
+    // the doctor the lead is already with may be outside the campaign («تغيير الطبيب»): only an active one is asked for
+    const [ok] = campaign.all_doctors || id === lead.doctor_id
       ? await this.dataSource.query('SELECT id FROM doctors WHERE company_id = ? AND id = ? AND active = 1', [companyId, id])
       : await this.dataSource.query(
           'SELECT d.id FROM campaign_doctors cd JOIN doctors d ON d.company_id = cd.company_id AND d.id = cd.doctor_id WHERE cd.company_id = ? AND cd.campaign_id = ? AND d.id = ? AND d.active = 1',

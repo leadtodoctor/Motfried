@@ -415,7 +415,12 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     final to = await showModalBottomSheet<({String id, String name})>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => _TransferPicker(reps),
+      builder: (ctx) => _Picker(
+        title: 'نقل ${Terms.al(Session.terms.lead)} إلى',
+        subtitle: 'اختر زميلًا من الكول سنتر في شركتك',
+        noMatch: 'لا يوجد زميل بهذا الاسم',
+        items: [for (final r in reps) (value: r, name: r.name, note: null)],
+      ),
     );
     if (to == null || !mounted) return;
     if (!await confirm(context, 'نقل ${Terms.al(Session.terms.lead)} إلى ${to.name}؟',
@@ -430,6 +435,74 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       Navigator.pop(context, true);
     } catch (e) {
       if (mounted) toast(context, errorText(e, 'تعذّر نقل ${Terms.al(Session.terms.lead)}'));
+    }
+  }
+
+  /// «تغيير الدكتور»: the client wants another doctor (nearer, say). The lead becomes that doctor's and stays the rep's; an
+  /// appointment with the earlier doctor is cancelled, and a client who already visited gets a new registration (the server
+  /// answers with its lead). Then the rep may book with the new doctor at once.
+  Future<void> _changeDoctor() async {
+    final l = _lead;
+    if (l == null || !requireWork(context)) return;
+    final unit = Terms.al(Session.terms.unit);
+    Map<String, dynamic> r;
+    try {
+      r = await Api.get('/leads/${l.id}/doctor-targets');
+    } catch (e) {
+      if (mounted) toast(context, errorText(e, 'تعذّر جلب ${Session.terms.units}'));
+      return;
+    }
+    if (!mounted) return;
+    final doctors = ((r['doctors'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    if (doctors.isEmpty) {
+      toast(context, 'لا يوجد ${Session.terms.unit} آخر للتحويل إليه');
+      return;
+    }
+    final from = r['currentDoctorName'] as String?;
+    final to = await showModalBottomSheet<({int id, String name})>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => _Picker(
+        title: 'تغيير $unit',
+        subtitle: from == null ? 'اختر من يُسجَّل معه ${Terms.al(Session.terms.client)}' : 'مسجّل الآن مع $from؛ اختر من يُحوَّل إليه',
+        noMatch: 'لا توجد نتيجة بهذا الاسم',
+        items: [for (final d in doctors) (value: (id: (d['id'] as num).toInt(), name: '${d['name'] ?? ''}'), name: '${d['name'] ?? ''}', note: d['city'] as String?)],
+      ),
+    );
+    if (to == null || !mounted) return;
+    final at = r['activeBookingAt'] == null ? null : parseWall('${r['activeBookingAt']}');
+    final about = [
+      'سيُسجَّل ${l.displayName} مع ${to.name}${from == null ? '' : ' بدلًا من $from'}، ويبقى في قائمتك.',
+      if (r['activeBookingAt'] != null) 'سيُلغى موعده الحالي${from == null ? '' : ' مع $from'}${at == null ? '' : ' (${prettyDate(at)})'}؛ احجز له موعدًا جديدًا بعدها.',
+      if (r['visited'] == true) 'له زيارة سابقة ستبقى مسجّلة كما هي، ويُفتح له تسجيل جديد مع ${to.name}.',
+    ].join('\n');
+    if (!await confirm(context, 'التحويل إلى ${to.name}؟', about, yes: 'تحويل')) return;
+    // typed and not saved yet: saved first, so a new registration takes them along
+    await _saveName();
+    await _saveNotes();
+    try {
+      final done = await Api.post('/leads/${l.id}/doctor', {'doctorId': to.id});
+      if (!mounted) return;
+      final next = Lead(Map<String, dynamic>.from(done['lead'] as Map));
+      toast(context, 'سُجّل مع ${to.name} ✓');
+      if (next.id != l.id) {
+        // the call made from here is found by its number, so its result is recorded on the new registration
+        setState(() => _recorded = true);
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: next.id, initial: next)));
+        if (mounted) Navigator.pop(context, true);
+        return;
+      }
+      setState(() => _lead = next);
+      await _load();
+      if (!mounted) return;
+      if (await confirm(context, 'الحجز مع ${to.name}', 'هل تريد تسجيل ${Session.terms.booking} لـ ${l.displayName} الآن؟', yes: 'نعم') && mounted) {
+        for (final o in callOutcomes) {
+          if (o.kind == 'booked') setState(() => _outcome = o.key);
+        }
+        await _submit();
+      }
+    } catch (e) {
+      if (mounted) toast(context, errorText(e, 'تعذّر تغيير $unit'));
     }
   }
 
@@ -853,6 +926,14 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
                               if (l.serviceName != null) _Info(Icons.local_offer_rounded, '${Session.terms.service}: ${l.serviceName}'),
                             ]),
                           ),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton.icon(
+                            onPressed: _busy || _closing ? null : _changeDoctor,
+                            icon: const Icon(Icons.published_with_changes_rounded, size: 18),
+                            label: Text('تغيير ${Terms.al(Session.terms.unit)}'),
+                          ),
+                        ),
                         // «آخر متابعة»: the last call, note, result or message on the lead, by anyone
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
@@ -1148,40 +1229,49 @@ class _Info extends StatelessWidget {
       ]);
 }
 
-/// The colleagues a lead can be handed to, with a search by name for a large call center.
-class _TransferPicker extends StatefulWidget {
-  const _TransferPicker(this.reps);
-  final List<({String id, String name})> reps;
+/// A list to pick one from (the colleagues a lead can be handed to, the doctors a client can go to), with a search by
+/// name for a long one. Closes with the picked value.
+class _Picker<T> extends StatefulWidget {
+  const _Picker({required this.title, required this.subtitle, required this.noMatch, required this.items});
+  final String title;
+  final String subtitle;
+  final String noMatch;
+  final List<({T value, String name, String? note})> items;
   @override
-  State<_TransferPicker> createState() => _TransferPickerState();
+  State<_Picker<T>> createState() => _PickerState<T>();
 }
 
-class _TransferPickerState extends State<_TransferPicker> {
+class _PickerState<T> extends State<_Picker<T>> {
   String _q = '';
   @override
   Widget build(BuildContext context) {
     final q = _q.trim();
-    final list = q.isEmpty ? widget.reps : widget.reps.where((r) => r.name.contains(q)).toList();
+    final list = q.isEmpty ? widget.items : widget.items.where((r) => r.name.contains(q) || (r.note ?? '').contains(q)).toList();
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 8 + MediaQuery.of(context).viewInsets.bottom),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.7),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('نقل ${Terms.al(Session.terms.lead)} إلى', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            Text(widget.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
             const SizedBox(height: 4),
-            Text('اختر زميلًا من الكول سنتر في شركتك', style: TextStyle(color: Pal.muted, fontSize: 12.5)),
-            if (widget.reps.length > 6) ...[
+            Text(widget.subtitle, style: TextStyle(color: Pal.muted, fontSize: 12.5)),
+            if (widget.items.length > 6) ...[
               const SizedBox(height: 10),
               TextField(onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(hintText: 'ابحث بالاسم', prefixIcon: Icon(Icons.search_rounded))),
             ],
             const SizedBox(height: 8),
             Flexible(
               child: list.isEmpty
-                  ? Padding(padding: const EdgeInsets.all(16), child: Text('لا يوجد زميل بهذا الاسم', style: TextStyle(color: Pal.muted)))
+                  ? Padding(padding: const EdgeInsets.all(16), child: Text(widget.noMatch, style: TextStyle(color: Pal.muted)))
                   : ListView(shrinkWrap: true, children: [
                       for (final r in list)
-                        ListTile(leading: Avatar(r.name), title: Text(r.name), onTap: () => Navigator.pop(context, r)),
+                        ListTile(
+                          leading: Avatar(r.name),
+                          title: Text(r.name),
+                          subtitle: (r.note ?? '').isEmpty ? null : Text(r.note!, style: TextStyle(color: Pal.muted, fontSize: 12.5)),
+                          onTap: () => Navigator.pop(context, r.value),
+                        ),
                     ]),
             ),
           ]),

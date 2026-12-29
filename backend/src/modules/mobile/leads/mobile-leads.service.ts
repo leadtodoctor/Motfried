@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { callWindowFor } from '../claim/work-window';
 import { DataSource, EntityManager, In } from 'typeorm';
-import { companyTerms, outcomeLabelsOf } from '../../../common/terms/company-wording';
+import { companyTerms, outcomeLabelsOf, withAl } from '../../../common/terms/company-wording';
+import { doctorChanges } from '../../../domain/core/lead-doctor';
 import { cairoDay, cairoDayRange } from '../../../common/clock/cairo-clock';
 import { escapeLike, foldSql, foldText } from '../../../common/text/arabic-fold';
 import { Lead } from '../../../domain/core/lead.entity';
@@ -366,7 +367,8 @@ export class MobileLeadsService {
       .addOrderBy('cr.id', 'ASC')
       .getMany();
 
-    const outcomeLabels = outcomeLabelsOf(await companyTerms(this.dataSource, companyId));
+    const terms = await companyTerms(this.dataSource, companyId);
+    const outcomeLabels = outcomeLabelsOf(terms);
     const events: { type: string; time: string | null; label: string; repName: string | null; status?: string }[] = [];
     for (const call of calls) {
       events.push({
@@ -409,6 +411,11 @@ export class MobileLeadsService {
         : h.to_user_id && h.from_user_id ? `اتحوّل${from ? ` من ${from}` : ''}${to ? ` لـ ${to}` : ''}`
         : HANDOVER_BACK_LABELS[h.reason] || 'رجع للمخزون';
       events.push({ type: 'handover', time: stamp(h.created_at), label, repName: to ?? from });
+    }
+    // moved to another doctor («تغيير الطبيب»); sent as a hand-over, which every app version draws
+    for (const c of await doctorChanges(this.dataSource, companyId, Number(lead.id))) {
+      const [by] = await this.dataSource.query('SELECT name FROM users WHERE id = ?', [c.userId]);
+      events.push({ type: 'handover', time: stamp(c.at), label: `تغيّر ${withAl(terms.unit)}${c.from ? ` من ${c.from}` : ''} إلى ${c.to}`, repName: by?.name ?? null });
     }
     // The bookings: the service and the appointment, what became of it, and the note written with it.
     const bookings = await this.dataSource

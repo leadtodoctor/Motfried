@@ -17,18 +17,21 @@ import { Reminder } from '../../../domain/history/reminder.entity';
 import { MessageTemplate } from '../../message-templates/entities/message-template.entity';
 import { UserStatus } from '../../users/entities/user.entity';
 import { liveUser } from '../../../common/users/live-user';
-import { repAddExisting } from '../../../features/leads/lead-returns';
+import { makeVersion, repAddExisting } from '../../../features/leads/lead-returns';
 import { MobileCallLogService } from '../call-log/mobile-call-log.service';
 import { ContextBooking, NO_BOOKING_BLANKS, buildContext, fill, renderTemplate, toInternational } from '../messages/templates';
 import { companyTemplate } from '../messages/company-templates';
-import { CreateMobileLeadDto, StartCallDto, TransferLeadDto, UpdateMobileLeadDto, WrittenContactDto } from './dto/mobile-lead-write.dto';
+import { ChangeDoctorDto, CreateMobileLeadDto, StartCallDto, TransferLeadDto, UpdateMobileLeadDto, WrittenContactDto } from './dto/mobile-lead-write.dto';
 import { MobileLeadsService } from './mobile-leads.service';
 import { LEAD_GONE_MESSAGE, TERMINAL_LEAD_STATUSES, stamp, wallTime } from './mobile-lead.wire';
-import { leadDoctor } from '../../../domain/core/lead-doctor';
+import { isCampaignDoctor, leadDoctor } from '../../../domain/core/lead-doctor';
+import { dropAutoReminders, logBookingEvent } from '../../../domain/booking-lifecycle';
 import { CampaignMessage } from '../../../domain/core/campaign-extras.entity';
 import { unlockLead } from '../lifecycle/lead-lock';
 
 const MAX_LEAD_NOTES = 2000;
+/** A booking whose visit came: it belongs to the doctor it was with. */
+const VISITED = ['examined', 'no_show'];
 export const MAX_CONTACT_NOTE = 300;
 export const WRITTEN_CONTACT_CHANNELS = ['whatsapp'];
 
@@ -484,6 +487,109 @@ export class MobileLeadWritesService {
     });
   }
 
+  // ───────────────────────────── another doctor («تغيير الطبيب») ─────────────────────────────
+  async doctorTargets(companyId: string, userId: string, leadId: number) {
+    const lead = await this.reads.ownLead(companyId, userId, leadId);
+    const current = leadDoctor(lead);
+    const rows: any[] = await this.dataSource.query('SELECT id, name, city FROM doctors WHERE company_id = ? AND active = 1 ORDER BY name', [companyId]);
+    const bookings = await this.dataSource.getRepository(Booking).find({ where: { company_id: companyId, lead_id: leadId } });
+    const live = bookings.find((b) => b.status === 'scheduled');
+    return {
+      currentDoctorId: current ? Number(current.id) : null,
+      currentDoctorName: current?.name ?? null,
+      // told before the rep confirms: the appointment that will be cancelled, and that the earlier visit stays where it is
+      activeBookingAt: live ? wallTime(live.scheduled_for) : null,
+      visited: bookings.some((b) => VISITED.includes(b.status)),
+      doctors: rows.filter((d) => Number(d.id) !== Number(current?.id)).map((d) => ({ id: Number(d.id), name: d.name, city: d.city ?? null })),
+    };
+  }
+
+  /**
+   * «تغيير الطبيب» (the person's ask 2026-12-29): the client registered for one doctor and wants another (nearer, say).
+   * The lead becomes the new doctor's everywhere (COALESCE(l.doctor_id, c.doctor_id)) and stays the rep's, in the campaign
+   * its ad came from. An appointment with the earlier doctor is cancelled: its time was that doctor's.
+   *
+   * A booking's doctor is its lead's, so a client who already had a visit (examined or no-show) is not moved, which would
+   * take that visit to the new doctor's numbers: they become the next version, under the new doctor, and the earlier lead
+   * stays with its visit.
+   */
+  async changeDoctor(companyId: string, userId: string, leadId: number, dto: ChangeDoctorDto) {
+    const done = await this.dataSource.transaction(async (em) => {
+      const [lead]: any[] = await em.query(
+        `SELECT l.id, l.status, l.status_id AS statusId, l.campaign_id AS campaignId, l.service_id AS serviceId, l.notes, c.doctor_id AS campaignDoctor, d.id AS doctorId, d.name AS doctorName
+           FROM leads l JOIN campaigns c ON c.company_id = l.company_id AND c.id = l.campaign_id
+           LEFT JOIN doctors d ON d.company_id = l.company_id AND d.id = COALESCE(l.doctor_id, c.doctor_id)
+          WHERE l.company_id = ? AND l.id = ? AND l.owner_user_id = ? AND l.status <> 'archived' FOR UPDATE OF l`,
+        [companyId, leadId, userId],
+      );
+      if (!lead) throw new NotFoundException(LEAD_GONE_MESSAGE);
+      const [to]: any[] = await em.query('SELECT id, name FROM doctors WHERE company_id = ? AND id = ? AND active = 1', [companyId, dto.doctorId]);
+      if (!to) throw new BadRequestException('الطبيب غير موجود أو متوقف');
+      const toId = Number(to.id);
+      const fromId = lead.doctorId == null ? null : Number(lead.doctorId);
+      if (toId === fromId) throw new BadRequestException(`العميل مسجّل مع ${to.name} بالفعل`);
+
+      const bookings = await em.getRepository(Booking).find({ where: { company_id: companyId, lead_id: leadId }, order: { scheduled_for: 'DESC' } });
+      const live = bookings.find((b) => b.status === 'scheduled');
+      const lastVisit = bookings.find((b) => VISITED.includes(b.status));
+      if (lastVisit) {
+        const [moved]: any[] = await em.query('SELECT to_name AS name FROM lead_doctor_changes WHERE company_id = ? AND lead_id = ? AND new_lead_id IS NOT NULL LIMIT 1', [companyId, leadId]);
+        if (moved) throw new ConflictException(`سبق تحويل العميل من هذا التسجيل إلى ${moved.name}؛ افتح تسجيله الجديد`);
+      }
+      if (live) {
+        await em.getRepository(Booking).update({ id: live.id, company_id: companyId }, { status: 'cancelled' });
+        await logBookingEvent(em, companyId, Number(live.id), 'cancelled', { reason: 'doctor_changed', from: lead.doctorName, to: to.name }, userId);
+        await dropAutoReminders(em, companyId, leadId, ['unconfirmed']);
+      }
+
+      let newLeadId: number | null = null;
+      if (lastVisit) {
+        newLeadId = await this.versionForDoctor(em, companyId, userId, lead, { id: toId, name: to.name });
+        if (!TERMINAL_LEAD_STATUSES.includes(lead.status)) {
+          await em.getRepository(Lead).update({ id: leadId, company_id: companyId }, { status: lastVisit.status as Lead['status'], status_id: null });
+        }
+      } else {
+        await em.getRepository(Lead).update(
+          { id: leadId, company_id: companyId },
+          // back with the campaign's own doctor: nothing to keep on the lead
+          { doctor_id: Number(lead.campaignDoctor) === toId ? null : toId, ...(live ? { status: 'follow_up' as Lead['status'], status_id: null } : {}) },
+        );
+      }
+      await em.query(
+        'INSERT INTO lead_doctor_changes (company_id, lead_id, new_lead_id, from_doctor_id, from_name, to_doctor_id, to_name, user_id, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+        [companyId, leadId, newLeadId, fromId, lead.doctorName ?? null, toId, to.name, userId, new Date()],
+      );
+      return { leadId: newLeadId ?? leadId, version: newLeadId !== null, bookingCancelled: !!live, doctorName: to.name as string };
+    });
+    return { ok: true, ...done, lead: await this.leadView(companyId, userId, done.leadId) };
+  }
+
+  /** The client's next version under another doctor, the rep's, still being followed up, with the notes, contact and promised calls of the earlier one. */
+  private async versionForDoctor(em: EntityManager, companyId: string, userId: string, lead: any, to: { id: number; name: string }): Promise<number> {
+    const now = new Date();
+    const leadId = Number(lead.id);
+    const campaignId = Number(lead.campaignId);
+    const newLeadId = await makeVersion(em, {
+      companyId, fromLeadId: leadId, campaignId, doctorId: to.id, serviceId: lead.serviceId == null ? null : Number(lead.serviceId), source: 'manual_rep',
+      registeredAt: now, note: [`حُوّل العميل${lead.doctorName ? ` من ${lead.doctorName}` : ''} إلى ${to.name}`, lead.notes].filter(Boolean).join('\n'), ownerUserId: userId,
+    });
+    const open = ['interested', 'very_interested', 'follow_up'].includes(lead.status);
+    await em.query(
+      `UPDATE leads n JOIN leads o ON o.company_id = n.company_id AND o.id = ?
+          SET n.status = ?, n.status_id = ?, n.alt_name = o.alt_name, n.client_contact_at = o.client_contact_at, n.client_contact_via = o.client_contact_via, n.client_contact_note = o.client_contact_note
+        WHERE n.company_id = ? AND n.id = ?`,
+      [leadId, open ? lead.status : 'follow_up', open ? lead.statusId : null, companyId, newLeadId],
+    );
+    await em.query(
+      `INSERT INTO lead_returns (company_id, lead_id, campaign_id, doctor_id, source, action, prev_campaign_id, prev_doctor_id, prev_status, registered_at, new_lead_id)
+       VALUES (?,?,?,?,'rep','version',?,?,?,?,?)`,
+      [companyId, leadId, campaignId, to.id, campaignId, lead.doctorId ?? null, lead.status, now, newLeadId],
+    );
+    await dropAutoReminders(em, companyId, leadId);
+    await em.query('UPDATE reminders SET lead_id = ? WHERE company_id = ? AND lead_id = ?', [newLeadId, companyId, leadId]);
+    return newLeadId;
+  }
+
   async whatsappSent(companyId: string, userId: string, leadId: number) {
     const lead = await this.reads.ownLead(companyId, userId, leadId);
     const now = new Date();
@@ -552,7 +658,9 @@ export class MobileLeadWritesService {
     // campaign when it has one, else the campaign's general messages
     const campaignRows = lead.campaign_id == null ? [] : await this.dataSource.getRepository(CampaignMessage).find({ where: { company_id: companyId, campaign_id: Number(lead.campaign_id) }, order: { sort_order: 'ASC', id: 'ASC' } });
     const doctorsOwn = doctor ? campaignRows.filter((m) => m.doctor_id != null && Number(m.doctor_id) === Number(doctor.id)) : [];
-    const own = doctorsOwn.length ? doctorsOwn : campaignRows.filter((m) => m.doctor_id == null);
+    // a client moved to a doctor outside the campaign gets that doctor's messages: the campaign's name the earlier one
+    const campaigns = !doctor || (await isCampaignDoctor(this.dataSource, companyId, Number(lead.campaign_id), Number(doctor.id)));
+    const own = doctorsOwn.length ? doctorsOwn : campaigns ? campaignRows.filter((m) => m.doctor_id == null) : [];
     if (!doctor && !own.length) return { doctorId: null, doctorName: null, messages: [] as unknown[] };
 
     // The live booking is the one meant; a lead whose booking is over falls back to its most recent. With no booking at all,

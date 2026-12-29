@@ -21,6 +21,7 @@ import { LeadHandover } from '../../domain/history/lead-handover.entity';
 import { Reminder } from '../../domain/history/reminder.entity';
 import { CompanyMembership, MembershipStatus } from '../../modules/company-memberships/entities/company-membership.entity';
 import { CreateLeadDto, LeadListQuery, PastVisitDto, UpdateLeadDto } from './dto/leads.dto';
+import { doctorChanges } from '../../domain/core/lead-doctor';
 import { dropAutoReminders, logBookingEvent, recordPastVisit, upsertReminder } from '../../domain/booking-lifecycle';
 import { LeadStatusDef } from '../../domain/core/lead-status.entity';
 import { unlockLead } from '../../modules/mobile/lifecycle/lead-lock';
@@ -334,6 +335,7 @@ export class LeadsService {
     if (dto.campaign_id !== undefined && dto.campaign_id !== Number(lead.campaign_id)) {
       const target = await this.campaignInScope(s, dto.campaign_id);
       changes.campaign_id = target.campaign.id;
+      if (target.campaign.doctor_id != null) changes.doctor_id = null; // the new campaign's doctor, as when a whole campaign is moved
       teamId = target.teamId;
     }
     if (dto.owner_user_id !== undefined) {
@@ -598,6 +600,7 @@ export class LeadsService {
        FROM fin_case_followups f JOIN fin_cases c ON c.company_id = f.company_id AND c.id = f.case_id
        JOIN bookings b ON b.company_id = c.company_id AND b.id = c.booking_id
        WHERE f.company_id = ? AND b.lead_id = ? ORDER BY f.id DESC LIMIT 100`, [s.companyId, id]);
+    const moves = await doctorChanges(this.dataSource, s.companyId, id);
     const extra = full ? await this.fullActivity(s.companyId, lead, who, labels) : [];
     const events = [
       ...extra,
@@ -605,6 +608,7 @@ export class LeadsService {
       ...plan.map((p) => ({ at: p.at, kind: 'plan_followup', outcome: p.outcome, label: OUTCOME_LABELS[p.outcome] || p.outcome, note: p.note ?? null, next_on: p.nextOn ?? null, by: who(p.userId) })),
       ...results.map((r) => ({ at: r.created_at, kind: 'call_result', outcome: r.outcome, label: r.status_id ? labels.get(Number(r.status_id)) ?? null : null, call_kind: r.kind, by: who(r.user_id) })),
       ...handovers.map((h) => ({ at: h.created_at, kind: 'handover', reason: h.reason, from: who(h.from_user_id), to: who(h.to_user_id), by: null })),
+      ...moves.map((m) => ({ at: m.at, kind: 'doctor_change', from: m.from, to: m.to, by: who(m.userId) })),
       ...reminders.map((r) => ({ at: r.created_at, kind: 'reminder', remind_at: r.remind_at, reason: r.reason, by: who(r.user_id) })),
       ...bookings.map((b) => ({ at: b.contacted_at, kind: 'booking', scheduled_for: b.scheduled_for, status: b.status, note: b.notes?.trim() || null, by: who(b.booked_by_user_id) })),
       ...(lead.archived_at ? [{ at: lead.archived_at, kind: 'archived', by: who(lead.archived_by) }] : []),
