@@ -15,9 +15,11 @@ import 'package:motfried/screens/plan_panel.dart';
 import 'package:motfried/screens/shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// «متابعة لاحقة» on a lead's page brings the rep to that lead's own card in the «متابعة لاحقة» list.
+/// Recording «متابعة لاحقة» on a lead, or tapping that status on its page, brings the rep to the lead's own card in the
+/// «متابعة لاحقة» list.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  var status = 'follow_up';
 
   http.Response json(Object o) => http.Response.bytes(utf8.encode(jsonEncode(o)), 200);
   // 1–40 are ahead, 41–80 are late
@@ -28,6 +30,7 @@ void main() {
   }
 
   setUp(() async {
+    status = 'follow_up';
     SharedPreferences.setMockInitialValues({});
     await Session.init();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -36,10 +39,12 @@ void main() {
       final path = req.url.path;
       if (path.endsWith('/my/followups/counts')) return json({'scheduled': 80});
       if (path.endsWith('/my/followups')) return json({'items': [for (var i = 1; i <= 80; i++) item(i)]});
+      if (path.endsWith('/my/entitlement')) return json({'state': 'active', 'allowed': {'read': true, 'work': true}});
+      if (path.endsWith('/call-results')) status = '${(jsonDecode(req.body) as Map)['outcome']}';
       final lead = RegExp(r'/leads/(\d+)$').firstMatch(path);
       if (lead != null) {
         final id = int.parse(lead.group(1)!);
-        final l = {'id': id, 'name': 'lead $id', 'phone': '0100000${1000 + id}', 'status': 'follow_up'};
+        final l = {'id': id, 'name': 'lead $id', 'phone': '0100000${1000 + id}', 'status': status};
         return json({...l, 'lead': l});
       }
       return json({});
@@ -118,5 +123,50 @@ void main() {
     await t.pumpWidget(const SizedBox());
     Live.stop();
     await t.pump(const Duration(minutes: 2));
+  });
+
+  /// Opens lead 20 as an interested one, over the app, and records «متابعة لاحقة» on it for tomorrow.
+  Future<void> postpone(WidgetTester t, {bool autoDial = false}) async {
+    status = 'interested';
+    t.view.physicalSize = const Size(1000, 4000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(const MaterialApp(home: Shell()));
+    await t.pump(const Duration(seconds: 1));
+    Navigator.of(t.element(find.byType(Shell))).push(MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: 20, autoDial: autoDial)));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.descendant(of: find.byType(LeadWorkScreen), matching: find.text(Session.terms.outcome('follow_up'))).first);
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    Navigator.of(t.element(find.text('متى نتصل به؟'))).pop(DateTime.now().add(const Duration(days: 1)));
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    await t.tap(find.widgetWithText(FilledButton, 'تم'));
+    for (var i = 0; i < 20; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    expect(status, 'follow_up');
+  }
+
+  Future<void> leave(WidgetTester t) async {
+    await t.pumpWidget(const SizedBox());
+    Live.stop();
+    await t.pump(const Duration(minutes: 2));
+  }
+
+  testWidgets('recording «متابعة لاحقة» takes the rep to the card', (t) async {
+    await postpone(t);
+    expect(find.byType(LeadWorkScreen), findsNothing);
+    final framed = find.byWidgetPredicate((w) => w is FoundFrame && w.on);
+    expect(find.descendant(of: framed, matching: find.text('later 20')), findsOneWidget);
+    await leave(t);
+  });
+
+  testWidgets('in an auto-dial session the rep stays on the lead', (t) async {
+    await postpone(t, autoDial: true);
+    expect(find.byType(LeadWorkScreen), findsOneWidget);
+    await leave(t);
   });
 }

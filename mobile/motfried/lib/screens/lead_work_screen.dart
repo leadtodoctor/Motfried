@@ -546,7 +546,8 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   }
 
   /// The result is in: the rep stays on the lead (to close it, message the client, or call again) and «التالي» moves on.
-  /// The choice is cleared so the next result is a new one, and the lead is read again for its new status.
+  /// The choice is cleared so the next result is a new one, and the lead is read again for its new status. A lead just
+  /// postponed takes the rep to its place in «متابعة لاحقة» instead (not in an auto-dial session, which it would end).
   Future<void> _finish(String kind, String label, {bool reload = true}) async {
     if (!mounted) return;
     setState(() {
@@ -559,7 +560,13 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
       _busy = false;
       _lastCall = null;
     });
-    if (reload) await _load();
+    if (!reload) return;
+    await _load();
+    if (!mounted || kind != 'follow_up' || widget.autoDial) return;
+    final l = _lead;
+    // not over a call or a page the rep has opened meanwhile, nor for a lead the server keeps under another status
+    if (l == null || l.status != 'follow_up' || !_recorded || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    ShellState.current?.openScheduled(CaseFocus(l.id, l.phone));
   }
 
   /// The ready WhatsApp messages: after a result, the one that fits it first (and sending counts as messaging the client).

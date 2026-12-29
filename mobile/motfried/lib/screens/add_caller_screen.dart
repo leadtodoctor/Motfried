@@ -12,6 +12,7 @@ import '../widgets/common.dart';
 import '../widgets/outcome_grid.dart';
 import 'booking_screen.dart';
 import 'lead_work_screen.dart';
+import 'shell.dart';
 
 /// «إضافة رقم جديد»: a number that called and is no lead of the company. The rep gives it a name and, if they like, its
 /// status, and each status goes the way it goes on a lead's page: the booking opens the booking form, a follow-up asks
@@ -147,6 +148,12 @@ class _AddCallerScreenState extends State<AddCallerScreen> {
       toast(context, 'أُضيف ${lead.displayName} دون حالة: $failed', duration: const Duration(seconds: 12));
     } else {
       toast(context, picked == null ? 'تمت إضافة ${Terms.al(t.lead)} إلى قائمتك' : 'أُضيف ${lead.displayName}: ${picked.label}');
+    }
+    final shell = ShellState.current;
+    if (failed == null && picked?.kind == 'follow_up' && shell != null) {
+      // postponed: to its place in «متابعة لاحقة», as from a lead's page
+      shell.openScheduled(CaseFocus(lead.id, lead.phone));
+      return;
     }
     Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => LeadWorkScreen(leadId: lead.id)));
   }
