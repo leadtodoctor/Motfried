@@ -517,8 +517,8 @@ export class MobileLeadsService {
   }
 
   /**
-   * The campaigns this Call Center employee is linked to (distribution / the campaign wizard), newest first. A lead they
-   * add goes into one of them. An employee with only older doctor links has none here and adds under the doctor.
+   * The campaigns this Call Center employee is linked to (distribution / the campaign wizard), newest first. An app before
+   * addTargets offers only these for a lead added by hand. An employee with only older doctor links has none here and adds under the doctor.
    */
   async myCampaigns(companyId: string, userId: string): Promise<{ id: number; name: string; serviceId: number | null; serviceName: string | null }[]> {
     const rows: any[] = await this.dataSource.query(
@@ -538,6 +538,36 @@ export class MobileLeadsService {
 
   async campaigns(companyId: string, userId: string) {
     return { campaigns: await this.myCampaigns(companyId, userId) };
+  }
+
+  /**
+   * Where a rep may add a lead by hand (the person's rule 2027-01-01): any campaign and any active doctor of the company,
+   * linked to the rep or not. `mine` marks the rep's own campaigns, which come first. What a rep may pull from the pool
+   * still goes by their links only. A stopped doctor's campaign is offered only to the reps linked to it.
+   */
+  async addTargets(companyId: string, userId: string) {
+    const mine = new Set((await this.myCampaigns(companyId, userId)).map((c) => c.id));
+    const [campaigns, doctors]: any[][] = await Promise.all([
+      this.dataSource.query(
+        `SELECT c.id, c.name, c.service_id AS serviceId, s.name AS serviceName, c.doctor_id AS doctorId, d.name AS doctorName, d.active AS doctorActive
+           FROM campaigns c
+           LEFT JOIN doctors d ON d.company_id = c.company_id AND d.id = c.doctor_id
+           LEFT JOIN services s ON s.company_id = c.company_id AND s.id = c.service_id
+          WHERE c.company_id = ?
+          ORDER BY c.active DESC, c.id DESC`,
+        [companyId],
+      ),
+      this.dataSource.query('SELECT id, name, city FROM doctors WHERE company_id = ? AND active = 1 ORDER BY name', [companyId]),
+    ]);
+    const num = (v: any) => (v == null ? null : Number(v));
+    const open = campaigns
+      .map((c) => ({ ...c, id: Number(c.id), mine: mine.has(Number(c.id)) }))
+      .filter((c) => c.mine || c.doctorId == null || Number(c.doctorActive))
+      .map((c) => ({ id: c.id as number, name: c.name as string, serviceId: num(c.serviceId), serviceName: (c.serviceName ?? null) as string | null, doctorId: num(c.doctorId), doctorName: (c.doctorName ?? null) as string | null, mine: c.mine as boolean }));
+    return {
+      campaigns: [...open.filter((c) => c.mine), ...open.filter((c) => !c.mine)],
+      doctors: doctors.map((d) => ({ id: Number(d.id), name: d.name as string, city: (d.city ?? null) as string | null })),
+    };
   }
 
   async servicesList(companyId: string) {

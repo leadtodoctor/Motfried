@@ -128,6 +128,14 @@ describe('repAddExisting', () => {
       expect((await repAddExisting(f.em as any, { ...add, serviceId: picked, ownerActive: true })).action).toBe('taken');
     }
   });
+  it('same campaign, another doctor picked: a new version under that doctor; a lead with no doctor yet takes it', async () => {
+    const f = fakeEm(lead({ campaignId: 20, leadDoctor: 3, owner: 'other' }));
+    expect(await repAddExisting(f.em as any, { ...add, doctorId: 4, ownerActive: true })).toEqual({ action: 'version', leadId: 99 });
+    expect(madeLead(f)!.params[2]).toBe(4);
+    const g = fakeEm(lead({ campaignId: 20, leadDoctor: null, campaignDoctor: null, owner: null }));
+    expect((await repAddExisting(g.em as any, { ...add, doctorId: 4 })).action).toBe('claimed');
+    expect(g.writes.find((w) => /UPDATE leads SET owner_user_id/.test(w.sql))!.params).toContain(4);
+  });
   it('another campaign: the rep\'s own new version, from the call center', async () => {
     const f = fakeEm(lead({ owner: 'other' }));
     expect(await repAddExisting(f.em as any, { ...add, ownerActive: true })).toEqual({ action: 'version', leadId: 99 });

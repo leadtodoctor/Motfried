@@ -284,18 +284,19 @@ export function rowKey(spreadsheet: string, row: Record<string, string>, phone: 
 }
 
 /**
- * A rep adds by hand a number the company already has (the person reached them on WhatsApp, say), into one of their
+ * A rep adds by hand a number the company already has (the person reached them on WhatsApp, say), into any of the company's
  * campaigns. The same rules as a registration, with the rep first in line because they reached the person:
- *  - the same campaign and service, latest version still open and recent: that lead. Unowned (in the pool, or its rep left) it becomes
+ *  - the same campaign, service and doctor, latest version still open and recent: that lead. Unowned (in the pool, or its rep left) it becomes
  *    the rep's at once; already theirs it is simply opened; with another active rep it stays there (`taken`),
  *    unless the client is being booked now (`forBooking`): then the next version, as below, so the booking is not lost.
- *  - another campaign, another service (the person's rule 2026-12-25), or the latest version closed, booked or REOPEN_AFTER_DAYS old: the person's next version, the rep's.
+ *  - another campaign, another service (the person's rule 2026-12-25), another doctor, or the latest version closed, booked or REOPEN_AFTER_DAYS old: the person's next version, the rep's.
  * `serviceId` is the one the rep picked, null when none was: only a service picked against a known one is another service.
+ * `doctorId` is a doctor picked instead of the campaign's own, null when none was; a lead with no doctor yet takes it.
  * Kept in lead_returns (source `rep`), so it counts as «مسترجع» like any return.
  */
 export async function repAddExisting(
   em: Pick<EntityManager, 'query'>,
-  a: { companyId: string; userId: string; leadId: number; campaignId: number; serviceId: number | null; name: string; note?: string | null; ownerActive: boolean; forBooking?: boolean },
+  a: { companyId: string; userId: string; leadId: number; campaignId: number; doctorId?: number | null; serviceId: number | null; name: string; note?: string | null; ownerActive: boolean; forBooking?: boolean },
 ): Promise<{ action: 'version' | 'claimed' | 'mine' | 'taken'; leadId: number }> {
   const [l] = await em.query(
     `SELECT l.id, l.status, l.campaign_id AS campaignId, l.owner_user_id AS owner, l.doctor_id AS leadDoctor, c.doctor_id AS campaignDoctor, l.created_at AS createdAt,
@@ -311,23 +312,24 @@ export async function repAddExisting(
   const stale = now.getTime() - last >= REOPEN_AFTER_DAYS * DAY_MS;
   const closed = Number(l.hasBooking) > 0 || CLOSED.includes(l.status) || l.status === 'archived';
   const otherService = a.serviceId != null && l.serviceId != null && Number(l.serviceId) !== a.serviceId;
+  const curDoctor = l.leadDoctor != null ? Number(l.leadDoctor) : l.campaignDoctor != null ? Number(l.campaignDoctor) : null;
+  const otherDoctor = a.doctorId != null && curDoctor != null && curDoctor !== a.doctorId;
   const withColleague = !!l.owner && l.owner !== a.userId && a.ownerActive;
-  if (Number(l.campaignId) === a.campaignId && !otherService && !closed && !stale && !(withColleague && a.forBooking)) {
+  if (Number(l.campaignId) === a.campaignId && !otherService && !otherDoctor && !closed && !stale && !(withColleague && a.forBooking)) {
     if (l.owner === a.userId) return { action: 'mine', leadId: a.leadId };
     if (withColleague) return { action: 'taken', leadId: a.leadId };
     await em.query(
       `UPDATE leads SET owner_user_id = ?, claimed_at = ?, first_claimed_at = COALESCE(first_claimed_at, ?), contacted_before = 1,
-              notes = CONCAT_WS('\n', NULLIF(notes, ''), ?) WHERE company_id = ? AND id = ?`,
-      [a.userId, stamp(now), stamp(now), `أضافه الكول سنتر بتاريخ ${cairoDate(now)} بعد تواصل العميل`, a.companyId, a.leadId],
+              doctor_id = COALESCE(doctor_id, ?), notes = CONCAT_WS('\n', NULLIF(notes, ''), ?) WHERE company_id = ? AND id = ?`,
+      [a.userId, stamp(now), stamp(now), curDoctor == null ? a.doctorId ?? null : null, `أضافه الكول سنتر بتاريخ ${cairoDate(now)} بعد تواصل العميل`, a.companyId, a.leadId],
     );
     if (l.owner) {
       await em.query('INSERT INTO lead_handovers (company_id, lead_id, from_user_id, to_user_id, reason, attempts) VALUES (?,?,?,?,?,0)', [a.companyId, a.leadId, l.owner, a.userId, 'rep_added']);
     }
     return { action: 'claimed', leadId: a.leadId };
   }
-  const curDoctor = l.leadDoctor != null ? Number(l.leadDoctor) : l.campaignDoctor != null ? Number(l.campaignDoctor) : null;
   const [c] = await em.query('SELECT doctor_id AS doctorId FROM campaigns WHERE company_id = ? AND id = ?', [a.companyId, a.campaignId]);
-  const doctorId = c?.doctorId != null ? Number(c.doctorId) : null;
+  const doctorId = a.doctorId ?? (c?.doctorId != null ? Number(c.doctorId) : null);
   const newLead = await makeVersion(em, {
     companyId: a.companyId, fromLeadId: a.leadId, campaignId: a.campaignId, doctorId, serviceId: a.serviceId, source: 'manual_rep',
     registeredAt: now, name: a.name, note: a.note, ownerUserId: a.userId,

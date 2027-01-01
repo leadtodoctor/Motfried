@@ -174,15 +174,68 @@ describe('Mobile lead writes and messages (/api/mobile)', () => {
       expect(res.body.error).toBe(error);
     });
 
-    it('requires a linked doctor, and refuses one the rep is not linked to (including another company\'s)', async () => {
-      const msg = 'يجب ربطك بحملة أولًا لإضافة ليد؛ اطلب ذلك من المسؤول';
-      const noDoctors = await api.post('repA2', '/leads', { name: 'x', phone: newPhone() });
-      expect(noDoctors.status).toBe(400);
-      expect(noDoctors.body.error).toBe(msg);
-      for (const doctorId of [mob.docA3, mob.docB, 987654]) {
-        const res = await api.post('repA1', '/leads', { name: 'x', phone: newPhone(), doctorId });
-        expect(res.status).toBe(400);
-        expect(res.body.error).toBe(msg);
+    it('offers every campaign and active doctor of the company, the rep\'s own first, and nothing of another company', async () => {
+      const off = await f.mkDoctor(ids.A, 'د. متوقف', { active: false });
+      const offCampaign = await f.mkCampaign(ids.A, off, 'Campaign stopped doctor');
+      const mine = (await api.get('repA1', '/my/add-targets')).body;
+      expect(mine.campaigns[0].mine).toBe(true);
+      expect(mine.campaigns.find((c: any) => c.id === ids.srcDoc3)).toMatchObject({ name: 'Campaign unlinked doctor', doctorId: mob.docA3, doctorName: 'د. غير مربوط', mine: false });
+      const none = (await api.get('repA2', '/my/add-targets')).body; // linked to nothing
+      expect(none.campaigns.map((c: any) => c.id).sort()).toEqual(mine.campaigns.map((c: any) => c.id).sort());
+      expect(none.campaigns.every((c: any) => !c.mine)).toBe(true);
+      expect(none.campaigns.some((c: any) => [offCampaign, ids.srcB].includes(c.id))).toBe(false);
+      expect(none.doctors.map((d: any) => d.id).sort()).toEqual([mob.docA1, mob.docA2, mob.docA3].sort());
+      // what the rep is linked to is as it was
+      expect((await api.get('repA2', '/my/campaigns')).body.campaigns).toEqual([]);
+    });
+
+    it('a rep linked to nothing adds into any campaign, under any doctor, then opens, edits and books the lead', async () => {
+      const add = (extra: object) => api.post('repA2', '/leads', { name: 'غير مرتبط', phone: newPhone(), ...extra });
+      const res = await add({ campaignId: ids.srcDoc3, forBooking: true });
+      expect(res.status).toBe(201);
+      expect(res.body.lead).toMatchObject({ doctorId: mob.docA3 });
+      const id = res.body.lead.id;
+      expect(await repo(Lead).findOneByOrFail({ id })).toMatchObject({ owner_user_id: ids.repA2, campaign_id: ids.srcDoc3, doctor_id: null });
+      expect((await api.get('repA2', `/leads/${id}`)).status).toBe(200);
+      expect((await api.get('repA2', '/leads')).body.leads.map((l: any) => l.id)).toContain(id);
+      expect((await api.patch('repA2', `/leads/${id}`, { notes: 'ملاحظة' })).status).toBe(200);
+      const at = new Date(Date.now() + 3 * DAY).toISOString().slice(0, 10);
+      const booked = await api.post('repA2', '/bookings', { leadId: id, caseName: 'حالة', scheduledFor: `${at}T16:00` });
+      expect([booked.status, booked.body.error]).toEqual([201, undefined]);
+
+      // another doctor than the campaign's: the lead is that doctor's, in the campaign picked
+      const other = await add({ campaignId: ids.srcA1, doctorId: mob.docA3 });
+      expect(other.status).toBe(201);
+      expect(other.body.lead).toMatchObject({ doctorId: mob.docA3, doctorName: 'د. غير مربوط' });
+      expect(await repo(Lead).findOneByOrFail({ id: other.body.lead.id })).toMatchObject({ campaign_id: ids.srcA1, doctor_id: ids.docA3 });
+
+      // a doctor alone: their latest campaign
+      expect(await repo(Lead).findOneByOrFail({ id: (await add({ doctorId: mob.docA3 })).body.lead.id })).toMatchObject({ campaign_id: ids.srcDoc3, doctor_id: null });
+    });
+
+    it('a colleague\'s number added into a campaign the rep is not linked to is the rep\'s new version', async () => {
+      const phone = newPhone();
+      const first = await f.mkLead(ids.A, ids.srcA1, 'v1', { phone, owner_user_id: ids.repA1, claimed_at: hours(2), first_claimed_at: hours(2) });
+      for (const [body, campaign] of [[{ campaignId: ids.srcDoc3 }, ids.srcDoc3], [{ campaignId: ids.srcA1, doctorId: mob.docA2 }, ids.srcA1]] as const) {
+        const res = await api.post('repA2', '/leads', { name: 'v', phone, ...body });
+        expect(res.status).toBe(201);
+        expect(res.body.version).toBe(true);
+        expect(await repo(Lead).findOneByOrFail({ id: res.body.lead.id })).toMatchObject({ owner_user_id: ids.repA2, campaign_id: campaign, root_lead_id: Number(first.id) });
+      }
+      expect((await repo(Lead).findOneByOrFail({ id: first.id })).owner_user_id).toBe(ids.repA1);
+    });
+
+    it('refuses a campaign or doctor that is not the company\'s, and asks for one when none is sent', async () => {
+      const add = (extra: object) => api.post('repA2', '/leads', { name: 'x', phone: newPhone(), ...extra });
+      for (const [extra, error] of [
+        [{ campaignId: ids.srcB }, 'الحملة غير موجودة أو متوقفة'],
+        [{ campaignId: 987654 }, 'الحملة غير موجودة أو متوقفة'],
+        [{ doctorId: mob.docB }, 'الطبيب غير موجود أو متوقف'],
+        [{ campaignId: ids.srcA1, doctorId: mob.docB }, 'الطبيب غير موجود أو متوقف'],
+        [{}, 'اختر الحملة التي يتبعها العميل؛ إن لم تظهر لك فحدّث التطبيق'],
+      ] as const) {
+        const res = await add(extra);
+        expect([res.status, res.body.error]).toEqual([400, error]);
       }
     });
 

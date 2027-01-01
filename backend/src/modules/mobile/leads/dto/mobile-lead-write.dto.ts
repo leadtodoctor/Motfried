@@ -11,8 +11,9 @@ export class CreateMobileLeadDto {
   @IsOptional() @IsString() phone?: string;
   @IsOptional() @IsString() whatsappPhone?: string;
   @IsOptional() @IsString() notes?: string;
+  /** Any active doctor of the company: instead of the campaign's own, or alone (the lead goes into the doctor's latest campaign). */
   @IsOptional() @IsInt() doctorId?: number;
-  /** The campaign the lead goes into (one this employee works on); older app versions send doctorId instead. */
+  /** The campaign the lead goes into: any of the company's, linked to this employee or not. */
   @IsOptional() @IsInt() campaignId?: number;
   /** The service the client asked about (one of the company's). */
   @IsOptional() @IsInt() serviceId?: number;

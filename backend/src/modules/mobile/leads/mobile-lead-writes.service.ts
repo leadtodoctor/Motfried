@@ -43,6 +43,9 @@ export function str(value: unknown, max: number): string | null {
   return s.length > max ? s.slice(0, max) : s;
 }
 
+/** Where a lead added by hand goes. `doctorId`: one other than the campaign's own; null leaves it to the campaign. */
+interface AddTarget { campaignId: number; serviceId: number | null; doctorId: number | null }
+
 const isDuplicateKey = (e: any) => ['ER_DUP_ENTRY', 'ER_LOCK_DEADLOCK'].includes(e?.code ?? e?.driverError?.code);
 const isPhoneTaken = (e: any) => e instanceof ConflictException && (e.getResponse() as any)?.code === 'PHONE_TAKEN';
 
@@ -107,39 +110,33 @@ export class MobileLeadWritesService {
     }
 
     const existing = await this.findByNumber(companyId, phone);
-    // only an old app that sends a doctor (no campaign) keeps the plain refusal; a campaign add follows the version rules below
-    if (existing && !dto.forBooking && dto.doctorId && !dto.campaignId) throw this.duplicateError(existing, userId);
 
-    // The lead goes into one of the campaigns this employee is linked to. An employee with only doctor links (or an older
-    // app version that sends a doctor) adds under the doctor's latest campaign, as before.
-    let target: { campaignId: number; serviceId: number | null } | null = null;
+    // Any campaign and any active doctor of the company, linked to this employee or not (the person's rule 2027-01-01). A
+    // doctor alone means their latest campaign. With neither (an older app), it is the employee's only campaign, or their
+    // linked doctor.
+    let target: AddTarget | null = null;
     let legacyDoctorId: number | null = null;
-    const mine = dto.doctorId && !dto.campaignId ? [] : await this.reads.myCampaigns(companyId, userId);
-    if (mine.length || dto.campaignId) {
-      const picked = dto.campaignId ? mine.find((c) => c.id === dto.campaignId) : mine.length === 1 ? mine[0] : null;
-      if (dto.campaignId && !picked) throw new BadRequestException('اختر حملة من الحملات المرتبطة بك');
-      if (!picked && mine.length > 1) throw new BadRequestException('اختر الحملة التي يتبعها العميل');
-      if (picked) target = { campaignId: picked.id, serviceId: picked.serviceId };
-    }
-    if (!target) {
-      const linked = await this.reads.linkedDoctors(companyId, userId);
-      const chosen = dto.doctorId ? linked.find((d) => Number(d.id) === dto.doctorId) : linked[0];
-      if (!chosen) throw new BadRequestException('يجب ربطك بحملة أولًا لإضافة ليد؛ اطلب ذلك من المسؤول');
-      legacyDoctorId = Number(chosen.id);
+    if (dto.campaignId || dto.doctorId) {
+      target = await this.addTarget(companyId, userId, dto.campaignId, dto.doctorId);
+    } else {
+      const mine = await this.reads.myCampaigns(companyId, userId);
+      if (mine.length > 1) throw new BadRequestException('اختر الحملة التي يتبعها العميل');
+      if (mine.length) target = { campaignId: mine[0].id, serviceId: mine[0].serviceId, doctorId: null };
+      else {
+        const [linked] = await this.reads.linkedDoctors(companyId, userId);
+        if (!linked) throw new BadRequestException('اختر الحملة التي يتبعها العميل؛ إن لم تظهر لك فحدّث التطبيق');
+        legacyDoctorId = Number(linked.id);
+      }
     }
 
     if (existing && target) return this.addExisting(companyId, userId, existing, { name, serviceId, notes: str(dto.notes, MAX_LEAD_NOTES), campaign: target, forBooking: !!dto.forBooking });
     if (existing && !dto.forBooking) throw this.duplicateError(existing, userId);
-    if (existing) return this.takeForBooking(companyId, userId, existing, { name, serviceId, campaign: target });
+    if (existing) return this.takeForBooking(companyId, userId, existing, { name, serviceId });
 
     let leadId: number;
     try {
       leadId = await this.dataSource.transaction(async (em) => {
-        const campaigns = em.getRepository(Campaign);
-        const campaign = target
-          ? { id: target.campaignId, service_id: target.serviceId }
-          : (await campaigns.findOne({ where: { company_id: companyId, doctor_id: legacyDoctorId as number }, order: { id: 'DESC' } })) ??
-            (await campaigns.save(campaigns.create({ company_id: companyId, doctor_id: legacyDoctorId as number, name: 'إدخال يدوي' })));
+        const campaign = target ? { id: target.campaignId, service_id: target.serviceId } : await this.doctorCampaign(em, companyId, legacyDoctorId as number);
         const now = new Date();
         const saved = await em.getRepository(Lead).save(
           em.getRepository(Lead).create({
@@ -149,6 +146,7 @@ export class MobileLeadWritesService {
             whatsapp_phone: whatsapp,
             notes: str(dto.notes, MAX_LEAD_NOTES),
             campaign_id: campaign.id,
+            ...(target?.doctorId != null ? { doctor_id: target.doctorId } : {}),
             owner_user_id: userId,
             claimed_at: now,
             first_claimed_at: now,
@@ -180,8 +178,29 @@ export class MobileLeadWritesService {
     return { ok: true, lead: await this.leadView(companyId, userId, leadId) };
   }
 
+  /** The campaign, and the doctor when it is not the campaign's own, that a lead added by hand goes under. */
+  private async addTarget(companyId: string, userId: string, campaignId?: number, doctorId?: number): Promise<AddTarget> {
+    const { campaigns, doctors } = await this.reads.addTargets(companyId, userId);
+    const picked = campaignId ? campaigns.find((c) => c.id === campaignId) : null;
+    if (campaignId && !picked) throw new BadRequestException('الحملة غير موجودة أو متوقفة');
+    if (picked && (!doctorId || doctorId === picked.doctorId)) return { campaignId: picked.id, serviceId: picked.serviceId, doctorId: null };
+    if (!doctors.some((d) => d.id === doctorId)) throw new BadRequestException('الطبيب غير موجود أو متوقف');
+    if (picked) return { campaignId: picked.id, serviceId: picked.serviceId, doctorId: doctorId as number };
+    const campaign = await this.doctorCampaign(this.dataSource.manager, companyId, doctorId as number);
+    return { campaignId: Number(campaign.id), serviceId: campaign.service_id == null ? null : Number(campaign.service_id), doctorId: null };
+  }
+
+  /** The doctor's latest campaign; one for leads entered by hand is made when they have none. */
+  private async doctorCampaign(em: EntityManager, companyId: string, doctorId: number) {
+    const campaigns = em.getRepository(Campaign);
+    return (
+      (await campaigns.findOne({ where: { company_id: companyId, doctor_id: doctorId }, order: { id: 'DESC' } })) ??
+      (await campaigns.save(campaigns.create({ company_id: companyId, doctor_id: doctorId, name: 'إدخال يدوي' })))
+    );
+  }
+
   /**
-   * A number the company already has, added by the rep into one of their campaigns (repAddExisting: the version rules,
+   * A number the company already has, added by the rep into a campaign (repAddExisting: the version rules,
    * with the rep first in line). Another active rep's open lead in the same campaign and service is refused for a plain add, and stays with them beside the rep's new version for a booking; one the rep
    * holds already is refused with `mine` for a plain add (the app offers to open it) and taken as it is for a booking.
    */
@@ -189,13 +208,13 @@ export class MobileLeadWritesService {
     companyId: string,
     userId: string,
     existing: Lead,
-    o: { name: string; serviceId: number | null; notes: string | null; campaign: { campaignId: number; serviceId: number | null }; forBooking: boolean },
+    o: { name: string; serviceId: number | null; notes: string | null; campaign: AddTarget; forBooking: boolean },
   ) {
     const owner = existing.owner?.user;
     const ownerActive = !!owner && [UserStatus.ACTIVE, UserStatus.PENDING].includes(owner.status);
     const r = await this.dataSource.transaction((em) =>
       repAddExisting(em, {
-        companyId, userId, leadId: Number(existing.id), campaignId: o.campaign.campaignId, serviceId: o.serviceId,
+        companyId, userId, leadId: Number(existing.id), campaignId: o.campaign.campaignId, doctorId: o.campaign.doctorId, serviceId: o.serviceId,
         name: o.name, note: o.notes, ownerActive, forBooking: o.forBooking,
       }),
     );
@@ -212,15 +231,15 @@ export class MobileLeadWritesService {
   }
 
   /**
-   * A number the company already has, added again to be booked: no «already in the system» refusal. The lead comes to
-   * this employee (into the campaign picked, with the service given) ready for its booking, so nobody else calls it.
+   * A number the company already has, added again to be booked by an employee with no campaign, from an app that sends
+   * none: no «already in the system» refusal. The lead comes to this employee (with the service given) ready for its booking, so nobody else calls it.
    * Only a lead with a live booking is refused: it is booked already.
    */
   private async takeForBooking(
     companyId: string,
     userId: string,
     existing: Lead,
-    o: { name: string; serviceId: number | null; campaign: { campaignId: number; serviceId: number | null } | null },
+    o: { name: string; serviceId: number | null },
   ) {
     const leadId = Number(existing.id);
     const live = await this.dataSource.getRepository(Booking).findOne({ where: { company_id: companyId, lead_id: leadId, status: 'scheduled' } });
@@ -230,8 +249,6 @@ export class MobileLeadWritesService {
     const now = new Date();
     const fromUser = existing.owner_user_id && existing.owner_user_id !== userId ? existing.owner_user_id : null;
     await this.dataSource.transaction(async (em) => {
-      const [camp] = o.campaign ? await em.query('SELECT doctor_id AS doctorId FROM campaigns WHERE company_id = ? AND id = ?', [companyId, o.campaign.campaignId]) : [];
-      const serviceId = o.serviceId ?? (o.campaign?.serviceId ?? null);
       await em.getRepository(Lead).update(
         { company_id: companyId, id: leadId },
         {
@@ -244,8 +261,7 @@ export class MobileLeadWritesService {
           // closed or finished: open again, so the booking can be taken
           ...(TERMINAL_LEAD_STATUSES.includes(existing.status) ? { status: 'follow_up' as Lead['status'] } : {}),
           ...(o.name && (existing.name || '').trim() !== o.name ? { name: o.name } : {}),
-          ...(o.campaign ? { campaign_id: o.campaign.campaignId, ...(camp?.doctorId != null ? { doctor_id: null } : {}) } : {}),
-          ...(serviceId != null ? { service_id: serviceId } : {}),
+          ...(o.serviceId != null ? { service_id: o.serviceId } : {}),
         },
       );
       if (existing.owner_user_id !== userId) {

@@ -62,7 +62,14 @@ export class MobileLeadsController {
     return this.service.doctors(tenantScope(user) as string, user.id);
   }
 
-  /** The campaigns this employee works on: a lead added from the app goes into one of them. */
+  /** Every campaign and doctor of the company a lead may be added under by hand, the rep's own campaigns first. */
+  @Get('my/add-targets')
+  @CachedRead(30)
+  addTargets(@Tenant() user: TenantPrincipal) {
+    return this.service.addTargets(tenantScope(user) as string, user.id);
+  }
+
+  /** The campaigns this employee works on, for an app before add-targets. */
   @Get('my/campaigns')
   @CachedRead(30)
   campaigns(@Tenant() user: TenantPrincipal) {

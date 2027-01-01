@@ -32,7 +32,7 @@ void main() {
         if (path.endsWith('/leads')) return json({'ok': true, 'lead': l}, 201);
         return result ?? json({'id': 1}, 201);
       }
-      if (path.endsWith('/my/campaigns')) return json({'campaigns': [{'id': 3, 'name': 'حملة'}]});
+      if (path.endsWith('/my/add-targets')) return json({'campaigns': [{'id': 3, 'name': 'حملة', 'mine': true}], 'doctors': []});
       if (path.endsWith('/services')) return json({'services': []});
       return json({'lead': l});
     });

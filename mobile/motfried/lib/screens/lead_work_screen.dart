@@ -15,6 +15,7 @@ import '../widgets/booking_slot_picker.dart';
 import '../widgets/common.dart';
 import '../widgets/outcome_grid.dart';
 import '../widgets/recording_sheet.dart';
+import '../widgets/search_picker.dart';
 import 'booking_screen.dart';
 import 'lead_messages_screen.dart';
 import 'shell.dart';
@@ -415,7 +416,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     final to = await showModalBottomSheet<({String id, String name})>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => _Picker(
+      builder: (ctx) => SearchPicker(
         title: 'نقل ${Terms.al(Session.terms.lead)} إلى',
         subtitle: 'اختر زميلًا من الكول سنتر في شركتك',
         noMatch: 'لا يوجد زميل بهذا الاسم',
@@ -462,7 +463,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
     final to = await showModalBottomSheet<({int id, String name})>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => _Picker(
+      builder: (ctx) => SearchPicker(
         title: 'تغيير $unit',
         subtitle: from == null ? 'اختر من يُسجَّل معه ${Terms.al(Session.terms.client)}' : 'مسجّل الآن مع $from؛ اختر من يُحوَّل إليه',
         noMatch: 'لا توجد نتيجة بهذا الاسم',
@@ -1227,56 +1228,4 @@ class _Info extends StatelessWidget {
         const SizedBox(width: 5),
         Flexible(child: Text(text, style: TextStyle(color: Pal.muted, fontSize: 13))),
       ]);
-}
-
-/// A list to pick one from (the colleagues a lead can be handed to, the doctors a client can go to), with a search by
-/// name for a long one. Closes with the picked value.
-class _Picker<T> extends StatefulWidget {
-  const _Picker({required this.title, required this.subtitle, required this.noMatch, required this.items});
-  final String title;
-  final String subtitle;
-  final String noMatch;
-  final List<({T value, String name, String? note})> items;
-  @override
-  State<_Picker<T>> createState() => _PickerState<T>();
-}
-
-class _PickerState<T> extends State<_Picker<T>> {
-  String _q = '';
-  @override
-  Widget build(BuildContext context) {
-    final q = _q.trim();
-    final list = q.isEmpty ? widget.items : widget.items.where((r) => r.name.contains(q) || (r.note ?? '').contains(q)).toList();
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, 8 + MediaQuery.of(context).viewInsets.bottom),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.7),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(widget.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            const SizedBox(height: 4),
-            Text(widget.subtitle, style: TextStyle(color: Pal.muted, fontSize: 12.5)),
-            if (widget.items.length > 6) ...[
-              const SizedBox(height: 10),
-              TextField(onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(hintText: 'ابحث بالاسم', prefixIcon: Icon(Icons.search_rounded))),
-            ],
-            const SizedBox(height: 8),
-            Flexible(
-              child: list.isEmpty
-                  ? Padding(padding: const EdgeInsets.all(16), child: Text(widget.noMatch, style: TextStyle(color: Pal.muted)))
-                  : ListView(shrinkWrap: true, children: [
-                      for (final r in list)
-                        ListTile(
-                          leading: Avatar(r.name),
-                          title: Text(r.name),
-                          subtitle: (r.note ?? '').isEmpty ? null : Text(r.note!, style: TextStyle(color: Pal.muted, fontSize: 12.5)),
-                          onTap: () => Navigator.pop(context, r.value),
-                        ),
-                    ]),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
 }

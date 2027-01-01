@@ -6,6 +6,7 @@ import '../core/session.dart';
 import '../core/terms.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/lead_target_fields.dart';
 import 'booking_screen.dart';
 import 'lead_work_screen.dart';
 
@@ -31,9 +32,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
   final _phone = TextEditingController();
   final _whatsapp = TextEditingController();
   final _notes = TextEditingController();
-  /// The campaigns this employee is linked to; the lead goes into the one picked (the only one, when there is one).
-  List<Map<String, dynamic>> _campaigns = [];
-  int? _campaign;
+  final _target = LeadTarget();
   List<Service> _services = [];
   int? _service;
   /// The radio choice: 'booking' (default, as before), 'past' (a visit that already happened) or 'lead' (a normal lead to call).
@@ -62,13 +61,8 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
             if (s.length == 1) _service = s.first.id;
           });
     }).catchError((_) => null);
-    Api.get('/my/campaigns').then((r) {
-      final c = ((r['campaigns'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      if (mounted) setState(() {
-            _campaigns = c;
-            if (c.length == 1) _campaign = (c.first['id'] as num).toInt();
-            _loading = false;
-          });
+    _target.load().then((_) {
+      if (mounted) setState(() => _loading = false);
     }).catchError((e) {
       if (mounted) setState(() {
             _loading = false;
@@ -94,7 +88,8 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     final phone = _phone.text.trim();
     if (name.isEmpty) { setState(() => _error = 'أدخل اسم ${Terms.al(t.client)}'); return; }
     if (phone.isEmpty) { setState(() => _error = 'أدخل رقم الهاتف'); return; }
-    if (_campaigns.isNotEmpty && _campaign == null) { setState(() => _error = 'اختر ${Terms.al(t.campaign)} التي يتبعها ${Terms.al(t.client)}'); return; }
+    final missing = _target.missing;
+    if (missing != null) { setState(() => _error = missing); return; }
     if (_forBooking && _services.isNotEmpty && _service == null) { setState(() => _error = 'اختر ${Terms.al(t.service)}'); return; }
     setState(() {
       _busy = true;
@@ -107,7 +102,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
         'phone': phone,
         if (_whatsapp.text.trim().isNotEmpty) 'whatsappPhone': _whatsapp.text.trim(),
         if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
-        if (_campaign != null) 'campaignId': _campaign,
+        ..._target.body,
         if (_service != null) 'serviceId': _service,
         if (_forBooking) 'forBooking': true,
       });
@@ -142,7 +137,6 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
   Widget build(BuildContext context) {
     final t = Session.terms;
     final readOnly = !Session.canWork;
-    String label(Map<String, dynamic> c) => c['serviceName'] == null ? '${c['name']}' : '${c['name']} — ${c['serviceName']}';
     return Scaffold(
       appBar: AppBar(title: Text('إضافة ${t.lead} جديد')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
@@ -174,25 +168,11 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
           style: TextStyle(color: Pal.muted, height: 1.6),
         ),
         const SizedBox(height: 16),
-        // the campaign the client came from: always asked, first field of the form
+        // the campaign the client came from, and their doctor: always asked, first fields of the form
         if (_loading)
           const Padding(padding: EdgeInsets.only(bottom: 12), child: LinearProgressIndicator(minHeight: 2))
-        else if (_campaigns.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text('لست مرتبطًا بأي ${t.campaign} بعد؛ اطلب من المسؤول ربطك بـ${Terms.al(t.campaign)} لتظهر هنا.', style: TextStyle(color: Pal.warn, height: 1.6)),
-          )
-        else ...[
-          DropdownButtonFormField<int>(
-            value: _campaign,
-            isExpanded: true,
-            decoration: InputDecoration(labelText: '${t.campaign} *', prefixIcon: Icon(Icons.campaign_rounded, color: Pal.accent)),
-            hint: Text('اختر ${Terms.al(t.campaign)}'),
-            items: [for (final c in _campaigns) DropdownMenuItem(value: (c['id'] as num).toInt(), child: Text(label(c), overflow: TextOverflow.ellipsis))],
-            onChanged: readOnly ? null : (v) => setState(() => _campaign = v),
-          ),
-          const SizedBox(height: 12),
-        ],
+        else
+          LeadTargetFields(target: _target, readOnly: readOnly, onChanged: () => setState(() {})),
         if (_services.isNotEmpty) ...[
           DropdownButtonFormField<int>(
             value: _service,
