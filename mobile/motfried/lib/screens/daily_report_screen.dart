@@ -64,7 +64,7 @@ class DailyReportScreenState extends State<DailyReportScreen> {
   }
 
   Future<void> _sync() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً للمزامنة مع الخادم'); return; }
+    if (!requireWork(context)) return;
     setState(() => _busy = true);
     try {
       if (!_perm) _perm = await DeviceCalls.request();

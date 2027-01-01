@@ -80,10 +80,10 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       if (res['must_change_password'] == true) await _forceChange();
       if (!mounted) return;
-      // A company whose subscription does not allow work sees the explanation first.
+      // A company whose subscription does not allow work is told the work is paused first.
       if (!Session.canWork) {
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => SubscriptionScreen(entitlement: Session.entitlement?.toJson() ?? {})),
+          MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
           (_) => false,
         );
         return;

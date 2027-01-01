@@ -66,7 +66,7 @@ class _BookingScreenState extends State<BookingScreen> {
   }
 
   Future<void> _pick() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
+    if (!requireWork(context)) return;
     final past = widget.pastVisit;
     // day buttons with the doctor's bookings on each, then a grid of 15-minute time boxes (no calendar, no clock); any day, even
     // one gone by, stays possible through «يوم آخر» (the call center books after the fact); after saving a past one the
@@ -88,7 +88,7 @@ class _BookingScreenState extends State<BookingScreen> {
   }
 
   Future<void> _save() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً لتسجيل ${Session.terms.booking}'); return; }
+    if (!requireWork(context)) return;
     if (_service == null || _when == null) {
       toast(context, 'اختر ${Terms.al(Session.terms.service)} والموعد');
       return;
@@ -237,7 +237,7 @@ class _BookingScreenState extends State<BookingScreen> {
               child: Row(children: [
                 Icon(Icons.lock_outline, color: Pal.onPrimary, size: 20),
                 SizedBox(width: 8),
-                Expanded(child: Text('للقراءة فقط — يتطلب اشتراكاً نشطاً', style: TextStyle(color: Pal.onPrimary, fontWeight: FontWeight.w600))),
+                Expanded(child: Text(workPaused, style: TextStyle(color: Pal.onPrimary, fontWeight: FontWeight.w600))),
               ]),
             ),
           ),

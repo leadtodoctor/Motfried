@@ -8,226 +8,81 @@ import 'work_line_screen.dart';
 import '../core/sign_out.dart';
 import 'login_screen.dart';
 
-/// Shows when the company's subscription doesn't allow write access.
-/// Lets the rep view data (read-only) or upgrade via billing portal.
+/// Shown after signing in when the company's subscription does not allow work. It says the work is paused and who to
+/// ask; the subscription itself is spoken of on the web dashboard only.
 class SubscriptionScreen extends StatefulWidget {
-  final Map<String, dynamic> entitlement;
-  final bool allowReadOnlyAccess;
-
-  const SubscriptionScreen({
-    super.key,
-    required this.entitlement,
-    this.allowReadOnlyAccess = true,
-  });
+  const SubscriptionScreen({super.key});
 
   @override
   State<SubscriptionScreen> createState() => _SubscriptionScreenState();
 }
 
 class _SubscriptionScreenState extends State<SubscriptionScreen> {
-  bool _loadingPortal = false;
-
-  // Parse backend state (snake_case) to local enum
-  EntitlementState get _state {
-    final raw = (widget.entitlement['state'] ?? 'none') as String;
-    switch (raw) {
-      case 'active':
-        return EntitlementState.active;
-      case 'trial':
-      case 'trialing':
-        return EntitlementState.trialing;
-      case 'past_due':
-        return EntitlementState.pastDue;
-      case 'cancelled':
-      case 'canceled':
-        return EntitlementState.canceled;
-      case 'suspended':
-        return EntitlementState.suspended;
-      case 'payment_pending':
-        return EntitlementState.paymentPending;
-      case 'payment_failed':
-        return EntitlementState.paymentFailed;
-      case 'expired':
-        return EntitlementState.expired;
-      default:
-        return EntitlementState.none;
-    }
-  }
-
-  String? get _planName => widget.entitlement['plan']?['name'];
-  DateTime? get _graceUntil => widget.entitlement['grace_until'] != null
-      ? DateTime.parse(widget.entitlement['grace_until'])
-      : null;
-  DateTime? get _periodEnd => widget.entitlement['current_period_end'] != null
-      ? DateTime.parse(widget.entitlement['current_period_end'])
-      : null;
-  DateTime? get _trialEnds => widget.entitlement['trial_ends_at'] != null
-      ? DateTime.parse(widget.entitlement['trial_ends_at'])
-      : null;
-  bool get _canceled => widget.entitlement['cancel_at_period_end'] == true;
+  bool _checking = false;
 
   @override
-  Widget build(BuildContext context) {
-    final canWork = widget.entitlement['allowed']?['work'] == true;
-
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _iconForState(_state),
-                const SizedBox(height: 24),
-                Text(_titleForState(_state), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800), textAlign: TextAlign.center),
-                const SizedBox(height: 12),
-                Text(_messageForState(_state), style: TextStyle(color: Pal.muted, fontSize: 15), textAlign: TextAlign.center),
-                if (_planName != null) ...[
-                  const SizedBox(height: 16),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        children: [
-                          Text('الخطة الحالية: $_planName', style: const TextStyle(fontWeight: FontWeight.w700)),
-                          if (_trialEnds != null && _state == EntitlementState.trialing)
-                            Padding(padding: const EdgeInsets.only(top: 8), child: Text('تنتهي التجربة: ${_formatDate(_trialEnds!)} (${_daysLeft(_trialEnds!)} أيام)', style: TextStyle(color: Pal.warn))),
-                          if (_graceUntil != null && _state == EntitlementState.pastDue)
-                            Padding(padding: const EdgeInsets.only(top: 8), child: Text('فترة سماح حتى: ${_formatDate(_graceUntil!)} (${_daysLeft(_graceUntil!)} أيام)', style: TextStyle(color: Pal.error))),
-                          if (_periodEnd != null && (_canceled || _state == EntitlementState.canceled || _state == EntitlementState.expired))
-                            Padding(padding: const EdgeInsets.only(top: 8), child: Text('ينتهي الوصول: ${_formatDate(_periodEnd!)}', style: TextStyle(color: Pal.muted))),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 24),
-                if (!canWork && widget.allowReadOnlyAccess)
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.pause_circle_outline_rounded, size: 64, color: Pal.muted),
+                  const SizedBox(height: 24),
+                  const Text(workPaused, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.5), textAlign: TextAlign.center),
+                  const SizedBox(height: 24),
                   OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).pushAndRemoveUntil(
-                      MaterialPageRoute(builder: (_) => Session.workLineChosen ? const Shell() : const WorkLineScreen()),
-                      (_) => false,
-                    ),
+                    onPressed: _enter,
                     icon: const Icon(Icons.visibility_outlined),
                     label: const Text('الدخول للقراءة فقط'),
                     style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                   ),
-                if (!canWork) ...[
-                  if (widget.allowReadOnlyAccess) const SizedBox(height: 12),
+                  const SizedBox(height: 12),
                   FilledButton.icon(
-                    onPressed: _loadingPortal ? null : _openBillingPortal,
-                    icon: _loadingPortal
+                    onPressed: _checking ? null : _check,
+                    icon: _checking
                         ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Pal.onPrimary))
-                        : const Icon(Icons.upgrade_outlined),
-                    label: Text(_loadingPortal ? 'جارٍ التحديث…' : 'حدّث حالة الاشتراك'),
+                        : const Icon(Icons.refresh_rounded),
+                    label: Text(_checking ? 'جارٍ التحديث…' : 'حاول مرة أخرى'),
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48), backgroundColor: Pal.primaryFill, foregroundColor: Pal.onPrimary),
                   ),
+                  const SizedBox(height: 16),
+                  TextButton(
+                    onPressed: () async {
+                      await signOut();
+                      if (!context.mounted) return;
+                      Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => LoginScreen()), (_) => false);
+                    },
+                    child: Text('تسجيل الخروج', style: TextStyle(color: Pal.muted)),
+                  ),
+                  const SizedBox(height: 8),
+                  Text('متفرّد $appVersionName', style: TextStyle(color: Pal.muted, fontSize: 12)),
                 ],
-                const SizedBox(height: 16),
-                TextButton(
-                  onPressed: () async {
-                    await signOut();
-                    if (!context.mounted) return;
-                    Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => LoginScreen()), (_) => false);
-                  },
-                  child: Text('تسجيل الخروج', style: TextStyle(color: Pal.muted)),
-                ),
-                const SizedBox(height: 8),
-                Text('متفرّد $appVersionName', style: TextStyle(color: Pal.muted, fontSize: 12)),
-              ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-  }
+      );
 
-  Widget _iconForState(EntitlementState s) {
-    switch (s) {
-      case EntitlementState.trialing:
-        return Icon(Icons.bolt_outlined, size: 64, color: Pal.warn);
-      case EntitlementState.pastDue:
-      case EntitlementState.paymentPending:
-      case EntitlementState.paymentFailed:
-        return Icon(Icons.payment_outlined, size: 64, color: Pal.error);
-      case EntitlementState.canceled:
-      case EntitlementState.expired:
-        return Icon(Icons.subscriptions_outlined, size: 64, color: Pal.muted);
-      case EntitlementState.suspended:
-        return Icon(Icons.block_outlined, size: 64, color: Pal.error);
-      default:
-        return Icon(Icons.lock_outline, size: 64, color: Pal.muted);
-    }
-  }
-
-  String _titleForState(EntitlementState s) {
-    switch (s) {
-      case EntitlementState.trialing:
-        return 'فترة تجريبية';
-      case EntitlementState.active:
-        return 'الاشتراك نشط';
-      case EntitlementState.pastDue:
-        return 'الدفعة متعثرة';
-      case EntitlementState.paymentPending:
-        return 'الدفع قيد المراجعة';
-      case EntitlementState.paymentFailed:
-        return 'فشل الدفع';
-      case EntitlementState.canceled:
-        return 'الاشتراك ملغي';
-      case EntitlementState.expired:
-        return 'الاشتراك منتهي';
-      case EntitlementState.suspended:
-        return 'الحساب معلق';
-      default:
-        return 'لا يوجد اشتراك';
-    }
-  }
-
-  String _messageForState(EntitlementState s) {
-    switch (s) {
-      case EntitlementState.trialing:
-        return 'يمكنك تجربة كل الميزات مجاناً. بعد انتهاء التجربة، ستحتاج للاشتراك لمتابعة العمل.';
-      case EntitlementState.active:
-        return 'اشتراكك نشط. يمكنك استخدام كل الميزات.';
-      case EntitlementState.pastDue:
-        return 'فشلت آخر محاولة دفع. لديك فترة سماح لإصلاح الدفعة قبل إيقاف الخدمة.';
-      case EntitlementState.paymentPending:
-        return 'الدفع قيد المراجعة. سيتم تفعيل الاشتراك بمجرد تأكيد الدفع.';
-      case EntitlementState.paymentFailed:
-        return 'فشل الدفع. تواصل مع الإدارة لتحديث طريقة الدفع.';
-      case EntitlementState.canceled:
-        return 'تم إلغاء الاشتراك. يمكنك الوصول للبيانات حتى نهاية الفترة المدفوعة.';
-      case EntitlementState.expired:
-        return 'الاشتراك منتهي — للقراءة فقط. جدد الاشتراك لاستعادة الوصول الكامل.';
-      case EntitlementState.suspended:
-        return 'تم تعليق الحساب. تواصل مع الإدارة لمعرفة السبب.';
-      default:
-        return 'هذا الحساب غير مرتبط باشتراك نشط. تواصل مع مدير الشركة لتفعيل الخدمة.';
-    }
-  }
-
-  String _formatDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
-  int _daysLeft(DateTime d) => d.difference(DateTime.now()).inDays.clamp(0, 999);
+  void _enter() => Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => Session.workLineChosen ? const Shell() : const WorkLineScreen()),
+        (_) => false,
+      );
 
   /// Paying happens on the web by the company admin; here the app only re-reads the server's answer.
-  Future<void> _openBillingPortal() async {
-    setState(() => _loadingPortal = true);
+  Future<void> _check() async {
+    setState(() => _checking = true);
     try {
-      final ent = await Api.fetchEntitlement();
-      await Session.updateEntitlement(ent);
+      await Session.updateEntitlement(await Api.fetchEntitlement());
       if (!mounted) return;
-      if (ent.canWork) {
-        Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => Session.workLineChosen ? const Shell() : const WorkLineScreen()), (_) => false);
-        return;
-      }
-      toast(context, 'الاشتراك غير مفعّل بعد — ادخل الموقع بحساب المدير وأكمل الدفع');
+      if (Session.canWork) return _enter();
+      toast(context, workPaused);
     } catch (e) {
       if (mounted) toast(context, errorText(e));
     } finally {
-      if (mounted) setState(() => _loadingPortal = false);
+      if (mounted) setState(() => _checking = false);
     }
   }
 }
-
-enum EntitlementState { active, trialing, pastDue, paymentPending, paymentFailed, canceled, expired, suspended, none }

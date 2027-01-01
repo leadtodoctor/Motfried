@@ -89,7 +89,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
 
   Future<void> _save() async {
     final t = Session.terms;
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً لإضافة ${t.lead}'); return; }
+    if (!requireWork(context)) return;
     final name = _name.text.trim();
     final phone = _phone.text.trim();
     if (name.isEmpty) { setState(() => _error = 'أدخل اسم ${Terms.al(t.client)}'); return; }

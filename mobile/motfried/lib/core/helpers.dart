@@ -445,21 +445,10 @@ String duration(int seconds) {
 }
 
 /// True when the company's subscription allows writes. When it does not, shows a
-/// one-line explanation so every blocked action gives the same, clear reason.
+/// one-line notice so every blocked action gives the same answer.
 bool requireWork(BuildContext context) {
   if (Session.canWork) return true;
-  final state = Session.subState;
-  final msg = switch (state) {
-    'past_due' => 'الدفع متأخر — يرجى تجديد الاشتراك عبر المدير',
-    'payment_pending' => 'جارٍ التحقق من الدفع',
-    'payment_failed' => 'فشل الدفع — تواصل مع المدير',
-    'cancelled' => 'الاشتراك ملغي',
-    'expired' => 'الاشتراك منتهي',
-    'suspended' => 'الحساب متوقف',
-    'none' => 'لا يوجد اشتراك — تواصل مع المدير',
-    _ => 'يتطلب اشتراكاً نشطاً',
-  };
-  toast(context, '$msg — للقراءة فقط');
+  toast(context, workPaused);
   return false;
 }
 

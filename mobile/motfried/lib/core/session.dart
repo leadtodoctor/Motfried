@@ -106,12 +106,8 @@ class Session {
   static Entitlement? _entitlement;
   static Entitlement? get entitlement => _entitlement;
   static bool get canWork => _entitlement?.canWork ?? true;
-  static bool get isReadOnly => _entitlement?.readOnly ?? false;
   static bool get canRead => _entitlement?.canRead ?? true;
-  static String? get subState => _entitlement?.state;
   static String? get planName => _entitlement?.planName;
-  static DateTime? get graceUntil => DateTime.tryParse(_entitlement?.graceUntil ?? '');
-  static DateTime? get trialEndsAt => DateTime.tryParse(_entitlement?.trialEndsAt ?? '');
 
   static Entitlement? _loadEntitlement() {
     final raw = _p.getString('entitlement');

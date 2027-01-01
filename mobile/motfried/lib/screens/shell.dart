@@ -9,7 +9,6 @@ import '../core/phone_setup.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../widgets/nav_bar.dart';
-import '../widgets/subscription_banner.dart';
 import '../widgets/motion.dart';
 import 'add_caller_screen.dart';
 import 'call_history_screen.dart';
@@ -305,13 +304,8 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
         if (!didPop) goTo(homeTab);
       },
       child: Scaffold(
-        body: Column(children: [
-          const SubscriptionBanner(),
-          Expanded(
-            child: IndexedStack(index: _tab, children: [
-              for (var i = 0; i < pages.length; i++) TabFade(active: i == _tab, child: _built.contains(i) ? pages[i] : const SizedBox.shrink()),
-            ]),
-          ),
+        body: IndexedStack(index: _tab, children: [
+          for (var i = 0; i < pages.length; i++) TabFade(active: i == _tab, child: _built.contains(i) ? pages[i] : const SizedBox.shrink()),
         ]),
         bottomNavigationBar: AnimatedNavBar(
           selectedIndex: _tab,

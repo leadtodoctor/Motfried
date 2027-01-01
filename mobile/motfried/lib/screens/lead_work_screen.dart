@@ -534,7 +534,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   }
 
   Future<void> _submit() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً لتسجيل النتيجة'); return; }
+    if (!requireWork(context)) return;
     final l = _lead;
     final picked = _picked;
     if (l == null || picked == null) return;
@@ -728,7 +728,7 @@ class _LeadWorkScreenState extends State<LeadWorkScreen> with WidgetsBindingObse
   }
 
   Future<void> _edit() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
+    if (!requireWork(context)) return;
     final l = _lead!;
     final name = TextEditingController(text: l.unnamed ? '' : l.name);
     final alt = TextEditingController(text: l.altName ?? '');

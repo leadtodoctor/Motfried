@@ -42,12 +42,15 @@ class SessionExpired implements Exception {
   String toString() => 'انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى';
 }
 
+/// All the app says when the company's subscription does not allow work. Why (ending, overdue, expired) is told on the
+/// web dashboard only, to those who pay.
+const workPaused = 'العمل على التطبيق متوقف حاليًا — تواصل مع الإدارة';
+
 class SubscriptionException implements Exception {
-  SubscriptionException(this.code, this.message);
+  SubscriptionException(this.code);
   final String code;
-  final String message;
   @override
-  String toString() => message;
+  String toString() => workPaused;
 }
 
 /// Plain JSON over HTTP with a bearer token, like the original app's ApiClient.
@@ -135,10 +138,7 @@ class Api {
     }
     // 402 Payment Required / 403 Forbidden with subscription codes
     if (res.statusCode == 402 || (res.statusCode == 403 && (json['code'] == 'SUBSCRIPTION_REQUIRED' || json['code'] == 'SUBSCRIPTION_EXPIRED' || json['code'] == 'SUBSCRIPTION_CANCELLED' || json['code'] == 'PAYMENT_PENDING' || json['code'] == 'PAYMENT_FAILED' || json['code'] == 'READ_ONLY' || json['code'] == 'COMPANY_SUSPENDED'))) {
-      throw SubscriptionException(
-        json['code'] ?? 'SUBSCRIPTION_RESTRICTED',
-        json['message'] ?? 'الاشتراك غير نشط',
-      );
+      throw SubscriptionException(json['code'] ?? 'SUBSCRIPTION_RESTRICTED');
     }
     if (res.statusCode < 200 || res.statusCode > 299) {
       final raw = json['error'] ?? json['message'];
@@ -177,6 +177,6 @@ class Api {
 String errorText(Object e, [String fallback = 'حدثت مشكلة، حاول مرة أخرى']) {
   if (e is ApiException) return e.message;
   if (e is SessionExpired) return e.toString();
-  if (e is SubscriptionException) return e.message;
+  if (e is SubscriptionException) return e.toString();
   return fallback;
 }

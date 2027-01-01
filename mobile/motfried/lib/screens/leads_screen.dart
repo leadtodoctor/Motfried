@@ -117,7 +117,7 @@ class LeadsScreenState extends State<LeadsScreen> {
   }
 
   Future<void> _doClaim(int n) async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً لاستلام ${Session.terms.leads}'); return; }
+    if (!requireWork(context)) return;
     try {
       final r = await Api.post('/my/claim', {'count': n});
       if (mounted) toast(context, 'تم استلام ${r['claimed'] ?? 0} ${Session.terms.lead}');
@@ -128,7 +128,7 @@ class LeadsScreenState extends State<LeadsScreen> {
   }
 
   Future<void> _noWork() async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
+    if (!requireWork(context)) return;
     try {
       await Api.post('/my/no-work');
       if (mounted) toast(context, 'تم التسجيل ✓');
@@ -141,7 +141,7 @@ class LeadsScreenState extends State<LeadsScreen> {
   Future<void> _open(Lead l) => _place.open(context, LeadWorkScreen(leadId: l.id, initial: l), reload: _load);
 
   Future<void> _autoDial(List<Lead> queue) async {
-    if (!Session.canWork) { toast(context, 'يتطلب اشتراكاً نشطاً'); return; }
+    if (!requireWork(context)) return;
     await _place.open(context, AutoDialerScreen(leads: queue), reload: _load);
   }
 
